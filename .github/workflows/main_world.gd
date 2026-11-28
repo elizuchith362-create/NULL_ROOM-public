@@ -938,7 +938,14 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	# Other bodies (walls, room geometry, unrelated furniture) still block the line.
 	var exclusions: Array[RID] = [player.get_rid()]
 	var owning_body: Node = null
-	if target.is_in_group("computer_interaction") or target.is_in_group("desk_interaction"):
+	if target.is_in_group("computer_interaction"):
+		owning_body = get_node_or_null("BedroomFurniture/Desk")
+		# The desk chair sits directly between the player and the monitor.
+		# Its backrest must not hide the computer's own interaction volume.
+		var chair_body := get_node_or_null("BedroomFurniture/DeskChair") as CollisionObject3D
+		if chair_body != null:
+			exclusions.append(chair_body.get_rid())
+	elif target.is_in_group("desk_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/Desk")
 	elif target.is_in_group("bed_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/Bed")

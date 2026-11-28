@@ -1087,6 +1087,8 @@ test('Godot mobile touch input keeps joystick movement separate from camera look
   expect(script).toContain('func _handle_mobile_screen_drag(event: InputEventScreenDrag)');
   expect(script).toContain('if event.index == joystick_touch_index:');
   expect(script).toContain('if event.index == look_touch_index and not _is_modal_open():');
+  expect(script).toContain('var chair_body := get_node_or_null("BedroomFurniture/DeskChair") as CollisionObject3D');
+  expect(script).toContain('exclusions.append(chair_body.get_rid())');
   expect(smoke).toContain('Dragging the virtual joystick did not produce movement input');
   expect(smoke).toContain('Joystick drag or its emulated mouse event rotated the camera');
   expect(smoke).toContain('Right-side look gesture did not rotate the camera');
