@@ -1,11 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
       source_ref:
@@ -26,8 +21,11 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 30
     steps:
-      - name: Check out the public repository
+      - name: Check out the public repository (scoped write token)
         uses: actions/checkout@v4
+        with:
+          token: ${{ secrets.PUBLIC_REPO_WRITE_TOKEN }}
+          persist-credentials: true
 
       - name: Check out the private source branch (read-only token)
         uses: actions/checkout@v4
