@@ -322,7 +322,7 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				var vertex_b := source_vertices[index_b]
 				var vertex_c := source_vertices[index_c]
 				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
-				if face_cross.length_squared() < 0.00000000000001:
+				if face_cross.length_squared() < 0.000000000000000001:
 					continue
 				var face_normal := face_cross.normalized()
 				if absf(face_normal.z) < 0.78:
