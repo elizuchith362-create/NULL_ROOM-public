@@ -981,6 +981,10 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	var blocker_position: Vector3 = blocker_hit.get("position", target_position)
 	var blocker_distance := origin.distance_to(blocker_position)
 	var target_distance := origin.distance_to(target_position)
+	if target.is_in_group("computer_interaction"):
+		var blocker_collider = blocker_hit.get("collider")
+		var blocker_name := str(blocker_collider.get_path()) if blocker_collider is Node else str(blocker_collider)
+		print("COMPUTER_BLOCKER_DEBUG collider=", blocker_name, " position=", blocker_position, " blocker_distance=", blocker_distance, " target_distance=", target_distance, " exclusions=", exclusions.size())
 	return blocker_distance >= target_distance - 0.10
 
 
