@@ -315,6 +315,14 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 			var triangle_limit := source_indices.size() if not source_indices.is_empty() else source_vertices.size()
 			var crt_valid_triangles := 0
 			var crt_normal_triangles := 0
+			var crt_non_degenerate_triangles := 0
+			var crt_small_area_triangles := 0
+			var crt_all_z_facing := 0
+			var crt_axis_x := 0
+			var crt_axis_y := 0
+			var crt_axis_z := 0
+			var crt_z_center_min := Vector3(INF, INF, INF)
+			var crt_z_center_max := Vector3(-INF, -INF, -INF)
 			var crt_bounds_triangles := 0
 			var crt_bounds_min := Vector3(INF, INF, INF)
 			var crt_bounds_max := Vector3(-INF, -INF, -INF)
@@ -331,10 +339,25 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				var vertex_b := source_vertices[index_b]
 				var vertex_c := source_vertices[index_c]
 				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
-				if face_cross.length_squared() < 0.0000001:
+				var face_cross_length_squared := face_cross.length_squared()
+				if face_cross_length_squared < 0.00000000000001:
+					continue
+				crt_non_degenerate_triangles += 1
+				var face_normal := face_cross.normalized()
+				if absf(face_normal.x) >= 0.78:
+					crt_axis_x += 1
+				if absf(face_normal.y) >= 0.78:
+					crt_axis_y += 1
+				if absf(face_normal.z) >= 0.78:
+					crt_axis_z += 1
+					crt_all_z_facing += 1
+					var raw_center := (vertex_a + vertex_b + vertex_c) / 3.0
+					crt_z_center_min = crt_z_center_min.min(raw_center)
+					crt_z_center_max = crt_z_center_max.max(raw_center)
+				if face_cross_length_squared < 0.0000001:
+					crt_small_area_triangles += 1
 					continue
 				crt_valid_triangles += 1
-				var face_normal := face_cross.normalized()
 				if absf(face_normal.z) < 0.78:
 					continue
 				crt_normal_triangles += 1
@@ -378,7 +401,7 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				screen_normals = negative_normals
 				screen_uvs = negative_uvs
 				selected_triangle_count = negative_triangle_count
-			print("CRT_SCAN surface_summary valid=%d normal=%d bounds=%d selected=%d bounds_min=%s bounds_max=%s" % [crt_valid_triangles, crt_normal_triangles, crt_bounds_triangles, selected_triangle_count, crt_bounds_min, crt_bounds_max])
+			print("CRT_SCAN surface_summary nondegenerate=%d small_area=%d axis_counts=(%d,%d,%d) all_z_facing=%d z_center_min=%s z_center_max=%s old_valid=%d old_normal=%d bounds=%d selected=%d" % [crt_non_degenerate_triangles, crt_small_area_triangles, crt_axis_x, crt_axis_y, crt_axis_z, crt_all_z_facing, crt_z_center_min, crt_z_center_max, crt_valid_triangles, crt_normal_triangles, crt_bounds_triangles, selected_triangle_count])
 			if selected_triangle_count == 0:
 				continue
 
