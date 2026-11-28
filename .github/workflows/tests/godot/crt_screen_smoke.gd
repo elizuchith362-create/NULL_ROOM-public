@@ -235,6 +235,14 @@ func _run_crt_screen_smoke_test() -> void:
 	# and facing the desk, without pixel-perfect alignment on the CRT surface.
 	var approach_origin: Vector3 = camera_for_touch_test.global_position
 	var approach_direction := (computer_target.global_position - approach_origin).normalized()
+	var outside_assist_cone := approach_direction.rotated(Vector3.UP, deg_to_rad(52.0))
+	camera_for_touch_test.look_at(approach_origin + outside_assist_cone * 3.0, Vector3.UP)
+	await physics_frame
+	var outside_computer := world.call("_get_mobile_computer_target", approach_origin, -camera_for_touch_test.global_transform.basis.z) as Node3D
+	if outside_computer != null:
+		_fail("Mobile computer aim assist activated outside its 45-degree facing cone")
+		return
+
 	var slightly_off_axis := approach_direction.rotated(Vector3.UP, deg_to_rad(36.0))
 	camera_for_touch_test.look_at(approach_origin + slightly_off_axis * 3.0, Vector3.UP)
 	await physics_frame

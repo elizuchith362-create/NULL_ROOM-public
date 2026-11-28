@@ -83,6 +83,7 @@ var joystick_knob: Panel
 var interaction_button: Button
 const JOYSTICK_RADIUS: float = 58.0
 const INTERACTION_AIM_DISTANCE: float = 6.0
+const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
@@ -896,6 +897,13 @@ func _interact() -> void:
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
 	var direction := -view_camera.global_transform.basis.z
+
+	# Give the nearby computer priority over overlapping desk/lamp interaction
+	# volumes when a mobile player is clearly approaching the workstation.
+	var assisted_computer := _get_mobile_computer_target(origin, direction)
+	if assisted_computer != null:
+		return assisted_computer
+
 	var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)
 	var end := origin + direction * aim_distance
 	var space_state := get_world_3d().direct_space_state
@@ -912,13 +920,6 @@ func _get_look_target() -> Node:
 		var ray_target := _find_interaction_target(ray_hit.get("collider"))
 		var ray_position: Vector3 = ray_hit.get("position", end)
 		if ray_target != null and origin.distance_to(ray_position) <= interaction_distance:
-			# The desk's broad interaction volume can overlap the monitor volume.
-			# On touch devices, prefer the computer when the player is close and
-			# facing the desk, even if the ray first catches the desk body area.
-			if ray_target.is_in_group("desk_interaction"):
-				var assisted_computer := _get_mobile_computer_target(origin, direction)
-				if assisted_computer != null:
-					return assisted_computer
 			if _has_clear_interaction_line(origin, ray_position, ray_target):
 				return ray_target
 
@@ -966,16 +967,8 @@ func _get_look_target() -> Node:
 				best_lateral_distance = lateral_distance
 				best_depth = candidate_depth
 		if best_candidate != null:
-			if best_candidate.is_in_group("desk_interaction"):
-				var assisted_computer := _get_mobile_computer_target(origin, direction)
-				if assisted_computer != null:
-					return assisted_computer
 			return best_candidate
-
-	# Mobile players should not have to pixel-hunt the monitor's interaction
-	# volume. Near the desk, a clear line of sight and a reasonable facing angle
-	# are enough to expose the contextual "使用电脑" button.
-	return _get_mobile_computer_target(origin, direction)
+	return null
 
 
 func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
@@ -987,7 +980,8 @@ func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 
 	var offset := computer_target.global_position - origin
 	var distance := offset.length()
-	if distance < 0.1 or distance > interaction_distance:
+	var maximum_distance := minf(interaction_distance, MOBILE_COMPUTER_AIM_DISTANCE)
+	if distance < 0.1 or distance > maximum_distance:
 		return null
 
 	var horizontal_forward := Vector3(direction.x, 0.0, direction.z)
@@ -995,7 +989,7 @@ func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 	if horizontal_forward.length_squared() < 0.0001 or horizontal_to_target.length_squared() < 0.0001:
 		return null
 	var facing_alignment := horizontal_forward.normalized().dot(horizontal_to_target.normalized())
-	if facing_alignment < 0.48:
+	if facing_alignment < 0.70:
 		return null
 	if not _has_clear_interaction_line(origin, computer_target.global_position, computer_target):
 		return null

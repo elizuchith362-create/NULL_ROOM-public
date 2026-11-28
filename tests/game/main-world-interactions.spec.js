@@ -58,10 +58,11 @@ test('Godot mobile players can resolve the computer from a nearby off-axis appro
   const resolver = script.slice(script.indexOf('func _get_look_target('), script.indexOf('func _get_mobile_computer_target('));
 
   expect(assist).toContain('if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:');
-  expect(assist).toContain('distance > interaction_distance');
-  expect(assist).toContain('facing_alignment < 0.48');
+  expect(assist).toContain('minf(interaction_distance, MOBILE_COMPUTER_AIM_DISTANCE)');
+  expect(assist).toContain('facing_alignment < 0.70');
   expect(assist).toContain('_has_clear_interaction_line(origin, computer_target.global_position, computer_target)');
-  expect(resolver).toContain('_get_mobile_computer_target(origin, direction)');
+  expect(resolver).toContain('var assisted_computer := _get_mobile_computer_target(origin, direction)');
+  expect(resolver.indexOf('if assisted_computer != null')).toBeLessThan(resolver.indexOf('var ray_query := PhysicsRayQueryParameters3D.create'));
 });
 
 test('Godot interaction prompts resolve center-ray targets and preserve a forgiving mobile aim cone', async () => {
