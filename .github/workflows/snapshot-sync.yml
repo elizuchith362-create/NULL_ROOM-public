@@ -139,3 +139,4 @@ jobs:
 # Preserve the public-only Pages deployment workflow across every clean source sync.
 # Mobile regression refresh: enforce a portrait-safe joystick boundary and test off-axis computer activation.
 # Type-safety follow-up: preserve Node3D typing in the interaction target resolver before final mobile build.
+# Aim diagnostic refresh: capture proximity, facing and line-of-sight rejection reasons in the Godot smoke log.
