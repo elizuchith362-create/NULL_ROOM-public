@@ -137,3 +137,4 @@ jobs:
 # Regression assertion refresh: expect the contextual mobile button path, not a direct chair-function call.
 
 # Preserve the public-only Pages deployment workflow across every clean source sync.
+# Mobile regression refresh: enforce a portrait-safe joystick boundary and test off-axis computer activation.
