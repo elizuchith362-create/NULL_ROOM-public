@@ -128,3 +128,5 @@ jobs:
 # Blocker diagnostic: print the exact collision node intercepting the computer visibility ray.
 
 # Computer LOS tracing: confirm target group and visibility-ray entry before filtering blockers.
+
+# Runtime group diagnostic: log the actual computer Area3D groups seen by the Godot scene tree.
