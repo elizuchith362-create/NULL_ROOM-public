@@ -600,7 +600,7 @@ material_override = SubResource("WallMaterial")
 [node name="Collision" type="CollisionShape3D" parent="Room/BackWallRight"]
 shape = SubResource("BackWallRightShape")
 [node name="DoorHeader" type="StaticBody3D" parent="Room"]
-position = Vector3(3.43, 2.325, -4.875)
+position = Vector3(3.429412, 2.325, -4.875)
 [node name="Mesh" type="MeshInstance3D" parent="Room/DoorHeader"]
 mesh = SubResource("DoorHeaderMesh")
 material_override = SubResource("WallMaterial")
