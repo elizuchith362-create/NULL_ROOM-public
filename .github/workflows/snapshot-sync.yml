@@ -122,3 +122,5 @@ jobs:
 # Computer interaction fix: exclude the desk-chair collider from the monitor visibility ray.
 
 # Debug refresh: capture exact computer-area ray hits and blocker state in Godot smoke test.
+
+# Collision diagnostic follow-up: exclude all desk and chair child collision RIDs for computer sightline checks.
