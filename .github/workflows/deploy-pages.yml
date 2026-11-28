@@ -26,11 +26,8 @@ jobs:
       - name: Checkout public snapshot
         uses: actions/checkout@v4
 
-      - name: Enable and configure GitHub Pages
+      - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
-        with:
-          enablement: true
-          token: ${{ secrets.PUBLIC_REPO_WRITE }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
