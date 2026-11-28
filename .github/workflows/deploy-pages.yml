@@ -1,5 +1,7 @@
 name: Build and Deploy NULL ROOM Web
 
+# Deployment refresh: verify GitHub Pages Actions source is enabled.
+
 on:
   push:
     branches:
