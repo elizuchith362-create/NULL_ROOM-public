@@ -5,6 +5,7 @@ on:
     branches:
       - main
     paths:
+      # Restrict this self-update trigger to this workflow file; snapshot commits cannot loop.
       - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
