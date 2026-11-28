@@ -126,3 +126,5 @@ jobs:
 # Collision diagnostic follow-up: exclude all desk and chair child collision RIDs for computer sightline checks.
 
 # Blocker diagnostic: print the exact collision node intercepting the computer visibility ray.
+
+# Computer LOS tracing: confirm target group and visibility-ray entry before filtering blockers.
