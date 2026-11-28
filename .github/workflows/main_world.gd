@@ -276,11 +276,14 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 		mesh_nodes.append(imported_set)
 	mesh_nodes.append_array(imported_set.find_children("*", "MeshInstance3D", true, false))
 
+	print("CRT_SCAN mesh_nodes=%d root=%s" % [mesh_nodes.size(), imported_set.get_path()])
 	for mesh_node in mesh_nodes:
 		var source_mesh := mesh_node as MeshInstance3D
 		if source_mesh == null or not (source_mesh.mesh is ArrayMesh):
+			print("CRT_SCAN skip_non_array_mesh node=%s mesh_type=%s" % [mesh_node.get_path(), "null" if source_mesh == null or source_mesh.mesh == null else source_mesh.mesh.get_class()])
 			continue
 		var source_array_mesh := source_mesh.mesh as ArrayMesh
+		print("CRT_SCAN node=%s surfaces=%d aabb=%s" % [source_mesh.get_path(), source_array_mesh.get_surface_count(), source_array_mesh.get_aabb()])
 		for surface_index in range(source_array_mesh.get_surface_count()):
 			if source_array_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
@@ -288,7 +291,9 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 			var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
 			var source_uvs: PackedVector2Array = source_arrays[Mesh.ARRAY_TEX_UV]
 			var source_indices: PackedInt32Array = source_arrays[Mesh.ARRAY_INDEX]
+			print("CRT_SCAN surface=%d verts=%d uvs=%d indices=%d primitive=%d" % [surface_index, source_vertices.size(), source_uvs.size(), source_indices.size(), source_array_mesh.surface_get_primitive_type(surface_index)])
 			if source_vertices.is_empty() or source_uvs.size() != source_vertices.size():
+				print("CRT_SCAN skip_surface invalid vertex/UV array sizes")
 				continue
 			if not source_indices.is_empty() and source_indices.size() % 3 != 0:
 				continue
@@ -308,6 +313,11 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 			var negative_triangle_count := 0
 
 			var triangle_limit := source_indices.size() if not source_indices.is_empty() else source_vertices.size()
+			var crt_valid_triangles := 0
+			var crt_normal_triangles := 0
+			var crt_bounds_triangles := 0
+			var crt_bounds_min := Vector3(INF, INF, INF)
+			var crt_bounds_max := Vector3(-INF, -INF, -INF)
 			for triangle_start in range(0, triangle_limit - 2, 3):
 				var index_a := source_indices[triangle_start] if not source_indices.is_empty() else triangle_start
 				var index_b := source_indices[triangle_start + 1] if not source_indices.is_empty() else triangle_start + 1
@@ -323,15 +333,21 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
 				if face_cross.length_squared() < 0.0000001:
 					continue
+				crt_valid_triangles += 1
 				var face_normal := face_cross.normalized()
 				if absf(face_normal.z) < 0.78:
 					continue
+				crt_normal_triangles += 1
 				var center := (vertex_a + vertex_b + vertex_c) / 3.0
 				# Measured from the exact committed computer_set.glb source bounds.
 				if center.x < -0.275 or center.x > 0.025:
 					continue
 				if center.y < 0.245 or center.y > 0.475 or center.z < 0.06:
 					continue
+				crt_bounds_triangles += 1
+				for point in [vertex_a, vertex_b, vertex_c]:
+					crt_bounds_min = crt_bounds_min.min(point)
+					crt_bounds_max = crt_bounds_max.max(point)
 
 				var outward_normal := face_normal
 				if face_normal.z >= 0.0:
@@ -362,6 +378,7 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				screen_normals = negative_normals
 				screen_uvs = negative_uvs
 				selected_triangle_count = negative_triangle_count
+			print("CRT_SCAN surface_summary valid=%d normal=%d bounds=%d selected=%d bounds_min=%s bounds_max=%s" % [crt_valid_triangles, crt_normal_triangles, crt_bounds_triangles, selected_triangle_count, crt_bounds_min, crt_bounds_max])
 			if selected_triangle_count == 0:
 				continue
 
