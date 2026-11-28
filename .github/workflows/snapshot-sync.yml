@@ -124,3 +124,5 @@ jobs:
 # Debug refresh: capture exact computer-area ray hits and blocker state in Godot smoke test.
 
 # Collision diagnostic follow-up: exclude all desk and chair child collision RIDs for computer sightline checks.
+
+# Blocker diagnostic: print the exact collision node intercepting the computer visibility ray.
