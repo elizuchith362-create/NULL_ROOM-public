@@ -11,6 +11,7 @@ on:
       # The source-ref input defaults to the active 3D development branch.
       # Refresh after the responsive computer desktop and Godot runtime smoke-test updates.
 # Snapshot refresh: validate the complete computer sit-down, settings and stand-up interaction.
+# Touch regression refresh: isolate joystick input and exercise the computer interaction ray/button path.
       - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
