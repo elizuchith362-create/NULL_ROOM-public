@@ -1349,8 +1349,17 @@ func _open_computer_terminal() -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 		return
 
-	var layer := get_node("InteractionUI") as CanvasLayer
+	var layer := get_node_or_null("InteractionUI") as CanvasLayer
+	if layer == null:
+		push_warning("Computer terminal could not open because InteractionUI is missing.")
+		return
+
 	var viewport_size := get_viewport().get_visible_rect().size
+	var compact_layout := viewport_size.x < 560.0 or viewport_size.y < 420.0
+	var title_font_size := 14 if compact_layout else 17
+	var body_font_size := 13 if compact_layout else 15
+	var page_spacing := 10 if compact_layout else 14
+
 	computer_panel = PanelContainer.new()
 	computer_panel.name = "ComputerTerminal"
 	computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
@@ -1361,87 +1370,137 @@ func _open_computer_terminal() -> void:
 	computer_panel.visible = true
 	computer_panel.mouse_filter = Control.MOUSE_FILTER_STOP
 	_set_computer_screen_power(true)
+
 	var desktop_style := StyleBoxFlat.new()
 	desktop_style.bg_color = Color(0.025, 0.045, 0.058, 0.98)
 	desktop_style.border_color = Color(0.24, 0.48, 0.53, 0.95)
 	desktop_style.set_border_width_all(2)
 	desktop_style.set_corner_radius_all(8)
-	desktop_style.content_margin_left = 22.0
-	desktop_style.content_margin_right = 22.0
-	desktop_style.content_margin_top = 18.0
-	desktop_style.content_margin_bottom = 18.0
+	desktop_style.content_margin_left = 14.0 if compact_layout else 22.0
+	desktop_style.content_margin_right = 14.0 if compact_layout else 22.0
+	desktop_style.content_margin_top = 12.0 if compact_layout else 18.0
+	desktop_style.content_margin_bottom = 12.0 if compact_layout else 18.0
 	computer_panel.add_theme_stylebox_override("panel", desktop_style)
 	layer.add_child(computer_panel)
 
 	var desktop := VBoxContainer.new()
-	desktop.add_theme_constant_override("separation", 14)
+	desktop.add_theme_constant_override("separation", page_spacing)
 	computer_panel.add_child(desktop)
 
+	# Keep the title bar compact enough for narrow phones while retaining the
+	# same status information on desktop and tablet layouts.
 	var title_bar := HBoxContainer.new()
-	title_bar.add_theme_constant_override("separation", 12)
+	title_bar.add_theme_constant_override("separation", 8)
 	desktop.add_child(title_bar)
+
 	var system_mark := Label.new()
 	system_mark.text = "NR"
-	system_mark.add_theme_font_size_override("font_size", 22)
+	system_mark.add_theme_font_size_override("font_size", 19 if not compact_layout else 16)
 	system_mark.add_theme_color_override("font_color", Color(0.42, 0.86, 0.88))
 	title_bar.add_child(system_mark)
+
 	var heading := Label.new()
 	heading.text = "NULL ROOM  /  PERSONAL COMPUTER"
 	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_theme_font_size_override("font_size", 17)
+	heading.add_theme_font_size_override("font_size", title_font_size)
 	heading.add_theme_color_override("font_color", Color(0.88, 0.93, 0.91))
 	title_bar.add_child(heading)
+
 	var power_state := Label.new()
 	power_state.text = "● ONLINE"
+	power_state.add_theme_font_size_override("font_size", 11 if compact_layout else 13)
 	power_state.add_theme_color_override("font_color", Color(0.45, 0.86, 0.65))
 	title_bar.add_child(power_state)
 
-	var separator := HSeparator.new()
-	desktop.add_child(separator)
+	desktop.add_child(HSeparator.new())
 
-	var workspace := HBoxContainer.new()
-	workspace.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	workspace.add_theme_constant_override("separation", 16)
-	desktop.add_child(workspace)
+	# TabContainer replaces the old decorative, non-interactive sidebar.
+	# Its pages naturally use the available width, including portrait phones.
+	var tabs := TabContainer.new()
+	tabs.name = "ComputerDesktopTabs"
+	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.add_theme_font_size_override("font_size", 12 if compact_layout else 14)
+	desktop.add_child(tabs)
 
-	var sidebar := PanelContainer.new()
-	sidebar.custom_minimum_size.x = clampf(viewport_size.x * 0.22, 112.0, 220.0)
-	var sidebar_style := StyleBoxFlat.new()
-	sidebar_style.bg_color = Color(0.045, 0.075, 0.088, 0.95)
-	sidebar_style.set_corner_radius_all(6)
-	sidebar.add_theme_stylebox_override("panel", sidebar_style)
-	workspace.add_child(sidebar)
-	var sidebar_column := VBoxContainer.new()
-	sidebar_column.add_theme_constant_override("separation", 12)
-	sidebar.add_child(sidebar_column)
-	var sidebar_title := Label.new()
-	sidebar_title.text = "WORKSPACE"
-	sidebar_title.add_theme_font_size_override("font_size", 12)
-	sidebar_title.add_theme_color_override("font_color", Color(0.48, 0.72, 0.75))
-	sidebar_column.add_child(sidebar_title)
-	for item_text in ["▣  桌面", "▤  游戏库", "⚙  设置"]:
-		var item := Label.new()
-		item.text = item_text
-		item.add_theme_font_size_override("font_size", 15)
-		item.add_theme_color_override("font_color", Color(0.78, 0.85, 0.84))
-		sidebar_column.add_child(item)
-
-	var content := VBoxContainer.new()
-	content.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	content.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	content.add_theme_constant_override("separation", 12)
-	workspace.add_child(content)
+	# HOME / DESKTOP
+	var home_page := VBoxContainer.new()
+	home_page.name = "HomeTab"
+	home_page.add_theme_constant_override("separation", page_spacing)
+	tabs.add_child(home_page)
+	tabs.set_tab_title(tabs.get_tab_count() - 1, "桌面")
 
 	var welcome := Label.new()
 	welcome.text = "欢迎回来。"
-	welcome.add_theme_font_size_override("font_size", 25)
+	welcome.add_theme_font_size_override("font_size", 23 if not compact_layout else 19)
 	welcome.add_theme_color_override("font_color", Color(0.91, 0.95, 0.92))
-	content.add_child(welcome)
-	var description := Label.new()
-	description.text = "本地应用程序  /  已检测到 DARK RUINS"
-	description.add_theme_font_size_override("font_size", 14)
-	description.add_theme_color_override("font_color", Color(0.58, 0.72, 0.73))
-	content.add_child(description)
+	home_page.add_child(welcome)
+
+	var home_description := Label.new()
+	home_description.text = "NULL ROOM 工作站  /  本地应用程序"
+	home_description.add_theme_font_size_override("font_size", body_font_size)
+	home_description.add_theme_color_override("font_color", Color(0.58, 0.72, 0.73))
+	home_page.add_child(home_description)
+
+	var recent_card := PanelContainer.new()
+	recent_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	var recent_style := StyleBoxFlat.new()
+	recent_style.bg_color = Color(0.055, 0.09, 0.105, 0.98)
+	recent_style.border_color = Color(0.16, 0.32, 0.36, 0.9)
+	recent_style.set_border_width_all(1)
+	recent_style.set_corner_radius_all(7)
+	recent_style.content_margin_left = 14.0
+	recent_style.content_margin_right = 14.0
+	recent_style.content_margin_top = 12.0
+	recent_style.content_margin_bottom = 12.0
+	recent_card.add_theme_stylebox_override("panel", recent_style)
+	home_page.add_child(recent_card)
+
+	var recent_content := VBoxContainer.new()
+	recent_content.add_theme_constant_override("separation", 9)
+	recent_card.add_child(recent_content)
+
+	var recent_heading := Label.new()
+	recent_heading.text = "最近使用"
+	recent_heading.add_theme_font_size_override("font_size", 12)
+	recent_heading.add_theme_color_override("font_color", Color(0.48, 0.72, 0.75))
+	recent_content.add_child(recent_heading)
+
+	var recent_game_title := Label.new()
+	recent_game_title.text = "DARK RUINS"
+	recent_game_title.add_theme_font_size_override("font_size", 21 if not compact_layout else 18)
+	recent_game_title.add_theme_color_override("font_color", Color(0.9, 0.86, 0.75))
+	recent_content.add_child(recent_game_title)
+
+	var recent_game_details := Label.new()
+	recent_game_details.text = "NULL ROOM 游戏库中的主游戏。保存进度由原游戏统一管理。"
+	recent_game_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	recent_game_details.add_theme_font_size_override("font_size", body_font_size)
+	recent_game_details.add_theme_color_override("font_color", Color(0.78, 0.84, 0.82))
+	recent_content.add_child(recent_game_details)
+
+	var open_library_button := Button.new()
+	open_library_button.name = "OpenLibraryButton"
+	open_library_button.text = "打开游戏库"
+	open_library_button.custom_minimum_size = Vector2(0, 42)
+	recent_content.add_child(open_library_button)
+	open_library_button.pressed.connect(_play_keyboard_tap)
+	open_library_button.pressed.connect(func() -> void:
+		tabs.current_tab = 1
+	)
+
+	# GAME LIBRARY
+	var library_page := VBoxContainer.new()
+	library_page.name = "LibraryTab"
+	library_page.add_theme_constant_override("separation", page_spacing)
+	tabs.add_child(library_page)
+	tabs.set_tab_title(tabs.get_tab_count() - 1, "游戏库")
+
+	var library_heading := Label.new()
+	library_heading.text = "游戏库"
+	library_heading.add_theme_font_size_override("font_size", 22 if not compact_layout else 19)
+	library_heading.add_theme_color_override("font_color", Color(0.91, 0.95, 0.92))
+	library_page.add_child(library_heading)
 
 	var game_card := PanelContainer.new()
 	game_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
@@ -1450,59 +1509,125 @@ func _open_computer_terminal() -> void:
 	card_style.border_color = Color(0.16, 0.32, 0.36, 0.9)
 	card_style.set_border_width_all(1)
 	card_style.set_corner_radius_all(8)
-	card_style.content_margin_left = 18.0
-	card_style.content_margin_right = 18.0
-	card_style.content_margin_top = 18.0
-	card_style.content_margin_bottom = 18.0
+	card_style.content_margin_left = 16.0
+	card_style.content_margin_right = 16.0
+	card_style.content_margin_top = 14.0
+	card_style.content_margin_bottom = 14.0
 	game_card.add_theme_stylebox_override("panel", card_style)
-	content.add_child(game_card)
+	library_page.add_child(game_card)
+
 	var game_info := VBoxContainer.new()
-	game_info.add_theme_constant_override("separation", 10)
+	game_info.add_theme_constant_override("separation", 9)
 	game_card.add_child(game_info)
+
 	var game_title := Label.new()
 	game_title.text = "DARK RUINS"
-	game_title.add_theme_font_size_override("font_size", 23)
+	game_title.add_theme_font_size_override("font_size", 23 if not compact_layout else 20)
 	game_title.add_theme_color_override("font_color", Color(0.9, 0.86, 0.75))
 	game_info.add_child(game_title)
+
 	var status := Label.new()
 	status.text = "已安装  ·  NULL ROOM 游戏库"
-	status.add_theme_font_size_override("font_size", 13)
+	status.add_theme_font_size_override("font_size", 12)
 	status.add_theme_color_override("font_color", Color(0.62, 0.75, 0.74))
 	game_info.add_child(status)
+
 	var details := Label.new()
-	details.text = "从这台电脑启动游戏。游戏运行时，卧室将暂时切换到游戏画面。"
+	details.text = "从这台电脑启动游戏。运行期间，卧室会暂时切换到游戏画面；返回时会保留当前电脑桌面和坐姿。"
 	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
 	details.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	details.add_theme_font_size_override("font_size", 15)
+	details.add_theme_font_size_override("font_size", body_font_size)
 	details.add_theme_color_override("font_color", Color(0.78, 0.84, 0.82))
 	game_info.add_child(details)
+
+	var bridge_enabled := _is_web_game_bridge_enabled()
+	var bridge_status := Label.new()
+	if bridge_enabled:
+		bridge_status.text = "连接状态：游戏窗口桥接已连接。"
+	elif OS.has_feature("web"):
+		bridge_status.text = "连接状态：当前网页尚未启用游戏窗口桥接。"
+	else:
+		bridge_status.text = "连接状态：当前运行环境不支持网页游戏窗口切换。"
+	bridge_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	bridge_status.add_theme_font_size_override("font_size", 12)
+	bridge_status.add_theme_color_override("font_color", Color(0.72, 0.78, 0.76))
+	game_info.add_child(bridge_status)
+
+	var start_button := Button.new()
+	start_button.name = "LaunchDarkRuinsButton"
+	start_button.text = "启动 DARK RUINS" if bridge_enabled else "游戏入口暂不可用"
+	start_button.disabled = not bridge_enabled
+	start_button.custom_minimum_size = Vector2(0, 46)
+	game_info.add_child(start_button)
+	start_button.pressed.connect(_play_keyboard_tap)
+	start_button.pressed.connect(_start_legacy_game)
+
+	# SYSTEM SETTINGS
+	var settings_page := VBoxContainer.new()
+	settings_page.name = "SettingsTab"
+	settings_page.add_theme_constant_override("separation", page_spacing)
+	tabs.add_child(settings_page)
+	tabs.set_tab_title(tabs.get_tab_count() - 1, "设置")
+
+	var settings_heading := Label.new()
+	settings_heading.text = "系统设置"
+	settings_heading.add_theme_font_size_override("font_size", 22 if not compact_layout else 19)
+	settings_heading.add_theme_color_override("font_color", Color(0.91, 0.95, 0.92))
+	settings_page.add_child(settings_heading)
+
+	var settings_description := Label.new()
+	settings_description.text = "这里的选项只影响 DARK RUINS 游戏内的移动控制，不会改变卧室中的行走方式。"
+	settings_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	settings_description.add_theme_font_size_override("font_size", body_font_size)
+	settings_description.add_theme_color_override("font_color", Color(0.72, 0.80, 0.78))
+	settings_page.add_child(settings_description)
+
+	var move_mode_status := Label.new()
+	move_mode_status.text = "当前游戏控制方式：" + ("虚拟摇杆" if _get_game_move_mode() == "joystick" else "十字键")
+	move_mode_status.add_theme_font_size_override("font_size", body_font_size)
+	move_mode_status.add_theme_color_override("font_color", Color(0.86, 0.91, 0.88))
+	settings_page.add_child(move_mode_status)
+
+	var move_mode_button := Button.new()
+	move_mode_button.name = "MoveModeButton"
+	move_mode_button.text = "切换游戏控制方式"
+	move_mode_button.custom_minimum_size = Vector2(0, 44)
+	settings_page.add_child(move_mode_button)
+	move_mode_button.pressed.connect(_play_keyboard_tap)
+	move_mode_button.pressed.connect(func() -> void:
+		_toggle_game_move_mode(move_mode_button)
+		move_mode_button.text = "切换游戏控制方式"
+		move_mode_status.text = "当前游戏控制方式：" + ("虚拟摇杆" if _get_game_move_mode() == "joystick" else "十字键")
+	)
+
+	var settings_note := Label.new()
+	settings_note.text = "设置会保存在当前设备中。"
+	settings_note.add_theme_font_size_override("font_size", 12)
+	settings_note.add_theme_color_override("font_color", Color(0.52, 0.65, 0.66))
+	settings_page.add_child(settings_note)
+
+	desktop.add_child(HSeparator.new())
 
 	var footer := HBoxContainer.new()
 	footer.add_theme_constant_override("separation", 10)
 	desktop.add_child(footer)
-	var move_mode_button := Button.new()
-	move_mode_button.text = _game_move_mode_label()
-	move_mode_button.custom_minimum_size = Vector2(0, 44)
-	footer.add_child(move_mode_button)
-	move_mode_button.pressed.connect(_play_keyboard_tap)
-	move_mode_button.pressed.connect(_toggle_game_move_mode.bind(move_mode_button))
-	var spacer := Control.new()
-	spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer.add_child(spacer)
-	var start_button := Button.new()
-	start_button.text = "启动 DARK RUINS" if _is_web_game_bridge_enabled() else "游戏入口尚未接通"
-	start_button.disabled = not _is_web_game_bridge_enabled()
-	start_button.custom_minimum_size = Vector2(180, 48)
-	footer.add_child(start_button)
-	start_button.pressed.connect(_play_keyboard_tap)
-	start_button.pressed.connect(_start_legacy_game)
+
+	var footer_note := Label.new()
+	footer_note.text = "ESC 关闭电脑" if not OS.has_feature("mobile") else "关闭电脑以离开座位"
+	footer_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_note.add_theme_font_size_override("font_size", 11 if compact_layout else 12)
+	footer_note.add_theme_color_override("font_color", Color(0.55, 0.68, 0.68))
+	footer.add_child(footer_note)
+
 	var close_button := Button.new()
-	close_button.text = "关闭电脑"
-	close_button.custom_minimum_size = Vector2(110, 48)
+	close_button.name = "ShutdownComputerButton"
+	close_button.text = "关机并起身"
+	close_button.custom_minimum_size = Vector2(128 if compact_layout else 150, 44)
 	footer.add_child(close_button)
 	close_button.pressed.connect(_play_keyboard_tap)
 	close_button.pressed.connect(_close_computer_terminal)
 
+	tabs.current_tab = 0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 func _legacy_story_flag(flag_name: String) -> bool:

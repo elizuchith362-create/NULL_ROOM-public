@@ -1017,3 +1017,57 @@ test('Godot computer launch synchronizes the legacy room game state before its n
   expect(host).toContain("frame.style.display = 'block';");
   expect(host).toContain("legacyGame.style.display = 'none';");
 });
+
+test('Godot computer desktop has responsive interactive tabs and keeps game launch behind the host bridge', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const open = script.slice(
+    script.indexOf('func _open_computer_terminal()'),
+    script.indexOf('func _legacy_story_flag(')
+  );
+  const close = script.slice(
+    script.indexOf('func _close_computer_terminal()'),
+    script.indexOf('func _build_mobile_controls()')
+  );
+  const seat = script.slice(
+    script.indexOf('func _sit_at_computer_chair()'),
+    script.indexOf('func _stand_from_computer_chair()')
+  );
+
+  expect(open).toContain('var compact_layout := viewport_size.x < 560.0 or viewport_size.y < 420.0');
+  expect(open).toContain('var tabs := TabContainer.new()');
+  expect(open).toContain('tabs.name = "ComputerDesktopTabs"');
+  expect(open).toContain('tabs.set_tab_title(tabs.get_tab_count() - 1, "桌面")');
+  expect(open).toContain('tabs.set_tab_title(tabs.get_tab_count() - 1, "游戏库")');
+  expect(open).toContain('tabs.set_tab_title(tabs.get_tab_count() - 1, "设置")');
+  expect(open).toContain('tabs.current_tab = 1');
+  expect(open).toContain('start_button.disabled = not bridge_enabled');
+  expect(open).toContain('bridge_status.text = "连接状态：当前网页尚未启用游戏窗口桥接。"');
+  expect(open).toContain('_toggle_game_move_mode(move_mode_button)');
+  expect(open).toContain('close_button.pressed.connect(_close_computer_terminal)');
+  expect(open).not.toContain('for item_text in ["▣  桌面", "▤  游戏库", "⚙  设置"]');
+
+  expect(seat).toContain('tween_property(player, "global_position"');
+  expect(seat).toContain('player_is_seated_at_computer = true');
+  expect(seat).toContain('computer_requested.emit()');
+  expect(close).toContain('_set_computer_screen_power(false)');
+  expect(close).toContain('computer_panel.visible = false');
+  expect(close).toContain('_stand_from_computer_chair()');
+});
+
+test('Godot headless smoke test instantiates and exercises the computer desktop UI', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/crt_screen_smoke.gd'), 'utf8');
+
+  expect(script).toContain('open_library_button.name = "OpenLibraryButton"');
+  expect(script).toContain('start_button.name = "LaunchDarkRuinsButton"');
+  expect(script).toContain('move_mode_button.name = "MoveModeButton"');
+  expect(script).toContain('close_button.name = "ShutdownComputerButton"');
+
+  expect(smoke).toContain('world.call("_open_computer_terminal")');
+  expect(smoke).toContain('tabs.get_tab_count() != 3');
+  expect(smoke).toContain('tabs.get_tab_title(0) != "桌面"');
+  expect(smoke).toContain('open_library_button.pressed.emit()');
+  expect(smoke).toContain('launch_button.disabled');
+  expect(smoke).toContain('shutdown_button.pressed.emit()');
+  expect(smoke).toContain('terminal.visible or bool(world.get("computer_screen_is_on"))');
+});

@@ -125,7 +125,57 @@ func _run_crt_screen_smoke_test() -> void:
 	if not is_equal_approx(unpowered_value, 0.0) or not is_equal_approx(screen_light.light_energy, 0.0) or bool(world.get("computer_screen_is_on")):
 		_fail("Immediate CRT power-off did not disable both the shader and screen light")
 		return
-	print("CRT smoke test passed: %d triangles, %d vertices, UVs/normals present, power on/off verified." % [EXPECTED_SCREEN_TRIANGLES, vertices.size()])
+
+	# Instantiate and inspect the real in-game computer desktop, not just its source text.
+	world.call("_open_computer_terminal")
+	await process_frame
+	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
+	if terminal == null or not terminal.visible:
+		_fail("Computer terminal panel did not open")
+		return
+
+	var tabs := _find_named_node(terminal, "ComputerDesktopTabs") as TabContainer
+	if tabs == null or tabs.get_tab_count() != 3:
+		_fail("Computer desktop should create exactly three interactive tabs")
+		return
+	if tabs.get_tab_title(0) != "桌面" or tabs.get_tab_title(1) != "游戏库" or tabs.get_tab_title(2) != "设置":
+		_fail("Computer desktop tab titles are incorrect")
+		return
+
+	var open_library_button := _find_named_node(tabs, "OpenLibraryButton") as Button
+	if open_library_button == null:
+		_fail("Computer desktop is missing its Open Library button")
+		return
+	open_library_button.pressed.emit()
+	if tabs.current_tab != 1:
+		_fail("Open Library button did not switch to the game library tab")
+		return
+
+	var launch_button := _find_named_node(tabs, "LaunchDarkRuinsButton") as Button
+	if launch_button == null:
+		_fail("Computer game library is missing its launch button")
+		return
+	if not OS.has_feature("web") and not launch_button.disabled:
+		_fail("DARK RUINS launch must remain disabled outside the connected Web host")
+		return
+	var move_mode_button := _find_named_node(tabs, "MoveModeButton") as Button
+	if move_mode_button == null:
+		_fail("Computer settings tab is missing its movement-mode control")
+		return
+	var shutdown_button := _find_named_node(terminal, "ShutdownComputerButton") as Button
+	if shutdown_button == null:
+		_fail("Computer desktop is missing its shutdown-and-stand control")
+		return
+
+	shutdown_button.pressed.emit()
+	await process_frame
+	if terminal.visible or bool(world.get("computer_screen_is_on")):
+		_fail("Shutdown button did not close the desktop and switch off the CRT state")
+		return
+
+	print("Computer desktop smoke test passed: 3 tabs, library navigation, guarded launch and shutdown.")
+
+	print("CRT + computer UI smoke test passed: %d triangles, %d vertices, UVs/normals present, power on/off verified." % [EXPECTED_SCREEN_TRIANGLES, vertices.size()])
 	quit(0)
 
 
