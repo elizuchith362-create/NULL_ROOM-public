@@ -1085,6 +1085,11 @@ test('Godot mobile touch input keeps joystick movement separate from camera look
   expect(script).toContain('if mobile_controls_active and (event is InputEventMouseButton or event is InputEventMouseMotion):');
   expect(script).toContain('func _handle_mobile_screen_touch(event: InputEventScreenTouch)');
   expect(script).toContain('func _handle_mobile_screen_drag(event: InputEventScreenDrag)');
+  expect(script).toContain('func _register_interaction_groups() -> void:');
+  expect(script).toContain('area.add_to_group(expected_group)');
+  expect(script).toContain('_register_interaction_groups()');
+  expect(smoke).toContain('Computer interaction Area3D was not registered in the runtime interaction group');
+  expect(smoke).toContain('required_interaction_groups');
   expect(script).toContain('if event.index == joystick_touch_index:');
   expect(script).toContain('if event.index == look_touch_index and not _is_modal_open():');
   expect(script).toContain('func _append_collision_rids_recursive(node: Node, exclusions: Array[RID])');

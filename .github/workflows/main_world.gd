@@ -589,6 +589,7 @@ func _ready() -> void:
 	_setup_imported_desk_chair_set_visual()
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
+	_register_interaction_groups()
 	_set_computer_screen_power(false, false)
 	head.rotation.x = pitch
 	safe_spawn_position = player.global_position
@@ -604,6 +605,33 @@ func _ready() -> void:
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = 6.0
 	_notify_web_host("world-ready")
+
+func _register_interaction_groups() -> void:
+	# Keep interaction areas usable even if a scene import or generated scene
+	# variation drops serialized Node groups during runtime instantiation.
+	var group_by_area_name := {
+		"DoorInteraction": "door_interaction",
+		"ComputerInteraction": "computer_interaction",
+		"WardrobeInteraction": "wardrobe_interaction",
+		"MirrorInteraction": "mirror_interaction",
+		"ClockInteraction": "clock_interaction",
+		"BookshelfInteraction": "bookshelf_interaction",
+		"WindowInteraction": "window_interaction",
+		"NightstandInteraction": "nightstand_interaction",
+		"DeskInteraction": "desk_interaction",
+		"BedInteraction": "bed_interaction",
+		"LampInteraction": "lamp_interaction"
+	}
+	for area_node in find_children("*", "Area3D", true, false):
+		var area := area_node as Area3D
+		if area == null:
+			continue
+		var expected_group: String = group_by_area_name.get(str(area.name), "")
+		if expected_group.is_empty():
+			continue
+		if not area.is_in_group(expected_group):
+			area.add_to_group(expected_group)
+
 
 func _should_build_mobile_controls() -> bool:
 	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():

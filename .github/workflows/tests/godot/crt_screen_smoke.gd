@@ -204,6 +204,27 @@ func _run_crt_screen_smoke_test() -> void:
 	await physics_frame
 	var runtime_group_state := computer_target.get_groups()
 	print("COMPUTER_NODE_GROUP_DEBUG groups=", runtime_group_state, " in_group=", computer_target.is_in_group("computer_interaction"), " is_interaction_target=", bool(world.call("_is_interaction_target", computer_target)))
+	if not computer_target.is_in_group("computer_interaction") or not bool(world.call("_is_interaction_target", computer_target)):
+		_fail("Computer interaction Area3D was not registered in the runtime interaction group")
+		return
+	var required_interaction_groups := {
+		"DoorInteraction": "door_interaction",
+		"ComputerInteraction": "computer_interaction",
+		"WardrobeInteraction": "wardrobe_interaction",
+		"MirrorInteraction": "mirror_interaction",
+		"ClockInteraction": "clock_interaction",
+		"BookshelfInteraction": "bookshelf_interaction",
+		"WindowInteraction": "window_interaction",
+		"NightstandInteraction": "nightstand_interaction",
+		"DeskInteraction": "desk_interaction",
+		"BedInteraction": "bed_interaction",
+		"LampInteraction": "lamp_interaction"
+	}
+	for area_name in required_interaction_groups:
+		var area := world.find_child(area_name, true, false) as Area3D
+		if area == null or not area.is_in_group(required_interaction_groups[area_name]):
+			_fail("Interaction Area3D %s is missing its runtime group" % area_name)
+			return
 	var resolved_target := world.call("_get_look_target") as Node3D
 	if resolved_target != computer_target:
 		var camera_origin: Vector3 = camera_for_touch_test.global_position
