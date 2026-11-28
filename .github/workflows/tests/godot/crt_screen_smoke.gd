@@ -126,9 +126,13 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Immediate CRT power-off did not disable both the shader and screen light")
 		return
 
-	# Instantiate and inspect the real in-game computer desktop, not just its source text.
-	world.call("_open_computer_terminal")
-	await process_frame
+	# Exercise the real chair interaction. The desktop should open only after the
+	# seated transition completes, just as it does during normal gameplay.
+	world.call("_sit_at_computer_chair")
+	await create_timer(0.85).timeout
+	if not bool(world.get("player_is_seated_at_computer")):
+		_fail("Computer interaction did not complete the seated transition")
+		return
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
 	if terminal == null or not terminal.visible:
 		_fail("Computer terminal panel did not open")
@@ -162,6 +166,16 @@ func _run_crt_screen_smoke_test() -> void:
 	if move_mode_button == null:
 		_fail("Computer settings tab is missing its movement-mode control")
 		return
+	var original_move_mode := str(world.call("_get_game_move_mode"))
+	move_mode_button.pressed.emit()
+	var toggled_move_mode := str(world.call("_get_game_move_mode"))
+	if toggled_move_mode == original_move_mode:
+		_fail("Computer settings button did not change the saved game movement mode")
+		return
+	move_mode_button.pressed.emit()
+	if str(world.call("_get_game_move_mode")) != original_move_mode:
+		_fail("Computer settings button did not restore the original game movement mode")
+		return
 	var shutdown_button := _find_named_node(terminal, "ShutdownComputerButton") as Button
 	if shutdown_button == null:
 		_fail("Computer desktop is missing its shutdown-and-stand control")
@@ -172,8 +186,15 @@ func _run_crt_screen_smoke_test() -> void:
 	if terminal.visible or bool(world.get("computer_screen_is_on")):
 		_fail("Shutdown button did not close the desktop and switch off the CRT state")
 		return
+	if not bool(world.get("player_is_seated_at_computer")) or not bool(world.get("computer_transition_active")):
+		_fail("Shutdown button did not begin the seated-to-standing transition")
+		return
+	await create_timer(0.85).timeout
+	if bool(world.get("player_is_seated_at_computer")) or bool(world.get("computer_transition_active")):
+		_fail("Shutdown button did not complete the standing transition")
+		return
 
-	print("Computer desktop smoke test passed: 3 tabs, library navigation, guarded launch and shutdown.")
+	print("Computer desktop smoke test passed: seat transition, 3 tabs, library navigation, settings toggle, guarded launch and stand-up.")
 
 	print("CRT + computer UI smoke test passed: %d triangles, %d vertices, UVs/normals present, power on/off verified." % [EXPECTED_SCREEN_TRIANGLES, vertices.size()])
 	quit(0)

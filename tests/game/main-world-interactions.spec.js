@@ -1063,11 +1063,15 @@ test('Godot headless smoke test instantiates and exercises the computer desktop 
   expect(script).toContain('move_mode_button.name = "MoveModeButton"');
   expect(script).toContain('close_button.name = "ShutdownComputerButton"');
 
-  expect(smoke).toContain('world.call("_open_computer_terminal")');
+  expect(smoke).toContain('world.call("_sit_at_computer_chair")');
+  expect(smoke).toContain('player_is_seated_at_computer');
   expect(smoke).toContain('tabs.get_tab_count() != 3');
   expect(smoke).toContain('tabs.get_tab_title(0) != "桌面"');
   expect(smoke).toContain('open_library_button.pressed.emit()');
   expect(smoke).toContain('launch_button.disabled');
+  expect(smoke).toContain('move_mode_button.pressed.emit()');
+  expect(smoke).toContain('toggled_move_mode == original_move_mode');
   expect(smoke).toContain('shutdown_button.pressed.emit()');
   expect(smoke).toContain('terminal.visible or bool(world.get("computer_screen_is_on"))');
+  expect(smoke).toContain('computer_transition_active');
 });
