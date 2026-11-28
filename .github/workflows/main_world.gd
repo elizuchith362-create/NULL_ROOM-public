@@ -1002,7 +1002,7 @@ func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 	return computer_target
 
 
-func _find_interaction_target(collider: Object):
+func _find_interaction_target(collider: Object) -> Node3D:
 	if not collider is Node3D:
 		return null
 	var node := collider as Node3D
