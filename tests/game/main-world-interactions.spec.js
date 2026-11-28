@@ -1075,3 +1075,21 @@ test('Godot headless smoke test instantiates and exercises the computer desktop 
   expect(smoke).toContain('terminal.visible or bool(world.get("computer_screen_is_on"))');
   expect(smoke).toContain('computer_transition_active');
 });
+
+
+test('Godot mobile touch input keeps joystick movement separate from camera look', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/crt_screen_smoke.gd'), 'utf8');
+
+  expect(script).toContain('mobile_controls_active = _should_build_mobile_controls()');
+  expect(script).toContain('if mobile_controls_active and (event is InputEventMouseButton or event is InputEventMouseMotion):');
+  expect(script).toContain('func _handle_mobile_screen_touch(event: InputEventScreenTouch)');
+  expect(script).toContain('func _handle_mobile_screen_drag(event: InputEventScreenDrag)');
+  expect(script).toContain('if event.index == joystick_touch_index:');
+  expect(script).toContain('if event.index == look_touch_index and not _is_modal_open():');
+  expect(smoke).toContain('Dragging the virtual joystick did not produce movement input');
+  expect(smoke).toContain('Joystick drag or its emulated mouse event rotated the camera');
+  expect(smoke).toContain('Right-side look gesture did not rotate the camera');
+  expect(smoke).toContain('Center reticle could not resolve the computer interaction target');
+  expect(smoke).toContain('Tapping the contextual mobile button did not complete the seated transition');
+});

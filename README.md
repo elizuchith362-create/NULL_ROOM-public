@@ -4,7 +4,7 @@ This repository is a clean public snapshot of the active NULL_ROOM 3D developmen
 
 - Source repository: the private `NULL_ROOM` repository
 - Source branch: `feature/bedroom-visual-detail-pass`
-- Source revision: 098a7070a408ce2a083074520c656b62440c50df
+- Source revision: c41c70a74ffa6f8577715f81d718ffdb5cbf1c58
 - Snapshot date: 2026-11-28
 - Project directory: `.github/workflows/`
 - Engine used by CI: Godot 4.7.2

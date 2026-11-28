@@ -77,6 +77,7 @@ var pre_computer_seat_head_position := Vector3.ZERO
 var pre_computer_seat_pitch := 0.0
 var joystick_touch_index := -1
 var look_touch_index := -1
+var mobile_controls_active := false
 var joystick_base: Panel
 var joystick_knob: Panel
 var interaction_button: Button
@@ -594,7 +595,8 @@ func _ready() -> void:
 	_ensure_input_actions()
 	_build_hud()
 	_init_room_audio()
-	if _should_build_mobile_controls():
+	mobile_controls_active = _should_build_mobile_controls()
+	if mobile_controls_active:
 		_build_mobile_controls()
 	computer_requested.connect(_open_computer_terminal)
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
@@ -741,12 +743,18 @@ func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 		interaction_hint_tween.tween_property(interaction_button, "scale", Vector2.ONE, 0.24)
 
 func _unhandled_input(event: InputEvent) -> void:
+	# Mobile browsers may synthesize mouse events for the same finger gesture.
+	# The joystick/look split below is authoritative on touch devices; accepting
+	# the synthetic mouse stream as well makes a joystick drag rotate the camera.
+	if mobile_controls_active and (event is InputEventMouseButton or event is InputEventMouseMotion):
+		return
+
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and _is_modal_open():
 		if inspection_panel != null and inspection_panel.visible:
 			_close_inspection_panel()
 		if computer_panel != null and computer_panel.visible:
 			_close_computer_terminal()
-		if not OS.has_feature("mobile"):
+		if not OS.has_feature("mobile") and not mobile_controls_active:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return
 	if event is InputEventMouseButton and event.pressed and Input.mouse_mode == Input.MOUSE_MODE_VISIBLE:
@@ -760,27 +768,43 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 	if event is InputEventMouseMotion and Input.mouse_mode == Input.MOUSE_MODE_CAPTURED:
 		_rotate_view(event.relative * mouse_sensitivity)
-	elif event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
+		return
+	if event is InputEventKey and event.pressed and event.keycode == KEY_ESCAPE:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	elif event is InputEventScreenTouch:
-		if event.pressed:
-			if joystick_base != null and joystick_base.get_global_rect().has_point(event.position):
+		return
+	if event is InputEventScreenTouch:
+		_handle_mobile_screen_touch(event)
+		return
+	if event is InputEventScreenDrag:
+		_handle_mobile_screen_drag(event)
+		return
+
+func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
+	if event.pressed:
+		if _is_modal_open() or _is_over_interaction_button(event.position):
+			return
+		if joystick_base != null and joystick_base.get_global_rect().has_point(event.position):
+			if joystick_touch_index == -1:
 				joystick_touch_index = event.index
 				_update_virtual_joystick(event.position)
-			elif not _is_over_interaction_button(event.position) and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
-				look_touch_index = event.index
-		else:
-			if event.index == joystick_touch_index:
-				joystick_touch_index = -1
-				touch_move = Vector2.ZERO
-				_reset_virtual_joystick()
-			if event.index == look_touch_index:
-				look_touch_index = -1
-	elif event is InputEventScreenDrag:
-		if event.index == joystick_touch_index:
-			_update_virtual_joystick(event.position)
-		elif event.index == look_touch_index:
-			_rotate_view(event.relative * touch_sensitivity)
+			return
+		if look_touch_index == -1 and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
+			look_touch_index = event.index
+		return
+
+	if event.index == joystick_touch_index:
+		joystick_touch_index = -1
+		touch_move = Vector2.ZERO
+		_reset_virtual_joystick()
+	if event.index == look_touch_index:
+		look_touch_index = -1
+
+func _handle_mobile_screen_drag(event: InputEventScreenDrag) -> void:
+	if event.index == joystick_touch_index:
+		_update_virtual_joystick(event.position)
+		return
+	if event.index == look_touch_index and not _is_modal_open():
+		_rotate_view(event.relative * touch_sensitivity)
 
 func _rotate_view(delta: Vector2) -> void:
 	player.rotate_y(-delta.x)
@@ -1175,7 +1199,7 @@ func _close_inspection_panel() -> void:
 			inspection_panel.visible = false
 			inspection_panel.modulate.a = 1.0
 			inspection_panel.scale = Vector2.ONE
-		if not OS.has_feature("mobile"):
+		if not mobile_controls_active:
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)
 
@@ -1338,7 +1362,7 @@ func _stand_from_computer_chair() -> void:
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = false
 		computer_transition_active = false
-		if not OS.has_feature("mobile") and not _is_modal_open():
+		if not mobile_controls_active and not _is_modal_open():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)
 
@@ -1613,7 +1637,7 @@ func _open_computer_terminal() -> void:
 	desktop.add_child(footer)
 
 	var footer_note := Label.new()
-	footer_note.text = "ESC 关闭电脑" if not OS.has_feature("mobile") else "关闭电脑以离开座位"
+	footer_note.text = "ESC 关闭电脑" if not mobile_controls_active else "关闭电脑以离开座位"
 	footer_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	footer_note.add_theme_font_size_override("font_size", 11 if compact_layout else 12)
 	footer_note.add_theme_color_override("font_color", Color(0.55, 0.68, 0.68))
@@ -1694,7 +1718,7 @@ func _close_computer_terminal() -> void:
 		computer_panel.visible = false
 	if player_is_seated_at_computer:
 		_stand_from_computer_chair()
-	elif not OS.has_feature("mobile"):
+	elif not mobile_controls_active:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 func _build_mobile_controls() -> void:

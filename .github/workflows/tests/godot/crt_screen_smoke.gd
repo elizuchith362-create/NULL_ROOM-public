@@ -126,12 +126,96 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Immediate CRT power-off did not disable both the shader and screen light")
 		return
 
-	# Exercise the real chair interaction. The desktop should open only after the
-	# seated transition completes, just as it does during normal gameplay.
-	world.call("_sit_at_computer_chair")
+	# Simulate a mobile browser where touch input can also produce emulated mouse events.
+	# A joystick finger must move the player without changing the camera; a separate
+	# right-side finger is the only gesture allowed to rotate the view.
+	world.set("mobile_controls_active", true)
+	world.call("_build_mobile_controls")
+	await process_frame
+	var joystick_base := world.get_node_or_null("InteractionUI/VirtualJoystickBase") as Control
+	if joystick_base == null:
+		_fail("Mobile virtual joystick was not created")
+		return
+	var viewport_size := get_root().get_viewport().get_visible_rect().size
+	var joystick_center := joystick_base.global_position + joystick_base.size * 0.5
+	var player_for_touch_test := world.get_node("Player") as CharacterBody3D
+	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
+	var start_rotation: Vector3 = player_for_touch_test.global_rotation
+	var start_pitch := float(world.get("pitch"))
+	var joystick_down := InputEventScreenTouch.new()
+	joystick_down.index = 4
+	joystick_down.pressed = true
+	joystick_down.position = joystick_center
+	world.call("_unhandled_input", joystick_down)
+	var joystick_drag := InputEventScreenDrag.new()
+	joystick_drag.index = 4
+	joystick_drag.position = joystick_center + Vector2(45.0, -20.0)
+	joystick_drag.relative = Vector2(45.0, -20.0)
+	world.call("_unhandled_input", joystick_drag)
+	var joystick_move: Vector2 = world.get("touch_move")
+	if joystick_move.length() < 0.25:
+		_fail("Dragging the virtual joystick did not produce movement input")
+		return
+	var emulated_mouse_drag := InputEventMouseMotion.new()
+	emulated_mouse_drag.relative = Vector2(80.0, -30.0)
+	world.call("_unhandled_input", emulated_mouse_drag)
+	var player_after_joystick := player_for_touch_test
+	if not player_after_joystick.global_rotation.is_equal_approx(start_rotation) or not is_equal_approx(float(world.get("pitch")), start_pitch):
+		_fail("Joystick drag or its emulated mouse event rotated the camera")
+		return
+	var joystick_up := InputEventScreenTouch.new()
+	joystick_up.index = 4
+	joystick_up.pressed = false
+	joystick_up.position = joystick_drag.position
+	world.call("_unhandled_input", joystick_up)
+	if Vector2(world.get("touch_move")).length() > 0.01:
+		_fail("Releasing the joystick touch did not clear movement input")
+		return
+
+	var look_down := InputEventScreenTouch.new()
+	look_down.index = 9
+	look_down.pressed = true
+	look_down.position = Vector2(viewport_size.x * 0.82, viewport_size.y * 0.52)
+	world.call("_unhandled_input", look_down)
+	var look_drag := InputEventScreenDrag.new()
+	look_drag.index = 9
+	look_drag.position = look_down.position + Vector2(28.0, -14.0)
+	look_drag.relative = Vector2(28.0, -14.0)
+	world.call("_unhandled_input", look_drag)
+	if player_after_joystick.global_rotation.is_equal_approx(start_rotation) or is_equal_approx(float(world.get("pitch")), start_pitch):
+		_fail("Right-side look gesture did not rotate the camera")
+		return
+	var look_up := InputEventScreenTouch.new()
+	look_up.index = 9
+	look_up.pressed = false
+	look_up.position = look_drag.position
+	world.call("_unhandled_input", look_up)
+
+	# Test the actual raycast/button path from in front of the desk chair.
+	# The smoke test must not bypass _get_look_target() or call the seat function directly.
+	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as Node3D
+	var computer_target := world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
+	if chair == null or computer_target == null:
+		_fail("Desk chair or computer interaction Area3D is missing")
+		return
+	player_after_joystick.global_position = chair.global_position + Vector3(0.0, 0.0, 1.35)
+	player_after_joystick.velocity = Vector3.ZERO
+	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
+	await physics_frame
+	var resolved_target := world.call("_get_look_target") as Node3D
+	if resolved_target != computer_target:
+		_fail("Center reticle could not resolve the computer interaction target from the chair approach lane")
+		return
+	world.call("_process", 0.016)
+	await process_frame
+	var mobile_interaction_button := world.get_node_or_null("InteractionUI/InteractionButton") as Button
+	if mobile_interaction_button == null or not mobile_interaction_button.visible or mobile_interaction_button.disabled:
+		_fail("A valid computer target did not reveal the mobile interaction button")
+		return
+	mobile_interaction_button.pressed.emit()
 	await create_timer(0.85).timeout
 	if not bool(world.get("player_is_seated_at_computer")):
-		_fail("Computer interaction did not complete the seated transition")
+		_fail("Tapping the contextual mobile button did not complete the seated transition")
 		return
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
 	if terminal == null or not terminal.visible:
