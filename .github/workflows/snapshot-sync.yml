@@ -120,3 +120,5 @@ jobs:
 # Touch regression follow-up: run computer aim smoke test from floor-level approach position.
 
 # Computer interaction fix: exclude the desk-chair collider from the monitor visibility ray.
+
+# Debug refresh: capture exact computer-area ray hits and blocker state in Godot smoke test.
