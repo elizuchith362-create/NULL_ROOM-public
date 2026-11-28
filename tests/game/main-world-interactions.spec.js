@@ -1063,7 +1063,10 @@ test('Godot headless smoke test instantiates and exercises the computer desktop 
   expect(script).toContain('move_mode_button.name = "MoveModeButton"');
   expect(script).toContain('close_button.name = "ShutdownComputerButton"');
 
-  expect(smoke).toContain('world.call("_sit_at_computer_chair")');
+  expect(smoke).toContain('required_interaction_groups');
+  expect(smoke).toContain('computer_target.is_in_group("computer_interaction")');
+  expect(smoke).toContain('mobile_interaction_button.pressed.emit()');
+  expect(smoke).toContain('Tapping the contextual mobile button did not complete the seated transition');
   expect(smoke).toContain('player_is_seated_at_computer');
   expect(smoke).toContain('tabs.get_tab_count() != 3');
   expect(smoke).toContain('tabs.get_tab_title(0) != "桌面"');
