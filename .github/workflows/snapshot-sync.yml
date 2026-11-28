@@ -41,6 +41,7 @@ jobs:
           test -f .private-source/.github/workflows/project.godot
 
           source_sha="$(git -C .private-source rev-parse HEAD)"
+          export SOURCE_REVISION="$source_sha"
           echo "Source revision: $source_sha"
 
           rsync -a --delete \
@@ -53,9 +54,9 @@ jobs:
 
           rm -rf .private-source
           rm -rf .circleci
-          mkdir -p docs
 
           python3 - <<'PY'
+          import os
           from pathlib import Path
 
           workflow = Path(".github/workflows/game-tests.yml")
@@ -80,12 +81,11 @@ jobs:
 
           readme = Path("README.md")
           if readme.exists():
-              readme_text = readme.read_text(encoding="utf-8")
+              lines = readme.read_text(encoding="utf-8").splitlines()
               marker = "- Source revision: "
-              lines = readme_text.splitlines()
               for index, line in enumerate(lines):
                   if line.startswith(marker):
-                      lines[index] = marker + "${{ env.SOURCE_REVISION }}"
+                      lines[index] = marker + os.environ["SOURCE_REVISION"]
                       break
               readme.write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
