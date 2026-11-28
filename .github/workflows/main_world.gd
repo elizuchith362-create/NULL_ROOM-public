@@ -323,6 +323,19 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 			var crt_axis_z := 0
 			var crt_z_center_min := Vector3(INF, INF, INF)
 			var crt_z_center_max := Vector3(-INF, -INF, -INF)
+			var crt_x_range_count := 0
+			var crt_y_range_count := 0
+			var crt_z_range_count := 0
+			var crt_xy_range_count := 0
+			var crt_xz_range_count := 0
+			var crt_yz_range_count := 0
+			var crt_xyz_range_count := 0
+			var crt_xy_z_min := INF
+			var crt_xy_z_max := -INF
+			var crt_xz_y_min := INF
+			var crt_xz_y_max := -INF
+			var crt_yz_x_min := INF
+			var crt_yz_x_max := -INF
 			var crt_bounds_triangles := 0
 			var crt_bounds_min := Vector3(INF, INF, INF)
 			var crt_bounds_max := Vector3(-INF, -INF, -INF)
@@ -354,6 +367,29 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 					var raw_center := (vertex_a + vertex_b + vertex_c) / 3.0
 					crt_z_center_min = crt_z_center_min.min(raw_center)
 					crt_z_center_max = crt_z_center_max.max(raw_center)
+					var x_in_range := raw_center.x >= -0.275 and raw_center.x <= 0.025
+					var y_in_range := raw_center.y >= 0.245 and raw_center.y <= 0.475
+					var z_in_range := raw_center.z >= 0.06
+					if x_in_range:
+						crt_x_range_count += 1
+					if y_in_range:
+						crt_y_range_count += 1
+					if z_in_range:
+						crt_z_range_count += 1
+					if x_in_range and y_in_range:
+						crt_xy_range_count += 1
+						crt_xy_z_min = minf(crt_xy_z_min, raw_center.z)
+						crt_xy_z_max = maxf(crt_xy_z_max, raw_center.z)
+					if x_in_range and z_in_range:
+						crt_xz_range_count += 1
+						crt_xz_y_min = minf(crt_xz_y_min, raw_center.y)
+						crt_xz_y_max = maxf(crt_xz_y_max, raw_center.y)
+					if y_in_range and z_in_range:
+						crt_yz_range_count += 1
+						crt_yz_x_min = minf(crt_yz_x_min, raw_center.x)
+						crt_yz_x_max = maxf(crt_yz_x_max, raw_center.x)
+					if x_in_range and y_in_range and z_in_range:
+						crt_xyz_range_count += 1
 				if face_cross_length_squared < 0.0000001:
 					crt_small_area_triangles += 1
 					continue
@@ -401,7 +437,7 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				screen_normals = negative_normals
 				screen_uvs = negative_uvs
 				selected_triangle_count = negative_triangle_count
-			print("CRT_SCAN surface_summary nondegenerate=%d small_area=%d axis_counts=(%d,%d,%d) all_z_facing=%d z_center_min=%s z_center_max=%s old_valid=%d old_normal=%d bounds=%d selected=%d" % [crt_non_degenerate_triangles, crt_small_area_triangles, crt_axis_x, crt_axis_y, crt_axis_z, crt_all_z_facing, crt_z_center_min, crt_z_center_max, crt_valid_triangles, crt_normal_triangles, crt_bounds_triangles, selected_triangle_count])
+			print("CRT_SCAN surface_summary nondegenerate=%d small_area=%d axis_counts=(%d,%d,%d) z_facing=%d z_min=%s z_max=%s ranges=(x:%d y:%d z:%d xy:%d xz:%d yz:%d xyz:%d) xy_z=(%f,%f) xz_y=(%f,%f) yz_x=(%f,%f) old_valid=%d old_normal=%d selected=%d" % [crt_non_degenerate_triangles, crt_small_area_triangles, crt_axis_x, crt_axis_y, crt_axis_z, crt_all_z_facing, crt_z_center_min, crt_z_center_max, crt_x_range_count, crt_y_range_count, crt_z_range_count, crt_xy_range_count, crt_xz_range_count, crt_yz_range_count, crt_xyz_range_count, crt_xy_z_min, crt_xy_z_max, crt_xz_y_min, crt_xz_y_max, crt_yz_x_min, crt_yz_x_max, crt_valid_triangles, crt_normal_triangles, selected_triangle_count])
 			if selected_triangle_count == 0:
 				continue
 
