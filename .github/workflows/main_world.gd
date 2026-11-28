@@ -933,18 +933,28 @@ func _is_interaction_target(node: Node) -> bool:
 	return node.is_in_group("computer_interaction") or node.is_in_group("door_interaction") or node.is_in_group("lamp_interaction") or node.is_in_group("wardrobe_interaction") or node.is_in_group("mirror_interaction") or node.is_in_group("clock_interaction") or node.is_in_group("bookshelf_interaction") or node.is_in_group("window_interaction") or node.is_in_group("nightstand_interaction") or node.is_in_group("desk_interaction") or node.is_in_group("bed_interaction")
 
 
+func _append_collision_rids_recursive(node: Node, exclusions: Array[RID]) -> void:
+	if node is CollisionObject3D:
+		var collision_rid := (node as CollisionObject3D).get_rid()
+		if not exclusions.has(collision_rid):
+			exclusions.append(collision_rid)
+	for child in node.get_children():
+		_append_collision_rids_recursive(child, exclusions)
+
+
 func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, target: Node) -> bool:
-	# The target's own solid furniture body must not hide its interaction Area3D.
-	# Other bodies (walls, room geometry, unrelated furniture) still block the line.
+	# The target's own furniture assembly must not hide its interaction Area3D.
+	# Ignore collision objects owned by the desk/computer/chair assembly, but keep
+	# walls, room geometry, and unrelated furniture as real line-of-sight blockers.
 	var exclusions: Array[RID] = [player.get_rid()]
 	var owning_body: Node = null
 	if target.is_in_group("computer_interaction"):
-		owning_body = get_node_or_null("BedroomFurniture/Desk")
-		# The desk chair sits directly between the player and the monitor.
-		# Its backrest must not hide the computer's own interaction volume.
-		var chair_body := get_node_or_null("BedroomFurniture/DeskChair") as CollisionObject3D
-		if chair_body != null:
-			exclusions.append(chair_body.get_rid())
+		var desk_assembly := get_node_or_null("BedroomFurniture/Desk")
+		var chair_assembly := get_node_or_null("BedroomFurniture/DeskChair")
+		if desk_assembly != null:
+			_append_collision_rids_recursive(desk_assembly, exclusions)
+		if chair_assembly != null:
+			_append_collision_rids_recursive(chair_assembly, exclusions)
 	elif target.is_in_group("desk_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/Desk")
 	elif target.is_in_group("bed_interaction"):
