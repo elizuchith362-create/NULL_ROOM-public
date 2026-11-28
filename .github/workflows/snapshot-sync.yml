@@ -9,6 +9,7 @@ on:
       # This path filter is intentionally stable for repeatable source snapshot refreshes.
       # Source changes continue to be selected explicitly via workflow_dispatch input.
       # The source-ref input defaults to the active 3D development branch.
+      # Refresh after the door-header alignment correction in the private 3D source branch.
       - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
