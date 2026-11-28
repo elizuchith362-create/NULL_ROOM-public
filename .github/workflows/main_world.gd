@@ -438,9 +438,9 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 			elif is_on:
 				# Resume from the current brightness if a shutdown was interrupted.
 				computer_screen_tween.tween_method(_set_crt_shader_power, current_power, 1.0, maxf(0.08, 0.24 * (1.0 - current_power)))
-		else:
-			# Fade from the actual current value; never flash back to full power on shutdown.
-			computer_screen_tween.tween_method(_set_crt_shader_power, current_power, 0.0, maxf(0.05, 0.22 * current_power))
+			else:
+				# Fade from the actual current value; never flash back to full power on shutdown.
+				computer_screen_tween.tween_method(_set_crt_shader_power, current_power, 0.0, maxf(0.05, 0.22 * current_power))
 	elif computer_screen_material != null:
 		computer_screen_material.emission_enabled = true
 		var current_emission := maxf(computer_screen_material.emission_energy_multiplier, 0.0)
@@ -457,8 +457,8 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 				computer_screen_tween.tween_property(computer_screen_material, "emission_energy_multiplier", 1.15, 0.24)
 			elif is_on:
 				computer_screen_tween.tween_property(computer_screen_material, "emission_energy_multiplier", 1.15, maxf(0.08, 0.24 * (1.0 - normalized_emission)))
-		else:
-			computer_screen_tween.tween_property(computer_screen_material, "emission_energy_multiplier", 0.0, maxf(0.05, 0.22 * normalized_emission))
+			else:
+				computer_screen_tween.tween_property(computer_screen_material, "emission_energy_multiplier", 0.0, maxf(0.05, 0.22 * normalized_emission))
 
 	if computer_screen_light != null:
 		var target_light_energy := 0.16 if is_on else 0.0
