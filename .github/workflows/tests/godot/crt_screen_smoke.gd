@@ -202,6 +202,8 @@ func _run_crt_screen_smoke_test() -> void:
 	player_after_joystick.velocity = Vector3.ZERO
 	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
 	await physics_frame
+	var runtime_group_state := computer_target.get_groups()
+	print("COMPUTER_NODE_GROUP_DEBUG groups=", runtime_group_state, " in_group=", computer_target.is_in_group("computer_interaction"), " is_interaction_target=", bool(world.call("_is_interaction_target", computer_target)))
 	var resolved_target := world.call("_get_look_target") as Node3D
 	if resolved_target != computer_target:
 		var camera_origin: Vector3 = camera_for_touch_test.global_position
