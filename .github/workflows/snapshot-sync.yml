@@ -6,6 +6,7 @@ on:
       - main
     paths:
       # Restrict this self-update trigger to this workflow file; snapshot commits cannot loop.
+      # This path filter is intentionally stable for repeatable source snapshot refreshes.
       - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
