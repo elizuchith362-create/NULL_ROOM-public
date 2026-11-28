@@ -10,6 +10,7 @@ on:
       # Source changes continue to be selected explicitly via workflow_dispatch input.
       # The source-ref input defaults to the active 3D development branch.
       # Refresh after the responsive computer desktop and Godot runtime smoke-test updates.
+# Snapshot refresh: validate the complete computer sit-down, settings and stand-up interaction.
       - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
