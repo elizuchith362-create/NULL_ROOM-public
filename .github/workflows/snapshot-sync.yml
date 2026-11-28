@@ -132,3 +132,5 @@ jobs:
 # Runtime group diagnostic: log the actual computer Area3D groups seen by the Godot scene tree.
 
 # Runtime group fix: register all 11 bedroom interaction areas before input targeting.
+
+# Regression assertion refresh: expect the contextual mobile button path, not a direct chair-function call.
