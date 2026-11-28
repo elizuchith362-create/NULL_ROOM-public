@@ -198,7 +198,7 @@ func _run_crt_screen_smoke_test() -> void:
 	if chair == null or computer_target == null:
 		_fail("Desk chair or computer interaction Area3D is missing")
 		return
-	player_after_joystick.global_position = chair.global_position + Vector3(0.0, 0.0, 1.35)
+	player_after_joystick.global_position = Vector3(chair.global_position.x, 1.0, chair.global_position.z + 1.35)
 	player_after_joystick.velocity = Vector3.ZERO
 	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
 	await physics_frame
