@@ -130,3 +130,5 @@ jobs:
 # Computer LOS tracing: confirm target group and visibility-ray entry before filtering blockers.
 
 # Runtime group diagnostic: log the actual computer Area3D groups seen by the Godot scene tree.
+
+# Runtime group fix: register all 11 bedroom interaction areas before input targeting.
