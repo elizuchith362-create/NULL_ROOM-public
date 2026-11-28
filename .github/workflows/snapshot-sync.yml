@@ -1,6 +1,11 @@
 name: Sync private NULL_ROOM snapshot
 
 on:
+  push:
+    branches:
+      - main
+    paths:
+      - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
       source_ref:
