@@ -1,0 +1,102 @@
+name: Sync private NULL_ROOM snapshot
+
+on:
+  workflow_dispatch:
+    inputs:
+      source_ref:
+        description: Private source branch to snapshot
+        required: true
+        default: feature/bedroom-visual-detail-pass
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: null-room-public-snapshot-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - name: Check out the public repository
+        uses: actions/checkout@v4
+
+      - name: Check out the private source branch (read-only token)
+        uses: actions/checkout@v4
+        with:
+          repository: elizuchith362-create/NULL_ROOM
+          ref: ${{ inputs.source_ref }}
+          token: ${{ secrets.SOURCE_REPO_READ_TOKEN }}
+          path: .private-source
+          persist-credentials: false
+
+      - name: Copy clean snapshot without private history or obsolete CI metadata
+        shell: bash
+        run: |
+          set -euo pipefail
+          test -f .private-source/.github/workflows/game-tests.yml
+          test -f .private-source/.github/workflows/project.godot
+
+          source_sha="$(git -C .private-source rev-parse HEAD)"
+          echo "Source revision: $source_sha"
+
+          rsync -a --delete \
+            --exclude='/.git/' \
+            --exclude='/.circleci/' \
+            --exclude='/docs/BRANCH_RELEASE_MAP.md' \
+            --exclude='/README.md' \
+            --exclude='/.github/workflows/snapshot-sync.yml' \
+            .private-source/ ./
+
+          rm -rf .private-source
+          rm -rf .circleci
+          mkdir -p docs
+
+          python3 - <<'PY'
+          from pathlib import Path
+
+          workflow = Path(".github/workflows/game-tests.yml")
+          text = workflow.read_text(encoding="utf-8")
+
+          old_comment = (
+              "# CircleCI remains the primary pipeline. This GitHub Actions workflow is an\n"
+              "# automatic safety net for the active 3D development branch and the 3D release PR.\n"
+          )
+          new_comment = "# Public snapshot CI: run the 3D regression and web-export checks on main.\n"
+          if old_comment not in text:
+              raise SystemExit("Expected source workflow comment was not found; refusing an unsafe rewrite.")
+          text = text.replace(old_comment, new_comment, 1)
+
+          old_push = "      - feature/bedroom-visual-detail-pass"
+          old_pr = "      - release/3d-latest"
+          if text.count(old_push) != 1 or text.count(old_pr) != 1:
+              raise SystemExit("Expected source branch filters were not found exactly once.")
+          text = text.replace(old_push, "      - main", 1)
+          text = text.replace(old_pr, "      - main", 1)
+          workflow.write_text(text, encoding="utf-8")
+
+          readme = Path("README.md")
+          if readme.exists():
+              readme_text = readme.read_text(encoding="utf-8")
+              marker = "- Source revision: "
+              lines = readme_text.splitlines()
+              for index, line in enumerate(lines):
+                  if line.startswith(marker):
+                      lines[index] = marker + "${{ env.SOURCE_REVISION }}"
+                      break
+              readme.write_text("\n".join(lines) + "\n", encoding="utf-8")
+          PY
+
+          git add -A
+          if git diff --cached --quiet; then
+            echo "No snapshot changes to publish."
+            exit 0
+          fi
+
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git commit -m "Sync clean 3D snapshot from private development branch"
+          git push origin HEAD:main
