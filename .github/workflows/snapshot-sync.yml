@@ -66,6 +66,7 @@ jobs:
             --exclude='/docs/BRANCH_RELEASE_MAP.md' \
             --exclude='/README.md' \
             --exclude='/.github/workflows/snapshot-sync.yml' \
+            --exclude='/.github/workflows/deploy-pages.yml' \
             .private-source/ ./
 
           rm -rf .private-source
@@ -134,3 +135,5 @@ jobs:
 # Runtime group fix: register all 11 bedroom interaction areas before input targeting.
 
 # Regression assertion refresh: expect the contextual mobile button path, not a direct chair-function call.
+
+# Preserve the public-only Pages deployment workflow across every clean source sync.
