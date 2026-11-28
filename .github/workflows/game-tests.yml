@@ -1,0 +1,159 @@
+name: DARK RUINS Automated Tests
+
+# Public snapshot CI: run the 3D regression and web-export checks on main.
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  game-tests:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install build dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y curl unzip python3 ffmpeg libfontconfig1
+          sudo apt-get install -y libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libpulse0 libudev1 libwayland-client0 libxkbcommon0 libdbus-1-3
+          sudo apt-get install -y libasound2 || sudo apt-get install -y libasound2t64
+
+      - name: Install Godot 4.7.2 headless runtime
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 5 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot-editor.zip
+          mkdir -p /tmp/godot-editor
+          unzip -q /tmp/godot-editor.zip -d /tmp/godot-editor
+          sudo install -m 0755 /tmp/godot-editor/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
+          godot --version
+
+      - name: Import Godot project resources
+        run: godot --headless --path .github/workflows --editor --import
+
+      - name: Launch the 3D main scene in headless mode
+        run: godot --headless --audio-driver Dummy --path .github/workflows --quit-after 2
+
+      - name: Smoke-test CRT mesh extraction and screen power transitions
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/crt_screen_smoke.gd
+
+      - name: Install Godot Web export templates
+        run: |
+          set -euo pipefail
+          curl -fL --retry 3 --retry-delay 5 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/godot-templates.tpz
+          mkdir -p /tmp/godot-templates "$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+          test -d /tmp/godot-templates/templates
+          cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+
+      - name: Export Godot Web build
+        run: |
+          set -euo pipefail
+          mkdir -p build/godot
+          godot --headless --verbose --path .github/workflows --export-release "Web" ../../build/godot/index.html 2>&1 | tee build/godot-export.log
+
+      - name: Validate exported PCK, engine and bundled audio
+        run: |
+          python3 - <<'PY'
+          from pathlib import Path
+          import struct
+
+          root = Path("build/godot")
+          for filename in ("index.html", "index.js", "index.wasm", "index.pck"):
+              output = root / filename
+              assert output.is_file() and output.stat().st_size > 0, f"Missing or empty export file: {filename}"
+
+          js_size = (root / "index.js").stat().st_size
+          wasm_size = (root / "index.wasm").stat().st_size
+          assert js_size > 100_000, f"Web JavaScript engine is unexpectedly small: {js_size}"
+          assert wasm_size > 1_000_000, f"WebAssembly engine is missing or incomplete: {wasm_size}"
+
+          pck = (root / "index.pck").read_bytes()
+          assert pck[:4] == b"GDPC", "PCK magic header is missing"
+          version = struct.unpack_from("<I", pck, 4)[0]
+          assert version in (2, 3, 4), f"Unsupported PCK format: {version}"
+          directory_offset = struct.unpack_from("<Q", pck, 32)[0] if version in (3, 4) else 112
+          assert directory_offset + 4 <= len(pck), "PCK directory offset is outside the file"
+          file_count = struct.unpack_from("<I", pck, directory_offset)[0]
+          offset = directory_offset + 4
+          paths = []
+          for _ in range(file_count):
+              assert offset + 4 <= len(pck), "Truncated PCK directory entry"
+              name_length = struct.unpack_from("<I", pck, offset)[0]
+              offset += 4
+              assert offset + name_length + 36 <= len(pck), "Truncated PCK file record"
+              name = pck[offset:offset + name_length].decode("utf-8")
+              offset += name_length + 8 + 8 + 16 + 4
+              paths.append(name)
+
+          assert file_count >= 12, f"PCK contains too few resources: {file_count}"
+          assert any("main_world" in name and name.endswith((".scn", ".tscn")) for name in paths), "Main world scene is missing"
+          assert any("main_world.gd" in name or "main_world.gdc" in name for name in paths), "Main world script is missing"
+          assert any(name.endswith(".ctex") for name in paths), "Imported textures are missing"
+
+          required_audio = (
+              "ambient_night_room_loop.wav",
+              "footstep_wood_01.wav",
+              "footstep_wood_02.wav",
+              "lamp_switch_soft.wav",
+              "door_wood_creak.wav",
+              "keyboard_tap_01.wav",
+              "keyboard_tap_02.wav",
+              "keyboard_tap_03.wav",
+          )
+          missing_audio = [asset for asset in required_audio if not any(asset in name for name in paths)]
+          assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"
+
+          print(f"Godot Web export verified: {file_count} PCK entries; PCK {len(pck):,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes")
+          print("Main scene, script, imported textures and all eight current room WAV assets are present.")
+          PY
+
+      - name: Validate clock CG MP4 container and decode
+        run: |
+          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
+          ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Cache Playwright browsers
+        uses: actions/cache@v4
+        with:
+          path: ~/.cache/ms-playwright
+          key: playwright-${{ runner.os }}-1.56.0
+          restore-keys: |
+            playwright-${{ runner.os }}-
+
+      - name: Install Playwright Chromium
+        run: npx playwright install --with-deps chromium
+
+      - name: Run game tests
+        run: npm test
+
+      - name: Upload test and export reports
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: null-room-godot-ci-results
+          path: |
+            playwright-report/
+            test-results/
+            build/godot/
+            build/godot-export.log
+          if-no-files-found: ignore
+          retention-days: 14

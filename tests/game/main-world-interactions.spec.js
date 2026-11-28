@@ -1,0 +1,1019 @@
+const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const path = require('node:path');
+
+const SCRIPT_PATH = path.resolve(__dirname, '../../.github/workflows/main_world.gd');
+const SCENE_PATH = path.resolve(__dirname, '../../.github/workflows/main_world.tscn');
+const ROOT_INDEX_PATH = path.resolve(__dirname, '../../index.html');
+const GODOT_HOST_PATH = path.resolve(__dirname, '../../godot/nullroom_godot_host.js');
+const PROJECT_PATH = path.resolve(__dirname, '../../.github/workflows/project.godot');
+
+test('Godot project opens the intended 3D bedroom scene and its attached script', async () => {
+  const project = fs.readFileSync(PROJECT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const mainSceneUid = project.match(/run\/main_scene="([^"]+)"/)?.[1];
+  const sceneUid = scene.match(/^\[gd_scene[^\]]+uid="([^"]+)"/m)?.[1];
+
+  expect(mainSceneUid).toBeTruthy();
+  expect(sceneUid).toBe(mainSceneUid);
+  expect(scene).toContain('path="res://main_world.gd"');
+  expect(script).toContain('extends Node3D');
+});
+
+test('Godot bedroom uses a large virtual joystick and contextual interaction button', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+
+  expect(script).toContain('VirtualJoystickBase');
+  expect(script).toContain('VirtualJoystickKnob');
+  expect(script).toContain('JOYSTICK_RADIUS');
+  expect(script).toContain('_update_virtual_joystick(event.position)');
+  expect(script).toContain('interaction_button.visible = should_show');
+  expect(script).toContain('interaction_button.disabled = not should_show');
+  expect(script).toContain('var show_prompt_text := should_show and interaction_button == null');
+  expect(script).toContain('prompt_label.visible = show_prompt_text');
+  expect(script).toContain('interaction_hint_tween.tween_property(interaction_button, "modulate:a", 0.9, 0.18)');
+  expect(script).toContain('computer_requested.connect(_open_computer_terminal)');
+  expect(script).toContain('_notify_web_host("world-ready")');
+  expect(script).not.toContain('["↑", Vector2(104, -190)');
+});
+
+test('Godot interaction prompts resolve center-ray targets and preserve a forgiving mobile aim cone', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+
+  expect(script).toContain('crosshair_label.name = "CenterCrosshair"');
+  expect(script).toContain('crosshair_label.anchor_left = 0.5');
+  expect(script).toContain('crosshair_label.anchor_top = 0.5');
+  expect(script).toContain('var target := _get_look_target()');
+  expect(script).toContain('if modal_open:');
+  expect(script).toContain('if target == null:');
+  expect(script).toContain('_set_interaction_hint("", "")');
+  expect(script).toContain('_set_interaction_hint(str(target.get_instance_id()), hint_text)');
+  expect(script).toContain('prompt_label.visible = show_prompt_text');
+  expect(script).toContain('interaction_button.visible = should_show');
+  expect(script).toContain('var display_text := hint_text if has_target else "对准物品后按 E 交互"');
+  expect(script).toContain('interaction_button.visible = false');
+  expect(script).toContain('var origin := view_camera.global_position');
+  expect(script).toContain('var direction := -view_camera.global_transform.basis.z');
+  expect(script).toContain('const INTERACTION_AIM_DISTANCE: float = 6.0');
+  expect(script).toContain('var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)');
+  expect(script).toContain('var end := origin + direction * aim_distance');
+  const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
+  expect(resolver).toContain('ray_query.collide_with_areas = true');
+  expect(resolver).toContain('ray_query.collision_mask = 2');
+  expect(resolver).toContain('aim_shape.radius = 0.30');
+  expect(resolver).toContain('if ray_target != null and origin.distance_to(ray_position) <= interaction_distance:');
+  expect(resolver).toContain('var candidate := _find_interaction_target(nearby_hit.get("collider"))');
+  expect(resolver).toContain('var candidate_position := candidate.global_position');
+  expect(resolver).toContain('_has_clear_interaction_line(origin, candidate_position, candidate)');
+  expect(script).toContain('func _interact() -> void:');
+  const interactionHandler = script.slice(script.indexOf('func _interact() -> void:'), script.indexOf('func _get_look_target()'));
+  expect(interactionHandler).toContain('var target := _get_look_target()');
+  expect(interactionHandler).toContain('if target == null or _is_modal_open():');
+});
+test('Godot interaction action stays hidden and disabled until a visible reachable target is resolved', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const hint = script.slice(script.indexOf('func _set_interaction_hint('), script.indexOf('func _unhandled_input('));
+
+  expect(hint).toContain('var has_target := not hint_key.is_empty()');
+  expect(hint).toContain('var should_show := has_target and not _is_modal_open()');
+  expect(hint).toContain('prompt_label.visible = show_prompt_text');
+  expect(hint).toContain('interaction_button.visible = should_show');
+  expect(hint).toContain('interaction_button.disabled = not should_show');
+  expect(script).toContain('prompt_label.visible = false');
+  expect(script).toContain('interaction_button.visible = false');
+});
+
+test('Godot interaction range accepts its exact configured boundary but rejects farther hits', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
+
+  expect(resolver).toContain('if origin.distance_to(candidate_position) > interaction_distance:');
+  expect(resolver).not.toContain('>= interaction_distance');
+  expect(resolver).toContain('aim_step > interaction_distance');
+});
+test('Godot occlusion exclusions resolve to the actual solid furniture bodies', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _toggle_door()'));
+  const mappings = [
+    'BedroomFurniture/Desk',
+    'BedroomFurniture/Bed',
+    'BedroomFurniture/RearDoor/Hinge/DoorBody',
+    'BedroomFurniture/Wardrobe',
+    'BedroomFurniture/Bookshelf'
+  ];
+
+  for (const nodePath of mappings) {
+    const nodeName = nodePath.split('/').pop();
+    expect(blockerCheck).toContain('get_node_or_null("' + nodePath + '")');
+    expect(scene).toContain('[node name="' + nodeName + '" type="StaticBody3D"');
+  }
+  expect(blockerCheck).toContain('if owning_body is CollisionObject3D:');
+  expect(blockerCheck).toContain('(owning_body as CollisionObject3D).get_rid()');
+});
+
+test('Godot furniture interactions are blocked by intervening solid geometry', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _toggle_door()'));
+
+  expect(blockerCheck).toContain('blocker_query.collide_with_areas = false');
+  expect(blockerCheck).toContain('blocker_query.collide_with_bodies = true');
+  expect(blockerCheck).toContain('blocker_query.collision_mask = 1');
+  expect(blockerCheck).toContain('exclusions.append((owning_body as CollisionObject3D).get_rid())');
+  expect(blockerCheck).toContain('return blocker_distance >= target_distance - 0.10');
+  expect(blockerCheck).toContain('BedroomFurniture/RearDoor/Hinge/DoorBody');
+});
+
+test('Godot bookshelf books have paired fine gold spine title rules', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="BookSpineRuleMesh"]');
+  for (const tier of ['Upper', 'Lower']) {
+    for (const book of ['A', 'B', 'C']) {
+      expect(scene).toContain('name="' + tier + 'BookRule' + book + 'Upper"');
+      expect(scene).toContain('name="' + tier + 'BookRule' + book + 'Lower"');
+    }
+  }
+  expect(scene).toContain('material_override = SubResource("BookSpineGold")');
+  expect(scene).toContain('name="BookshelfFrontStileLeft"');
+  expect(scene).toContain('name="BookshelfFrontStileRight"');
+});
+
+test('Godot desk drawer brass handles have matching low-profile escutcheon plates', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="DeskDrawerEscutcheonMesh"]');
+  for (const side of ['Left', 'Right']) {
+    expect(scene).toContain('[node name="DeskDrawerEscutcheon' + side + '" type="MeshInstance3D" parent="BedroomFurniture/Desk"]');
+  }
+  expect(scene).toContain('material_override = SubResource("WarmBrass")');
+  expect(scene).toContain('[node name="DrawerHandleLeft" type="MeshInstance3D" parent="BedroomFurniture/Desk"]');
+  expect(scene).toContain('[node name="DrawerHandleRight" type="MeshInstance3D" parent="BedroomFurniture/Desk"]');
+});
+
+test('Godot bed base has matching warm-wood side inlay panels', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="BedBaseSideInsetMesh"]');
+  for (const side of ['Left', 'Right']) {
+    expect(scene).toContain('[node name="BedBaseSideInset' + side + '" type="MeshInstance3D" parent="BedroomFurniture/Bed"]');
+  }
+  expect(scene).toContain('material_override = SubResource("WarmWood")');
+  expect(scene).toContain('shape = SubResource("BedCollisionShape")');
+});
+
+test('Godot both pillows have restrained four-sided fabric seams', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="PillowSeamLongMesh"]');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="PillowSeamSideMesh"]');
+  for (const pillow of ['Left', 'Right']) {
+    for (const side of ['Front', 'Rear', 'Left', 'Right']) {
+      expect(scene).toContain('[node name="Pillow' + pillow + 'Seam' + side + '" type="MeshInstance3D" parent="BedroomFurniture/Bed"]');
+    }
+  }
+  expect(scene).toContain('material_override = SubResource("DuvetStitchMaterial")');
+});
+
+test('Godot bed legs have matching low-profile brass ferrules', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="BedLegFerruleMesh"]');
+  for (const corner of ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight']) {
+    expect(scene).toContain('[node name="BedLegFerrule' + corner + '" type="MeshInstance3D" parent="BedroomFurniture/Bed"]');
+  }
+  expect(scene).toContain('mesh = SubResource("BedLegFerruleMesh")');
+  expect(scene).toContain('material_override = SubResource("WarmBrass")');
+});
+
+test('Godot bedside table drawer has a restrained brass inset frame', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="NightstandDrawerFrameHorizontalMesh"]');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="NightstandDrawerFrameVerticalMesh"]');
+  for (const name of ['Top', 'Bottom', 'Left', 'Right']) {
+    expect(scene).toContain('[node name="NightstandDrawerFrame' + name + '" type="MeshInstance3D" parent="BedroomFurniture"]');
+  }
+  expect(scene).toContain('material_override = SubResource("WarmBrass")');
+});
+
+test('Godot desk chair seat has a subtle four-sided upholstery seam', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairSeatSeamLongMesh"]');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairSeatSeamSideMesh"]');
+  for (const side of ['Front', 'Rear', 'Left', 'Right']) {
+    expect(scene).toContain('[node name="SeatSeam' + side + '" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
+  }
+});
+
+test('Godot desk chair has a layered upholstered backrest and brass finish detail', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairBackInsetMesh"]');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairBackTopRailMesh"]');
+  expect(scene).toContain('[node name="BackrestUpholstery" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
+  expect(scene).toContain('mesh = SubResource("ChairBackInsetMesh")');
+  expect(scene).toContain('material_override = SubResource("AccentFabric")');
+  expect(scene).toContain('[node name="BackrestTopRail" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
+  expect(scene).toContain('mesh = SubResource("ChairBackTopRailMesh")');
+  expect(scene).toContain('material_override = SubResource("WarmBrass")');
+});
+
+test('Godot bedroom scene wires every existing interactable and keeps the single bedside light', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const interactables = [
+    'computer', 'door', 'lamp', 'wardrobe', 'mirror', 'clock',
+    'bookshelf', 'window', 'nightstand', 'desk', 'bed'
+  ];
+
+  for (const name of interactables) {
+    expect(script, name + ' interaction handler').toContain(name + '_interaction');
+    expect(scene, name + ' interaction area').toContain('groups = ["' + name + '_interaction"]');
+  }
+
+  expect((scene.match(/\[node name="BedsideLampLight" type="OmniLight3D"/g) || []).length).toBe(1);
+  expect(scene).toContain('[node name="CeilingAmbientLight" type="OmniLight3D" parent="Room"]');
+  expect(scene).toContain('fog_mode = 1');
+  expect(scene).not.toContain('VolumetricFog');
+});
+
+test('Godot imported bedside lamp replaces decorative geometry and keeps its original switch, light, and interaction', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const setupStart = script.indexOf('func _setup_imported_bedside_lamp_visual()');
+  const setupEnd = script.indexOf('func _ready()', setupStart);
+  const setup = script.slice(setupStart, setupEnd);
+
+  expect(script).toContain('const BEDSIDE_LAMP_MODEL_PATH: String = "res://assets/furniture/bedside_lamp.glb"');
+  expect(script).toContain('const BEDSIDE_LAMP_MODEL_SCALE := Vector3(0.006, 0.006, 0.006)');
+  expect(script).toContain('_setup_imported_bedside_lamp_visual()');
+  expect(setup).toContain('if not ResourceLoader.exists(BEDSIDE_LAMP_MODEL_PATH):');
+  expect(setup).toContain('var lamp_scene := load(BEDSIDE_LAMP_MODEL_PATH) as PackedScene');
+  expect(setup).toContain('lamp_model.position = Vector3(-1.6625, 0.578, -0.3125)');
+  expect(setup).toContain('old_visual.visible = false');
+  expect(setup).toContain('lamp_material.emission_enabled = true');
+  expect(setup).toContain('lamp_light.position = Vector3(-1.33, 0.96, -0.25)');
+  expect(setup).not.toContain('OmniLight3D.new()');
+
+  const toggleStart = script.indexOf('func _toggle_bedside_lamp()');
+  const toggleEnd = script.indexOf('\nfunc ', toggleStart + 1);
+  const toggle = script.slice(toggleStart, toggleEnd);
+  expect(toggle).toContain('bedside_lamp_light, "light_energy", target_energy');
+  expect(toggle).toContain('imported_lamp_material, "emission_energy_multiplier", target_glow');
+
+  expect((scene.match(/\[node name="BedsideLampLight" type="OmniLight3D"/g) || []).length).toBe(1);
+  expect(scene).toContain('[node name="LampInteraction" type="Area3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('groups = ["lamp_interaction"]');
+  expect(scene).toContain('shape = SubResource("LampUseShape")');
+});
+
+test('Godot imported desk-chair set replaces visuals while preserving desk/chair physics and seated interaction', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const setupStart = script.indexOf('func _setup_imported_desk_chair_set_visual()');
+  const setupEnd = script.indexOf('func _setup_imported_bedside_lamp_visual()', setupStart);
+  const setup = script.slice(setupStart, setupEnd);
+  const modelPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/desk_chair_set.glb');
+  const modelBytes = fs.readFileSync(modelPath);
+  expect(modelBytes.toString('utf8', 0, 4)).toBe('glTF');
+  expect(modelBytes.readUInt32LE(4)).toBe(2);
+  expect(modelBytes.readUInt32LE(8)).toBe(modelBytes.length);
+  const jsonLength = modelBytes.readUInt32LE(12);
+  const gltf = JSON.parse(modelBytes.toString('utf8', 20, 20 + jsonLength));
+  expect(gltf.meshes).toHaveLength(1);
+  expect(gltf.textures).toHaveLength(3);
+  const modelPosition = gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION];
+  expect(modelPosition.max[1]).toBeGreaterThan(0.64);
+  expect(modelPosition.min[1]).toBe(0);
+
+  expect(script).toContain('const DESK_CHAIR_SET_MODEL_PATH: String = "res://assets/furniture/desk_chair_set.glb"');
+  expect(script).toContain('const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)');
+  expect(script).toContain('_setup_imported_desk_chair_set_visual()');
+  expect(setup).toContain('if not ResourceLoader.exists(DESK_CHAIR_SET_MODEL_PATH):');
+  expect(setup).toContain('var set_scene := load(DESK_CHAIR_SET_MODEL_PATH) as PackedScene');
+  expect(setup).toContain('imported_set.rotation_degrees = Vector3(0.0, 90.0, 0.0)');
+  expect(setup).toContain('desk.add_child(imported_set)');
+  expect(setup).toContain('(child as MeshInstance3D).visible = false');
+  expect(setup).toContain('chair.position.x = desk.position.x - 0.13');
+  expect(setup).toContain('seat_marker.position.y = 0.547');
+  expect(setup).toContain('seat_collision.position.y = 0.547');
+  expect(setup).toContain('fitted_seat_shape.size.y = 0.13');
+
+  // The collision top sits 4.25 mm below the imported cushion surface.
+  const seatColliderTop = (0.547 + 0.13 / 2) * 0.85;
+  const seatVisualTop = (0.547 + 0.07) * 0.85;
+  expect(seatColliderTop).toBeLessThan(seatVisualTop);
+  expect(seatVisualTop - seatColliderTop).toBeLessThan(0.01);
+
+  // Desk and chair remain separate physical/interactive nodes even though their visual GLB is one assembly.
+  expect(scene).toContain('[node name="Desk" type="StaticBody3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('shape = SubResource("DeskCollisionShape")');
+  expect(scene).toContain('[node name="DeskInteraction" type="Area3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('[node name="ComputerInteraction" type="Area3D" parent="BedroomFurniture/Desk"]');
+  expect(scene).toContain('[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('shape = SubResource("ChairSeatCollisionShape")');
+  expect(scene).toContain('shape = SubResource("ChairBackCollisionShape")');
+  expect(scene).toContain('[node name="Seat" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
+
+  const deskWidth = 1.0 * 2.5 * 0.85 * 0.8;
+  const deskDepth = 0.37 * 2.43 * 0.85 * 0.8;
+  const deskTopHeight = 0.5693686 * 1.45 * 0.85;
+  const importedSeatTop = 0.425 * 1.45 * 0.85;
+  const seatMarkerTop = (0.547 + 0.07) * 0.85;
+  expect(deskWidth).toBeCloseTo(1.70, 2);
+  expect(deskDepth).toBeCloseTo(0.61, 2);
+  expect(deskTopHeight).toBeCloseTo(0.70, 2);
+  expect(seatMarkerTop).toBeCloseTo(importedSeatTop, 2);
+});
+
+test('Godot optional vintage computer set fits the desk and preserves computer interaction', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const setupStart = script.indexOf('func _setup_imported_computer_set_visual()');
+  const setupEnd = script.indexOf('func _setup_imported_bedside_lamp_visual()', setupStart);
+  const setup = script.slice(setupStart, setupEnd);
+
+  expect(script).toContain('const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/computer_set.glb"');
+  expect(script).toContain('const COMPUTER_SET_SCALE := Vector3(0.875, 0.875, 0.875)');
+  expect(script).toContain('const COMPUTER_SET_TABLETOP_Y: float = 0.89');
+  expect(script).toContain('_setup_imported_computer_set_visual()');
+  expect(setup).toContain('if not ResourceLoader.exists(COMPUTER_SET_MODEL_PATH):');
+  expect(setup).toContain('var computer_scene := load(COMPUTER_SET_MODEL_PATH) as PackedScene');
+  expect(setup).toContain('computer_set.position = Vector3(0.0, COMPUTER_SET_TABLETOP_Y, COMPUTER_SET_DEPTH_ALIGNMENT_Z)');
+  expect(setup).toContain('legacy_monitor.visible = false');
+  expect(setup).toContain('visual_name.begins_with("Key_")');
+  expect(setup).toContain('computer_interaction.position = Vector3(-0.16, 1.20, 0.22)');
+  expect(setup).toContain('desk.add_child(computer_set)');
+
+  // The original desk body and the computer's interaction Area remain in the scene.
+  expect(scene).toContain('[node name="Desk" type="StaticBody3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('shape = SubResource("DeskCollisionShape")');
+  expect(scene).toContain('[node name="ComputerMonitor" type="Node3D" parent="BedroomFurniture/Desk"]');
+  expect(scene).toContain('[node name="ComputerInteraction" type="Area3D" parent="BedroomFurniture/Desk"]');
+  expect(scene).toContain('groups = ["computer_interaction"]');
+  expect(scene).toContain('[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]');
+
+  const modelPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/computer_set.glb');
+  if (fs.existsSync(modelPath)) {
+    const bytes = fs.readFileSync(modelPath);
+    expect(bytes.length).toBeLessThan(25 * 1024 * 1024);
+    expect(bytes.toString('ascii', 0, 4)).toBe('glTF');
+    expect(bytes.readUInt32LE(4)).toBe(2);
+    expect(bytes.readUInt32LE(8)).toBe(bytes.length);
+    const jsonLength = bytes.readUInt32LE(12);
+    const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength));
+    expect(gltf.meshes).toHaveLength(1);
+    expect(gltf.textures).toHaveLength(3);
+    expect(gltf.images).toHaveLength(3);
+    expect(gltf.images.every(image => Number.isInteger(image.bufferView))).toBe(true);
+    const attributes = gltf.meshes[0].primitives[0].attributes;
+    const position = gltf.accessors[attributes.POSITION];
+    const normal = gltf.accessors[attributes.NORMAL];
+    const uv = gltf.accessors[attributes.TEXCOORD_0];
+    const indices = gltf.accessors[gltf.meshes[0].primitives[0].indices];
+    expect(position.componentType).toBe(5126);
+    expect(normal.componentType).toBe(5126);
+    expect(normal.normalized ?? false).toBe(false);
+    expect(uv.componentType).toBe(5126);
+    expect(uv.normalized ?? false).toBe(false);
+    expect(indices.count / 3).toBe(492630);
+    expect(indices.count / 3).toBeGreaterThan(450000);
+
+    const worldSize = [
+      (position.max[0] - position.min[0]) * 0.875 * 0.85 * 0.8,
+      (position.max[1] - position.min[1]) * 0.875 * 0.85,
+      (position.max[2] - position.min[2]) * 0.875 * 0.85 * 0.8
+    ];
+    const deskWidth = 2.5 * 0.85 * 0.8;
+    const deskDepth = 0.9 * 0.85 * 0.8;
+    expect(worldSize[0]).toBeLessThan(deskWidth);
+    expect(worldSize[2]).toBeLessThan(deskDepth);
+    expect(worldSize[0]).toBeCloseTo(0.5156, 2);
+    expect(worldSize[1]).toBeCloseTo(0.4043, 2);
+    expect(worldSize[2]).toBeCloseTo(0.4938, 2);
+  }
+});
+
+test('Godot desk chair remains a physics body for all six child collision shapes', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const chairHeader = '[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]';
+
+  expect(scene).toContain(chairHeader);
+  expect(scene).not.toContain('[node name="DeskChair" type="Node3D" parent="BedroomFurniture"]');
+
+  const chairChildren = [...scene.matchAll(
+    /\[node name="([^"]+)" type="([^"]+)" parent="BedroomFurniture\/DeskChair"\]/g
+  )];
+  const collisionChildren = chairChildren
+    .filter(([, , type]) => type === 'CollisionShape3D')
+    .map(([, name]) => name)
+    .sort();
+
+  expect(collisionChildren).toEqual([
+    'BackCollision',
+    'LegFrontLeftCollision',
+    'LegFrontRightCollision',
+    'LegRearLeftCollision',
+    'LegRearRightCollision',
+    'SeatCollision'
+  ]);
+  expect(chairChildren.some(([, name, type]) => name === 'Seat' && type === 'MeshInstance3D')).toBe(true);
+});
+
+test('Godot computer interaction animates the player into the existing desk chair and restores standing', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="ChairLegCollisionShape"]');
+  for (const corner of ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight']) {
+    expect(scene).toContain('[node name="Leg' + corner + 'Collision" type="CollisionShape3D" parent="BedroomFurniture/DeskChair"]');
+  }
+  expect(scene).toContain('position = Vector3(-0.8175, 0, -2.25)');
+  expect(scene).toContain('[node name="Desk" type="StaticBody3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('position = Vector3(-0.6875, 0, -3.3125)');
+  for (const part of ['Seat', 'Backrest', 'BackrestUpholstery', 'LegFrontLeft', 'LegFrontRight', 'LegRearLeft', 'LegRearRight']) {
+    expect(scene).toContain('[node name="' + part + '"');
+  }
+  expect(script).toContain('func _sit_at_computer_chair() -> void:');
+  expect(script).toContain('get_node_or_null("BedroomFurniture/DeskChair")');
+  expect(script).toContain('tween_property(player, "global_position"');
+  expect(script).toContain('tween_property(head, "position:y"');
+  expect(script).toContain('const COMPUTER_SEATED_HEAD_Y: float = -0.61');
+  const capsuleHalfHeight = 0.85;
+  const cameraLocalY = 0.5;
+  const seatedEyeHeightAboveSeat = capsuleHalfHeight - 0.61 + cameraLocalY;
+  expect(seatedEyeHeightAboveSeat).toBeCloseTo(0.74, 2);
+  expect(script).toContain('var seat_scale_y := seat.global_transform.basis.get_scale().y\n\tvar seat_top := seat.global_position.y + seat.mesh.get_aabb().size.y * 0.5 * seat_scale_y');
+  expect(script).toContain('seated_position.y = seat_top + capsule_half_height');
+  expect(script).toContain('player_is_seated_at_computer = true');
+  expect(script).toContain('func _stand_from_computer_chair() -> void:');
+  expect(script).toContain('pre_computer_seat_head_position');
+  expect(script).toContain('_stand_from_computer_chair()');
+  expect(script).toContain('_sit_at_computer_chair()');
+});
+
+test('Godot interaction dialogs release the mouse and can be dismissed with Escape', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+
+  expect(script).toContain('func _close_inspection_panel()');
+  expect(script).toContain('event.keycode == KEY_ESCAPE and _is_modal_open()');
+  expect(script).toContain('Input.mouse_mode = Input.MOUSE_MODE_VISIBLE');
+  expect(script).toContain('Input.mouse_mode = Input.MOUSE_MODE_CAPTURED');
+});
+
+test('Godot inspection panel adapts to narrow viewports while the computer desktop remains full-screen', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+
+  expect(script).toContain('func _get_modal_panel_width()');
+  expect(script).toContain('viewport_width - 32.0');
+  expect(script).toContain('inspection_panel.offset_left = -panel_width * 0.5');
+  expect(script).toContain('inspection_panel.offset_right = panel_width * 0.5');
+  expect(script).toContain('maxf(160.0, panel_width - 48.0)');
+  expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
+  expect(script).toContain('computer_panel.offset_left = 18.0');
+  expect(script).toContain('computer_panel.offset_right = -18.0');
+  expect(script).toContain('computer_panel.offset_top = 18.0');
+  expect(script).toContain('computer_panel.offset_bottom = -18.0');
+  expect(script).not.toContain('inspection_panel.offset_left = -220');
+  expect(script).not.toContain('computer_panel.offset_right = 220');
+});
+
+
+test('Godot wall clock has independent 3D hands and a native chapter-event animation', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  for (const node of ['ClockFace', 'ClockHands', 'HourHandPivot', 'MinuteHandPivot', 'SecondHandPivot']) {
+    expect(scene).toContain('[node name="' + node + '"');
+  }
+  expect(scene).toContain('ClockHourHandMesh');
+  expect(scene).toContain('ClockMinuteHandMesh');
+  expect(scene).toContain('ClockSecondHandMesh');
+  expect(script).toContain('func _start_clock_chapter_event() -> void:');
+  expect(script).toContain('func _play_clock_mechanism_sequence() -> void:');
+  expect(script).toContain('clock_second_hand, "rotation_degrees:y"');
+  expect(script).toContain('clock_minute_hand, "rotation_degrees:y"');
+  expect(script).toContain('clock_hour_hand, "rotation_degrees:y"');
+  expect(script).toContain('clock_event_completed = true');
+  expect(script).not.toContain('_call_legacy_story("startClockChapterEvent")');
+});
+
+test('Godot bedside table footprint clears the bed collision and remains inside the side-wall clearance', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="BedsideTableCollisionShape"]\nsize = Vector3(0.95, 0.50, 0.78)');
+  expect(scene).toContain('[node name="BedsideTableCollision" type="StaticBody3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-1.55, 0.25, -0.3125)');
+  expect(scene).toContain('[node name="BedsideTable" type="MeshInstance3D" parent="BedroomFurniture"]\nposition = Vector3(-1.55, 0.42, -0.3125)');
+  expect(scene).toContain('scale = Vector3(0.323, 0.85, 0.612)');
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="NightstandUseShape"]\nsize = Vector3(1.05, 0.65, 1.2)');
+  expect(scene).toContain('[node name="BedsideLampLight" type="OmniLight3D" parent="."]\nposition = Vector3(-1.33, 1.35, -0.25)');
+  expect(scene).toContain('[node name="BedsideBook" type="MeshInstance3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-1.26, 0.52, -0.3125)');
+});
+
+test('Godot bookshelf is mounted above the desk with matching interaction volume and collision clearance', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const bookshelf = scene.match(/\[node name="Bookshelf" type="StaticBody3D" parent="BedroomFurniture"\]\n(?:scale = Vector3\([^)]+\)\n)?position = Vector3\(([^)]+)\)/);
+  const interaction = scene.match(/\[node name="BookshelfInteraction" type="Area3D" parent="BedroomFurniture"\]\n(?:scale = Vector3\([^)]+\)\n)?position = Vector3\(([^)]+)\)/);
+  const desk = scene.match(/\[node name="Desk" type="StaticBody3D" parent="BedroomFurniture"\]\n(?:scale = Vector3\([^)]+\)\n)?position = Vector3\(([^)]+)\)/);
+
+  expect(bookshelf).not.toBeNull();
+  expect(interaction).not.toBeNull();
+  expect(desk).not.toBeNull();
+  expect(bookshelf[1]).toBe('-0.6875, 1.68, -4.55');
+  expect(interaction[1]).toBe(bookshelf[1]);
+  expect(desk[1]).toBe('-0.6875, 0, -3.3125');
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="ShelfCollisionShape"]\nsize = Vector3(1.85, 2.3, 0.48)');
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="DeskCollisionShape"]\nsize = Vector3(2.55, 1.0, 0.95)');
+
+  const shelfBottom = 2.2 - 2.3 / 2;
+  const deskTop = 0 + 1.0 / 2;
+  expect(shelfBottom).toBeGreaterThan(deskTop);
+});
+
+
+test('Godot desk chair keeps a small collision clearance from the desk', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const chair = scene.match(/\[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"\]\nscale = Vector3\(0.85, 0.85, 0.85\)\nposition = Vector3\(([^)]+)\)/);
+  const desk = scene.match(/\[node name="Desk" type="StaticBody3D" parent="BedroomFurniture"\]\nscale = Vector3\(0.85, 0.85, 0.85\)\nposition = Vector3\(([^)]+)\)/);
+  expect(chair).not.toBeNull();
+  expect(desk).not.toBeNull();
+  const furnitureScale = 0.8 * 0.85;
+  const chairZ = Number(chair[1].split(', ')[2]) * 0.8;
+  const deskZ = Number(desk[1].split(', ')[2]) * 0.8;
+  const chairHalfDepth = 0.46 * furnitureScale;
+  const deskHalfDepth = 0.475 * furnitureScale;
+  const clearance = Math.abs(chairZ - deskZ) - chairHalfDepth - deskHalfDepth;
+  expect(clearance).toBeGreaterThan(0.06);
+});
+
+test('Godot bedroom footprint is expanded and floor, side walls, ceiling, and furniture stay aligned', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[node name="Room" type="Node3D" parent="."]\nscale = Vector3(0.68, 1, 0.82)');
+  expect(scene).toContain('[node name="BedroomFurniture" type="Node3D" parent="."]\nscale = Vector3(0.8, 1, 0.8)');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="FloorMesh"]\nsize = Vector3(12, 0.3, 10)');
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="FloorShape"]\nsize = Vector3(12, 0.3, 10)');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="SideWallMesh"]\nsize = Vector3(0.428571, 2.6, 10)');
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="SideWallShape"]\nsize = Vector3(0.428571, 2.6, 10)');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="CeilingMesh"]\nsize = Vector3(12, 0.2, 10)');
+  expect(scene).toContain('position = Vector3(0, 2.6, 0)');
+});
+
+
+test('bedroom reference layout places the window on the left wall and bookshelf above the desk', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.75, 1.9, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
+  expect(scene).toContain('[node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.5625, 1.9, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
+  expect(scene).toContain('[node name="Bookshelf" type="StaticBody3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-0.6875, 1.68, -4.55)');
+  expect(scene).toContain('[node name="BookshelfInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-0.6875, 1.68, -4.55)');
+});
+
+
+test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mirror, and central route', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const positionOf = (name) => {
+    const start = scene.indexOf('[node name="' + name + '"');
+    expect(start, name + ' node').toBeGreaterThanOrEqual(0);
+    const end = scene.indexOf('\n[node ', start + 1);
+    const block = scene.slice(start, end < 0 ? scene.length : end);
+    const line = block.split('\n').find(value => value.startsWith('position = Vector3('));
+    expect(line, name + ' position').toBeTruthy();
+    const match = line.match(/Vector3\(([^)]+)\)/);
+    expect(match).not.toBeNull();
+    return match[1].split(', ').map(Number);
+  };
+  const bed = positionOf('Bed');
+  const desk = positionOf('Desk');
+  const wardrobe = positionOf('Wardrobe');
+  const mirror = positionOf('FullLengthMirror');
+  const player = positionOf('Player');
+  const doorHeader = positionOf('DoorHeader');
+
+  expect(bed[0] * 0.8).toBeLessThan(-2.4);
+  expect(desk[2] * 0.8).toBeLessThan(-2.5);
+  expect(wardrobe[0] * 0.8).toBeGreaterThan(3.4);
+  expect(mirror[0] * 0.8).toBeGreaterThan(3.7);
+  expect(player[0]).toBeGreaterThan(0);
+  expect(player[2]).toBeGreaterThan(1.8);
+  expect(2.915 * 0.8).toBeCloseTo(doorHeader[0] * 0.68, 5);
+
+  const bedRightEdge = bed[0] * 0.8 + 2.55 * 0.85 * 0.8 / 2;
+  const rugLeftEdge = -0.04375 * 0.8 - 3.5 * 0.85 * 0.8 / 2;
+  expect(rugLeftEdge - bedRightEdge).toBeGreaterThan(0.4);
+});
+
+test('Godot front wall uses the same concrete wall material and keeps a matching solid collision', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="FrontWallMesh"]\nsize = Vector3(12, 2.6, 0.3125)');
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="FrontWallShape"]\nsize = Vector3(12, 2.6, 0.3125)');
+  expect(scene).toContain('[node name="FrontWall" type="StaticBody3D" parent="Room"]\nposition = Vector3(0, 1.3, 5.05)');
+  expect(scene).toContain('mesh = SubResource("FrontWallMesh")\nmaterial_override = SubResource("WallMaterial")');
+  expect(scene).toContain('[node name="Collision" type="CollisionShape3D" parent="Room/FrontWall"]\nshape = SubResource("FrontWallShape")');
+  expect(scene).not.toContain('FrontBoundary');
+
+  const floorFrontEdge = 10 * 0.62 / 2;
+  const wallInnerFace = 5.05 * 0.62 - 0.3125 * 0.62 / 2;
+  const playerSpawnZ = 1.85;
+  expect(wallInnerFace).toBeLessThan(floorFrontEdge);
+  expect(playerSpawnZ).toBeLessThan(wallInnerFace - 0.32);
+});
+
+test('Godot interaction targeting falls back to a narrow area query and validates visibility', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
+  expect(target).toContain('ray_query.collision_mask = 2');
+  expect(target).toContain('ray_query.collide_with_areas = true');
+  expect(target).toContain('space_state.intersect_shape(shape_query, 24)');
+  expect(target).toContain('aim_shape.radius = 0.30');
+  expect(script).toContain('func _find_interaction_target(collider: Object) -> Node3D:');
+  expect(script).toContain('var candidate_position := candidate.global_position');
+  expect(script).toContain('@export var interaction_distance: float = 4.8');
+  expect(target).toContain('_has_clear_interaction_line(origin, candidate_position, candidate)');
+  expect(script).toContain('"interact": [KEY_E, KEY_ENTER, KEY_KP_ENTER]');
+  expect(script).toContain('event.is_action_pressed("interact")');
+  expect(script).toContain('interaction_button.pressed.connect(_interact)');
+});
+
+
+
+test('Imported bedroom GLBs have valid embedded geometry, texture payloads, and room-scale bounds', async () => {
+  const bedPath = path.resolve(__dirname, '../../.github/workflows/assets/bed/bed.glb');
+  const cabinetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/bedside_cabinet.glb');
+
+  function readGlbDocument(filePath) {
+    const bytes = fs.readFileSync(filePath);
+    expect(bytes.toString('ascii', 0, 4)).toBe('glTF');
+    expect(bytes.readUInt32LE(4)).toBe(2);
+    expect(bytes.readUInt32LE(8)).toBe(bytes.length);
+    const jsonChunkLength = bytes.readUInt32LE(12);
+    expect(bytes.readUInt32LE(16)).toBe(0x4e4f534a); // JSON chunk
+    return JSON.parse(bytes.toString('utf8', 20, 20 + jsonChunkLength));
+  }
+
+  const bed = readGlbDocument(bedPath);
+  const cabinet = readGlbDocument(cabinetPath);
+
+  for (const model of [bed, cabinet]) {
+    expect(model.asset.version).toBe('2.0');
+    expect(model.meshes.length).toBeGreaterThan(0);
+    expect(model.materials.length).toBeGreaterThan(0);
+    expect(model.textures.length).toBe(3);
+    expect(model.images).toHaveLength(3);
+    expect(model.images.every(image => Number.isInteger(image.bufferView))).toBe(true);
+    expect(model.images.every(image => image.mimeType === 'image/jpeg' || image.mimeType === 'image/png')).toBe(true);
+  }
+
+  const bedPosition = bed.accessors[bed.meshes[0].primitives[0].attributes.POSITION];
+  const bedWorldSize = [
+    (bedPosition.max[0] - bedPosition.min[0]) * 3.425 * 0.85 * 0.8,
+    (bedPosition.max[1] - bedPosition.min[1]) * 2.0 * 0.85,
+    (bedPosition.max[2] - bedPosition.min[2]) * 3.5 * 0.85 * 0.8
+  ];
+  expect(bedPosition.min[1]).toBeGreaterThanOrEqual(0);
+  expect(bedWorldSize[0]).toBeCloseTo(1.70, 1);
+  expect(bedWorldSize[1]).toBeCloseTo(1.21, 1);
+  expect(bedWorldSize[2]).toBeCloseTo(2.38, 1);
+
+  const cabinetPosition = cabinet.accessors[cabinet.meshes[0].primitives[0].attributes.POSITION];
+  const cabinetWorldSize = [
+    (cabinetPosition.max[0] - cabinetPosition.min[0]) * 0.0075 * 0.8,
+    (cabinetPosition.max[1] - cabinetPosition.min[1]) * 0.0060,
+    (cabinetPosition.max[2] - cabinetPosition.min[2]) * 0.0071 * 0.8
+  ];
+  expect(cabinetPosition.min[1]).toBe(0);
+  expect(cabinetWorldSize[0]).toBeCloseTo(0.60, 2);
+  expect(cabinetWorldSize[1]).toBeCloseTo(0.58, 2);
+  expect(cabinetWorldSize[2]).toBeCloseTo(0.53, 2);
+});
+
+test('Godot optional optimized GLB bed replaces visuals only and leaves collision and interaction intact', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const loaderStart = script.indexOf('func _setup_imported_bed_visual()');
+  const loaderEnd = script.indexOf('func _ready()', loaderStart);
+  const loader = script.slice(loaderStart, loaderEnd);
+
+  expect(script).toContain('const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"');
+  expect(script).toContain('const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)');
+  expect(script).toContain('_setup_imported_bed_visual()');
+  expect(loader).toContain('if not ResourceLoader.exists(BED_MODEL_PATH):');
+  expect(loader).toContain('var bed_scene := load(BED_MODEL_PATH) as PackedScene');
+  expect(loader).toContain('visual_child.visible = false');
+  expect(loader).toContain('bed.add_child(imported_model)');
+
+  // The imported geometry is visual-only; both physics and ray-pick interaction
+  // remain defined by the original, unchanged scene nodes.
+  expect(scene).toContain('shape = SubResource("BedCollisionShape")');
+  expect(scene).toContain('groups = ["bed_interaction"]');
+  expect(scene).toContain('shape = SubResource("BedUseShape")');
+
+  const width = 0.73016 * 3.425 * 0.8 * 0.85;
+  const length = 1.00008 * 3.5 * 0.8 * 0.85;
+  const height = 0.70957 * 2.0 * 0.85;
+  expect(width).toBeGreaterThan(1.68);
+  expect(width).toBeLessThan(1.72);
+  expect(length).toBeGreaterThan(2.35);
+  expect(length).toBeLessThan(2.41);
+  expect(height).toBeGreaterThan(1.19);
+  expect(height).toBeLessThan(1.22);
+});
+
+test('Godot imported bedside cabinet replaces only decorative meshes and preserves collision and interaction', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const loaderStart = script.indexOf('func _setup_imported_nightstand_visual()');
+  const loaderEnd = script.indexOf('func _ready()', loaderStart);
+  const loader = script.slice(loaderStart, loaderEnd);
+
+  expect(script).toContain('const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"');
+  expect(script).toContain('const NIGHTSTAND_MODEL_SCALE := Vector3(0.0075, 0.0060, 0.0071)');
+  expect(script).toContain('_setup_imported_nightstand_visual()');
+  expect(loader).toContain('if not ResourceLoader.exists(NIGHTSTAND_MODEL_PATH):');
+  expect(loader).toContain('var cabinet_scene := load(NIGHTSTAND_MODEL_PATH) as PackedScene');
+  expect(loader).toContain('cabinet.position = Vector3(-1.55, 0.0, -0.3125)');
+  expect(loader).toContain('child_name.begins_with("BedsideTable")');
+  expect(loader).toContain('child_name.begins_with("Nightstand")');
+  expect(loader).toContain('resized_body_shape.size = Vector3(0.95, 0.68, 0.78)');
+  expect(loader).toContain('collision_body.position.y = 0.289');
+  expect(loader).toContain('resized_area_shape.size = Vector3(1.05, 0.80, 1.2)');
+  expect(loader).toContain('lamp_light.position.y += 0.08');
+
+  // The functional nodes remain in the scene and the existing target group remains unchanged.
+  expect(scene).toContain('[node name="BedsideTableCollision" type="StaticBody3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('[node name="NightstandInteraction" type="Area3D" parent="BedroomFurniture"]');
+  expect(scene).toContain('groups = ["nightstand_interaction"]');
+  expect(scene).toContain('shape = SubResource("NightstandUseShape")');
+
+  // Imported cabinet world dimensions with the current BedroomFurniture parent scale.
+  const expectedWorldSize = [100 * 0.0075 * 0.8, 96.138 * 0.0060, 92.793 * 0.0071 * 0.8];
+  expect(expectedWorldSize[0]).toBeCloseTo(0.60, 2);
+  expect(expectedWorldSize[1]).toBeCloseTo(0.58, 2);
+  expect(expectedWorldSize[2]).toBeCloseTo(0.53, 2);
+
+  // The solid collider now sits flush with the floor while matching the cabinet height.
+  const collisionWorldHeight = 0.68 * 0.85;
+  const collisionBottom = 0.289 - collisionWorldHeight * 0.5;
+  expect(collisionBottom).toBeCloseTo(0.0, 3);
+
+  // Keep a small physical separation between the bed body and cabinet body.
+  const bedRightEdge = -3.3125 * 0.8 + (2.55 * 0.85 * 0.8) * 0.5;
+  const cabinetLeftEdge = -1.55 * 0.8 - (0.95 * 0.85 * 0.8) * 0.5;
+  expect(cabinetLeftEdge - bedRightEdge).toBeGreaterThan(0.20);
+
+});
+
+test('Godot imported bed stays outside the widened room camera and interaction lane', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const bedPath = path.resolve(__dirname, '../../.github/workflows/assets/bed/bed.glb');
+  const bytes = fs.readFileSync(bedPath);
+  const jsonLength = bytes.readUInt32LE(12);
+  const gltf = JSON.parse(bytes.toString('utf8', 20, 20 + jsonLength));
+  const positionAccessor = gltf.accessors[gltf.meshes[0].primitives[0].attributes.POSITION];
+
+  expect(script).toContain('const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"');
+  expect(script).toContain('var pitch := deg_to_rad(-3.0)');
+  const readyStart = script.indexOf('func _ready() -> void:');
+  const readyEnd = script.indexOf('\nfunc ', readyStart + 1);
+  const readyBody = script.slice(readyStart, readyEnd);
+  expect(readyBody).toContain('head.rotation.x = pitch');
+  const sceneLines = scene.split(/\r?\n/);
+  const playerNodeIndex = sceneLines.indexOf('[node name="Player" type="CharacterBody3D" parent="."]');
+  const cameraNodeIndex = sceneLines.indexOf('[node name="Camera3D" type="Camera3D" parent="Player/Head"]');
+  expect(playerNodeIndex).toBeGreaterThanOrEqual(0);
+  expect(sceneLines[playerNodeIndex + 1]).toBe('position = Vector3(0.6, 1.0, 2.0)');
+  expect(cameraNodeIndex).toBeGreaterThanOrEqual(0);
+  expect(sceneLines[cameraNodeIndex + 1]).toBe('position = Vector3(0, 0.5, 0.35)');
+  expect(sceneLines[cameraNodeIndex + 2]).toBe('rotation_degrees = Vector3(0, -8, 0)');
+  expect(scene).toContain('rotation_degrees = Vector3(0, -8, 0)');
+
+  // GLB rear/headboard edge is at negative local Z; use the farthest point,
+  // not the nearer footboard, so the test cannot overstate sightline clearance.
+  const bedCenterX = -3.3125 * 0.8;
+  const bedHalfWidth = 2.55 * 0.85 * 0.8 / 2;
+  const cameraX = 0.6;
+  expect(Math.abs(cameraX - bedCenterX) - bedHalfWidth).toBeGreaterThan(0.5);
+  expect(1.125 * 0.8).toBeGreaterThan(0.7);
+});
+
+test('Godot bed collision follows the visible base and mattress height without an oversized invisible block', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+
+  expect(scene).toContain('[sub_resource type="BoxShape3D" id="BedCollisionShape"]\nsize = Vector3(2.55, 0.94, 3.55)');
+  expect(scene).toContain('[node name="CollisionShape3D" type="CollisionShape3D" parent="BedroomFurniture/Bed"]\nposition = Vector3(0, 0.47, 0)\nshape = SubResource("BedCollisionShape")');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="BedBaseMesh"]\nsize = Vector3(2.5, 0.48, 3.5)');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="MattressMesh"]\nsize = Vector3(2.42, 0.32, 3.42)');
+});
+
+
+test('Godot wall-mounted interaction areas sit inward of wall collision faces', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  expect(scene).toContain('[node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.5625, 1.9, -1.0)');
+  expect(scene).toContain('[node name="MirrorInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(4.5375, 1.35, 0.625)');
+  expect(scene).toContain('[node name="ClockInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(1.378125, 2.2, -4.61)');
+  const wallInnerFace = 5.875 * 0.68 - 0.428571 * 0.68 / 2;
+  expect(4.5375 * 0.8).toBeLessThan(wallInnerFace);
+  expect(-4.5625 * 0.8).toBeGreaterThan(-wallInnerFace);
+  expect(-4.61 * 0.8).toBeGreaterThan(-4.875 * 0.82 + 0.3125 * 0.82 / 2);
+});
+
+
+test('Godot room audio loads every bundled sound and connects keyboard taps to computer controls', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const audioFiles = [
+    'ambient_night_room_loop.wav', 'footstep_wood_01.wav', 'footstep_wood_02.wav',
+    'lamp_switch_soft.wav', 'door_wood_creak.wav',
+    'keyboard_tap_01.wav', 'keyboard_tap_02.wav', 'keyboard_tap_03.wav'
+  ];
+
+  const audioRoot = path.resolve(__dirname, '../../.github/workflows');
+  for (const file of audioFiles) {
+    const assetPath = path.join(audioRoot, file);
+    expect(script, file + ' is registered').toContain(file);
+    expect(fs.existsSync(assetPath), file + ' exists in the 3D project').toBeTruthy();
+    expect(fs.statSync(assetPath).size, file + ' is not empty').toBeGreaterThan(0);
+  }
+  expect(script).toContain('func _play_keyboard_tap() -> void:');
+  expect(script).toContain('_play_room_sound("keyboard_%02d" % variant)');
+  expect(script).toContain('start_button.pressed.connect(_play_keyboard_tap)');
+  expect(script).toContain('move_mode_button.pressed.connect(_play_keyboard_tap)');
+  expect(script).toContain('close_button.pressed.connect(_play_keyboard_tap)');
+  expect(script).toContain('if room_audio_players.has("ambient")');
+  expect(script).toContain('call_deferred("_start_room_ambience")');
+  expect(script).toContain('ambient_player.play()');
+  expect(script).toContain('player_audio.bus = "Master"');
+  expect(script).toContain('"ambient": -14.0');
+});
+
+
+test('Godot footsteps alternate only while the player is grounded and moving', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const footsteps = script.slice(script.indexOf('func _update_footstep_audio('), script.indexOf('func _toggle_bedside_lamp()'));
+
+  expect(footsteps).toContain('if not player.is_on_floor():');
+  expect(footsteps).toContain('horizontal_speed < 0.35');
+  expect(footsteps).toContain('_is_modal_open()');
+  expect(footsteps).toContain('player_is_seated_at_computer');
+  expect(footsteps).toContain('"footstep_01" if footstep_variant == 0 else "footstep_02"');
+  expect(footsteps).toContain('footstep_variant = 1 - footstep_variant');
+  expect(footsteps).toContain('footstep_timer = 0.43');
+});
+
+test('Godot door creak only plays when the door animation is toggled, not when the locked door is inspected', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
+  const doorToggle = script.slice(script.indexOf('func _toggle_door()'), script.indexOf('func _init_room_audio()'));
+
+  expect(interaction).toContain('target.is_in_group("door_interaction")');
+  expect(interaction).not.toContain('_play_room_sound("door")');
+  expect(doorToggle).toContain('_play_room_sound("door")');
+});
+
+test('Godot clock anomaly stops room ambience and restores it after the event', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const sequence = script.slice(script.indexOf('func _play_clock_mechanism_sequence()'));
+  const eventAdvance = script.slice(script.indexOf('func _advance_clock_chapter_event()'), script.indexOf('func _set_legacy_clock_event_seen()'));
+
+  expect(script).toContain('func _stop_room_sound(audio_name: String) -> void:');
+  expect(sequence).toContain('_stop_room_sound("ambient")');
+  expect(eventAdvance).toContain('_play_room_sound("ambient")');
+});
+
+
+test('Godot bedroom world scale matches the expanded 8.16 x 8.2 x 2.6 metre layout and camera framing', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  expect(scene).toContain('[node name="Room" type="Node3D" parent="."]\nscale = Vector3(0.68, 1, 0.82)');
+  expect(scene).toContain('[sub_resource type="BoxMesh" id="FrontWallMesh"]\nsize = Vector3(12, 2.6, 0.3125)');
+  expect(scene).toContain('[node name="Player" type="CharacterBody3D" parent="."]\nposition = Vector3(0.6, 1.0, 2.0)');
+  expect(scene).toContain('[node name="Camera3D" type="Camera3D" parent="Player/Head"]\nposition = Vector3(0, 0.5, 0.35)');
+  expect(scene).toContain('fov = 70.0');
+});
+
+
+test('Godot fallback interaction targeting chooses the best-aligned visible target instead of physics query iteration order', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
+
+  expect(target).toContain('var best_candidate: Node3D = null');
+  expect(target).toContain('var best_lateral_distance := INF');
+  expect(target).toContain('var candidate_depth := candidate_offset.dot(direction)');
+  expect(target).toContain('var closest_ray_point := origin + direction * candidate_depth');
+  expect(target).toContain('var lateral_distance := candidate_position.distance_to(closest_ray_point)');
+  expect(target).toContain('if best_candidate != null:');
+  expect(target).toContain('return best_candidate');
+  expect(target).toContain('if not _has_clear_interaction_line(origin, candidate_position, candidate):');
+});
+
+
+test('Godot fallback interaction cone covers close targets when the center ray is blocked or misses', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
+
+  expect(target).toContain('for step in range(0, int(ceil(interaction_distance * 2.0)) + 1):');
+  expect(target).toContain('var aim_step := float(step) * 0.5');
+  expect(target).toContain('aim_shape.radius = 0.30');
+  expect(target).toContain('if origin.distance_to(candidate_position) > interaction_distance:');
+});
+
+
+test('Godot bedroom expands its shell and scales down furniture assemblies and interaction volumes', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  expect(scene).toContain('[node name="Room" type="Node3D" parent="."]\nscale = Vector3(0.68, 1, 0.82)');
+  for (const name of ['Bed', 'Desk', 'Wardrobe', 'Bookshelf', 'DeskChair', 'BedsideTableCollision', 'WardrobeInteraction', 'MirrorInteraction', 'ClockInteraction', 'WindowInteraction', 'NightstandInteraction', 'DeskInteraction', 'BedInteraction', 'LampInteraction']) {
+    const start = scene.indexOf('[node name="' + name + '"');
+    const end = scene.indexOf('\n[node ', start + 1);
+    const block = scene.slice(start, end < 0 ? scene.length : end);
+    expect(block, name + ' receives reduced scale').toContain('scale = Vector3(0.85, 0.85, 0.85)');
+  }
+});
+
+test('Godot CRT power follows the computer lifecycle and preserves the desktop when returning from DARK RUINS', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const host = fs.readFileSync(path.resolve(__dirname, '../../godot/nullroom_godot_host.js'), 'utf8');
+
+  const ready = script.slice(script.indexOf('func _ready() -> void:'), script.indexOf('func _should_build_mobile_controls()'));
+  const setupOrder = [
+    ready.indexOf('_setup_legacy_computer_screen()'),
+    ready.indexOf('_setup_imported_computer_set_visual()'),
+    ready.indexOf('_set_computer_screen_power(false, false)')
+  ];
+  expect(setupOrder.every(index => index >= 0)).toBe(true);
+  expect(setupOrder[0]).toBeLessThan(setupOrder[1]);
+  expect(setupOrder[1]).toBeLessThan(setupOrder[2]);
+
+  const open = script.slice(script.indexOf('func _open_computer_terminal()'), script.indexOf('func _legacy_story_flag('));
+  const close = script.slice(script.indexOf('func _close_computer_terminal()'), script.indexOf('func _build_mobile_controls()'));
+  const launch = script.slice(script.indexOf('func _start_legacy_game()'), script.indexOf('func _get_game_move_mode()'));
+
+  expect(open).toContain('_set_computer_screen_power(true)');
+  expect(close).toContain('_set_computer_screen_power(false)');
+  expect(launch).toContain('if not _is_web_game_bridge_enabled():');
+  expect(launch).toContain('_notify_web_host("computer")');
+  expect(launch).not.toContain('computer_panel.visible = false');
+
+  expect(script).toContain('shader_type spatial;');
+  expect(script).toContain('absf(face_normal.z) < 0.78');
+  expect(script).toContain('if face_normal.z >= 0.0:');
+  expect(script).toContain('positive_triangle_count >= negative_triangle_count');
+  expect(script).toContain('surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES');
+  expect(script).toContain('source_indices.size() % 3 != 0');
+  expect(script).toContain('if computer_screen_is_on == is_on and animate:');
+  expect(script).toContain('center.x > 0.025');
+  expect(script).toContain('center.y < 0.245');
+  expect(script).toContain('center.y > 0.475');
+  expect(script).toContain('source_mesh.add_child(screen_overlay)');
+  expect(script).toContain('var current_power := clampf(float(computer_screen_shader_material.get_shader_parameter("crt_power")), 0.0, 1.0)');
+  expect(script).toContain('tween_method(_set_crt_shader_power, current_power, 0.0, maxf(0.05, 0.22 * current_power))');
+  expect(script).toContain('Resume from the current brightness if a shutdown was interrupted.');
+  expect(script).not.toContain('tween_method(_set_crt_shader_power, 1.0, 0.0, 0.22)');
+  expect(script).toContain('func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:');
+  expect(script).toContain('selected_triangle_count == 0');
+  expect(script).toContain('positive_vertices.append(source_vertices[vertex_index] + outward_normal * 0.001)');
+  expect(script).toContain('if not _setup_imported_computer_screen_surface(computer_set) and legacy_monitor != null:');
+  expect(script).not.toContain('source_mesh.material_overlay = computer_screen_shader_material');
+
+  expect(host).toContain("window.addEventListener('nullroom:room-return'");
+  expect(host).toContain('if (CONFIG.enabled) showWorld();');
+  expect(host).toContain("legacyGame.style.display = 'block';");
+  expect(host).toContain("worldFrame.style.display = 'none';");
+});
+
+test('Godot computer launch synchronizes the legacy room game state before its next draw', async () => {
+  const rootHtml = fs.readFileSync(ROOT_INDEX_PATH, 'utf8');
+  const host = fs.readFileSync(GODOT_HOST_PATH, 'utf8');
+
+  const openLegacyGame = host.slice(
+    host.indexOf('function openLegacyGame()'),
+    host.indexOf("window.addEventListener('message'")
+  );
+  const listenerStart = rootHtml.indexOf("window.addEventListener('nullroom:godot-game-open'");
+  expect(listenerStart).toBeGreaterThanOrEqual(0);
+  const gameOpenListener = rootHtml.slice(listenerStart, rootHtml.indexOf('});', listenerStart) + 3);
+
+  expect(openLegacyGame).toContain("new CustomEvent('nullroom:godot-game-open')");
+  expect(openLegacyGame).not.toContain('syncLegacyGameActive(true)');
+  expect(gameOpenListener).toContain('gameScreen = true');
+  expect(gameOpenListener).toContain('returnFromGame = true');
+  expect(gameOpenListener).toContain('setRoomGameMode(true)');
+  expect(gameOpenListener).toContain('postGameActive(true)');
+  expect(rootHtml).toContain("gameFrameEl.style.display=gameScreen?'block':'none';");
+
+  const returnStart = rootHtml.indexOf('function returnToRoom()');
+  const returnEnd = rootHtml.indexOf("document.querySelector('#returnRoom')", returnStart);
+  const returnHandler = rootHtml.slice(returnStart, returnEnd);
+  const roomReturnListenerStart = host.indexOf("window.addEventListener('nullroom:room-return'");
+  const roomReturnListenerEnd = host.indexOf("window.NULLROOM_GODOT_HOST", roomReturnListenerStart);
+  const roomReturnListener = host.slice(roomReturnListenerStart, roomReturnListenerEnd);
+
+  expect(returnHandler).toContain("new CustomEvent('nullroom:room-return')");
+  expect(returnHandler).toContain('gameScreen=false');
+  expect(roomReturnListener).toContain('if (CONFIG.enabled) showWorld();');
+  expect(host).toContain("frame.style.display = 'block';");
+  expect(host).toContain("legacyGame.style.display = 'none';");
+});

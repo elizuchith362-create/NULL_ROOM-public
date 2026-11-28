@@ -1,0 +1,5 @@
+# Normalize EOL for all files that Git considers text files.
+* text=auto eol=lf
+
+# Audio assets are binary; preserve bytes and suppress text diffs.
+*.wav binary

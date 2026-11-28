@@ -1,0 +1,2648 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="theme-color" content="#090a10">
+<title>DARK RUINS — 黑暗遗迹 — PATCH 01 / LEVEL 02</title>
+<style>
+*{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#08090e;color:#e7e3dc;font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif;touch-action:none}
+#wrap{width:100%;height:100%;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#171923 0%,#08090e 72%)}
+#stage{position:relative;width:min(100vw,177.7778vh);height:min(100vh,56.25vw);aspect-ratio:16/9;overflow:hidden;box-shadow:0 0 50px #000;border:1px solid #272633;background:#090b12}
+canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges}
+#hud{position:absolute;inset:0;pointer-events:none}
+#brand{position:absolute;left:3%;top:4%;font-size:clamp(9px,1.4vw,15px);letter-spacing:.22em;color:#b8b1a8;text-shadow:2px 2px #08090e}
+#health{position:absolute;left:3%;top:11%;width:22%;height:7px;border:1px solid #80736c;background:#17151a;display:flex;overflow:hidden}
+#hpfill{height:100%;width:100%;background:#a83e43;transition:width .15s}
+#temphpfill{height:100%;width:0%;background:#f2f4f8;box-shadow:inset 0 0 2px #ffffff;transition:width .15s}
+#magicStatus{position:absolute;left:3%;top:16%;font-size:clamp(8px,1.1vw,12px);color:#c0a0d9;letter-spacing:.1em;display:none}
+#hint{position:absolute;right:3%;top:4%;font-size:clamp(8px,1.1vw,12px);color:#aaa3a0;text-align:right}
+#message{position:absolute;left:50%;top:23%;transform:translateX(-50%);font-size:clamp(11px,2vw,20px);letter-spacing:.16em;color:#e0d7c9;text-shadow:2px 2px #000;white-space:nowrap;text-align:center}
+#audioToggle{position:absolute;left:3%;top:22%;pointer-events:auto;border:1px solid #756b70;background:#15151dcc;color:#ddd2c8;padding:5px 9px;font-size:clamp(9px,1.2vw,12px);z-index:4}
+#touch{position:absolute;inset:0;pointer-events:none}
+.pad{position:absolute;bottom:5%;display:flex;gap:8px;pointer-events:auto}
+#move{left:4%}#actions{right:4%;align-items:flex-end}
+.ctrl{width:clamp(42px,9vw,68px);height:clamp(42px,9vw,68px);border-radius:50%;border:1px solid #a7a0a077;background:#171923b8;color:#e7e0d5;font-size:clamp(15px,3vw,23px);display:grid;place-items:center;user-select:none;-webkit-user-select:none;backdrop-filter:blur(2px);box-shadow:0 3px 0 #0008}
+.ctrl.active,.ctrl:active{background:#65514cdd;border-color:#e2c6a0}
+#attack{width:clamp(52px,10vw,78px);height:clamp(52px,10vw,78px);border-color:#b66a5e}
+#skill{width:clamp(52px,10vw,78px);height:clamp(52px,10vw,78px);border-color:#c0a0d9;color:#c0a0d9;font-size:clamp(12px,2vw,16px);display:none}
+#skill.visible{display:grid}
+#aimJoystick{display:none;position:absolute;right:4%;bottom:20%;width:48px;height:48px;border:1px solid #c7b69e99;border-radius:50%;background:#171923aa;z-index:5;pointer-events:auto;touch-action:none;box-shadow:0 0 12px #0008}
+#aimJoystick.visible{display:block}
+#aimJoystick::after{content:"瞄准";position:absolute;left:50%;top:-17px;transform:translateX(-50%);font-size:9px;color:#e5d6bf;letter-spacing:.12em}
+#aimCancel{display:none;position:absolute;right:4%;bottom:32%;min-width:48px;height:28px;padding:0 9px;border:1px solid #c7a99b;background:#241b1bcc;color:#f0d8ca;border-radius:14px;font-size:10px;letter-spacing:.08em;z-index:6;pointer-events:auto;touch-action: manipulation}
+#aimCancel.visible{display:block}
+#aimCancel:active{background:#76544ddd}
+#aimStick{position:absolute;left:50%;top:50%;width:18px;height:18px;margin:-9px;border-radius:50%;border:1px solid #e2c6a0;background:#65514cdd;box-shadow:0 2px 6px #0009;pointer-events:none}
+#interact{display:none;width:clamp(52px,10vw,78px);height:clamp(52px,10vw,78px);border-color:#c6a27d;font-size:clamp(10px,1.5vw,14px)}
+#interact.visible{display:grid}
+#startscreen{position:absolute;inset:0;background:linear-gradient(#090a10aa,#090a10e8);display:flex;align-items:center;justify-content:center;text-align:center}
+.panel{padding:18px 24px;max-width:80%}
+h1{margin:0 0 7px;font-family:Georgia,serif;font-size:clamp(22px,5vw,48px);font-weight:500;letter-spacing:.16em;color:#d9d0c2;text-shadow:3px 3px #351d24}
+.sub{font-size:clamp(9px,1.5vw,14px);letter-spacing:.2em;color:#988f89;margin-bottom:20px}
+#startbtn{pointer-events:auto;border:1px solid #9d7769;background:#281c20;color:#e7d7c7;padding:10px 24px;letter-spacing:.18em;font-size:clamp(10px,1.5vw,14px)}
+.small{font-size:clamp(8px,1.1vw,11px);color:#817b7a;margin-top:12px;line-height:1.7}
+#endpanel{display:none;position:absolute;inset:0;background:#090a10dd;align-items:center;justify-content:center;text-align:center;z-index:8}
+#gatepanel{display:none;position:absolute;inset:0;z-index:9;background:#07080ddd;align-items:flex-end;justify-content:center;padding:0 5% 7%;}
+#gatebox{width:min(92%,560px);min-height:27%;border:1px solid #8e7770;background:linear-gradient(145deg,#191820f5,#0c0d14f5);box-shadow:0 0 24px #000;padding:14px 18px 12px;display:flex;flex-direction:column;justify-content:space-between}
+#gatetext{min-height:38px;flex:1;color:#e5dbd0;font-size:clamp(12px,1.8vw,17px);line-height:1.7;white-space:pre-wrap}
+#gatecontinue{align-self:flex-end;pointer-events:auto;border:1px solid #9d7769;background:#281c20;color:#e7d7c7;padding:8px 24px;letter-spacing:.16em;font-size:clamp(10px,1.5vw,14px)}
+
+/* 魔法选择面板 */
+#magicPanel{display:none;position:absolute;inset:0;z-index:10;background:#07080ddd;flex-direction:column;align-items:center;justify-content:center;pointer-events:auto}
+#magicPanel h2{font-family:Georgia,serif;font-size:clamp(18px,3vw,26px);color:#c0a0d9;letter-spacing:.2em;margin-bottom:20px;text-shadow:0 0 10px #c0a0d966}
+.magic-cards{display:flex;gap:15px;margin-bottom:20px}
+.magic-card{width:clamp(82px,15vw,120px);height:clamp(84px,15vw,122px);border:1px solid #353242;background:transparent;display:flex;flex-direction:column;align-items:center;justify-content:center;cursor:pointer;transition:all .15s}
+.magic-card:hover,.magic-card.selected{border-color:#c0a0d9;background:#1d182688}
+.magic-icon{width:clamp(32px,6vw,48px);height:clamp(32px,6vw,48px);margin-bottom:6px;display:grid;place-items:center}
+.magic-icon img{width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.magic-name{font-size:clamp(10px,1.5vw,14px);color:#ddd;letter-spacing:.1em}
+#magicDesc{min-height:40px;color:#aaa;font-size:clamp(12px,1.8vw,16px);text-align:center;max-width:80%;line-height:1.5;margin-bottom:20px}
+#confirmMagicBtn{pointer-events:auto;border:1px solid #c0a0d9;background:#2a2033;color:#e7d7c7;padding:10px 40px;letter-spacing:.2em;font-size:clamp(12px,2vw,16px);opacity:0.5;cursor:not-allowed}
+#confirmMagicBtn.active{opacity:1;cursor:pointer;box-shadow:0 0 10px #c0a0d9}
+</style>
+</head>
+<body>
+<div id="wrap"><div id="stage">
+<canvas id="game" width="320" height="180" aria-label="DARK RUINS game"></canvas>
+<div id="hud">
+    <div id="brand">DARK RUINS / 01</div>
+    <div id="health"><div id="hpfill"></div><div id="temphpfill"></div></div>
+    <div id="magicStatus"></div>
+    <div id="hint">WASD / 方向键移动 · J 攻击 · K 跳跃 · S/↓ 下跳 · E 交互 · F 技能</div>
+    <div id="message"></div>
+    <button id="audioToggle" type="button">声音：开</button>
+</div>
+<div id="touch">
+ <div class="pad" id="move"><div class="ctrl" data-key="left">◀</div><div class="ctrl" data-key="down">▼</div><div class="ctrl" data-key="right">▶</div></div>
+ <div class="pad" id="actions">
+     <div class="ctrl" data-key="jump">↑</div>
+     <div class="ctrl" data-key="attack" id="attack">✦</div>
+     <div class="ctrl" data-key="skill" id="skill">技能</div>
+     <div class="ctrl" data-key="interact" id="interact">交互</div>
+ </div>
+ <div id="aimJoystick" aria-label="弩箭瞄准摇杆"><div id="aimStick"></div></div>
+ <button id="aimCancel" type="button" aria-label="取消弩箭瞄准">取消</button>
+</div>
+<div id="startscreen"><div class="panel"><h1>DARK RUINS</h1><div class="sub">黑 暗 遗 迹</div><button id="startbtn">踏入遗迹</button><div class="small">一款正在开发中的像素横版动作游戏<br>触屏：左右移动 / 短按跳跃低跳、长按跳跃高跳 / 攻击 / 下键下跳 / 靠近目标后点击交互</div></div></div>
+<div id="gatepanel"><div id="gatebox"><div id="gatetext"></div><button id="gatecontinue" type="button">继续</button></div></div>
+<div id="endpanel"><div class="panel"><h1 id="endtitle">遗迹深处</h1><div class="sub" id="endtext">旅程暂时结束</div><button id="restart">重新开始</button></div></div>
+
+<!-- 魔法选择 UI -->
+<div id="magicPanel">
+    <h2>选择你的魔法</h2>
+    <div class="magic-cards" id="magicCardsContainer"></div>
+    <div id="magicDesc">请选择一项魔法来协助你的旅程。</div>
+    <button id="confirmMagicBtn">确认选择</button>
+</div>
+
+</div></div>
+<script>
+(()=>{
+const c=document.getElementById('game'),ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
+const ironOathTestMode = true; // 独立测试文件始终进入铁誓测试模式
+const W=320,H=180,keys={left:false,right:false,down:false,jump:false,attack:false,interact:false,skill:false};
+let jumpQueued=false,jumpHold=0,longJumpApplied=false,interactQueued=false,nearExit=false;
+let state='title',cam=0,tick=0,shake=0,toast='',toastT=0;
+let player,enemies,particles,platforms,exit,hazards=[];let interactables=[],activeInteractable=null;let level=1,worldWidth=1100;
+let arrowTraps=[],arrows=[],pits=[];let fireballs=[];let ironOathDamageTexts=[];
+let mageVisible=false,mageWorldX=88,mageDialogueIndex=0,mageDialoguePhase='';
+let audioCtx=null,audioMaster=null,musicGain=null,musicTimer=null,audioEnabled=true,gameActive=false,musicStep=0;
+const hpfill=document.getElementById('hpfill'),temphpfill=document.getElementById('temphpfill'),msg=document.getElementById('message'),magicStatus=document.getElementById('magicStatus');
+const rand=(a,b)=>a+Math.random()*(b-a);
+
+// 魔法系统全局变量
+let magicType = '';
+let magicUses = 0;
+let magicMax = 0;
+let tempSelectedMagic = '';
+let fireballCooldown = 0;
+let ropeAnchor = null;
+let ropeLength = 0;
+let ropeActive = false;
+let ropeSwingMomentum = 0;
+let shieldActive = false;
+let shieldCooldown = 0;
+let shieldActiveTimer = 0;
+let prevSkillKey = false;
+let crossbowAiming = false, crossbowReloadTimer = 0, crossbowCancelCooldown = 0;
+let crossbowAim = {x:1,y:0}, crossbowBolts = [];
+let aimPointerId = null, crossbowFiredThisTick = false;
+
+// 通用技能充能/储存机制（支持多段充能储存，后续新技能也可直接复用）
+let skillCharges = 0;
+let skillMaxCharges = 0;
+let skillRechargeTimer = 0;
+let skillRechargeDuration = 0; // 单位：帧（60FPS）
+
+// 翻滚技能状态
+let rollActive = false;
+let rollTimer = 0;
+let rollDir = 1;
+let rollSpeed = 0;
+let rollStartFace = 1;
+let rollHitEnemies = new Set(); // 记录单次翻滚中已判定过面对面碰撞的怪物，防止重复扣血
+
+// 存档点系统（记录/读取两段式，只记录主角，最多60s自动读取，完整记录+读取计1次，共2次）
+let rewindSnapshot = null; // { player: {x, y, hp, face} }
+let rewindRecordTimer = 0; // 已记录后的倒计时（帧），上限 3600 帧 (60s)
+let rewindFlashTimer = 0;
+const REWIND_MAX_DURATION = 3600; // 60秒 * 60FPS = 3600帧
+
+// 热血沸腾 & 临时生命（白条）/ 力量Buff新机制
+let rageCooldown = 0;         // 冷却计时（帧），8秒 = 480帧
+let tempHp = 0;               // 白色临时生命（可叠加，受伤优先消耗，30秒到期消失）
+let tempHpTimer = 0;          // 临时生命剩余持续时间（帧），30秒 = 1800帧
+let strengthBonus = 0;        // 额外力量加成（不可叠加，30秒到期消失）
+let strengthTimer = 0;        // 力量剩余持续时间（帧），30秒 = 1800帧
+
+// 技能池定义（每次从技能池中随机抽取3个技能供玩家选择）
+const magicPool = ['fireball', 'rope', 'shield', 'rewind', 'roll', 'rage', 'crossbow'];
+
+const skillIcons = {
+    fireball: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%225%22%20y%3D%222%22%20width%3D%223%22%20height%3D%222%22%20fill%3D%22%23e26d32%22/%3E%3Crect%20x%3D%228%22%20y%3D%223%22%20width%3D%223%22%20height%3D%222%22%20fill%3D%22%23f5a65b%22/%3E%3Crect%20x%3D%2211%22%20y%3D%222%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23fff0c2%22/%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%228%22%20height%3D%228%22%20fill%3D%22%23c94a24%22/%3E%3Crect%20x%3D%225%22%20y%3D%225%22%20width%3D%226%22%20height%3D%226%22%20fill%3D%22%23e26d32%22/%3E%3Crect%20x%3D%226%22%20y%3D%226%22%20width%3D%224%22%20height%3D%224%22%20fill%3D%22%23f7b267%22/%3E%3Crect%20x%3D%227%22%20y%3D%227%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23fff6d6%22/%3E%3Crect%20x%3D%222%22%20y%3D%227%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%23a8381d%22/%3E%3Crect%20x%3D%223%22%20y%3D%2212%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%23e26d32%22/%3E%3Crect%20x%3D%2212%22%20y%3D%226%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%23f5a65b%22/%3E%3C/svg%3E",
+    rope: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%229%22%20y%3D%222%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23c0a0d9%22/%3E%3Crect%20x%3D%2210%22%20y%3D%224%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%239d76bd%22/%3E%3Crect%20x%3D%228%22%20y%3D%225%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%23c8ccd4%22/%3E%3Crect%20x%3D%227%22%20y%3D%227%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%23a6aeb8%22/%3E%3Crect%20x%3D%226%22%20y%3D%229%22%20width%3D%225%22%20height%3D%222%22%20fill%3D%22%23d5dce4%22/%3E%3Crect%20x%3D%225%22%20y%3D%227%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23d5dce4%22/%3E%3Crect%20x%3D%2211%22%20y%3D%227%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23a6aeb8%22/%3E%3Crect%20x%3D%224%22%20y%3D%2211%22%20width%3D%228%22%20height%3D%222%22%20fill%3D%22%238f69b0%22/%3E%3Crect%20x%3D%223%22%20y%3D%2213%22%20width%3D%2210%22%20height%3D%222%22%20fill%3D%22%23c0a0d9%22/%3E%3Crect%20x%3D%226%22%20y%3D%2212%22%20width%3D%224%22%20height%3D%221%22%20fill%3D%22%23e6d5ff%22/%3E%3C/svg%3E",
+    shield: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%226%22%20y%3D%221%22%20width%3D%224%22%20height%3D%221%22%20fill%3D%22%23c0a0d9%22/%3E%3Crect%20x%3D%224%22%20y%3D%222%22%20width%3D%228%22%20height%3D%222%22%20fill%3D%22%2378788c%22/%3E%3Crect%20x%3D%223%22%20y%3D%224%22%20width%3D%2210%22%20height%3D%226%22%20fill%3D%22%23555566%22/%3E%3Crect%20x%3D%224%22%20y%3D%224%22%20width%3D%222%22%20height%3D%226%22%20fill%3D%22%239898bb%22/%3E%3Crect%20x%3D%227%22%20y%3D%224%22%20width%3D%222%22%20height%3D%226%22%20fill%3D%22%23c0a0d9%22/%3E%3Crect%20x%3D%226%22%20y%3D%226%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%23e6d5ff%22/%3E%3Crect%20x%3D%224%22%20y%3D%2210%22%20width%3D%228%22%20height%3D%222%22%20fill%3D%22%23484858%22/%3E%3Crect%20x%3D%225%22%20y%3D%2212%22%20width%3D%226%22%20height%3D%222%22%20fill%3D%22%23555566%22/%3E%3Crect%20x%3D%227%22%20y%3D%2214%22%20width%3D%222%22%20height%3D%221%22%20fill%3D%22%239898bb%22/%3E%3C/svg%3E",
+    rewind: "data:image/svg+xml;base64,PHN2ZyB4bWxucz0iaHR0cDovL3d3dy53My5vcmcvMjAwMC9zdmciIHZpZXdCb3g9IjAgMCAxNiAxNiIgc2hhcGUtcmVuZGVyaW5nPSJjcmlzcEVkZ2VzIj4KPHJlY3QgeD0iMyIgeT0iMyIgd2lkdGg9IjEwIiBoZWlnaHQ9IjIiIGZpbGw9IiNiN2E5OWEiLz4KPHJlY3QgeD0iMiIgeT0iMyIgd2lkdGg9IjEiIGhlaWdodD0iMiIgZmlsbD0iIzZjMzMzYiIvPgo8cmVjdCB4PSIxMyIgeT0iMyIgd2lkdGg9IjEiIGhlaWdodD0iMiIgZmlsbD0iIzZjMzMzYiIvPgo8cmVjdCB4PSI0IiB5PSI1IiB3aWR0aD0iOCIgaGVpZ2h0PSI2IiBmaWxsPSIjZDhjY2I4Ii8+CjxyZWN0IHg9IjciIHk9IjYiIHdpZHRoPSIyIiBoZWlnaHQ9IjEiIGZpbGw9IiM3YWQ3ZjAiLz4KPHJlY3QgeD0iNiIgeT0iNyIgd2lkdGg9IjQiIGhlaWdodD0iMSIgZmlsbD0iIzRmYThkNiIvPgo8cmVjdCB4PSI1IiB5PSI4IiB3aWR0aD0iNiIgaGVpZ2h0PSIxIiBmaWxsPSIjZTZmN2ZmIi8+CjxyZWN0IHg9IjciIHk9IjkiIHdpZHRoPSIyIiBoZWlnaHQ9IjEiIGZpbGw9IiM3YWQ3ZjAiLz4KPHJlY3QgeD0iMyIgeT0iMTEiIHdpZHRoPSIxMCIgaGVpZ2h0PSIyIiBmaWxsPSIjYjdhOTlhIi8+CjxyZWN0IHg9IjIiIHk9IjExIiB3aWR0aD0iMSIgaGVpZ2h0PSIyIiBmaWxsPSIjNmMzMzNiIi8+CjxyZWN0IHg9IjEzIiB5PSIxMSIgd2lkdGg9IjEiIGhlaWdodD0iMiIgZmlsbD0iIzZjMzMzYiIvPgo8L3N2Zz4=",
+    roll: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%222%22%20y%3D%224%22%20width%3D%223%22%20height%3D%222%22%20fill%3D%22%23c0a0d9%22/%3E%3Crect%20x%3D%221%22%20y%3D%226%22%20width%3D%222%22%20height%3D%223%22%20fill%3D%22%239d76bd%22/%3E%3Crect%20x%3D%222%22%20y%3D%229%22%20width%3D%223%22%20height%3D%222%22%20fill%3D%22%23725a9d%22/%3E%3Crect%20x%3D%225%22%20y%3D%224%22%20width%3D%226%22%20height%3D%228%22%20fill%3D%22%23343642%22/%3E%3Crect%20x%3D%226%22%20y%3D%225%22%20width%3D%224%22%20height%3D%226%22%20fill%3D%22%23222630%22/%3E%3Crect%20x%3D%225%22%20y%3D%227%22%20width%3D%226%22%20height%3D%222%22%20fill%3D%22%236c333b%22/%3E%3Crect%20x%3D%228%22%20y%3D%225%22%20width%3D%223%22%20height%3D%223%22%20fill%3D%22%23b7a99a%22/%3E%3Crect%20x%3D%229%22%20y%3D%226%22%20width%3D%221%22%20height%3D%221%22%20fill%3D%22%23d5a16e%22/%3E%3C/svg%3E",
+    rage: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%227%22%20y%3D%222%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23d84d4b%22/%3E%3Crect%20x%3D%226%22%20y%3D%224%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%23e84a4a%22/%3E%3Crect%20x%3D%225%22%20y%3D%226%22%20width%3D%226%22%20height%3D%223%22%20fill%3D%22%23a83e43%22/%3E%3Crect%20x%3D%226%22%20y%3D%229%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%23d84d4b%22/%3E%3Crect%20x%3D%227%22%20y%3D%2211%22%20width%3D%222%22%20height%3D%221%22%20fill%3D%22%23a83e43%22/%3E%3Crect%20x%3D%226%22%20y%3D%226%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23ff9e9e%22/%3E%3Crect%20x%3D%2211%22%20y%3D%223%22%20width%3D%222%22%20height%3D%2210%22%20fill%3D%22%23f2f4f8%22/%3E%3Crect%20x%3D%2212%22%20y%3D%224%22%20width%3D%221%22%20height%3D%228%22%20fill%3D%22%23ffffff%22/%3E%3C/svg%3E",
+    crossbow: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http://www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20d%3D%22M2%204L14%204L12%206L9%206L9%2012L7%2012L7%206L4%206Z%22%20fill%3D%22%23c7b69e%22/%3E%3Crect%20x%3D%227%22%20y%3D%222%22%20width%3D%222%22%20height%3D%2210%22%20fill%3D%22%23e2c6a0%22/%3E%3Crect%20x%3D%224%22%20y%3D%2213%22%20width%3D%228%22%20height%3D%222%22%20fill%3D%22%238d7770%22/%3E%3C/svg%3E"
+};
+function iconImg(key, cls='') {
+    return `<img src="${skillIcons[key]}" alt="" class="${cls}" style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated;image-rendering:crisp-edges;">`;
+}
+const magicInfo = {
+    fireball: { icon: skillIcons.fireball, name: '火球术', max: 4, desc: '向前方发射一枚炽热的火球，造成巨大伤害（3倍攻击力）。每关限用4次。' },
+    rope: { icon: skillIcons.rope, name: '绳索', max: 3, desc: '向斜上方射出钩爪锚定，在重力下如真实单摆般荡起，左右发力可越荡越高，松开瞬间沿切线惯性飞出！每关限用3次。' },
+    shield: { icon: skillIcons.shield, name: '盾牌', max: 999, desc: '仅当玩家与怪物面对面正对时举盾才能格挡并震晕敌人（背对无法震晕）。每次使用触发2秒冷却。' },
+    rewind: { icon: skillIcons.rewind, name: '存档点', max: 2, desc: '分为【记录】与【读取】两段：首次按下在原地留下蓝色残影并记录主角当前状态；60秒内再次按下读取存档（超时自动读取）。完整记录并读取消耗1次，每关限用2次。' },
+    roll: { icon: skillIcons.roll, name: '翻滚', max: 999, charges: 2, rechargeFrames: 300, desc: '向前方快速翻滚3格距离，期间拥有无敌帧并可穿过背对自己的怪物；但若正面撞向面朝自己的怪物，则会受到一次伤害。无限使用，5秒充能（最多储存2次）。' },
+    rage: { icon: skillIcons.rage, name: '热血沸腾', max: 999, desc: '消耗1点生命值（触发正常一半时长的无敌帧），获得2点白色临时生命（可叠加，受伤优先扣除）与1点力量（+1伤害，不可叠加），均持续30秒（再次释放可刷新持续时间）。无限使用，冷却8秒。' },
+    crossbow: { icon: skillIcons.crossbow, name: '弩箭', max: 3, desc: '获得3发弩箭。点按技能进入瞄准状态，人物停止行动并举起弩弓；使用瞄准摇杆调整方向，再次点按发射。弩箭速度高于火球，最大射程20个身位，伤害为普通攻击的5倍。每次发射后装填4秒，期间无法普通攻击。' }
+};
+
+function drawRandomMagicsFromPool(count = 3) {
+    const poolCopy = [...magicPool];
+    for (let i = poolCopy.length - 1; i > 0; i--) {
+        const j = Math.floor(Math.random() * (i + 1));
+        [poolCopy[i], poolCopy[j]] = [poolCopy[j], poolCopy[i]];
+    }
+    return poolCopy.slice(0, Math.min(count, poolCopy.length));
+}
+
+function showMagicSelect(){
+    state = 'magic_select';
+    const panel = document.getElementById('magicPanel');
+    const container = document.getElementById('magicCardsContainer');
+    container.innerHTML = '';
+    tempSelectedMagic = '';
+    document.getElementById('confirmMagicBtn').classList.remove('active');
+    document.getElementById('magicDesc').textContent = '从技能池中随机抽取了三项魔法，请选择一项来协助你的旅程。';
+
+    const offeredMagics = drawRandomMagicsFromPool(3);
+    offeredMagics.forEach(key => {
+        const info = magicInfo[key];
+        const card = document.createElement('div');
+        card.className = 'magic-card';
+        card.dataset.magic = key;
+        card.innerHTML = `<div class="magic-icon"><img src="${info.icon}" alt="${info.name}"></div><div class="magic-name">${info.name}</div>`;
+        card.onclick = () => {
+            tempSelectedMagic = key;
+            container.querySelectorAll('.magic-card').forEach(c => c.classList.remove('selected'));
+            card.classList.add('selected');
+            document.getElementById('magicDesc').textContent = info.desc;
+            document.getElementById('confirmMagicBtn').classList.add('active');
+        };
+        container.appendChild(card);
+    });
+
+    panel.style.display = 'flex';
+}
+
+// 应用一项技能（第3关选择、第4关继承都走这里）
+function applyMagic(key){
+    const info = magicInfo[key];
+    if (!info) return false;
+    magicType = key;
+    magicMax = info.max;
+    magicUses = magicMax;
+
+    // 初始化通用充能储存系统（若该技能支持储存层数）
+    if (info.charges && info.charges > 0) {
+        skillMaxCharges = info.charges;
+        skillCharges = info.charges;
+        skillRechargeDuration = info.rechargeFrames || 300;
+        skillRechargeTimer = 0;
+    } else {
+        skillMaxCharges = 0;
+        skillCharges = 0;
+        skillRechargeDuration = 0;
+        skillRechargeTimer = 0;
+    }
+
+    document.getElementById('magicPanel').style.display = 'none';
+    const skillBtn=document.getElementById('skill');
+    if(!skillBtn)return false;
+    skillBtn.innerHTML=`<img src="${skillIcons[magicType]}" alt="${info.name}" style="width:62%;height:62%;image-rendering:pixelated;image-rendering:crisp-edges;">`;
+    skillBtn.classList.add('visible');
+    magicStatus.style.display = 'block';
+    updateMagicUI();
+    return true;
+}
+
+// 第4关：直接继承第3关选定的技能，不再弹出选择面板
+function inheritMagic(){
+    let saved = '';
+    try { saved = localStorage.getItem('nullroom_magic_skill') || ''; } catch(e) {}
+    if (magicInfo[saved]) { applyMagic(saved); state = 'play'; return true; }
+    // 兼容旧存档：只有完全没有记录时才回退到选择面板，避免第4关一个技能都没有
+    showMagicSelect();
+    return false;
+}
+
+document.getElementById('confirmMagicBtn').onclick = () => {
+    if (!tempSelectedMagic) return;
+    try { localStorage.setItem('nullroom_magic_skill', tempSelectedMagic); } catch(e) {}
+    if (!applyMagic(tempSelectedMagic)) return;
+    state = 'play';
+    playSfx('win');
+};
+
+
+function updateSkillCharges() {
+    if (skillMaxCharges > 0 && skillCharges < skillMaxCharges) {
+        skillRechargeTimer++;
+        if (skillRechargeTimer >= skillRechargeDuration) {
+            skillCharges++;
+            skillRechargeTimer = 0;
+        }
+        updateMagicUI();
+    }
+}
+
+function updateMagicUI(){
+    if (magicType === 'crossbow') {
+        const status = crossbowAiming ? '瞄准中' : crossbowReloadTimer > 0 ? `装填 ${(crossbowReloadTimer/60).toFixed(1)}s` : crossbowCancelCooldown > 0 ? `取消冷却 ${(crossbowCancelCooldown/60).toFixed(1)}s` : '就绪';
+        magicStatus.innerHTML = `${iconImg('crossbow')} 弩箭：${magicUses}/3 · ${status}`;
+        document.getElementById('aimJoystick').classList.toggle('visible', crossbowAiming);
+        document.getElementById('aimCancel').classList.toggle('visible', crossbowAiming);
+    } else if (magicType === 'shield') {
+        if (shieldCooldown > 0) {
+            magicStatus.innerHTML = `${iconImg('shield')} 盾牌冷却: ${(shieldCooldown / 60).toFixed(1)}s`;
+        } else if (shieldActive) {
+            magicStatus.innerHTML = `${iconImg('shield')} 盾牌: 格挡中`;
+        } else {
+            magicStatus.innerHTML = `${iconImg('shield')} 盾牌: 就绪`;
+        }
+    } else if (skillMaxCharges > 0 && magicType) {
+        const info = magicInfo[magicType];
+        const dots = '●'.repeat(skillCharges) + '○'.repeat(skillMaxCharges - skillCharges);
+        if (skillCharges < skillMaxCharges) {
+            const remSec = ((skillRechargeDuration - skillRechargeTimer) / 60).toFixed(1);
+            magicStatus.innerHTML = `${iconImg(magicType)} ${info.name}: ${dots} (${remSec}s)`;
+        } else {
+            magicStatus.innerHTML = `${iconImg(magicType)} ${info.name}: ${dots} (满)`;
+        }
+    } else if (magicType === 'rewind') {
+        if (rewindSnapshot) {
+            const remSec = Math.max(0, (REWIND_MAX_DURATION - rewindRecordTimer) / 60).toFixed(1);
+            magicStatus.innerHTML = `${iconImg('rewind')} 存档点 [待读取 ${remSec}s]: ${magicUses}/${magicMax}`;
+        } else {
+            magicStatus.innerHTML = `${iconImg('rewind')} 存档点 [可记录]: ${magicUses}/${magicMax}`;
+        }
+    } else if (magicType === 'rage') {
+        const buffParts = [];
+        if (tempHp > 0) buffParts.push(`护盾+${tempHp}(${(tempHpTimer / 60).toFixed(0)}s)`);
+        if (strengthBonus > 0) buffParts.push(`力量+${strengthBonus}(${(strengthTimer / 60).toFixed(0)}s)`);
+        const buffStr = buffParts.length ? ` [${buffParts.join(' ')}]` : '';
+        if (rageCooldown > 0) {
+            magicStatus.innerHTML = `${iconImg('rage')} 热血沸腾冷却: ${(rageCooldown / 60).toFixed(1)}s${buffStr}`;
+        } else {
+            magicStatus.innerHTML = `${iconImg('rage')} 热血沸腾: 就绪${buffStr}`;
+        }
+    } else if (magicType) {
+        magicStatus.innerHTML = `${iconImg(magicType)} ${magicInfo[magicType].name}: ${magicUses}/${magicMax}`;
+    }
+}
+
+function updateHealthUI() {
+    if (!player) return;
+    const totalPool = Math.max(player.max, player.hp + tempHp);
+    const redPct = (Math.max(0, player.hp) / totalPool) * 100;
+    const whitePct = (Math.max(0, tempHp) / totalPool) * 100;
+    hpfill.style.width = redPct + '%';
+    if (temphpfill) temphpfill.style.width = whitePct + '%';
+}
+
+
+// ===== 第四关新增机制：碎裂平台 / 落石 / 盾卫骷髅 / 伪出口伏击 =====
+let crushers=[];
+let fakeExitTriggered=false;
+const FAKE_EXIT={x:1186,y:60,w:18,h:40};
+
+function boxOverlap(a,b){return a.x+a.w>b.x&&a.x<b.x+b.w&&a.y+a.h>b.y&&a.y<b.y+b.h;}
+
+// 盾卫骷髅：攻击者位于盾牌所朝的一侧时攻击无效
+function shieldFrontHit(e,fromX){
+ const c=e.x+e.w/2;
+ return (e.dir===1&&fromX>c)||(e.dir===-1&&fromX<c);
+}
+
+function normalEnemyHp(baseHp){
+ // 从第3关开始，普通怪物的血量永久提高50%；不影响猎人、盾卫、飞行怪等特殊敌人
+ return level >= 3 ? baseHp * 1.5 : baseHp;
+}
+function normalEn(x,y,hp,dir,range,pi){
+ const strengthenedHp = normalEnemyHp(hp);
+ enemies.push({x,y,w:13,h:17,hp:strengthenedHp,maxHp:strengthenedHp,dir,base:x,range,platformIndex:pi,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+}
+function hunterEn(x,y,hp,dir,pi,aggro=false){
+ enemies.push({x,y,w:15,h:18,hp,maxHp:hp,dir,base:x,range:0,platformIndex:pi,vy:0,alive:true,hit:0,type:'hunter',aggro,leapCd:0,stunTimer:0});
+}
+function shieldEn(x,y,hp,dir,range,pi){
+ enemies.push({x,y,w:14,h:18,hp,maxHp:hp,dir,base:x,range,platformIndex:pi,vy:0,alive:true,hit:0,type:'shieldbearer',aggro:false,turnCd:0,turnTo:dir,stunTimer:0});
+}
+// 飞行怪物：风暴蝠灵，不受重力影响，在空中巡逻并追踪玩家
+function flyerEn(x,y,hp,dir,range,pi){
+ enemies.push({x,y,w:18,h:14,hp,maxHp:hp,dir,base:x,baseY:y,range,platformIndex:pi,vy:0,alive:true,hit:0,type:'stormflyer',aggro:false,stunTimer:0,phase:Math.random()*Math.PI*2});
+}
+
+// 伪出口被调查：遗迹苏醒，两侧出现猎人，身后天花板落石
+function triggerFakeExit(){
+ if(fakeExitTriggered||state!=='play')return;
+ fakeExitTriggered=true;
+ interactables=interactables.filter(t=>t.id!=='fake_exit');
+ shake=8;playSfx('hurt');
+ msg.textContent='这不是出口。遗迹醒了。';
+ spawn(FAKE_EXIT.x+9,FAKE_EXIT.y,'#c0a0d9',24);
+ hunterEn(1080,134,5,1,null,true);
+ hunterEn(1300,134,5,-1,null,true);
+ crushers.push({x:1196,y:4,top:4,w:22,h:20,vy:0,state:'warn',timer:30});
+}
+
+// 每帧更新：碎裂平台计时、落石状态机
+function updateTrapExtras(){
+ platforms.forEach(pl=>{
+  if(!pl.fragile)return;
+  if(pl.broken){
+   pl.breakTimer--;
+   if(pl.breakTimer<=0){pl.broken=false;pl.y=pl.homeY;pl.crack=0;spawn(pl.x+pl.w/2,pl.y,'#8e7770',5);}
+   return;
+  }
+  if(player.on&&player.standingPlatform===pl){
+   pl.crack=(pl.crack||0)+1;
+   if(pl.crack>=36){
+    pl.broken=true;pl.breakTimer=150;pl.y=-400;
+    player.standingPlatform=null;player.on=false;player.vy=1;
+    spawn(pl.x+pl.w/2,pl.homeY,'#8e7770',14);shake=2;
+   }
+  }else if(pl.crack>0){pl.crack=Math.max(0,pl.crack-2);}
+ });
+
+ crushers.forEach(c=>{
+  if(c.state==='idle'){
+   if(player.x+player.w>c.x-24&&player.x<c.x+c.w+24){c.state='warn';c.timer=40;}
+  }else if(c.state==='warn'){
+   c.timer--;
+   if(c.timer%5===0)spawn(c.x+c.w/2,c.top+c.h+2,'#8e7770',2);
+   if(c.timer<=0){c.state='fall';c.vy=0;}
+  }else if(c.state==='fall'){
+   c.vy=Math.min(7,c.vy+0.45);c.y+=c.vy;
+   if(c.y+c.h>=151){
+    c.y=151-c.h;c.state='rest';c.timer=22;shake=4;
+    playSfx('enemyDown');spawn(c.x+c.w/2,149,'#8e7770',12);
+   }
+  }else if(c.state==='rest'){
+   c.timer--;
+   if(c.timer<=0)c.state='rise';
+  }else if(c.state==='rise'){
+   c.y-=1.2;
+   if(c.y<=c.top){c.y=c.top;c.state='idle';}
+  }
+  if((c.state==='fall'||c.state==='rest'||c.state==='rise')&&player.inv===0&&boxOverlap(player,{x:c.x,y:c.y,w:c.w,h:c.h})){
+   hurt(1,c);
+  }
+ });
+}
+
+// 绘制：碎裂裂纹、落石、伪出口的门、盾卫骷髅的盾牌
+function drawTrapExtras(){
+ if(level!==4&&level!==5)return;
+ platforms.forEach(pl=>{
+  if(!pl.fragile||pl.broken)return;
+  rect(pl.x,pl.y,pl.w,pl.h,'#5e4a44');
+  rect(pl.x,pl.y,pl.w,1,'#a88a7a');
+  const n=Math.floor((pl.crack||0)/9);
+  for(let i=0;i<n;i++)rect(pl.x+5+i*(pl.w-10)/4,pl.y+1,1,5,'#120f16');
+ });
+
+ crushers.forEach(c=>{
+  const x=Math.round(c.x),y=Math.round(c.y);
+  if(c.state==='warn')rect(x-1,149,c.w+2,2,'#0b0a0f');
+  rect(x+c.w/2-1,0,2,y,'#3a3440');
+  rect(x,y,c.w,c.h,'#4b4450');
+  rect(x,y,c.w,2,'#7a7080');
+  rect(x+3,y+c.h-6,c.w-6,3,'#2d2a33');
+  for(let sx=x+1;sx<x+c.w-2;sx+=5)rect(sx,y+c.h,3,3,'#9a7771');
+  if(c.state==='warn'&&Math.floor(tick/3)%2===0)rect(x-2,y+c.h+6,c.w+4,1,'#e26d32');
+ });
+
+ // 伪出口：灯光暗淡，门上方有一只紫色的眼睛（真出口没有）
+ const d=FAKE_EXIT;
+ rect(d.x,d.y,d.w,d.h,'#26222e');
+ rect(d.x+3,d.y+3,12,34,'#57404b');
+ rect(d.x+6,d.y+5,6,30,'#171823');
+ rect(d.x+8,d.y+12,2,8,'#7d6a58');
+ rect(d.x+5,d.y-8,8,4,'#c0a0d9');
+ rect(d.x+8,d.y-7,2,2,'#171823');
+
+ enemies.forEach(e=>{
+  if(!e.alive||e.type!=='shieldbearer')return;
+  const ex=Math.round(e.x),ey=Math.round(e.y);
+  const sx=e.dir===1?ex+e.w-2:ex-4;
+  rect(sx,ey+3,6,13,'#55566a');
+  rect(sx+1,ey+4,4,11,e.hit>0?'#d8a49a':'#9898bb');
+  if(e.turnCd>0){rect(ex+4,ey-7,2,4,'#e26d32');rect(ex+4,ey-2,2,1,'#e26d32');}
+ });
+}
+
+function reset(){
+ document.getElementById('gatecontinue').onclick=null;
+ if(ironOathTestMode){level=6;}else{try{const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');const hasLevel5Access=!!(save.kitchen_fridge_event_seen&&(save.dark_ruins_level5_unlocked||save.dark_ruins_level===5));level=hasLevel5Access?5:(save.dark_ruins_level4_unlocked||save.dark_ruins_level===4||save.dark_ruins_level4_complete)?4:((save.dark_ruins_level3_unlocked||save.dark_ruins_level===3)?3:(save.patch_read?2:1));}catch(e){level=1;}}
+ worldWidth=level===6?520:(level===5?2700:(level===4?1500:(level===3?6240:(level===2?1500:1100))));
+ const startHp = (level === 3 || level === 4 || level === 5) ? 6 : 5;
+ player={x:24,y:133,w:10,h:18,vx:0,vy:0,launchVx:0,hp:startHp,max:startHp,baseAtk:1,face:1,on:true,atk:0,atkCd:0,inv:0,dead:false,jumpHold:0,jumpStartY:133,ignorePlatform:null,standingPlatform:null,lastSafeX:24,lastSafeY:133,stunTimer:0};
+ arrowTraps=[];arrows=[];pits=[];fireballs=[];crushers=[];
+ jumpQueued=false;longJumpApplied=false;interactQueued=false;nearExit=false;activeInteractable=null;interactables=[];
+ mageVisible=false;mageWorldX=88;mageDialogueIndex=0;mageDialoguePhase='';
+ ropeAnchor = null; ropeActive = false; ropeSwingMomentum = 0;
+ shieldActive = false; shieldCooldown = 0; shieldActiveTimer = 0; prevSkillKey = false;
+ crossbowAiming=false;crossbowReloadTimer=0;crossbowCancelCooldown=0;crossbowAim={x:1,y:0};crossbowBolts=[];aimPointerId=null;
+ const aimUi=document.getElementById('aimJoystick');if(aimUi)aimUi.classList.remove('visible');
+ const aimCancelUi=document.getElementById('aimCancel');if(aimCancelUi)aimCancelUi.classList.remove('visible');
+ const aimKnob=document.getElementById('aimStick');if(aimKnob)aimKnob.style.transform='translate(0px,0px)';
+ skillCharges = 0; skillMaxCharges = 0; skillRechargeTimer = 0; skillRechargeDuration = 0;
+ rollActive = false; rollTimer = 0; rollDir = 1; rollSpeed = 0; rollStartFace = 1; rollHitEnemies.clear();
+ rewindSnapshot = null; rewindRecordTimer = 0; rewindFlashTimer = 0;
+ rageCooldown = 0; tempHp = 0; tempHpTimer = 0; strengthBonus = 0; strengthTimer = 0;
+ 
+ magicType = ''; magicUses = 0; magicMax = 0;
+ const skillBtn=document.getElementById('skill');if(skillBtn)skillBtn.classList.remove('visible');
+ magicStatus.style.display = 'none';
+
+ const interactButton=document.getElementById('interact');if(interactButton)interactButton.classList.remove('visible');
+ document.getElementById('gatepanel').style.display='none';
+ 
+ if(level===6){
+  // 独立 Boss 测试场：沿用 V4 玩家、物理、画布、UI 与输入，不改动正式关卡地图。
+  platforms=[{x:0,y:151,w:520,h:40,ground:true},{x:92,y:132,w:34,h:6},{x:382,y:132,w:34,h:6}];
+  enemies=[{type:'ironOath',x:248,y:111,w:38,h:40,hp:36,maxHp:36,dir:-1,alive:true,hit:0,state:'guard',stateTimer:70,cooldown:45,attackHit:false,phase:1,stunTimer:0,waveTimer:0,hammerSwing:0,shieldSwing:0,dashDistance:0,dashTravelled:0,dashSpeed:3.2,dashBounces:0,dashMinX:0,dashMaxX:0,dashHitPlayer:false,warningFlash:0,dashCooldown:90,turnTimer:0,bloodRageTimer:0,bloodRageCooldown:0,bloodRageCheckTimer:90,bloodRageUses:0,bloodRageMisses:0,bloodRageHpPaid:0,bloodRageRoarPlayedAt:0}];
+  hazards=[];pits=[];arrowTraps=[];exit={x:492,y:111,w:18,h:40};
+ }else if(level===1){
+  platforms=[{x:0,y:151,w:1100,h:40,ground:true},{x:130,y:132,w:44,h:7},{x:220,y:116,w:48,h:7},{x:310,y:139,w:56,h:7},{x:415,y:126,w:54,h:7},{x:520,y:111,w:52,h:7},{x:650,y:133,w:70,h:7},{x:790,y:119,w:52,h:7},{x:920,y:135,w:80,h:7}];
+  enemies=[{x:174,y:133,w:12,h:17,hp:2,dir:-1,base:174,range:28,platformIndex:0,vy:0,alive:true,hit:0,stunTimer:0},{x:355,y:122,w:13,h:17,hp:3,dir:1,base:340,range:24,platformIndex:3,vy:0,alive:true,hit:0,stunTimer:0},{x:550,y:94,w:12,h:17,hp:2,dir:-1,base:550,range:20,platformIndex:5,vy:0,alive:true,hit:0,stunTimer:0},{x:820,y:102,w:13,h:17,hp:3,dir:1,base:820,range:24,platformIndex:7,vy:0,alive:true,hit:0,stunTimer:0}];
+  hazards=[{x:286,w:21},{x:468,w:21},{x:725,w:21},{x:890,w:21}];exit={x:1030,y:111,w:18,h:40};
+ }else if(level===2){
+  platforms=[{x:0,y:151,w:1500,h:40,ground:true},{x:145,y:130,w:48,h:7},{x:250,y:112,w:48,h:7},{x:350,y:132,w:60,h:7},{x:490,y:115,w:50,h:7},{x:620,y:96,w:58,h:7},{x:760,y:124,w:60,h:7},{x:900,y:106,w:50,h:7},{x:1030,y:130,w:72,h:7},{x:1190,y:110,w:55,h:7},{x:1320,y:128,w:60,h:7}];
+  enemies=[{x:205,y:134,w:13,h:17,hp:3,dir:1,base:205,range:34,platformIndex:0,vy:0,alive:true,hit:0,stunTimer:0},{x:380,y:113,w:13,h:17,hp:3,dir:-1,base:380,range:24,platformIndex:3,vy:0,alive:true,hit:0,stunTimer:0},{x:645,y:77,w:14,h:19,hp:4,dir:1,base:645,range:26,platformIndex:5,vy:0,alive:true,hit:0,stunTimer:0},{x:790,y:105,w:13,h:17,hp:3,dir:-1,base:790,range:25,platformIndex:6,vy:0,alive:true,hit:0,stunTimer:0},{x:1080,y:134,w:14,h:17,hp:3,dir:1,base:1080,range:35,platformIndex:0,vy:0,alive:true,hit:0,stunTimer:0},{x:1210,y:91,w:14,h:19,hp:4,dir:-1,base:1210,range:22,platformIndex:9,vy:0,alive:true,hit:0,stunTimer:0}];
+  hazards=[{x:310,w:28},{x:455,w:28},{x:710,w:28},{x:980,w:35},{x:1150,w:28},{x:1285,w:28}];exit={x:1430,y:111,w:18,h:40};
+ }else if(level===3){
+  platforms=[];enemies=[];hazards=[];pits=[];arrowTraps=[];
+  platforms.push({x:0,y:151,w:900,h:40,ground:true});platforms.push({x:220,y:132,w:55,h:7});platforms.push({x:380,y:118,w:50,h:7});platforms.push({x:650,y:128,w:60,h:7});platforms.push({x:820,y:115,w:55,h:7});pits.push({x:900,w:65});
+  platforms.push({x:920,y:140,w:60,h:7,moving:true,baseX:920,range:40,phase:0,prevX:920,prevY:140});platforms.push({x:965,y:151,w:435,h:40,ground:true});
+  enemies.push({x:520,y:134,w:13,h:17,hp:4.5,maxHp:4.5,dir:1,base:520,range:30,platformIndex:0,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});enemies.push({x:400,y:101,w:13,h:17,hp:4.5,maxHp:4.5,dir:1,base:400,range:15,platformIndex:2,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+  platforms.push({x:1400,y:151,w:800,h:40,ground:true});platforms.push({x:1420,y:125,w:55,h:7});platforms.push({x:1650,y:110,w:55,h:7});hazards.push({x:1500,w:28});hazards.push({x:1720,w:28});
+  platforms.push({x:1830,y:132,w:70,h:7,moving:true,baseX:1830,range:45,phase:0,prevX:1830,prevY:132});hazards.push({x:1950,w:28});platforms.push({x:2050,y:120,w:60,h:7});
+  arrowTraps.push({x:2100,y:48,timer:45,period:110,hp:1,maxHp:1,alive:true,hit:0});pits.push({x:2200,w:65});
+  platforms.push({x:2220,y:140,w:60,h:7,moving:true,baseX:2220,range:40,phase:20,prevX:2220,prevY:140});platforms.push({x:2265,y:151,w:935,h:40,ground:true});
+  enemies.push({x:2450,y:134,w:13,h:17,hp:4.5,maxHp:4.5,dir:-1,base:2450,range:35,platformIndex:13,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+  platforms.push({x:2650,y:125,w:65,h:7,moving:true,baseX:2650,range:40,phase:30,prevX:2650,prevY:125});platforms.push({x:2800,y:112,w:55,h:7});hazards.push({x:2900,w:28});
+  arrowTraps.push({x:3050,y:48,timer:70,period:105,hp:1,maxHp:1,alive:true,hit:0});enemies.push({x:3080,y:134,w:13,h:17,hp:6,maxHp:6,dir:1,base:3080,range:25,platformIndex:13,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+  platforms.push({x:3200,y:151,w:600,h:40,ground:true});platforms.push({x:3300,y:125,w:60,h:7});
+  enemies.push({x:3400,y:134,w:15,h:18,hp:5,maxHp:5,dir:1,base:3400,range:0,platformIndex:16,vy:0,alive:true,hit:0,type:'hunter',aggro:false,leapCd:0,stunTimer:0});
+  arrowTraps.push({x:3550,y:48,timer:30,period:95,hp:1,maxHp:1,alive:true,hit:0});hazards.push({x:3700,w:28});pits.push({x:3800,w:65});
+  platforms.push({x:3820,y:140,w:60,h:7,moving:true,baseX:3820,range:40,phase:40,prevX:3820,prevY:140});platforms.push({x:3865,y:151,w:635,h:40,ground:true});
+  enemies.push({x:4000,y:134,w:15,h:18,hp:5,maxHp:5,dir:-1,base:4000,range:0,platformIndex:19,vy:0,alive:true,hit:0,type:'hunter',aggro:false,leapCd:0,stunTimer:0});
+  arrowTraps.push({x:4150,y:48,timer:55,period:100,hp:1,maxHp:1,alive:true,hit:0});enemies.push({x:4180,y:134,w:13,h:17,hp:6,maxHp:6,dir:1,base:4180,range:25,platformIndex:19,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+  hazards.push({x:4400,w:28});pits.push({x:4500,w:65});
+  platforms.push({x:4520,y:140,w:60,h:7,moving:true,baseX:4520,range:40,phase:60,prevX:4520,prevY:140});platforms.push({x:4565,y:151,w:235,h:40,ground:true});
+  platforms.push({x:4800,y:151,w:200,h:40,ground:true});platforms.push({x:4950,y:130,w:55,h:7});pits.push({x:5000,w:300});
+  platforms.push({x:5050,y:135,w:60,h:7,moving:true,baseX:5050,range:45,phase:0,prevX:5050,prevY:135});platforms.push({x:5150,y:125,w:60,h:7,moving:true,baseX:5150,range:45,phase:30,prevX:5150,prevY:125});
+  platforms.push({x:5250,y:135,w:60,h:7,moving:true,baseX:5250,range:45,phase:60,prevX:5250,prevY:135});arrowTraps.push({x:5150,y:48,timer:20,period:90,hp:1,maxHp:1,alive:true,hit:0});
+  platforms.push({x:5300,y:151,w:900,h:40,ground:true});enemies.push({x:5450,y:134,w:13,h:17,hp:4.5,maxHp:4.5,dir:-1,base:5450,range:35,platformIndex:27,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+  platforms.push({x:5550,y:125,w:55,h:7});hazards.push({x:5650,w:28});
+  enemies.push({x:5750,y:134,w:15,h:18,hp:5,maxHp:5,dir:1,base:5750,range:0,platformIndex:27,vy:0,alive:true,hit:0,type:'hunter',aggro:false,leapCd:0,stunTimer:0});
+  arrowTraps.push({x:5600,y:48,timer:50,period:105,hp:1,maxHp:1,alive:true,hit:0});platforms.push({x:5900,y:115,w:55,h:7});hazards.push({x:6050,w:28});
+  enemies.push({x:6100,y:134,w:13,h:17,hp:6,maxHp:6,dir:1,base:6100,range:25,platformIndex:27,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+  platforms.push({x:6200,y:151,w:600,h:40,ground:true});platforms.push({x:6300,y:125,w:55,h:7});
+  enemies.push({x:6400,y:134,w:15,h:18,hp:5,maxHp:5,dir:-1,base:6400,range:0,platformIndex:30,vy:0,alive:true,hit:0,type:'hunter',aggro:false,leapCd:0,stunTimer:0});
+  arrowTraps.push({x:6550,y:48,timer:35,period:100,hp:1,maxHp:1,alive:true,hit:0});hazards.push({x:6650,w:28});pits.push({x:6800,w:65});
+  platforms.push({x:6820,y:140,w:60,h:7,moving:true,baseX:6820,range:40,phase:80,prevX:6820,prevY:140});platforms.push({x:6865,y:151,w:235,h:40,ground:true});
+  enemies.push({x:6950,y:134,w:13,h:17,hp:6,maxHp:6,dir:-1,base:6950,range:20,platformIndex:33,vy:0,alive:true,hit:0,type:'normal',stunTimer:0});
+  pits.push({x:7100,w:80});
+  platforms.push({x:7120,y:140,w:70,h:7,moving:true,baseX:7120,range:45,phase:100,prevX:7120,prevY:140});platforms.push({x:7180,y:151,w:620,h:40,ground:true});platforms.push({x:7280,y:115,w:55,h:7});exit={x:7420,y:111,w:18,h:40};
+   // 第三关节奏微调：略减重复遭遇，保留主要敌人与陷阱类型。
+   enemies=enemies.filter(e=>![3080,5750].includes(Math.round(e.x)));
+   hazards=hazards.filter(h=>![6050].includes(Math.round(h.x)));
+   arrowTraps=arrowTraps.filter(t=>![4150].includes(Math.round(t.x)));
+   // 全关卡横向布局等比例压缩20%，保留平台、坑洞、移动平台与终点关系。
+   const level3Scale=0.8;
+   platforms.forEach(pl=>{pl.x*=level3Scale;pl.w*=level3Scale;if(pl.baseX!==undefined)pl.baseX*=level3Scale;if(pl.prevX!==undefined)pl.prevX*=level3Scale;if(pl.range!==undefined)pl.range*=level3Scale;});
+   enemies.forEach(e=>{e.x*=level3Scale;if(e.base!==undefined)e.base*=level3Scale;if(e.range!==undefined)e.range*=level3Scale;});
+   hazards.forEach(h=>{h.x*=level3Scale;h.w*=level3Scale;});
+   pits.forEach(q=>{q.x*=level3Scale;q.w*=level3Scale;});
+   arrowTraps.forEach(t=>{t.x*=level3Scale;if(t.range!==undefined)t.range*=level3Scale;});
+   exit.x*=level3Scale;exit.w*=level3Scale;
+  }else if(level===4){
+   // 第四关：暴风雨前的宁静。短流程，少量敌人，靠陷阱施压。
+   platforms=[];enemies=[];hazards=[];pits=[];arrowTraps=[];crushers=[];fakeExitTriggered=false;
+   const P=o=>{platforms.push(o);return platforms.length-1;};
+   const MV=(x,y,w,range,phase)=>P({x,y,w,h:7,moving:true,baseX:x,range,phase,prevX:x,prevY:y});
+   const FR=(x,y,w)=>P({x,y,w,h:7,fragile:true,homeY:y,crack:0,breakTimer:0});
+   const ARROW_V=(x,timer,period)=>arrowTraps.push({x,y:43,timer,period,hp:1,maxHp:1,alive:true,hit:0,axis:'y',dir:1});
+   const ARROW_H=(x,timer,period)=>arrowTraps.push({x,y:139,timer,period,hp:1,maxHp:1,alive:true,hit:0,axis:'x',dir:-1,range:150});
+   const CR=x=>crushers.push({x,y:4,top:4,w:22,h:20,vy:0,state:'idle',timer:0});
+
+   // 段一：入口。纵向箭矢教你读节奏，移动平台跨过第一个坑
+   P({x:0,y:151,w:360,h:40,ground:true});
+   ARROW_V(230,60,120);
+   MV(360,136,58,18,0);pits.push({x:360,w:50});
+   const G2=P({x:410,y:151,w:300,h:40,ground:true});
+   normalEn(470,134,3,1,18,G2);
+
+   // 段二：尖刺与落石，然后一块碎裂平台跨坑
+   hazards.push({x:520,w:24});
+   CR(600);
+   pits.push({x:710,w:70});
+   FR(702,128,34);P({x:756,y:124,w:44});
+
+   // 段三：地面上的横扫箭与落石
+   const G3=P({x:780,y:151,w:300,h:40,ground:true});
+   hazards.push({x:850,w:26});
+   CR(930);
+   ARROW_H(1000,50,124);
+
+   // 段四：移动平台，然后是一段安静的路
+   pits.push({x:1080,w:50});
+   MV(1080,136,58,16,40);
+   const G4=P({x:1130,y:151,w:370,h:40,ground:true});
+   ARROW_V(1260,80,130);
+   hazards.push({x:1320,w:26});
+   exit={x:1440,y:111,w:18,h:40};
+  }else if(level===5){
+   // 第五关「暴风雨」：陷阱关（碎裂平台、落石、风暴蝠灵、伪出口伏击）
+   platforms=[];enemies=[];hazards=[];pits=[];arrowTraps=[];crushers=[];fakeExitTriggered=false;
+   const P=o=>{platforms.push(o);return platforms.length-1;};
+   const MV=(x,y,w,range,phase)=>P({x,y,w,h:7,moving:true,baseX:x,range,phase,prevX:x,prevY:y});
+   const FR=(x,y,w)=>P({x,y,w,h:7,fragile:true,homeY:y,crack:0,breakTimer:0});
+   const ARROW_V=(x,timer,period)=>arrowTraps.push({x,y:43,timer,period,hp:1,maxHp:1,alive:true,hit:0,axis:'y',dir:1});
+   const ARROW_H=(x,timer,period)=>arrowTraps.push({x,y:139,timer,period,hp:1,maxHp:1,alive:true,hit:0,axis:'x',dir:-1,range:150});
+   const CR=x=>crushers.push({x,y:4,top:4,w:22,h:20,vy:0,state:'idle',timer:0});
+
+   // 段一：入口。风暴蝠灵在空中巡逻，移动平台跨过第一个坑
+   const G1=P({x:0,y:151,w:420,h:40,ground:true});
+   MV(420,136,58,20,0);pits.push({x:420,w:50});
+   const G2=P({x:470,y:151,w:330,h:40,ground:true});
+   flyerEn(300,92,4,1,70,G1);
+   normalEn(700,134,3,-1,22,G2);
+   hazards.push({x:600,w:26});
+   CR(560);
+
+   // 段二：碎裂平台跨坑。站久了会碎裂，坠落会回到上一个安全点
+   pits.push({x:800,w:120});
+   FR(782,126,34);FR(834,108,34);P({x:884,y:124,w:40,h:7});
+
+   // 段三：通往伪出口的路，石台上的门是假的
+   const G3=P({x:920,y:151,w:300,h:40,ground:true});
+   hunterEn(1040,134,5,-1,G3);
+   CR(1010);
+   hazards.push({x:1150,w:28});
+   P({x:1100,y:124,w:46,h:7});
+   P({x:1158,y:100,w:58,h:7});
+   registerInteractable({id:'fake_exit',x:1178,y:50,w:44,h:64,label:'调查',onInteract:triggerFakeExit});
+   pits.push({x:1220,w:42});
+   MV(1220,136,62,18,30);
+
+   // 段四：风暴蝠灵、纵向箭矢、落石
+   const G4=P({x:1262,y:151,w:298,h:40,ground:true});
+   flyerEn(1400,88,4,-1,75,G4);
+   ARROW_V(1320,30,100);
+   CR(1480);
+   pits.push({x:1560,w:80});
+   MV(1560,136,62,22,70);
+
+   // 段五：猎人、横扫箭、移动平台
+   const G5=P({x:1640,y:151,w:350,h:40,ground:true});
+   hunterEn(1760,134,5,1,G5);
+   normalEn(1880,134,4,1,25,G5);
+   ARROW_H(1960,40,112);
+   pits.push({x:1990,w:50});
+   MV(1990,136,56,14,20);
+
+   // 段六：终点前的风暴蝠灵、猎人与落石
+   const G6=P({x:2040,y:151,w:660,h:40,ground:true});
+   hazards.push({x:2180,w:28});hazards.push({x:2470,w:28});
+   ARROW_V(2100,20,90);
+   flyerEn(2250,84,5,-1,65,G6);
+   hunterEn(2380,134,5,1,G6);
+   CR(2420);
+   normalEn(2530,134,4,-1,20,G6);
+   exit={x:2600,y:111,w:18,h:40};
+  }
+
+ if(level===2){
+  let met=false;try{met=!!JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}').mage_npc_met;}catch(e){}
+  mageVisible=true;
+  if(met){mageWorldX=exit.x-46;registerInteractable({id:'mage_npc_end',x:mageWorldX-25,y:112,w:58,h:42,label:'与魔法师交谈',onInteract:talkToMage});}
+  else{mageWorldX=88;registerInteractable({id:'mage_npc_first',x:62,y:112,w:58,h:42,label:'与魔法师交谈',onInteract:talkToMage});}
+ }else if(level===3){
+  mageVisible=true;
+  mageWorldX=exit.x-46;
+  registerInteractable({id:'mage_npc_level3',x:mageWorldX-25,y:112,w:58,h:42,label:'与魔法师交谈',onInteract:talkToMageLevel3});
+ }
+ registerInteractable({id:'exit',x:exit.x-30,y:exit.y-20,w:exit.w+42,h:40+40,label:'PRESS E / 交互',onInteract:activateExit});
+ particles=[];ironOathDamageTexts=[];cam=0;tick=0;shake=0;updateHealthUI();msg.textContent='';
+ document.getElementById('brand').textContent=ironOathTestMode?'DARK RUINS / IRON OATH':`DARK RUINS / 0${level}`;
+ document.getElementById('startbtn').textContent=ironOathTestMode?'进入铁誓战场':(level===5?'进入第五关':level===4?'进入第四关':(level===3?'进入第三关':(level===2?'进入第二关':'踏入遗迹')));
+}
+
+function registerInteractable(target){
+ if(!target||!target.id||typeof target.onInteract!=='function')return;
+ interactables.push(target);
+}
+function findNearbyInteractable(){
+ if(!player)return null;
+ const px=player.x+player.w/2,py=player.y+player.h/2;
+ return interactables.find(t=>px>=t.x&&px<=t.x+t.w&&py>=t.y&&py<=t.y+t.h)||null;
+}
+function activateExit(){
+ if(state!=='play')return;
+ state='gateText';playSfx('win');
+ if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.35);
+ let mageMet=false;
+ if(level===2){try{mageMet=!!JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}').mage_npc_met;}catch(e){}}
+  document.getElementById('gatetext').textContent=level===1?'你逐渐看见了那邪恶源头所居之处，继续，杀死或绕开那些怪物以求接着前进。':(level===2?(mageMet?'在讨伐那邪恶之源的路上，当然会有一些助力，魔法师与你同行，它告诉你前方更加危险他也会信守诺言给予你一些特殊的力量。':'在讨伐那邪恶之源的路上，自然会碰上些奇怪的事物，一个拿着法杖的怪人尾随着你，说他能够给予你一些特殊的力量'):(level===4?'这次的行程很短，但或许只是暴风雨前的宁静。':
+'尽管你这次也有惊无险，但你也察觉到了难度正在大幅上升，对于新怪物你非常头疼，不过一直跟着你的那个魔法师倒是显得悠然自得。'));
+ if(level===5)document.getElementById('gatetext').textContent='暴风雨前的宁静结束了。风暴中的陷阱，比你想象的更密。';
+ document.getElementById('gatecontinue').textContent='继续';
+ document.getElementById('gatepanel').style.display='flex';
+}
+function saveMageMet(){try{const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');save.mage_npc_met=true;localStorage.setItem('nullroom_save_v1',JSON.stringify(save));}catch(e){}}
+function spawnSmoke(x,y){
+ const shades=['#77727d','#625f6d','#918997','#514e5b'];
+ for(let i=0;i<30;i++){const a=Math.random()*Math.PI*2,s=rand(.35,1.65);particles.push({x:x+rand(-5,5),y:y+rand(-8,5),vx:Math.cos(a)*s,vy:Math.sin(a)*s-0.35,life:rand(18,34),col:shades[i%shades.length]});}
+}
+function finishMageDialogue(){
+ document.getElementById('gatepanel').style.display='none';
+ document.getElementById('gatecontinue').textContent='继续';
+ if(mageDialoguePhase==='first-lines'){
+  saveMageMet();
+  mageVisible=false;spawnSmoke(mageWorldX+7,132);
+  interactables=interactables.filter(t=>t.id!=='mage_npc_first');
+  mageWorldX=exit.x-46;mageVisible=true;
+  registerInteractable({id:'mage_npc_end',x:mageWorldX-25,y:112,w:58,h:42,label:'与魔法师交谈',onInteract:talkToMage});
+ }else if(mageDialoguePhase==='end-lines'){
+  enemies.forEach(e=>{if(e.alive){spawnSmoke(e.x+e.w/2,e.y+e.h/2);e.alive=false;}});
+  mageVisible=false;spawnSmoke(mageWorldX+7,132);
+  interactables=interactables.filter(t=>t.id!=='mage_npc_end');
+ }
+ mageDialoguePhase='';state='play';activeInteractable=null;
+}
+function showMageLines(lines,phase){
+ mageDialoguePhase=phase;mageDialogueIndex=0;state='dialogue';activeInteractable=null;
+ const button=document.getElementById('interact');if(button)button.classList.remove('visible');
+ document.getElementById('gatetext').textContent=lines[mageDialogueIndex];
+ document.getElementById('gatecontinue').textContent='继续';
+ document.getElementById('gatepanel').style.display='flex';
+ document.getElementById('gatecontinue').onclick=()=>{
+  if(state!=='dialogue')return;
+  mageDialogueIndex++;
+  if(mageDialogueIndex<lines.length){document.getElementById('gatetext').textContent=lines[mageDialogueIndex];return;}
+  finishMageDialogue();
+ };
+}
+function talkToMage(){
+ if(state!=='play')return;
+ if(activeInteractable&&activeInteractable.id==='mage_npc_end'){
+  const allSlain=enemies.every(e=>!e.alive);
+  const lines=allSlain?
+   ['魔法师：啊，你来了，竟然把那些......怪物，全杀了，我承认有些看错你了。']:
+   ['魔法师：来了？还算不错，不过除恶务尽才是好习惯，你剩的我杀完了，尽量努力努力吧。'];
+  showMageLines(lines,'end-lines');return;
+ }
+ showMageLines(['魔法师：小孩最好不要在这附近转悠，不过，你应该不是一般的孩子吧？'],'first-choice');
+ mageDialoguePhase='first-choice';
+ document.getElementById('gatecontinue').textContent='我是勇者......！';
+ document.getElementById('gatecontinue').onclick=()=>{
+  if(state!=='dialogue'||mageDialoguePhase!=='first-choice')return;
+  showMageLines([
+   '魔法师：勇者？！哈哈哈哈哈......我相信你说的。',
+   '魔法师：那么勇者，我会在前面一段路等着你，算是我的一个小小考验吧。',
+   '魔法师：再见时，我会给予你一些力量......'
+  ],'first-lines');
+ };
+}
+function talkToMageLevel3(){
+ if(state!=='play')return;
+ showMageLines(['魔法师：怎么样，我的力量好用吗？'],'level3-choice-1');
+ mageDialoguePhase='level3-choice-1';
+ document.getElementById('gatecontinue').textContent='能不能给我更多。';
+ document.getElementById('gatecontinue').onclick=()=>{
+  if(state!=='dialogue'||mageDialoguePhase!=='level3-choice-1')return;
+  showMageLines(['魔法师：呵呵呵，当然可以了，每走一段路我都会给你的！不过......要除恶务尽啊。'],'level3-choice-2');
+  mageDialoguePhase='level3-choice-2';
+  document.getElementById('gatecontinue').textContent='除恶务尽？';
+  document.getElementById('gatecontinue').onclick=()=>{
+   if(state!=='dialogue'||mageDialoguePhase!=='level3-choice-2')return;
+   showMageLines([
+    '魔法师：打住，就说到这。',
+    '魔法师：接下来继续走吧，勇者？'
+   ],'level3-lines');
+  };
+ };
+}
+function rect(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
+function pixelText(t,x,y,size=8,col='#d0c7ba'){ctx.fillStyle=col;ctx.font=`${size}px monospace`;ctx.fillText(t,x,y)}
+function drawBg(){
+ rect(0,0,W,H,'#0b0d16');
+ ctx.fillStyle='#55515b';ctx.beginPath();ctx.arc(248-cam*.04,35,17,0,Math.PI*2);ctx.fill();
+ ctx.fillStyle='#252633';ctx.beginPath();ctx.arc(255-cam*.04,30,16,0,Math.PI*2);ctx.fill();
+ for(let i=0;i<8;i++){let x=((i*62-cam*.12)%430+430)%430-55;rect(x,76,18,75,'#151925');rect(x+5,58+(i%3)*7,8,22,'#171b29');rect(x+2,73,14,3,'#282536');}
+ for(let i=0;i<7;i++){let x=((i*90-cam*.32)%500+500)%500-65;rect(x,93,7,58,'#20202b');rect(x+32,85,7,66,'#20202b');rect(x,91,39,5,'#292633');rect(x+5,97,29,4,'#0b0d16');}
+ for(let i=0;i<4;i++){let x=((i*105-cam*.55+tick*.08)%430+430)%430-55;rect(x,139+(i%2)*5,68,3,'#252633');}
+}
+function drawIronOath(e){
+ const x=Math.round(e.x),y=Math.round(e.y),flash=e.hit>0,dir=e.dir||-1;
+ const phase=e.phase||1, armor=flash?'#d8a49a':'#343b47',steel='#6d665f',edge='#c19a6d';
+ const wind=e.state==='hammer_windup',slam=e.state==='hammer_slam',bash=e.state==='shield_bash';
+ const recover=e.state==='hammer_recover'||e.state==='shield_recover';
+ const shieldDisabled=ironOathHasNoShield(e);
+ const bob=(e.state==='guard'?Math.sin(tick*.08)*.7:0);
+ const step=e.state==='approach'?Math.sin(tick*.28)*2:0;
+ const yy=Math.round(y+bob), shieldX=dir===1?x+29:x-7;
+ // Heavy grounded shadow and feet: separated silhouette, not a single rectangular block.
+ rect(x+1,yy+39,37,2,'#08090d');
+ rect(x+5,yy+32+Math.max(0,step),10,7,'#171a22');
+ rect(x+23,yy+32+Math.max(0,-step),10,7,'#171a22');
+ rect(x+3,yy+37,13,3,'#282a32');rect(x+22,yy+37,14,3,'#282a32');
+ rect(x+4,yy+29,12,6,steel);rect(x+22,yy+29,12,6,steel);
+ rect(x+6,yy+30,8,2,edge);rect(x+24,yy+30,8,2,edge);
+ // Torso narrows at waist, broadens at shoulders.
+ rect(x+8,yy+13,23,19,'#171a22');
+ rect(x+4,yy+10,31,12,armor);rect(x+7,yy+12,25,15,'#252a34');
+ rect(x+10,yy+14,19,11,'#4b4a4a');rect(x+12,yy+15,15,8,'#343b47');
+ // Chest oath seal, three vertical grooves and red core.
+ rect(x+16,yy+15,7,9,phase===3?'#8d454b':'#6b3940');
+ rect(x+18,yy+16,3,6,phase===3?'#e26d32':'#a64e50');
+ rect(x+10,yy+18,2,6,'#171a22');rect(x+27,yy+18,2,6,'#171a22');
+ rect(x+15,yy+25,9,2,edge);rect(x+18,yy+24,3,4,'#171a22');
+ // Asymmetric shoulder pauldrons with chipped corners.
+ rect(x+2,yy+8,12,9,'#171a22');rect(x+3,yy+7,10,7,steel);rect(x+4,yy+8,8,4,armor);
+ rect(x+27,yy+8,12,9,'#171a22');rect(x+28,yy+7,10,7,steel);rect(x+29,yy+8,8,4,armor);
+ rect(x+3,yy+7,3,2,edge);rect(x+34,yy+7,3,2,edge);
+ // Neck and closed helmet, visibly above the shoulders.
+ rect(x+15,yy+5,9,7,'#171a22');rect(x+12,yy+1,15,10,steel);
+ rect(x+14,yy+2,11,7,'#252a34');rect(x+15,yy+5,9,2,'#10131b');
+ rect(x+16,yy+5,7,1,phase===3?'#e26d32':'#a64e50');
+ rect(x+11,yy+1,4,3,edge);rect(x+25,yy+1,4,3,edge);
+ rect(x+17,yy-2,6,3,'#252a34');rect(x+19,yy-3,2,2,edge);
+ // 盾牌在冲锋前摇、冲锋和眩晕期间下垂，视觉上明确取消正面保护。
+ if(!shieldDisabled){
+  rect(dir===1?x+28:x+1,yy+13,7,13,'#252a34');rect(dir===1?x+29:x+2,yy+15,5,9,steel);
+  ctx.save();ctx.beginPath();
+  const sx=shieldX;
+  ctx.moveTo(sx+1,yy+7);ctx.lineTo(sx+9,yy+7);ctx.lineTo(sx+9,yy+30);ctx.lineTo(sx+5,yy+36);ctx.lineTo(sx+1,yy+30);ctx.closePath();
+  ctx.fillStyle=flash?'#d8a49a':'#343b47';ctx.fill();ctx.strokeStyle=edge;ctx.lineWidth=1;ctx.stroke();ctx.restore();
+  rect(sx+3,yy+10,4,20,'#252a34');rect(sx+4,yy+12,2,15,'#6d665f');
+  rect(sx+2,yy+8,6,2,edge);rect(sx+3,yy+31,4,2,edge);
+  rect(sx+4,yy+15,2,2,'#171a22');rect(sx+4,yy+23,2,2,'#171a22');
+ }else{
+  rect(dir===1?x+28:x+1,yy+18,6,9,'#252a34');
+  rect(dir===1?x+29:x+2,yy+23,5,7,'#6d665f');
+ }
+ // Weapon arm and hammer move through readable poses.
+ const hx=dir===1?x-7:x+34;
+ rect(dir===1?x+2:x+29,yy+14,7,13,'#252a34');
+ let shaftY=yy+13, headY=yy+8;
+ if(wind){shaftY=yy-1;headY=yy-5;}
+ if(slam){shaftY=yy+19;headY=yy+27;}
+ if(bash){shaftY=yy+13;headY=yy+12;}
+ if(recover){shaftY=yy+16;headY=yy+12;}
+ rect(hx,shaftY,4,17,'#55473f');rect(hx+1,shaftY,2,15,edge);
+ rect(hx-4,headY,13,9,'#252a34');rect(hx-3,headY+1,11,6,steel);
+ rect(hx-2,headY+1,9,2,edge);rect(hx,headY+4,5,2,'#171a22');
+ rect(hx-4,headY+2,2,4,'#171a22');rect(hx+8,headY+2,2,4,'#171a22');
+ // Distinct telegraph: ground marker for hammer, forward marker for shield bash.
+ if(wind){
+   const pulse=Math.floor(tick/4)%2===0;
+   rect(x-5,yy+41,47,1,pulse?'#e26d32':'#8d454b');
+   rect(hx-3,yy-8,12,1,edge);rect(hx+1,yy-10,4,2,'#e26d32');
+ }
+ if(e.state==='shield_windup'){
+   const pulse=Math.floor(tick/3)%2===0;
+   rect(shieldX-3,yy+6,14,32,pulse?'#c19a6d':'#8d454b');
+   rect(dir===1?x-10:x+38,yy+19,8,2,'#e26d32');
+ }
+ if(slam||e.waveTimer>0){
+   const r=Math.max(4,(18-(e.waveTimer||8))*2);
+   rect(x+18-r,yy+40,r*2,2,'#c19a6d');
+   rect(x+18-r+3,yy+42,Math.max(1,r*2-6),1,'#8d454b');
+ }
+ if(e.state==='stagger'){
+   rect(x+14,yy-5,12,2,edge);rect(x+18,yy-8,4,2,'#e26d32');
+ }
+ if(e.state==='dash_windup'){
+   const blink=Math.floor(tick/3)%2===0;
+   pixelText('!',x+17,yy-10,12,blink?'#ff3428':'#f4d8b8');
+   if(blink){rect(x+12,yy-14,14,1,'#ff3428');rect(x+16,yy-16,6,1,'#ff3428');}
+   rect(x+5,yy+4,29,2,'#8d454b');
+ }
+ if(e.state==='dash'){
+   const trailX=e.dir===1?x-18:x+39;
+   rect(trailX,yy+13,14,3,'#8d454b');
+   rect(trailX+(e.dir===1?-5:5),yy+20,10,2,'#c19a6d');
+   rect(e.dir===1?x+39:x-12,yy+8,8,2,'#e26d32');
+   for(let k=0;k<3;k++)rect(x+(e.dir===1?-7-k*5:38+k*5),yy+13+k*5,5,2,k===0?'#e26d32':'#8d454b');
+ }
+  if(e.state==='bloodrage_windup'){const pulse=Math.floor(tick/4)%2===0,elapsed=IRON_OATH_BLOOD_RAGE_WINDUP-Math.max(0,e.stateTimer),spread=6+elapsed*.22;pixelText('ROAR!!',x+7,yy-12,7,pulse?'#ff3d4b':'#ffb09a');ctx.save();ctx.strokeStyle=pulse?'#ff3d4b':'#a82b37';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x+19,yy+18,spread,5+spread*.35,0,0,Math.PI*2);ctx.stroke();ctx.restore();rect(x-5,yy+42,48,1,pulse?'#ff3545':'#8d2935');}
+  if(e.bloodRageTimer>0&&Math.floor(tick/12)%2===0){pixelText('BLOOD RAGE',x+1,yy-8,5,'#ff555f');rect(x+3,yy+43,32,1,'#ff3545');}
+  
+ if(e.state==='dead'){
+   rect(x+4,yy+31,32,7,'#252a34');rect(x+1,yy+38,38,2,'#10131b');
+ }
+}
+
+function drawWorld(){
+ ctx.save();ctx.translate(-cam,0);
+ for(let i=0;i<18;i++){let x=i*67+8;rect(x,125,5,26,'#292633');rect(x-2,122,9,4,'#39313a');if(i%3===0)rect(x+7,136,8,3,'#47363b');}
+ if(level===3||level===4||level===5){platforms.filter(p=>p.ground).forEach(g=>{for(let x=g.x;x<g.x+g.w;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}});pits.forEach(q=>rect(q.x,151,q.w,29,'#05060b'));}
+ else{for(let x=0;x<worldWidth+20;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}}
+ platforms.filter(p=>!p.ground).forEach(p=>{rect(p.x,p.y,p.w,p.h,p.moving?'#62536d':'#51434a');rect(p.x,p.y,p.w,2,p.moving?'#c0a0d9':'#9a7868');rect(p.x+4,p.y+4,p.w-8,2,'#302a33');});
+ hazards.forEach(h=>{for(let x=h.x;x<h.x+h.w;x+=7){rect(x,145,5,6,'#9a7771');rect(x+2,141,2,4,'#d0a18b');}});
+ 
+  arrowTraps.forEach(t=>{
+      const horizontal=t.axis==='x';
+      if(!t.alive){rect(t.x-3,t.y-2,horizontal?8:4,horizontal?4:8,'#29252b');return;}
+      if(horizontal){
+       rect(t.x-5,t.y-4,10,8,'#39333d');rect(t.x-3,t.y-2,6,4,'#8e7770');rect(t.x+((t.dir||1)>0?4:-6),t.y-1,3,2,'#c0a0d9');
+       if(t.hit>0){rect(t.x-5,t.y-4,10,8,'#d8a49a');t.hit--;}
+      }else{
+       rect(t.x-5,t.y-4,12,8,'#39333d');rect(t.x-2,t.y-7,6,4,'#8e7770');rect(t.x,t.y+4,2,5,'#c0a0d9');
+       if(t.hit>0){rect(t.x-5,t.y-4,12,8,'#d8a49a');t.hit--;}
+      }
+  });
+  arrows.forEach(a=>{
+      if(a.vx){rect(a.x,a.y,9,2,'#c7b69e');rect(a.x+(a.vx>0?7:-2),a.y-2,3,6,'#8d7770');}
+      else{rect(a.x,a.y,2,9,'#c7b69e');rect(a.x-2,a.y+6,6,2,'#8d7770');}
+  });
+ 
+ // 火球绘制
+ fireballs.forEach(f => {
+     const r = Math.min(6, Math.max(2, Math.abs(f.vx)));
+     for(let i=0;i<4;i++){rect(f.x - f.vx*0.2*i, f.y+2, r, 4, i===0?'#fff':'#e26d32');}
+ });
+ 
+ // 绳索绘制（包含绳索与钩爪锚点特效）
+ if(ropeActive && ropeAnchor){
+     ctx.strokeStyle = '#c0a0d9'; ctx.lineWidth = 1.5; ctx.beginPath();
+     ctx.moveTo(player.x + 5, player.y + 5);
+     ctx.lineTo(ropeAnchor.x, ropeAnchor.y);
+     ctx.stroke();
+     rect(ropeAnchor.x - 2, ropeAnchor.y - 2, 4, 4, '#e6d5ff');
+     rect(ropeAnchor.x - 1, ropeAnchor.y - 1, 2, 2, '#9d65d0');
+ }
+ 
+ rect(exit.x,exit.y,exit.w,40,'#26222e');rect(exit.x+3,exit.y+3,12,34,'#57404b');rect(exit.x+6,exit.y+5,6,30,'#171823');rect(exit.x+8,exit.y+12,2,8,'#d4a16c');
+ if((level===2||level===3)&&mageVisible){
+  const nx=mageWorldX,ny=133,glow=Math.floor(tick/12)%2;
+  rect(nx-4,ny+17,19,2,'#08090d');rect(nx+1,ny+8,10,10,'#25243a');rect(nx,ny+12,12,6,'#171827');rect(nx+2,ny+4,8,7,'#34304a');rect(nx+1,ny+2,10,5,'#1c1b2d');rect(nx+1,ny,10,5,'#111321');rect(nx+3,ny+3,6,4,'#080b16');rect(nx+4,ny+5,2,1,'#a9c9dc');rect(nx+8,ny+5,2,1,'#a9c9dc');rect(nx,ny+10,2,7,'#76618b');rect(nx+10,ny+10,2,7,'#76618b');rect(nx+5,ny+9,3,3,glow?'#b98be0':'#725a9d');rect(nx+14,ny+2,2,17,'#76583f');rect(nx+13,ny,4,3,'#c0a0d9');rect(nx+14,ny-2,2,2,glow?'#e6d5ff':'#8f70c5');if(glow){rect(nx+11,ny-4,2,2,'#b99ce8');rect(nx+17,ny+3,2,2,'#8f79c5');}
+ }
+ 
+ enemies.forEach(e=>{
+  if(!e.alive)return;
+  if(e.type==='ironOath'){
+   if(e.phase>=2){const glow=e.phase===3?'#8d454b':'#51404a';rect(e.x+10,e.y-5,18,1,glow);rect(e.x+7,e.y-3,24,1,'#25202a');}
+   ctx.save();if((e.bloodRageTimer||0)>0){ctx.filter='sepia(1) saturate(7) hue-rotate(320deg) brightness(1.05) contrast(1.12)';ctx.shadowColor='#ff263d';ctx.shadowBlur=7;}drawIronOath(e);ctx.restore();return;
+  }
+  let x=e.x,y=e.y,flash=e.hit>0;
+  const hunter=e.type==='hunter';
+  const flyer=e.type==='stormflyer';
+  const dir = e.dir || 1;
+  if(flyer){
+   const flap=Math.sin(tick*.42+e.phase)*3;
+   rect(x+5,y+4,8,7,flash?'#f2c0ad':'#49364f');
+   rect(x+7,y+2,5,5,flash?'#f2c0ad':'#242333');
+   rect(x+8,y+4,2,2,'#e26d32');
+   rect(x+(dir===1?12:4),y+5,3,2,'#d7b7d9');
+   rect(x+1,y+5-flap,6,4,flash?'#f2c0ad':'#756080');
+   rect(x+11,y+5+flap,6,4,flash?'#f2c0ad':'#756080');
+   rect(x+2,y+8-flap,4,2,'#b18ab5');
+   rect(x+12,y+8+flap,4,2,'#b18ab5');
+   rect(x+7,y+11,2,3,'#b18ab5');
+  }else{
+  if(e.stunTimer>0){
+      const bob = Math.sin(tick * 0.35) * 2;
+      rect(x+2+bob,y-8,3,3,'#ffe680');rect(x+8-bob,y-10,3,3,'#c0a0d9');
+  }
+  rect(x+2,y+4,8,12,flash?'#d8a49a':(hunter?'#463c58':'#5b454e'));
+  rect(x+1,y+7,10,6,flash?'#e7c1aa':(hunter?'#272638':'#332c38'));
+  rect(x+2,y+1,8,5,hunter?'#252235':'#302832');
+  if(hunter){rect(x+3,y+5,2,2,'#e4b66f');rect(x+8,y+5,2,2,'#e4b66f');}
+  else{if(dir === 1){rect(x+4,y+5,2,2,'#d84d4b');rect(x+8,y+5,2,2,'#d84d4b');}else{rect(x+2,y+5,2,2,'#d84d4b');rect(x+6,y+5,2,2,'#d84d4b');}}
+  rect(x+2,y+15,3,3,'#171820');rect(x+8,y+15,3,3,'#171820');
+  if(hunter){rect(e.dir===1?x+11:x-4,y+8,5,2,'#c8c3bd');rect(e.dir===1?x+14:x-5,y+7,2,4,'#e2d6c0');}
+  }
+  if(e.hp<(e.maxHp||3)){rect(x,y-4,14,2,'#241e25');rect(x,y-4,14*Math.max(0,e.hp/(e.maxHp||3)),2,hunter?'#b49bd4':'#a7474c');}
+ });
+ 
+ drawTrapExtras();
+ // 弩箭飞行物
+ crossbowBolts.forEach(b=>{
+     const sx=b.x,sy=b.y; // drawWorld 已经整体应用 translate(-cam)，此处不能再次减去 cam
+     ctx.save();ctx.translate(sx,sy);ctx.rotate(Math.atan2(b.vy,b.vx));
+     rect(-5,-1,10,2,'#e2c6a0');rect(4,-2,3,4,'#f2eadb');rect(-6,-2,2,4,'#8d7770');
+     ctx.restore();
+ });
+
+ // 玩家与盾牌绘制
+ let p=player,x=p.x,y=p.y;ctx.save();if(p.inv>0&&!rollActive&&Math.floor(tick/4)%2===0)ctx.globalAlpha=.45;
+ rect(x-2,y+17,14,2,'#08090d');
+ if (rollActive) {
+     // 翻滚团身姿态 + 披风残影
+     ctx.save();
+     ctx.globalAlpha = 0.35;
+     rect(x - rollDir * 7 + 1, y + 6, 8, 10, '#6c333b');
+     rect(x - rollDir * 13 + 2, y + 7, 6, 8, '#343642');
+     ctx.restore();
+     rect(x + 1, y + 6, 9, 10, '#222630');
+     rect(x + 2, y + 7, 7, 8, '#343642');
+     rect(x + (rollDir === 1 ? 5 : 2), y + 8, 3, 3, '#b7a99a');
+     rect(x + 1, y + 10, 9, 3, '#6c333b');
+ } else {
+     rect(x+2,y+5,7,10,'#343642');rect(x+1,y+8,9,7,'#222630');rect(x+2,y+2,7,5,'#b7a99a');rect(x+1,y+1,9,3,'#252632');rect(x+3,y+4,2,2,'#d5a16e');
+     if(p.face===1){rect(x-2,y+7,4,8,'#6c333b');rect(x-4,y+13,4,3,'#6c333b');}else{rect(x+9,y+7,4,8,'#6c333b');rect(x+12,y+13,4,3,'#6c333b');}
+     rect(x+2,y+14,3,4,'#171a23');rect(x+7,y+14,3,4,'#171a23');
+ }
+ if(crossbowAiming || (magicType==='crossbow' && crossbowReloadTimer>0)){
+     const bx=p.face===1?x+7:x-8;
+     rect(bx,y+7,10,2,'#8d7770');rect(bx+3,y+4,2,8,'#c7b69e');rect(bx+8,y+6,2,4,'#e2c6a0');
+     if(crossbowReloadTimer>0){
+         const phase=Math.floor(tick/8)%4;
+         rect(bx-1+phase*3,y+3,3,1,'#c0a0d9');
+         rect(bx+1,y+11,2,2,'#c7b69e');
+     }
+ }
+ if(p.atk>0){let sx=p.face===1?x+9:x-15;rect(sx,y+7,7,2,strengthBonus>0?'#ff9e9e':'#d7c4a4');rect(sx+(p.face===1?4:0),y+4,2,8,strengthBonus>0?'#e84a4a':'#a9c0c1');}
+ if(crossbowAiming){
+     const sx=x+5, sy=y+8, len=48;
+     ctx.save();ctx.strokeStyle='#e2c6a0';ctx.lineWidth=1;ctx.setLineDash([3,2]);
+     ctx.beginPath();ctx.moveTo(sx,sy);ctx.lineTo(sx+crossbowAim.x*len,sy+crossbowAim.y*len);ctx.stroke();
+     ctx.setLineDash([]);ctx.fillStyle='#f2eadb';ctx.fillRect(Math.round(sx+crossbowAim.x*len)-1,Math.round(sy+crossbowAim.y*len)-1,3,3);
+     ctx.restore();
+ }
+ if(shieldActive){
+     let sx = p.face === 1 ? x+10 : x-6;
+     rect(sx, y-2, 6, 22, '#555566'); // 盾牌主体
+     rect(sx+1, y, 4, 18, '#9898bb'); // 高光
+     rect(sx+2, y-4, 2, 2, '#c0a0d9'); // 顶部装饰
+ }
+ ctx.restore();
+ ctx.restore();
+}
+function drawParticles(){particles.forEach(a=>{rect(a.x-cam,a.y,2,2,a.col);});
+ ironOathDamageTexts.forEach(t=>{ctx.save();ctx.globalAlpha=Math.min(1,t.life/12);pixelText(t.value,Math.round(t.x-cam-String(t.value).length*2),Math.round(t.y),7,t.color);ctx.restore();});
+}
+function spawn(x,y,col,n=6){for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-1.8,1.8),vy:rand(-2,0),life:rand(12,25),col});}
+
+
+function ironOathHasNoShield(e){
+ return e.state==='dash_windup'||e.state==='dash'||e.state==='stagger'||e.state==='dead'||e.state==='bloodrage_windup';
+}
+function ironOathDamageText(x,y,value,color){
+ ironOathDamageTexts.push({x,y,value:String(value),color,life:42,maxLife:42});
+}
+const IRON_OATH_BLOOD_RAGE_DURATION=600,IRON_OATH_BLOOD_RAGE_WINDUP=72,IRON_OATH_BLOOD_RAGE_COOLDOWN=1500,IRON_OATH_BLOOD_RAGE_MAX_USES=2,IRON_OATH_BLOOD_RAGE_CHECK_INTERVAL=90,IRON_OATH_BLOOD_RAGE_CHANCE=0.65,IRON_OATH_DASH_ROUND_TRIPS=2;
+function ironOathDashLane(e){
+ const footY=e.y+e.h;
+ const floor=platforms.filter(pl=>!pl.moving&&Math.abs(pl.y-footY)<=8&&pl.x<=e.x+e.w/2&&pl.x+pl.w>=e.x+e.w/2).sort((a,b)=>b.w-a.w)[0];
+ const minX=floor?floor.x+8:8;
+ const maxX=floor?floor.x+floor.w-e.w-8:worldWidth-e.w-8;
+ const safeMax=Math.max(minX+40,maxX);
+ return {minX,maxX:safeMax,distance:(safeMax-minX)*IRON_OATH_DASH_ROUND_TRIPS+2};
+}
+function beginIronOathBloodRage(e){
+ if(!e||!e.alive||e.hp<=3||(e.bloodRageUses||0)>=IRON_OATH_BLOOD_RAGE_MAX_USES||(e.bloodRageCooldown||0)>0||(e.bloodRageTimer||0)>0||e.state==='bloodrage_windup')return false;
+ e.hp=Math.max(0,Number(e.hp)-3);e.bloodRageHpPaid=(e.bloodRageHpPaid||0)+3;e.bloodRageUses=(e.bloodRageUses||0)+1;e.bloodRageCooldown=IRON_OATH_BLOOD_RAGE_COOLDOWN;e.bloodRageCheckTimer=IRON_OATH_BLOOD_RAGE_CHECK_INTERVAL;e.bloodRageMisses=0;e.bloodRageTimer=0;e.bloodRageRoarPlayedAt=tick;
+ e.state='bloodrage_windup';e.stateTimer=IRON_OATH_BLOOD_RAGE_WINDUP;e.attackHit=false;e.cooldown=0;e.vx=0;
+ const nextPhase=e.hp<=12?3:(e.hp<=24?2:1);e.phase=Math.max(e.phase||1,nextPhase);
+ ironOathDamageText(e.x+e.w/2,e.y-7,'血怒 -3','#ff6a68');spawn(e.x+e.w/2,e.y+e.h/2,'#ff3545',16);shake=4;playSfx('ironOathBloodRage');return true;
+}
+function damageIronOath(e,damage,kind,sourceX){
+ if(!e||!e.alive)return {blocked:false,damage:0};
+ if((e.bloodRageTimer||0)>0){e.hit=1;ironOathDamageText(e.x+e.w/2,e.y-5,'免疫','#ff5962');spawn(e.x+e.w/2,e.y+e.h/2,'#ff5962',5);return {blocked:true,damage:0,immune:true};}
+ const playerOnFront=(sourceX < e.x+e.w/2 && e.dir===-1)||(sourceX > e.x+e.w/2 && e.dir===1);
+ const exposed=ironOathHasNoShield(e);
+ let dealt=Math.max(1,Math.round(damage));
+ if(!exposed && playerOnFront){
+   if(kind==='melee'){
+     e.hit=3;spawn(e.x+(e.dir===1?e.w-4:4),e.y+17,'#c0a0d9',7);
+     ironOathDamageText(e.x+e.w/2,e.y-5,'格挡','#c0a0d9');
+     playSfx('shieldBlock');
+     return {blocked:true,damage:0};
+   }
+   dealt=Math.max(1,Math.ceil(dealt*.5));
+   spawn(e.x+(e.dir===1?e.w-3:3),e.y+17,'#c0a0d9',7);
+ }
+ e.hp=Math.max(0,e.hp-dealt);e.hit=9;
+ ironOathDamageText(e.x+e.w/2,e.y-4,dealt,playerOnFront&&!exposed?'#d6b6e8':'#f0d5b4');
+ playSfx('enemyHit');spawn(e.x+e.w/2,e.y+18,'#b85a58',10);
+ if(e.hp<=0){e.alive=false;e.state='dead';e.stateTimer=0;playSfx('enemyDown');spawn(e.x+e.w/2,e.y+e.h/2,'#8b6970',24);}
+ // 普通命中只造成伤害与短暂受击闪烁，不再强制进入眩晕。
+ // 眩晕只由冲锋结束、阶段转换等明确机制触发。
+ const nextPhase=e.hp<=12?3:(e.hp<=24?2:1);
+ if(nextPhase>e.phase){e.phase=nextPhase;e.state='stagger';e.stateTimer=Math.max(e.stateTimer,42);e.cooldown=55;e.attackHit=false;spawn(e.x+e.w/2,e.y+10,'#6b3940',16);}
+ return {blocked:false,damage:dealt};
+}
+function blockIronOathAttack(e,p){
+ // 沿用玩家既有盾牌技能；只有玩家正面朝向鐵誓時才能格擋重錘／盾擊。
+ const dx=(e.x+e.w/2)-(p.x+p.w/2);
+ const facingBoss=(dx>0&&p.face===1)||(dx<0&&p.face===-1);
+ if(!shieldActive||!facingBoss)return false;
+ e.state='stagger';e.stateTimer=30;e.cooldown=60;e.attackHit=true;e.vx=0;
+ shake=2;spawn(e.x+e.w/2,e.y+10,'#e2d6c0',12);playSfx('shieldBlock');
+ return true;
+}
+
+function updateIronOath(e,p){
+ if(e.hit>0)e.hit--;if(e.waveTimer>0)e.waveTimer--;if(e.dashCooldown>0)e.dashCooldown--;
+ if(e.bloodRageCooldown>0)e.bloodRageCooldown--;if(e.bloodRageCheckTimer>0)e.bloodRageCheckTimer--;
+ if(e.bloodRageTimer>0){e.bloodRageTimer--;if(e.bloodRageTimer===0){ironOathDamageText(e.x+e.w/2,e.y-5,'血怒消退','#c19a6d');spawn(e.x+e.w/2,e.y+e.h/2,'#b84a4a',10);}else if(tick%12===0)spawn(e.x+e.w/2,e.y+rand(5,e.h-4),'#ff3947',2);}
+ const dx=(p.x+p.w/2)-(e.x+e.w/2),dist=Math.abs(dx),toward=dx<0?-1:1,verticalDist=Math.abs((p.y+p.h/2)-(e.y+e.h/2));
+ // 鐵誓只在玩家進入額頭廣場的垂直戰鬥層後啟動；不隔著整張地圖追逐玩家。
+ if(verticalDist>110){e.turnTimer=0;e.vx=0;return;}
+ // 血怒判定不再局限于 guard/approach：除死亡、冲刺、硬直和怒吼前摇外均可评估，绕背时也不会漏判。
+ const rageCheckState=!['dead','dash_windup','dash','stagger','bloodrage_windup'].includes(e.state);
+ if(e.phase>=2&&e.hp>3&&(e.bloodRageUses||0)<IRON_OATH_BLOOD_RAGE_MAX_USES&&(e.bloodRageCooldown||0)<=0&&(e.bloodRageTimer||0)<=0&&rageCheckState&&dist>=20&&dist<=320&&e.bloodRageCheckTimer<=0){
+   e.bloodRageCheckTimer=IRON_OATH_BLOOD_RAGE_CHECK_INTERVAL;
+   e.bloodRageMisses=(e.bloodRageMisses||0)+1;
+   if((e.bloodRageMisses>=3||Math.random()<IRON_OATH_BLOOD_RAGE_CHANCE)&&beginIronOathBloodRage(e))return;
+ }
+ // 玩家绕背后只短暂确认方向；不再因等待转身而 return 卡住整个 AI。
+ // 攻击动作进行中先完成当前动作，回到 guard/approach 后立即修正朝向。
+ if(e.state==='dead')return;
+ const playerBehind=(e.dir===1&&dx<0)||(e.dir===-1&&dx>0);
+ if(playerBehind)e.turnTimer=Math.min(12,(e.turnTimer||0)+1);
+ else e.turnTimer=0;
+ if(playerBehind&&e.turnTimer>=12&&(e.state==='guard'||e.state==='approach')){
+   e.dir=toward;e.turnTimer=0;
+   spawn(e.x+e.w/2,e.y+9,'#c0a0d9',5);
+ }
+ if(e.stateTimer>0)e.stateTimer--;
+ const phase=e.phase,bloodRage=(e.bloodRageTimer||0)>0,haste=bloodRage?0.72:1;
+ if(e.state==='bloodrage_windup'){
+  if(e.stateTimer<=0){e.state='guard';e.bloodRageTimer=IRON_OATH_BLOOD_RAGE_DURATION;e.cooldown=8;e.attackHit=false;shake=5;ironOathDamageText(e.x+e.w/2,e.y-7,'血怒！','#ff515b');spawn(e.x+e.w/2,e.y+e.h/2,'#ff303f',26);playSfx('ironOathBloodRageStart');}
+  return;
+ }
+ if(e.state==='stagger'){
+   if(e.stateTimer<=0){e.state='guard';e.cooldown=Math.max(e.cooldown,35);}return;
+ }
+ if(e.state==='dash_windup'){
+   if(e.stateTimer<=0){
+     e.state='dash';e.dashTravelled=0;e.dashBounces=0;e.dashHitPlayer=false;
+     const lane=ironOathDashLane(e);e.dashMinX=lane.minX;e.dashMaxX=lane.maxX;e.dashDistance=lane.distance;e.dashSpeed=(phase===3?3.8:(phase===2?3.5:3.2))*(bloodRage?1.28:1);
+     playSfx('ironOathCharge');shake=1;
+   }
+   return;
+ }
+ if(e.state==='dash'){
+   const remaining=e.dashDistance-e.dashTravelled;
+   if(remaining<=0){
+     e.state='stagger';e.stateTimer=bloodRage?110:180;e.cooldown=bloodRage?65:90;
+     e.vx=0;shake=3;spawn(e.x+e.w/2,e.y+e.h-1,'#c19a6d',16);
+     return;
+   }
+   const step=Math.min(e.dashSpeed,remaining);
+   let lane=ironOathDashLane(e);
+   e.dashMinX=Number.isFinite(e.dashMinX)&&e.dashMaxX>e.dashMinX?e.dashMinX:lane.minX;
+   e.dashMaxX=Number.isFinite(e.dashMaxX)&&e.dashMaxX>e.dashMinX?e.dashMaxX:lane.maxX;
+   let moveLeft=step;
+   while(moveLeft>0.0001){
+     const wallX=e.dir>0?e.dashMaxX:e.dashMinX;
+     const toWall=Math.max(0,Math.abs(wallX-e.x));
+     const moved=Math.min(moveLeft,toWall);
+     e.x+=e.dir*moved;e.dashTravelled+=moved;moveLeft-=moved;
+     if(moved>=toWall-0.0001){
+       e.x=wallX;e.dir*=-1;e.dashBounces++;
+       shake=3;playSfx('hurt');spawn(e.dir===1?e.x+e.w:e.x,e.y+e.h-2,'#c19a6d',10);
+     }else break;
+   }
+   
+   // 冲锋时撞到玩家只造成一次伤害；不吸附、不改变玩家位置。
+   if(!e.dashHitPlayer&&Math.abs((p.x+p.w/2)-(e.x+e.w/2))<22&&Math.abs((p.y+p.h)-(e.y+e.h))<23&&p.inv===0){
+     e.dashHitPlayer=true;hurt(2,e);p.vx=e.dir*2.2;p.vy=-1.2;
+   }
+   if(e.dashTravelled>=e.dashDistance){
+     e.state='stagger';e.stateTimer=bloodRage?110:180;e.cooldown=bloodRage?65:90;
+     shake=3;spawn(e.x+e.w/2,e.y+e.h-1,'#c19a6d',16);
+   }
+   return;
+ }
+ if(e.state==='guard'||e.state==='approach'){
+   // 血怒状态会加快移动和动作节奏，不提高单次攻击伤害。
+   if(dist>=42&&dist<=165&&e.dashCooldown<=0){e.dir=toward;e.state='dash_windup';e.stateTimer=Math.max(12,Math.round((phase===3?26:(phase===2?30:34))*haste));const dashLane=ironOathDashLane(e);e.dashMinX=dashLane.minX;e.dashMaxX=dashLane.maxX;e.dashDistance=dashLane.distance;e.dashTravelled=0;e.dashBounces=0;e.dashHitPlayer=false;e.dashCooldown=bloodRage?240:360;playSfx('ironOathWarning');return;}
+   if(dist>58){e.state='approach';e.x+=toward*(phase===1?.24:phase===2?.34:.43)*(bloodRage?1.45:1);}
+   else if(e.cooldown>0)e.cooldown--;
+   else{e.attackHit=false;if(dist<31){e.state='shield_windup';e.stateTimer=Math.max(8,Math.round((phase===3?18:23)*haste));}else{e.state='hammer_windup';e.stateTimer=Math.max(10,Math.round((phase===3?25:(phase===2?32:40))*haste));}}
+   if(e.cooldown<=0 && e.state==='approach' && dist<58){e.cooldown=0;}
+   return;
+ }
+ if(e.state==='hammer_windup'){
+   if(e.stateTimer===Math.max(1,Math.floor((phase===3?25:(phase===2?32:40))*.45*haste))){spawn(e.x+e.w/2,e.y+e.h-2,bloodRage?'#ff5962':'#c19a6d',2);}
+   if(e.stateTimer<=0){e.state='hammer_slam';e.stateTimer=10;e.waveTimer=18;shake=4;playSfx('hurt');}
+   return;
+ }
+ if(e.state==='hammer_slam'){
+   if(!e.attackHit&&e.stateTimer<=7){e.attackHit=true;if(dist<48&&Math.abs((p.y+p.h)-(e.y+e.h))<23){if(!blockIronOathAttack(e,p)&&p.inv===0){hurt(2,e);p.vx+=(dx<0?-1:1)*1.4;}}}
+   if(e.stateTimer<=0){e.state='hammer_recover';e.stateTimer=Math.max(14,Math.round((phase===3?34:48)*haste));}
+   return;
+ }
+ if(e.state==='hammer_recover'){
+   if(e.stateTimer<=0){e.state='guard';e.cooldown=Math.max(24,Math.round((phase===3?72:(phase===2?100:122))*haste));}return;
+ }
+ if(e.state==='shield_windup'){
+   if(e.stateTimer<=0){e.state='shield_bash';e.stateTimer=9;e.attackHit=false;}
+   return;
+ }
+ if(e.state==='shield_bash'){
+   if(!e.attackHit&&e.stateTimer<=6){e.attackHit=true;if(dist<43&&Math.abs((p.y+p.h)-(e.y+e.h))<23){if(!blockIronOathAttack(e,p)&&p.inv===0){hurt(2,e);p.vx+=(dx<0?-1:1)*2.0;}}}
+   if(e.stateTimer<=0){e.state='shield_recover';e.stateTimer=Math.max(12,Math.round((phase===3?27:37)*haste));}
+   return;
+ }
+ if(e.state==='shield_recover'){
+   if(e.stateTimer<=0){e.state='guard';e.cooldown=Math.max(24,Math.round((phase===3?62:86)*haste));}return;
+ }
+}
+
+function update(){
+ tick++;
+ if(state!=='play')return;
+ ironOathDamageTexts.forEach(t=>{t.y-=.28;t.life--;});
+ ironOathDamageTexts=ironOathDamageTexts.filter(t=>t.life>0);
+ // 每帧重置发射锁：只禁止发射当帧的近战攻击，不能永久锁死普通攻击。
+ crossbowFiredThisTick = false;
+ if(player.inv>0)player.inv--;if(player.atk>0)player.atk--;if(player.atkCd>0)player.atkCd--;if(fireballCooldown>0)fireballCooldown--;
+ if(shieldCooldown>0)shieldCooldown--;
+ if(rageCooldown>0)rageCooldown--;
+ if(crossbowCancelCooldown>0){crossbowCancelCooldown--;if(crossbowCancelCooldown===0||crossbowCancelCooldown%6===0)updateMagicUI();}
+
+ // 更新白条临时生命与力量buff持续时间（30秒到期消失）
+ let buffChanged = false;
+ if (tempHpTimer > 0) {
+     tempHpTimer--;
+     if (tempHpTimer <= 0) {
+         tempHp = 0;
+         tempHpTimer = 0;
+         updateHealthUI();
+         buffChanged = true;
+     }
+ }
+ if (strengthTimer > 0) {
+     strengthTimer--;
+     if (strengthTimer <= 0) {
+         strengthBonus = 0;
+         strengthTimer = 0;
+         buffChanged = true;
+     }
+ }
+ if (magicType === 'rage' && (rageCooldown > 0 || tempHp > 0 || strengthBonus > 0 || buffChanged)) {
+     updateMagicUI();
+ }
+ let p=player;
+
+ // 检测技能键单次按下（Edge Trigger）
+ const skillJustPressed = keys.skill && !prevSkillKey;
+ prevSkillKey = keys.skill;
+
+ if (magicType === 'crossbow') {
+     if (crossbowAiming) {
+         const ax=(keys.right?1:0)-(keys.left?1:0);
+         const ay=(keys.down?1:0)-(keys.jump?1:0);
+         if(ax||ay){const len=Math.hypot(ax,ay);crossbowAim={x:ax/len,y:ay/len};}
+     }
+     if (crossbowReloadTimer > 0) {
+         crossbowReloadTimer--;
+         if (crossbowReloadTimer === 0 || crossbowReloadTimer % 6 === 0) updateMagicUI();
+     }
+     if (skillJustPressed && crossbowCancelCooldown <= 0) {
+         if (crossbowAiming) {
+             if (magicUses > 0 && crossbowReloadTimer <= 0) {
+                 const aimLen = Math.hypot(crossbowAim.x, crossbowAim.y) || 1;
+                 const dir = {x:crossbowAim.x/aimLen, y:crossbowAim.y/aimLen};
+                 // 使用发射这一帧角色的世界坐标快照；发射帧不再同时执行移动/跳跃。
+                 const originX = p.x, originY = p.y;
+                 const startX = originX + p.w/2 + dir.x*7;
+                 const startY = originY + 8 + dir.y*5;
+                 crossbowBolts.push({x:startX,y:startY,prevX:startX,prevY:startY,startX,startY,originX,originY,vx:dir.x*10.5,vy:dir.y*10.5,travel:0,maxTravel:320,damage:((p.baseAtk||1)+strengthBonus)*5,dead:false});
+                 crossbowFiredThisTick = true;
+                 magicUses--;
+                 crossbowAiming = false;
+                 crossbowReloadTimer = 240;
+                 playSfx('crossbowFire');
+                 setTimeout(()=>{if(audioEnabled&&magicType==='crossbow')playSfx('crossbowReload');},700);
+                 updateMagicUI();
+             } else {
+                 crossbowAiming = false;
+                 updateMagicUI();
+             }
+         } else if (magicUses > 0 && crossbowReloadTimer <= 0) {
+             crossbowAiming = true;
+             crossbowAim = {x:p.face||1,y:0};
+             playSfx('crossbowAim');
+             updateMagicUI();
+         }
+     }
+ }
+ 
+ platforms.forEach(pl=>{if(!pl.moving)return;pl.prevX=pl.x;pl.prevY=pl.y;pl.x=pl.baseX+Math.sin((tick+pl.phase)/48)*pl.range;});
+ if(p.standingPlatform&&p.standingPlatform.moving&&p.on){p.x+=p.standingPlatform.x-p.standingPlatform.prevX;p.y+=p.standingPlatform.y-p.standingPlatform.prevY;}
+
+ // 更新通用技能充能储存计时器
+ updateSkillCharges();
+
+ // 翻滚触发（消耗1层储存充能，向前翻滚3格=48px，持续12帧，期间无敌）
+ if (magicType === 'roll' && skillJustPressed && !rollActive && !ropeActive && skillCharges > 0) {
+     skillCharges--;
+     updateMagicUI();
+     rollActive = true;
+     rollTimer = 12; // 12帧完成3格(48px)快速翻滚，每帧4px
+     rollDir = p.face;
+     rollStartFace = p.face;
+     rollSpeed = 4.0;
+     rollHitEnemies.clear();
+     p.inv = Math.max(p.inv, 14); // 翻滚全程处于无敌帧（免疫地刺、箭矢与背对怪物的碰撞伤害）
+     p.launchVx = 0;
+     playSfx('roll');
+     spawn(p.x + 5, p.y + 14, '#c0a0d9', 8);
+ }
+
+ // 热血沸腾触发（无限使用，冷却8秒=480帧，扣1滴血并进入正常受伤一半时长=28帧的无敌帧，获得2点可叠加临时生命+1点不可叠加力量，持续30秒=1800帧并刷新旧时长）
+ if (magicType === 'rage' && skillJustPressed && rageCooldown <= 0) {
+     rageCooldown = 480; // 8秒冷却
+     p.hp = Math.max(0, p.hp - 1);
+     p.inv = 28; // 正常受伤无敌帧(55帧)的一半
+     shake = 3;
+     playSfx('rage');
+     spawn(p.x + 5, p.y + 8, '#d84d4b', 10);
+
+     // 临时生命可叠加，持续30秒并刷新时长；力量不可叠加，+1伤害，持续30秒并刷新时长
+     tempHp += 2;
+     tempHpTimer = 1800;
+     strengthBonus = 1;
+     strengthTimer = 1800;
+
+     spawn(p.x + 5, p.y + 6, '#f2f4f8', 10);
+     updateHealthUI();
+     updateMagicUI();
+ }
+
+ // 盾牌激活与冷却机制（单点即可激活，触发2秒=120帧冷却）
+ if (magicType === 'shield') {
+     if (skillJustPressed && shieldCooldown <= 0 && !ropeActive) {
+         shieldActive = true;
+         shieldActiveTimer = 28; // 单点至少保持约0.47秒格挡窗口，若按住则持续保持（上限90帧）
+         shieldCooldown = 120;   // 2秒冷却（60 FPS * 2）
+         playSfx('shieldRaise');
+         spawn(p.x + (p.face === 1 ? 11 : -2), p.y + 8, '#c0a0d9', 5);
+     }
+     if (shieldActive) {
+         if (shieldActiveTimer > 0) shieldActiveTimer--;
+         // 松开按键且最短窗口已过，或持续举盾超过1.5秒，或使用绳索时自动收盾
+         if ((!keys.skill && shieldActiveTimer <= 0) || shieldActiveTimer <= -62 || ropeActive) {
+             shieldActive = false;
+             shieldActiveTimer = 0;
+         }
+     }
+     updateMagicUI();
+ }
+ 
+ // 1. 真实物理学绳索（基于牛顿第二定律 + 刚性绳长张力约束 Position-Based Dynamics）
+ if (ropeActive && ropeAnchor) {
+     const px = p.x + 5, py = p.y + 5;
+     const inputDir = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
+     if (inputDir !== 0) p.face = inputDir;
+
+     // 第一步：施加真实重力加速度与沿圆弧切线方向的摆动发力
+     const gravity = 0.34;
+     p.vy += gravity;
+     if (inputDir !== 0) {
+         // 计算当前绳索切向单位向量（当玩家在锚点下方时，tx > 0 指向右上方切线）
+         const curDx = px - ropeAnchor.x;
+         const curDy = py - ropeAnchor.y;
+         const curDist = Math.hypot(curDx, curDy) || 1;
+         const tx = curDy / curDist;
+         const ty = -curDx / curDist;
+         // 沿切线方向泵入加速度，顺着摆动方向越荡越高
+         p.vx += tx * inputDir * 0.28;
+         p.vy += ty * inputDir * 0.28;
+     }
+     // 极小空气阻力，保留真实单摆的机械能守恒感
+     p.vx *= 0.996;
+     p.vy *= 0.996;
+
+     // 预测下一帧自由落体位置
+     let nextX = px + p.vx;
+     let nextY = py + p.vy;
+
+     // 第二步：绳索张力几何约束（一旦超过绳长 ropeLength，绳索拉紧并将位置拉回圆周上）
+     let dx = nextX - ropeAnchor.x;
+     let dy = nextY - ropeAnchor.y;
+     let dist = Math.hypot(dx, dy) || 1;
+
+     if (dist >= ropeLength) {
+         // 限制最高摆幅不超过锚点水平高度，避免倒挂穿模
+         if (dy < 4) {
+             dy = 4;
+             dx = Math.sign(dx || p.face) * Math.sqrt(Math.max(1, ropeLength * ropeLength - 16));
+             dist = Math.hypot(dx, dy) || 1;
+         }
+         const constrainedX = ropeAnchor.x + (dx / dist) * ropeLength;
+         const constrainedY = ropeAnchor.y + (dy / dist) * ropeLength;
+
+         // 真实物理速度更新：约束后的实际位移即为切向速度矢量（自动消除径向离心速度）
+         p.vx = constrainedX - px;
+         p.vy = constrainedY - py;
+         p.x = constrainedX - 5;
+         p.y = constrainedY - 5;
+     } else {
+         // 绳索尚未完全绷紧时，自然下落直至绷紧
+         p.x = nextX - 5;
+         p.y = nextY - 5;
+     }
+
+     // 第三步：长按技能键维持绳索；松开技能键或按跳跃键时释放。
+     if (!keys.skill || jumpQueued) {
+         ropeActive = false;
+         ropeAnchor = null;
+
+         // 计算当前摆动方向与切向总速率
+         const launchDir = Math.abs(p.vx) > 0.25 ? Math.sign(p.vx) : p.face;
+         const swingSpeed = Math.hypot(p.vx, p.vy);
+
+         // 赋予持续的空中水平抛射动量 launchVx（不会被下一帧普通移动速度覆盖！）
+         const totalLaunchVx = p.vx * 1.45 + launchDir * Math.max(2.6, swingSpeed * 0.45);
+         p.launchVx = Math.max(-7.5, Math.min(7.5, totalLaunchVx));
+         p.vx = p.launchVx;
+
+         // 同时赋予向上的抛物线抬升力（无论是在最低点还是向上摆动阶段松开，都能感受到明显的向上+向前甩飞力）
+         p.vy = Math.min(p.vy * 1.35 - 3.2, -4.2);
+
+         if (jumpQueued) {
+             jumpQueued = false;
+             p.vy -= 1.3;
+             p.launchVx = Math.max(-8.5, Math.min(8.5, p.launchVx + launchDir * 1.2));
+             p.vx = p.launchVx;
+         }
+         p.vy = Math.max(-8.5, p.vy);
+
+         // 脱手粒子拖尾特效，强化抛射视觉反馈
+         for (let i = 0; i < 14; i++) {
+             particles.push({
+                 x: p.x + 5,
+                 y: p.y + 5,
+                 vx: -p.launchVx * rand(0.15, 0.45) + rand(-0.6, 0.6),
+                 vy: -p.vy * rand(0.15, 0.45) + rand(-0.6, 0.6),
+                 life: rand(14, 24),
+                 col: i % 2 === 0 ? '#e6d5ff' : '#c0a0d9'
+             });
+         }
+         playSfx('ropeLaunch');
+     }
+ } else if (rollActive) {
+     p.face = rollDir;
+     p.vx = rollDir * rollSpeed;
+     p.launchVx = 0;
+     rollTimer--;
+     if (tick % 2 === 0) {
+         particles.push({ x: p.x + 5, y: p.y + 13, vx: -rollDir * 0.6, vy: rand(-0.4, 0.1), life: 10, col: '#9a8ca8' });
+     }
+     if (rollTimer <= 0) {
+         rollActive = false;
+         p.vx = 0;
+     }
+ } else if (crossbowAiming) {
+     // 瞄准时锁定水平移动，但保留垂直物理，空中进入瞄准不会定格。
+     p.vx = 0;
+     p.launchVx = 0;
+ } else {
+     const moveInput = (keys.left ? -1 : 0) + (keys.right ? 1 : 0);
+     const baseSpeed = (level === 3 ? 1.35 : 1.55) * (shieldActive ? 0.35 : 1);
+     if (moveInput !== 0) p.face = moveInput;
+
+     // 如果处于绳索脱手后的空中抛射状态，完整保留水平抛物线惯性冲量 launchVx！
+     if (!p.on && Math.abs(p.launchVx) > 0.1) {
+         // 空中仅受微弱空气阻力，允许玩家用方向键微调空中落点
+         p.launchVx *= 0.985;
+         if (moveInput !== 0 && Math.sign(moveInput) !== Math.sign(p.launchVx)) {
+             // 反向按键可主动空气制动
+             p.launchVx += moveInput * 0.25;
+         }
+         p.vx = p.launchVx + moveInput * 0.45;
+     } else {
+         p.launchVx = 0;
+         p.vx = moveInput * baseSpeed;
+     }
+     
+     // 仅允许在悬浮平台上向下穿行，防止误穿主地面
+     if(keys.down && p.on && p.y < 151 - p.h - 1 && !p.ignorePlatform) {
+         let currentPlat = null;
+         platforms.forEach(pl => {if (!pl.ground && p.x + p.w > pl.x && p.x < pl.x + pl.w && Math.abs((p.y + p.h) - pl.y) <= 3) currentPlat = pl;});
+         if (currentPlat) { p.ignorePlatform = currentPlat; p.standingPlatform = null; p.on = false; p.vy = 1.0; p.y += 2; }
+     }
+ }
+ 
+ if (crossbowAiming) {
+     jumpQueued = false; interactQueued = false;
+     keys.attack = false; keys.interact = false;
+     if(Math.abs(crossbowAim.x)>.15)p.face=crossbowAim.x>0?1:-1;
+     p.vx = 0;
+     // 不在这里清零垂直速度；空中慢速下落由物理积分段处理。
+ }
+
+ // 时间回溯：记录与读取两段式（60s内必须读取，否则自动读取；完整记录+读取计1次使用次数）
+ const triggerRewindLoad = () => {
+     if (!rewindSnapshot) return;
+     const snap = rewindSnapshot;
+     rewindSnapshot = null;
+     rewindRecordTimer = 0;
+     magicUses = Math.max(0, magicUses - 1);
+     updateMagicUI();
+
+     // 读取前在原位置留下时空消散粒子
+     spawn(p.x + 5, p.y + 8, '#7ad7f0', 14);
+
+     // 恢复主角位置、血量与物理状态
+     p.x = snap.player.x;
+     p.y = snap.player.y;
+     p.hp = snap.player.hp;
+     p.face = snap.player.face;
+     p.vx = 0;
+     p.vy = 0;
+     p.launchVx = 0;
+     p.on = false;
+     p.standingPlatform = null;
+     p.ignorePlatform = null;
+     p.inv = 45; // 回溯后给予短暂保护无敌帧
+     ropeActive = false;
+     ropeAnchor = null;
+     rollActive = false;
+     rollTimer = 0;
+
+     rewindFlashTimer = 18;
+     shake = 4;
+     spawn(p.x + 5, p.y + 8, '#e6f7ff', 18);
+     playSfx('rewindLoad');
+     updateHealthUI();
+ };
+
+ if (magicType === 'rewind') {
+     if (rewindSnapshot) {
+         rewindRecordTimer++;
+         if (skillJustPressed || rewindRecordTimer >= REWIND_MAX_DURATION) {
+             // 手动按下读取，或超过60秒自动强制读取
+             triggerRewindLoad();
+         } else {
+             updateMagicUI();
+         }
+     } else if (skillJustPressed && magicUses > 0) {
+         // 第一步：只记录主角当前时刻的状态并在原地留下蓝色残影
+         rewindSnapshot = {
+             player: { x: p.x, y: p.y, hp: p.hp, face: p.face }
+         };
+         rewindRecordTimer = 0;
+         spawn(p.x + 5, p.y + 8, '#7ad7f0', 14);
+         playSfx('rewindSave');
+         updateMagicUI();
+     }
+ }
+
+ // 魔法技能触发
+ if (magicType === 'fireball' && skillJustPressed && p.atkCd === 0 && fireballCooldown === 0 && magicUses > 0) {
+     magicUses--; fireballCooldown = 40; p.atk = 9; p.atkCd = 22;
+     fireballs.push({ x: p.x + (p.face===1?10:-5), y: p.y+6, vx: p.face * 6, life: 160 });
+     playSfx('fireball'); updateMagicUI();
+ }
+ if (magicType === 'rope' && skillJustPressed && !ropeActive && magicUses > 0) {
+     // 优先检索玩家斜上方（朝向方向前方 25px 处）的平台；若上方没有天花板/平台，则自动锚定高空遗迹穹顶！
+     const preferX = p.x + 5 + p.face * 28;
+     let hitPlat = null;
+     let bestScore = 9999;
+     platforms.forEach(pl => {
+         if (!pl.ground && pl.y < p.y - 12 && pl.y >= 12) {
+             const clampedX = Math.max(pl.x + 4, Math.min(pl.x + pl.w - 4, preferX));
+             const distScore = Math.hypot(clampedX - preferX, (p.y - pl.y) * 0.5);
+             if (Math.abs(clampedX - (p.x + 5)) <= 75 && distScore < bestScore) {
+                 bestScore = distScore;
+                 hitPlat = { x: clampedX, y: pl.y + pl.h };
+             }
+         }
+     });
+     if (hitPlat) {
+         ropeAnchor = { x: hitPlat.x, y: hitPlat.y };
+     } else {
+         // 上方无平台时，在斜上方高空穹顶生成魔法锚点，确保任何位置（包括大深渊上空）都能正常使用绳索
+         const anchorY = Math.max(18, p.y - 72);
+         ropeAnchor = { x: preferX, y: anchorY };
+     }
+     ropeLength = Math.max(26, Math.min(85, Math.hypot((p.x + 5) - ropeAnchor.x, (p.y + 5) - ropeAnchor.y)));
+     ropeActive = true;
+     p.on = false;
+     p.standingPlatform = null;
+     // 保留玩家当前惯性速度，并给一个微小的切向初速度让单摆自然顺滑起荡
+     p.vx = p.vx * 0.8 + p.face * 1.2;
+     magicUses--;
+     updateMagicUI();
+     spawn(ropeAnchor.x, ropeAnchor.y, '#e6d5ff', 8);
+     playSfx('ropeShoot');
+ }
+
+ if(!ropeActive && !crossbowAiming) {
+     if(jumpQueued&&p.on){p.vy=-4.0;p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;longJumpApplied=false;p.jumpStartY=p.y;spawn(p.x+5,p.y+18,'#81747a',3);playSfx('jump');}
+     if(keys.jump&&p.vy<0&&!longJumpApplied){p.jumpHold++;if(p.jumpHold<18){p.vy-=0.35;if(p.vy<-7.0)p.vy=-7.0;}else{longJumpApplied=true;}}
+     if(p.vy < 0 && p.y < p.jumpStartY - 68){ p.vy = 0; longJumpApplied = true; }
+     if(!keys.jump&&p.vy<-2.0&&!longJumpApplied){p.vy=-2.0;longJumpApplied=true;}
+ }
+
+ // 近战攻击判定（热血沸腾力量加成+1）
+ if(keys.attack&&p.atkCd===0&&!ropeActive&&!rollActive&&!crossbowAiming&&!crossbowFiredThisTick&&!(magicType==='crossbow'&&(crossbowReloadTimer>0||crossbowCancelCooldown>0))){
+     p.atk=9;p.atkCd=22;playSfx('slash');
+     const totalAtk = (p.baseAtk || 1) + strengthBonus;
+     let ax=p.face===1?p.x+8:p.x-12;
+     enemies.forEach(e=>{
+         const verticalHit=e.type==='ironOath'
+           ? (p.y+p.h>e.y+4 && p.y<e.y+e.h-4)
+           : Math.abs(e.y-p.y)<19;
+         let meleeHit=false;
+         if(e.type==='ironOath'){
+           const reach=22;
+           const attackLeft=p.face===1?p.x+p.w-1:p.x-reach;
+           const attackRight=p.face===1?p.x+p.w-1+reach:p.x+1;
+           meleeHit=attackRight>e.x+2 && attackLeft<e.x+e.w-2;
+         }else{
+           meleeHit=Math.abs((e.x+e.w/2)-(ax+5))<13;
+         }
+         if(e.alive&&meleeHit&&verticalHit){
+            if(e.type==='ironOath'){damageIronOath(e,totalAtk,'melee',p.x+p.w/2);return;}
+            if(e.type==='shieldbearer'&&shieldFrontHit(e,p.x+p.w/2)){e.hit=3;spawn(e.x+6,e.y+6,'#c0a0d9',5);playSfx('shieldBlock');return;}
+             e.hp-=totalAtk;e.hit=7;playSfx('enemyHit');spawn(e.x+6,e.y+8,'#b85a58',7);
+             if(e.hp<=0){e.alive=false;playSfx('enemyDown');spawn(e.x+6,e.y+8,'#8b6970',12);}
+         }
+     });
+     arrowTraps.forEach(t=>{
+         if(t.alive && Math.abs((t.x+6)-(ax+5))<16 && Math.abs(t.y+4-(p.y+9))<20){
+             t.hp-=totalAtk; t.hit=7; spawn(t.x+6,t.y+4,'#c0a0d9',10); playSfx('enemyHit');
+             if(t.hp<=0){t.alive=false;spawn(t.x+6,t.y+4,'#8e7770',15);playSfx('enemyDown');}
+         }
+     });
+ }
+
+ let oldY = p.y;
+ if(!ropeActive && !crossbowAiming){
+     p.vy=Math.min(6,p.vy+.34);
+     p.x+=p.vx;p.x=Math.max(0,Math.min(worldWidth-20,p.x));p.y+=p.vy;p.on=false;
+ } else {
+     p.x=Math.max(0,Math.min(worldWidth-20,p.x));
+     if(crossbowAiming && !ropeActive){
+         // 空中瞄准：在原有50%慢落基础上再减速50%，即正常重力/下落上限的25%。
+         if(!p.on){
+             p.vy=Math.min(1.5, p.vy + 0.085);
+             p.y+=p.vy;
+         }else{
+             p.vy=0;
+         }
+     }
+     if(!crossbowAiming && !crossbowFiredThisTick)p.on=false;
+ }
+
+ // 连续轨迹平台碰撞检测（防止高速下坠穿透地面）
+ platforms.forEach(pl => {
+     if (pl === p.ignorePlatform) {
+         if (p.y > pl.y + pl.h || p.x + p.w < pl.x || p.x > pl.x + pl.w) p.ignorePlatform = null;
+         return;
+     }
+     if (p.x + p.w > pl.x && p.x < pl.x + pl.w && p.vy >= 0 && oldY + p.h <= pl.y + 4 && p.y + p.h >= pl.y) {
+         p.y = pl.y - p.h;
+         p.vy = 0;
+         p.launchVx = 0;
+         p.on = true;
+         p.standingPlatform = pl;
+         if (!pl.moving && !pl.fragile) {
+             p.lastSafeX = p.x;
+             p.lastSafeY = p.y;
+         }
+     }
+ });
+
+ hazards.forEach(h=>{if(p.x+p.w>h.x&&p.x<h.x+h.w&&p.y+p.h>=145&&p.y<151&&p.inv===0)hurt(1);});
+ 
+ if(p.y>205){
+     hurt(2);
+     p.x = p.lastSafeX ?? 24;
+     p.y = p.lastSafeY ?? 133;
+     p.vy = 0;
+     p.vx = 0;
+     p.on = true;
+     p.standingPlatform = null;
+     ropeActive = false;
+     ropeAnchor = null;
+     rollActive = false;
+     rollTimer = 0;
+ }
+ 
+ // 怪物逻辑与盾牌格挡震晕判定
+ enemies.forEach(e=>{
+  if(!e.alive)return;
+  if(e.type==='ironOath'){
+    updateIronOath(e,p);
+    // 只讓玩家與 Boss 下半身發生實體碰撞；頭部與上半身留出跳越空間。
+    // 不再每幀把玩家座標瞬間吸附到 Boss 兩側，改為依重疊方向做最小幅度側向分離。
+    const bossBodyTop=e.y+Math.floor(e.h*0.58);
+    const playerBottom=p.y+p.h;
+    const horizontalOverlap=p.x+p.w>e.x+3 && p.x<e.x+e.w-3;
+    const verticalBodyOverlap=playerBottom>bossBodyTop && p.y<e.y+e.h;
+    if(e.alive && horizontalOverlap && verticalBodyOverlap){
+      const playerCenter=p.x+p.w/2;
+      const bossCenter=e.x+e.w/2;
+      if(playerCenter<=bossCenter){
+        p.x=e.x-p.w-1;
+      }else{
+        p.x=e.x+e.w+1;
+      }
+      // 消除朝向 Boss 的水平速度，保留跳躍垂直速度，避免吸附與空中鎖死。
+      if((playerCenter<=bossCenter && p.vx>0)||(playerCenter>bossCenter && p.vx<0))p.vx=0;
+    }
+    return;
+  }
+  if(e.hit>0)e.hit--;
+  if(e.stunTimer>0){
+      e.stunTimer--;
+      const oldEnemyY=e.y;e.vy=Math.min(6,(e.vy||0)+.28);e.y+=e.vy;
+      let landed=false;
+      platforms.forEach(pl=>{if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
+      if(!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
+      return; // 眩晕期间无法移动或伤害玩家
+  }
+  const floor=platforms[e.platformIndex]||platforms[0];
+  const dx=(p.x+p.w/2)-(e.x+e.w/2),dySight=Math.abs((p.y+p.h/2)-(e.y+e.h/2));
+  const sightRange=(e.type==='hunter'?4:(e.type==='stormflyer'?6:3))*Math.max(e.w,p.w);
+  const seesPlayer=(dx*e.dir>0&&Math.abs(dx)<=sightRange&&dySight<=90);
+  if(!e.aggro&&seesPlayer)e.aggro=true;
+   if(e.type==='stormflyer'){
+    e.phase+=.075;
+    if(e.aggro){
+     e.dir=dx<0?-1:1;
+     e.x+=Math.sign(dx)*Math.min(1.05,Math.abs(dx)*.025);
+     const targetY=Math.max(54,Math.min(118,p.y-22));
+     e.y+=(targetY-e.y)*.035;
+    }else{
+     e.x+=e.dir*.42;
+     if(Math.abs(e.x-e.base)>(e.range||60))e.dir*=-1;
+     e.y=e.baseY+Math.sin(e.phase)*9;
+    }
+   }else if(e.type==='shieldbearer'){
+    if(e.aggro){
+     const want=dx<0?-1:(dx>0?1:e.dir);
+     if(e.turnCd>0){e.turnCd--;if(e.turnCd===0)e.dir=e.turnTo;}
+     else if(want!==e.dir){e.turnTo=want;e.turnCd=48;}
+     else{e.x+=e.dir*0.9;}
+    }else{e.x+=e.dir*.3;if(Math.abs(e.x-e.base)>(e.range||40))e.dir*=-1;}
+   }else if(e.type==='hunter'){
+    if(e.aggro){e.dir=dx<0?-1:1;const dy=p.y-e.y;if(dy<-25&&Math.abs(dx)<100&&e.vy===0&&e.leapCd<=0){e.vy=-4.6;e.leapCd=65;}if(e.leapCd>0)e.leapCd--;e.x+=e.dir*1.1;}
+   else{e.x+=e.dir*.28;if(Math.abs(e.x-e.base)>45)e.dir*=-1;}
+  }else{
+   const minX=Math.max(e.base-e.range,floor.x+2),maxX=Math.min(e.base+e.range,floor.x+floor.w-e.w-2);
+   if(e.x<=minX+0.5)e.dir=1;else if(e.x>=maxX-0.5)e.dir=-1;
+   const patrolSpeed=e.aggro?0.62:0.35;
+   let nextX=e.x+e.dir*patrolSpeed;
+   if(nextX<minX||nextX>maxX){e.dir*=-1;nextX=e.x+e.dir*.35;}
+   e.x=Math.max(minX,Math.min(maxX,nextX));
+  }
+  if(e.type!=='stormflyer'){
+   const oldEnemyY=e.y;e.vy=Math.min(6,(e.vy||0)+.28);e.y+=e.vy;
+   let landed=false;
+   platforms.forEach(pl=>{if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
+   if(!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
+   if(e.y>220){e.alive=false;return;}
+  }else{
+   e.x=Math.max(4,Math.min(worldWidth-e.w-4,e.x));
+   e.y=Math.max(48,Math.min(126,e.y));
+  }
+  
+  // 盾牌判定：玩家必须面向怪物（怪物在玩家正前方），且怪物也必须面向玩家（正面对着）才会触发震晕；怪物背对玩家时无法震晕
+  const pCenter = p.x + p.w / 2;
+  const eCenter = e.x + e.w / 2;
+  const enemyInFront = (p.face === 1 && eCenter >= pCenter - 2) || (p.face === -1 && eCenter <= pCenter + 2);
+  const monsterDir = e.dir || 1;
+  const faceToFace = (p.face === 1 && monsterDir === -1) || (p.face === -1 && monsterDir === 1);
+
+  if (shieldActive && enemyInFront && Math.abs(eCenter - pCenter) < 18 && Math.abs(p.y - e.y) < 20) {
+      if (faceToFace) {
+          // 双方正面对撞：成功震晕怪物2秒并击退
+          e.stunTimer = 120;
+          e.hit = 8;
+          e.x += p.face * 8;
+          shake = 3;
+          spawn(e.x + e.w / 2, e.y + 8, '#e2d6c0', 12);
+          playSfx('shieldBlock');
+      } else {
+          // 怪物背对玩家：盾牌仅阻挡推进，无法触发震晕
+          e.x += p.face * 2;
+      }
+      return;
+  }
+
+  // 翻滚穿怪特殊规则：翻滚期间可穿过背对自己的怪物（无敌），但若正面撞上“面朝着自己”的怪物，会受到该怪物伤害一次
+  if (rollActive && Math.abs(p.x - e.x) < 11 && Math.abs(p.y - e.y) < 18) {
+      const pCenter = p.x + p.w / 2;
+      const eCenter = e.x + e.w / 2;
+      const monsterDir = e.dir || 1;
+      // 怪物是否面朝着玩家（怪物在玩家右侧且朝左，或怪物在玩家左侧且朝右）
+      const monsterFacingPlayer = (eCenter >= pCenter && monsterDir === -1) || (eCenter <= pCenter && monsterDir === 1);
+      // 玩家翻滚方向与怪物朝向相对（面对面碰撞）
+      const faceToFaceRoll = (rollDir === 1 && monsterDir === -1) || (rollDir === -1 && monsterDir === 1);
+
+      if (monsterFacingPlayer && faceToFaceRoll && !rollHitEnemies.has(e)) {
+          rollHitEnemies.add(e);
+          // 绕过翻滚自带的无敌帧，精确造成1次伤害（并保留后续无敌保护防止重复扣血）
+          if (p.inv <= 14) p.inv = 0;
+          hurt(1, e);
+      }
+      return;
+  }
+
+  // 未被盾牌格挡时才判定玩家受伤
+  if(Math.abs(p.x-e.x)<10&&Math.abs(p.y-e.y)<18&&p.inv===0) {
+      hurt(1, e);
+  }
+ });
+
+ // 弩箭更新：以发射时的世界坐标为起点累计射程；抵达20个身位边界时先销毁，再进行碰撞判定
+ crossbowBolts.forEach(b => {
+     if (b.dead) return;
+     // 每帧保存上一位置，再推进；碰撞沿整段轨迹检测，避免高速弩箭穿过目标。
+     b.prevX=b.x; b.prevY=b.y;
+     const stepX=b.vx, stepY=b.vy;
+     const stepLen=Math.hypot(stepX,stepY);
+     const remaining=Math.max(0,b.maxTravel-b.travel);
+     if(remaining<=0.0001){b.dead=true;return;}
+     const ratio=stepLen>=remaining ? remaining/(stepLen||1) : 1;
+     const nextX=b.x+stepX*ratio, nextY=b.y+stepY*ratio;
+     const dx=nextX-b.x, dy=nextY-b.y;
+     b.x=nextX; b.y=nextY; b.travel+=Math.hypot(dx,dy);
+     const minX=Math.min(b.prevX,b.x)-2, maxX=Math.max(b.prevX,b.x)+2;
+     const minY=Math.min(b.prevY,b.y)-2, maxY=Math.max(b.prevY,b.y)+2;
+     // 射程边界上的弹体立即销毁，不允许在边界帧造成伤害。
+     const reachedLimit=ratio<1 || b.travel>=b.maxTravel-0.0001;
+     if(!reachedLimit){
+         enemies.forEach(e=>{
+             if(e.alive&&!b.dead&&maxX>=e.x&&minX<=e.x+e.w&&maxY>=e.y&&minY<=e.y+e.h){
+                 if(e.type==='ironOath'){damageIronOath(e,b.damage,'skill',b.x);b.dead=true;playSfx('crossbowHit');return;}
+                 if(e.type==='shieldbearer'&&Math.sign(b.vx)===-e.dir){b.dead=true;spawn(b.x,b.y,'#c0a0d9',7);playSfx('shieldBlock');return;}
+                 e.hp-=b.damage;e.hit=8;b.dead=true;playSfx('crossbowHit');spawn(e.x+6,e.y+8,'#e2c6a0',13);
+                 if(e.hp<=0){e.alive=false;playSfx('enemyDown');spawn(e.x+6,e.y+8,'#8b6970',12);}
+             }
+         });
+     }
+     if(reachedLimit)b.dead=true;
+ });
+ crossbowBolts=crossbowBolts.filter(b=>!b.dead);
+
+ // 火球更新（可命中并摧毁射箭机关）
+ fireballs.forEach(f => {
+     f.x += f.vx;
+     f.life -= Math.abs(f.vx);
+     if (f.life <= 0) { f.dead = true; return; }
+     enemies.forEach(e => {
+         if (e.alive && !f.dead && f.x > e.x && f.x < e.x + e.w && f.y > e.y && f.y < e.y + e.h) {
+             if(e.type==='ironOath'){damageIronOath(e,3,'skill',f.x);f.dead=true;return;}
+             if(e.type==='shieldbearer'&&Math.sign(f.vx)===-e.dir){f.dead=true;spawn(f.x,f.y,'#c0a0d9',6);playSfx('shieldBlock');return;}
+             e.hp -= 3; e.hit = 7; f.dead = true;
+             playSfx('fireballHit'); spawn(e.x+6,e.y+8,'#e26d32',12);
+             if (e.hp <= 0) { e.alive = false; playSfx('enemyDown'); spawn(e.x+6,e.y+8,'#8b6970',12); }
+         }
+     });
+      arrowTraps.forEach(t => {
+          const trapHalfW=t.axis==='x'?6:7,trapHalfH=t.axis==='x'?6:9;
+          if (t.alive && !f.dead && f.x + 4 >= t.x - trapHalfW && f.x <= t.x + trapHalfW && f.y + 4 >= t.y - trapHalfH && f.y <= t.y + trapHalfH) {
+             t.hp -= 3;
+             t.hit = 7;
+             f.dead = true;
+             playSfx('fireballHit');
+             spawn(t.x + 1, t.y + 1, '#e26d32', 12);
+             if (t.hp <= 0) {
+                 t.alive = false;
+                 playSfx('enemyDown');
+                 spawn(t.x + 1, t.y + 1, '#c0a0d9', 16);
+             }
+         }
+     });
+     platforms.forEach(pl => {
+         if (!f.dead && f.x > pl.x && f.x < pl.x + pl.w && f.y > pl.y && f.y < pl.y + pl.h) { f.dead = true; spawn(f.x, f.y, '#e26d32', 6); }
+     });
+ });
+ fireballs = fireballs.filter(f => !f.dead);
+
+ updateTrapExtras();
+ // 箭矢更新：支持纵向落箭与横向穿越箭，盾牌仍按玩家朝向格挡。
+ arrowTraps.forEach(t=>{
+     if(!t.alive)return;
+     t.timer--;
+     if(t.timer<=0){
+      if(t.axis==='x')arrows.push({x:t.x+(t.dir<0?-8:8),y:t.y-1,vx:(t.dir||1)*2.7,vy:0,alive:true,sx:t.x+(t.dir<0?-8:8),range:t.range||0});
+      else arrows.push({x:t.x+1,y:t.y+8,vx:0,vy:(t.dir||1)*2.7,alive:true});
+      t.timer=t.period;
+     }
+ });
+ arrows.forEach(a=>{
+     if(!a.alive)return;
+     a.x+=a.vx||0;a.y+=a.vy||0;if(a.range&&Math.abs(a.x-a.sx)>a.range){a.alive=false;return;}
+     if(a.y>155||a.y<-12||a.x<-12||a.x>worldWidth+12){a.alive=false;return;}
+     const pCenter=p.x+p.w/2;
+     const horizontal=!!a.vx;
+     const arrowInFront=horizontal?((a.vx>0&&p.face===-1)||(a.vx<0&&p.face===1)):
+      ((p.face===1&&a.x>=pCenter-2)||(p.face===-1&&a.x<=pCenter+2));
+     const close=horizontal?(Math.abs(a.x-pCenter)<17&&Math.abs(a.y-(p.y+8))<14):(Math.abs(a.x-pCenter)<16&&Math.abs(a.y-p.y)<22);
+     if(shieldActive&&arrowInFront&&close){a.alive=false;spawn(a.x,a.y,'#c0a0d9',6);playSfx('shieldBlock');return;}
+     const hitX=horizontal?(p.x+p.w>a.x&&p.x<a.x+9):(p.x+p.w>a.x-2&&p.x<a.x+4);
+     const hitY=horizontal?(p.x+p.w>a.x&&p.x<a.x+9&&(p.y+p.h>a.y-2&&p.y<a.y+4)):(p.y+p.h>a.y&&p.y<a.y+10);
+     if(p.inv===0&&hitX&&hitY){hurt(1,a);a.alive=false;}
+ });
+ arrows=arrows.filter(a=>a.alive);
+
+ particles.forEach(a=>{a.x+=a.vx;a.y+=a.vy;a.vy+=.12;a.life--;});particles=particles.filter(a=>a.life>0);
+ cam=Math.max(0,Math.min(worldWidth-320,p.x-105));if(shake>0)shake--;
+  if(p.hp<=0){state='dead';playSfx('death');if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.35);showEnd('你倒在遗迹中',level===5?'第五段旅程中断':level===4?'第四段旅程中断':(level===3?'第三段旅程中断':(level===2?'第二段旅程中断':'黑暗吞没了最后的火光')));}
+ activeInteractable=findNearbyInteractable();
+ nearExit=!!(activeInteractable&&activeInteractable.id==='exit');
+ const interactButton=document.getElementById('interact');
+ if(interactButton)interactButton.classList.toggle('visible',!!activeInteractable);
+ if(interactQueued){interactQueued=false;if(activeInteractable&&state==='play')activeInteractable.onInteract();}
+ updateHealthUI();
+
+
+}
+
+function hurt(n, source){
+ if(player.inv>0)return;
+ let remaining = n;
+ if (tempHp > 0) {
+     const absorbed = Math.min(tempHp, remaining);
+     tempHp -= absorbed;
+     remaining -= absorbed;
+     if (tempHp <= 0) {
+         tempHp = 0;
+         tempHpTimer = 0;
+     }
+     spawn(player.x+5, player.y+6, '#f2f4f8', 7);
+     updateMagicUI();
+ }
+ if (remaining > 0) {
+     player.hp -= remaining;
+     spawn(player.x+5, player.y+8, '#bd5556', 9);
+ }
+ player.inv=55;shake=5;playSfx('hurt');
+ if(player.hp<=0)player.hp=0;
+ updateHealthUI();
+}
+
+document.getElementById('gatecontinue').addEventListener('click',()=>{if(state==='dialogue')return;if(state!=='gateText')return;state='won';document.getElementById('gatepanel').style.display='none';showEnd(level===5?'风暴之心':level===4?'遗迹出口':(level===3?'遗迹尽头':(level===2?'遗迹深处':'遗迹已抵达')),level===5?'第五段旅程完成':level===4?'第四段旅程完成':(level===3?'第三段旅程完成':(level===2?'第二段旅程完成':'第一段旅程完成')));});
+function showEnd(title,sub){document.getElementById('endtitle').textContent=title;document.getElementById('endtext').textContent=sub;document.getElementById('restart').textContent=state==='won'?'返回房间':'重新开始';document.getElementById('endpanel').style.display='flex';try{if(window.parent!==window)window.parent.postMessage({type:'dark-ruins-result',result:state,level:level},'*');}catch(e){}}
+function draw(){
+ ctx.save();if(shake)ctx.translate(rand(-1,1),rand(-1,1));drawBg();drawWorld();drawParticles();
+ let g=ctx.createRadialGradient(160,85,35,160,85,180);g.addColorStop(0,'#0000');g.addColorStop(1,'#03040a99');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
+ if(state==='play'&&ironOathTestMode){
+   const boss=enemies.find(e=>e.type==='ironOath');
+   if(boss){pixelText('IRON OATH',132,12,6,'#c19a6d');rect(112,16,96,4,'#171820');rect(113,17,94*Math.max(0,boss.hp/boss.maxHp),2,boss.phase===3?'#9b454b':'#8b6970');pixelText(`HP ${Math.max(0,boss.hp)}/${boss.maxHp}`,112,25,5,'#d6c8b8');pixelText(`P${boss.phase||1}`,214,20,5,'#c19a6d');}
+ }
+ if(state==='play' && magicType==='rewind' && rewindSnapshot){
+     const ghost = rewindSnapshot.player;
+     const gx = ghost.x - cam, gy = ghost.y;
+     if(gx >= -15 && gx <= W + 15){
+         ctx.save();
+         // 最后5秒残影加快闪烁提醒即将自动读取
+         const urgent = (REWIND_MAX_DURATION - rewindRecordTimer) <= 300;
+         const pulseSpeed = urgent ? 0.45 : 0.15;
+         ctx.globalAlpha = 0.38 + 0.16 * Math.sin(tick * pulseSpeed);
+         rect(gx + 2, gy + 5, 7, 10, '#7ad7f0');
+         rect(gx + 1, gy + 8, 9, 7, '#4fa8d6');
+         rect(gx + 2, gy + 2, 7, 5, '#e6f7ff');
+         rect(gx + 2, gy + 14, 3, 4, '#7ad7f0');
+         rect(gx + 7, gy + 14, 3, 4, '#7ad7f0');
+         ctx.restore();
+     }
+ }
+ if(rewindFlashTimer > 0){
+     rewindFlashTimer--;
+     ctx.fillStyle = `rgba(122, 215, 240, ${(rewindFlashTimer / 18) * 0.35})`;
+     ctx.fillRect(0, 0, W, H);
+ }
+ if(state==='play'&&player.x>exit.x-110)pixelText('THE GATE',exit.x-cam-12,103,6,'#c6a27d');
+ if(state==='play'&&activeInteractable)pixelText(activeInteractable.label||'PRESS E / 交互',Math.max(4,Math.min(250,activeInteractable.x-cam-48)),activeInteractable.id.startsWith('mage_npc')?118:88,5,'#e1c49c');
+ ctx.restore();
+}
+function initAudio(){
+ try{
+  if(!audioCtx){audioCtx=new (window.AudioContext||window.webkitAudioContext)();audioMaster=audioCtx.createGain();audioMaster.gain.value=1.17;audioMaster.connect(audioCtx.destination);musicGain=audioCtx.createGain();musicGain.gain.value=0;musicGain.connect(audioMaster);
+   // 长循环黑暗遗迹主题（64步，每步450ms，约28.8秒完整循环）
+   const melody=[
+    // 第1段：遗迹低吟（A小调下行叹息）
+    110.00, 0, 130.81, 0, 146.83, 130.81, 110.00, 0,
+    98.00, 0, 110.00, 123.47, 130.81, 0, 123.47, 0,
+    // 第2段：远古回响（五声音阶与幽微上行）
+    146.83, 0, 164.81, 0, 196.00, 164.81, 146.83, 130.81,
+    110.00, 0, 130.81, 146.83, 164.81, 0, 0, 0,
+    // 第3段：深渊逼近（较高音区回旋与张力）
+    220.00, 0, 196.00, 164.81, 174.61, 0, 164.81, 146.83,
+    130.81, 0, 146.83, 164.81, 146.83, 130.81, 123.47, 0,
+    // 第4段：废墟余韵（落回暗沉根音并留白）
+    110.00, 0, 98.00, 0, 87.31, 0, 98.00, 110.00,
+    123.47, 0, 110.00, 0, 82.41, 0, 0, 0
+   ];
+   const bassLine=[
+    55.00, 0, 0, 55.00, 65.41, 0, 0, 55.00,
+    49.00, 0, 0, 49.00, 55.00, 0, 61.74, 0,
+    73.42, 0, 0, 65.41, 69.30, 0, 0, 65.41,
+    55.00, 0, 0, 49.00, 55.00, 0, 41.20, 0
+   ];
+   musicTimer=setInterval(()=>{
+    if(!audioCtx||audioCtx.state!=='running'||!audioEnabled||!gameActive)return;
+    const now=audioCtx.currentTime;
+    const idx=musicStep++%melody.length;
+    const mFreq=melody[idx];
+    const bFreq=bassLine[idx];
+    const section=Math.floor(idx/16);
+    if(mFreq>0){
+     const o=audioCtx.createOscillator(),g=audioCtx.createGain();
+     o.type=section===2?'triangle':'sine';
+     o.frequency.setValueAtTime(mFreq,now);
+     g.gain.setValueAtTime(.0001,now);
+     g.gain.exponentialRampToValueAtTime(.17,now+.06);
+     g.gain.exponentialRampToValueAtTime(.0001,now+.95);
+     o.connect(g);g.connect(musicGain);o.start(now);o.stop(now+1.0);
+    }
+    if(bFreq>0){
+     const bo=audioCtx.createOscillator(),bg=audioCtx.createGain();
+     bo.type='triangle';
+     bo.frequency.setValueAtTime(bFreq,now);
+     bg.gain.setValueAtTime(.0001,now);
+     bg.gain.exponentialRampToValueAtTime(.14,now+.05);
+     bg.gain.exponentialRampToValueAtTime(.0001,now+.85);
+     bo.connect(bg);bg.connect(musicGain);bo.start(now);bo.stop(now+.9);
+    }
+    if(idx%4===2&&section>=1){
+     const po=audioCtx.createOscillator(),pg=audioCtx.createGain();
+     po.type='square';
+     po.frequency.setValueAtTime(110,now);
+     pg.gain.setValueAtTime(.0001,now);
+     pg.gain.exponentialRampToValueAtTime(.022,now+.015);
+     pg.gain.exponentialRampToValueAtTime(.0001,now+.12);
+     po.connect(pg);pg.connect(musicGain);po.start(now);po.stop(now+.14);
+    }
+   },450);
+  }
+  if(audioCtx.state==='suspended')audioCtx.resume();
+   if(gameActive&&audioEnabled)musicGain.gain.setTargetAtTime(.92,audioCtx.currentTime,.18);
+ }catch(err){console.warn('Audio unavailable',err);}
+}
+function setGameActive(active){gameActive=!!active;if(!audioCtx)return;if(audioCtx.state==='suspended'&&gameActive)audioCtx.resume();if(musicGain){musicGain.gain.setTargetAtTime((gameActive&&audioEnabled)?.92:0,audioCtx.currentTime,.16);}if(!gameActive){keys.left=keys.right=keys.down=keys.jump=keys.attack=false;keys.skill=false;}}
+window.addEventListener('message',e=>{
+ if(!e.data||e.data.type!=='nullroom-game-active')return;
+ setGameActive(e.data.active);
+ if(!e.data.active)return;
+ let savedLevel=1;
+ try{
+  const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');
+  savedLevel=(save.kitchen_fridge_event_seen&&(save.dark_ruins_level5_unlocked||save.dark_ruins_level===5))?5:(save.dark_ruins_level4_unlocked||save.dark_ruins_level===4||save.dark_ruins_level4_complete)?4:((save.dark_ruins_level3_unlocked||save.dark_ruins_level===3)?3:(save.patch_read?2:1));
+ }catch(err){savedLevel=1;}
+ if(level!==savedLevel||state==='won'||state==='dead'){
+  reset();
+  state='title';
+  document.getElementById('endpanel').style.display='none';
+  document.getElementById('startscreen').style.display='flex';
+ }
+});
+function tone(freq,duration,type='sine',volume=.12,slide=0){if(!audioCtx||!audioEnabled)return;volume=Math.min(.32,volume*1.28);const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,now);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide),now+duration);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+duration);o.connect(g);g.connect(audioMaster);o.start(now);o.stop(now+duration+.02);}
+function playSfx(name){if(!audioCtx||!audioEnabled)return;if(audioCtx.state==='suspended')audioCtx.resume();switch(name){
+ case'jump':tone(180,.16,'triangle',.11,150);break;
+ case'slash':tone(520,.10,'sawtooth',.08,-360);tone(240,.08,'triangle',.06,-100);break;
+ case'enemyHit':tone(115,.16,'square',.12,-45);break;
+ case'ironOathWarning':
+  tone(880,.09,'square',.13,-260);
+  setTimeout(()=>tone(660,.12,'square',.11,-180),95);
+  break;
+ case'ironOathCharge':
+  tone(95,.28,'sawtooth',.16,55);
+  tone(180,.18,'triangle',.08,-80);
+  break;
+ case'ironOathBloodRage':tone(96,.82,'sawtooth',.22,-58);tone(48,.72,'triangle',.17,-24);setTimeout(()=>tone(132,.34,'square',.11,-72),170);break;
+ case'ironOathBloodRageStart':tone(220,.2,'sawtooth',.14,95);tone(330,.24,'triangle',.10,-135);break;
+ case'enemyDown':tone(90,.34,'sawtooth',.13,-55);break;
+ case'hurt':tone(72,.28,'sawtooth',.18,-35);break;
+ case'death':tone(130,.9,'triangle',.18,-90);break;
+ case'win':tone(220,.55,'sine',.12,110);setTimeout(()=>tone(330,.7,'sine',.1,80),180);break;
+ // 1. 火球术：炽热蓄能爆燃 + 呼啸火浪音效，以及命中爆炸音效
+ case'fireball':
+  tone(160,.26,'sawtooth',.13,220);
+  tone(310,.22,'triangle',.11,-140);
+  setTimeout(()=>tone(110,.20,'sawtooth',.10,-50),70);
+  break;
+ case'fireballHit':
+  tone(95,.28,'sawtooth',.16,-60);
+  tone(175,.18,'square',.11,-110);
+  break;
+ // 2. 绳索：钩爪破空射出 + 金属锚定“叮”响 + 切线甩飞呼啸
+ case'ropeShoot':
+  tone(420,.09,'triangle',.10,360);
+  setTimeout(()=>{tone(980,.12,'sine',.11,-180);tone(640,.10,'square',.06,120);},65);
+  break;
+ case'ropeLaunch':
+  tone(210,.18,'triangle',.12,260);
+  tone(340,.15,'sine',.09,190);
+  break;
+ // 3. 盾牌：重盾举起金属铿锵 + 成功格挡震晕共鸣
+ case'shieldRaise':
+  tone(260,.11,'square',.09,-90);
+  tone(520,.14,'triangle',.10,-160);
+  break;
+ case'shieldBlock':
+  tone(740,.12,'square',.13,-220);
+  setTimeout(()=>tone(460,.22,'triangle',.14,-180),45);
+  break;
+ // 4. 存档点：记录时空铭文（上升双音）与读取时空回溯（倒流闪回音）
+ case'rewindSave':
+  tone(392,.14,'sine',.11,130);
+  setTimeout(()=>tone(587.33,.20,'triangle',.11,160),70);
+  break;
+ case'rewindLoad':
+  tone(660,.12,'sine',.12,-240);
+  setTimeout(()=>tone(440,.14,'triangle',.12,-160),65);
+  setTimeout(()=>tone(587.33,.26,'sine',.13,220),130);
+  break;
+ // 5. 翻滚：贴地疾风翻滚呼啸声
+ case'roll':
+  tone(290,.12,'triangle',.11,-150);
+  setTimeout(()=>tone(190,.11,'sine',.09,110),55);
+  break;
+ // 6. 热血沸腾：心跳重击 + 气血沸腾护盾充盈升调
+ case'rage':
+  tone(78,.20,'sawtooth',.16,-32);
+  setTimeout(()=>{tone(145,.16,'triangle',.13,95);tone(290,.24,'sine',.11,220);},85);
+  break;
+ case'crossbowAim':
+  tone(310,.12,'square',.08,180);setTimeout(()=>tone(520,.10,'triangle',.07,-80),65);
+  break;
+ case'crossbowFire':
+  tone(760,.07,'square',.12,-430);tone(260,.16,'sawtooth',.10,-120);
+  break;
+ case'crossbowHit':
+  tone(180,.12,'square',.12,-90);tone(420,.08,'triangle',.08,-180);
+  break;
+ case'crossbowReload':
+  tone(220,.16,'square',.08,120);setTimeout(()=>tone(360,.12,'triangle',.07,-70),100);
+  break;
+}}
+document.getElementById('audioToggle').addEventListener('click',()=>{audioEnabled=!audioEnabled;document.getElementById('audioToggle').textContent=audioEnabled?'声音：开':'声音：关';if(audioEnabled){initAudio();if(audioCtx&&musicGain)musicGain.gain.setTargetAtTime(gameActive?.92:0,audioCtx.currentTime,.12);}else if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.08);});
+
+let lastTime = 0;
+const FPS = 60;
+const frameDuration = 1000 / FPS;
+let accumulator = 0;
+
+function loop(time) {
+    requestAnimationFrame(loop);
+    if (!lastTime) { lastTime = time; return; }
+    let delta = time - lastTime;
+    lastTime = time;
+    if (!gameActive) { accumulator = 0; draw(); return; }
+    if (delta > 250) delta = 250;
+    accumulator += delta;
+    while (accumulator >= frameDuration) {
+        update();
+        accumulator -= frameDuration;
+    }
+    draw();
+}
+
+function start(){reset();state='play';document.getElementById('startscreen').style.display='none';document.getElementById('endpanel').style.display='none';document.getElementById('gatepanel').style.display='none';gameActive=true;initAudio();if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(audioEnabled?.92:0,audioCtx.currentTime,.16);
+    // 第3关开局选择技能；第4/5关继承；铁誓测试可指定火球或弩箭验证技能减伤
+    if (ironOathTestMode) {
+      const testMagic = new URLSearchParams(location.search).get('magic') || '';
+      if (magicInfo[testMagic]) applyMagic(testMagic);
+      else inheritMagic();
+    }
+    else if (level === 3) showMagicSelect();
+    else if (level === 4 || level === 5) inheritMagic();
+}
+document.getElementById('startbtn').addEventListener('click',start);
+if(ironOathTestMode && new URLSearchParams(location.search).get('auto')==='1'){start();}
+document.getElementById('restart').addEventListener('click',()=>{
+ if(state==='won'){
+  if(window.parent!==window){window.parent.postMessage({type:'nullroom-return-to-room'},'*');}
+  else{state='title';gameActive=false;document.getElementById('endpanel').style.display='none';document.getElementById('startscreen').style.display='flex';}
+ }else{start();}
+});
+function setKey(k,v){if(k==='jump'&&v&&!keys.jump){jumpQueued=true;longJumpApplied=false;}if(k==='jump'&&!v){if(player&&player.vy< -2.0&&!longJumpApplied)player.vy=-2.0;}if(k==='interact'&&v&&!keys.interact)interactQueued=true;keys[k]=v;let el=document.querySelector(`[data-key="${k}"]`);if(el)el.classList.toggle('active',v);}
+const activePointers=new Map();
+document.querySelectorAll('[data-key]').forEach(el=>{
+ const k=el.dataset.key;
+ el.addEventListener('pointerdown',e=>{
+  e.preventDefault();
+  if(activePointers.has(e.pointerId))return;
+  activePointers.set(e.pointerId,{key:k,element:el});
+  try{el.setPointerCapture(e.pointerId);}catch(err){}
+  setKey(k,true);
+ });
+ const releasePointer=e=>{
+  const active=activePointers.get(e.pointerId);
+  if(!active)return;
+  e.preventDefault();
+  activePointers.delete(e.pointerId);
+  setKey(active.key,false);
+ };
+ el.addEventListener('pointerup',releasePointer);
+ el.addEventListener('pointercancel',releasePointer);
+});
+// 弩箭独立瞄准摇杆：拖动方向即为射击方向
+const aimJoystick=document.getElementById('aimJoystick');
+const aimStick=document.getElementById('aimStick');
+const aimCancelButton=document.getElementById('aimCancel');
+aimCancelButton.addEventListener('pointerdown',e=>{
+ e.preventDefault();e.stopPropagation();
+ if(!crossbowAiming)return;
+ crossbowAiming=false;crossbowCancelCooldown=60;aimPointerId=null;
+ aimStick.style.transform='translate(0px,0px)';
+ updateMagicUI();
+});
+function updateAimFromPointer(e){
+ const box=aimJoystick.getBoundingClientRect();
+ const cx=box.left+box.width/2,cy=box.top+box.height/2;
+ let dx=e.clientX-cx,dy=e.clientY-cy;
+ const maxR=box.width*.34,dist=Math.hypot(dx,dy)||1;
+ if(dist>maxR){dx=dx/dist*maxR;dy=dy/dist*maxR;}
+ aimStick.style.transform=`translate(${dx}px,${dy}px)`;
+ const len=Math.hypot(dx,dy);
+ if(len>5)crossbowAim={x:dx/len,y:dy/len};
+}
+aimJoystick.addEventListener('pointerdown',e=>{
+ if(!crossbowAiming)return;
+ e.preventDefault();aimPointerId=e.pointerId;
+ try{aimJoystick.setPointerCapture(e.pointerId);}catch(err){}
+ updateAimFromPointer(e);
+});
+aimJoystick.addEventListener('pointermove',e=>{
+ if(aimPointerId!==e.pointerId)return;
+ e.preventDefault();updateAimFromPointer(e);
+});
+const endAimPointer=e=>{
+ if(aimPointerId!==e.pointerId)return;
+ aimPointerId=null;aimStick.style.transform='translate(0px,0px)';
+};
+aimJoystick.addEventListener('pointerup',endAimPointer);
+aimJoystick.addEventListener('pointercancel',endAimPointer);
+
+// 页面失焦时清理卡住的触屏/键盘状态；不依赖 lostpointercapture 释放长按键。
+window.addEventListener('blur',()=>{
+ for(const [pointerId,active] of activePointers){setKey(active.key,false);}
+ activePointers.clear();
+ ['left','right','down','jump','attack','skill','interact'].forEach(k=>setKey(k,false));
+});
+window.addEventListener('keydown',e=>{let m={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'down',KeyS:'down',ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyK:'jump',KeyJ:'attack',KeyZ:'attack',KeyE:'interact',KeyF:'skill'};if(m[e.code]){e.preventDefault();setKey(m[e.code],true);}});
+window.addEventListener('keyup',e=>{let m={ArrowLeft:'left',KeyA:'left',ArrowRight:'right',KeyD:'right',ArrowDown:'down',KeyS:'down',ArrowUp:'jump',KeyW:'jump',Space:'jump',KeyK:'jump',KeyJ:'attack',KeyZ:'attack',KeyE:'interact',KeyF:'skill'};if(m[e.code]){e.preventDefault();setKey(m[e.code],false);}});
+document.addEventListener('contextmenu',e=>e.preventDefault());
+// ==========================================
+// DARK RUINS AUTO TEST API 2.0
+// 仅在 ?autotest=1 时启用
+// ==========================================
+if(new URLSearchParams(location.search).get("autotest")==="1"){
+
+ window.__NULLROOM_TEST__={
+
+  setGameActive(active){
+   gameActive=!!active;
+   return gameActive;
+  },
+
+  getState(){
+   return {
+    state,
+    level,
+    tick,
+
+    player:player?{
+     attackAnimation:player.atk,
+     x:player.x,
+     y:player.y,
+     hp:player.hp,
+     max:player.max,
+     vx:player.vx,
+     vy:player.vy,
+     on:player.on
+    }:null,
+
+    enemyCount:enemies.length,
+    aliveEnemyCount:enemies.filter(e=>e.alive).length,
+    hunterCount:enemies.filter(e=>e.type==="hunter").length,
+
+    platformCount:platforms.length,
+    movingPlatformCount:platforms.filter(p=>p.moving).length,
+
+    hazardCount:hazards.length,
+    pitCount:pits.length,
+    arrowTrapCount:arrowTraps.length,
+    arrowCount:arrows.length,
+
+    magicType,
+    magicUses,
+    magicMax,
+
+    fireballCount:fireballs.length,
+    crossbowAiming,
+    crossbowReloadTimer,
+    crossbowCancelCooldown,
+    crossbowBoltCount:crossbowBolts.length,
+    crossbowAimJoystick:document.getElementById('aimJoystick').classList.contains('visible'),
+    ropeActive,
+    shieldActive,
+    rollActive,
+    rewindSnapshot:!!rewindSnapshot,
+
+    tempHp,
+    strengthBonus,
+
+    touchControls:
+     document.querySelectorAll("[data-key]").length>=6
+   };
+  },
+
+  setLevel(n){
+   n=Number(n);
+
+   if(!Number.isInteger(n)||n<1||n>5){
+    throw new Error("关卡编号必须为1至5");
+   }
+
+   gameActive=false;
+
+   const save={};
+
+   if(n===2){
+    save.patch_read=true;
+    save.dark_ruins_level=2;
+   }
+
+   if(n===3){
+    save.dark_ruins_level3_unlocked=true;
+    save.dark_ruins_level=3;
+   }
+
+   if(n===4){
+    save.dark_ruins_level3_unlocked=true;
+    save.dark_ruins_level4_unlocked=true;
+    save.dark_ruins_level=4;
+   }
+
+   if(n===5){
+    save.kitchen_fridge_event_seen=true; // 测试器允许绕过剧情直接进入第五关
+    save.dark_ruins_level3_unlocked=true;
+    save.dark_ruins_level4_unlocked=true;
+    save.dark_ruins_level5_unlocked=true;
+    save.dark_ruins_level=5;
+   }
+
+   localStorage.setItem(
+    "nullroom_save_v1",
+    JSON.stringify(save)
+   );
+
+   reset();
+
+   gameActive=false;
+   state="play";
+
+   document.getElementById("startscreen").style.display="none";
+   document.getElementById("endpanel").style.display="none";
+   document.getElementById("gatepanel").style.display="none";
+
+   if(n===3){
+    showMagicSelect();
+   }else if(n===4||n===5){
+    inheritMagic();
+   }
+
+   draw();
+
+   return level===n;
+  },
+
+  chooseSkill(name){
+   if(!magicPool.includes(name)){
+    throw new Error("不存在的技能："+name);
+   }
+
+   if(state!=="magic_select"){
+    throw new Error("当前不在技能选择状态");
+   }
+
+   tempSelectedMagic=name;
+
+   const confirm=document.getElementById("confirmMagicBtn");
+
+   if(!confirm||typeof confirm.onclick!=="function"){
+    throw new Error("技能确认按钮不可用");
+   }
+
+   confirm.onclick();
+
+   return magicType===name&&state==="play";
+  },
+
+  setAimDirection(x,y){
+   const dx=Number(x)||0,dy=Number(y)||0,len=Math.hypot(dx,dy);
+   if(!len)return false;
+   crossbowAim={x:dx/len,y:dy/len};return true;
+  },
+
+  input(key,down){
+   if(!keys.hasOwnProperty(key)){
+    throw new Error("无效按键："+key);
+   }
+
+   setKey(key,!!down);
+   return true;
+  },
+
+  step(frames=1){
+   frames=Math.max(1,Math.min(10000,Number(frames)||1));
+
+   for(let i=0;i<frames;i++){
+    update();
+   }
+
+   draw();
+
+   return tick;
+  },
+
+  damage(amount=1){
+   if(!player)return false;
+
+   const before=player.hp;
+   hurt(Number(amount)||1);
+
+   return player.hp<before;
+  },
+
+  setPlayer(patch){
+   if(!player||!patch||typeof patch!=="object"){
+    throw new Error("玩家状态不可修改");
+   }
+
+   Object.assign(player,patch);
+   updateHealthUI();
+   return true;
+  },
+
+  setEnemy(index,patch){
+   const enemy=enemies[index];
+
+   if(!enemy||!patch||typeof patch!=="object"){
+    throw new Error("敌人不存在或参数无效");
+   }
+
+   Object.assign(enemy,patch);
+   return true;
+  },
+  getBossState(){const e=(enemies||[]).find(z=>z.type==='ironOath');if(!e)return null;return {x:e.x,y:e.y,dir:e.dir,hp:e.hp,maxHp:e.maxHp,alive:!!e.alive,phase:e.phase||1,state:e.state,stateTimer:e.stateTimer||0,bloodRageTimer:e.bloodRageTimer||0,bloodRageWindupFrames:e.state==='bloodrage_windup'?(e.stateTimer||0):0,bloodRageCooldown:e.bloodRageCooldown||0,bloodRageUses:e.bloodRageUses||0,bloodRageMisses:e.bloodRageMisses||0,bloodRageHpPaid:e.bloodRageHpPaid||0,dashDistance:e.dashDistance||0,dashTravelled:e.dashTravelled||0,dashBounces:e.dashBounces||0,dashMinX:e.dashMinX??null,dashMaxX:e.dashMaxX??null,turnTimer:e.turnTimer||0,redAppearance:(e.bloodRageTimer||0)>0,roarCuePlayed:!!e.bloodRageRoarPlayedAt};},
+  setBossState(patch){const e=(enemies||[]).find(z=>z.type==='ironOath');if(!e||!patch||typeof patch!=="object")return false;Object.assign(e,patch);return true;},
+  startBossBloodRage(){const e=(enemies||[]).find(z=>z.type==='ironOath');return !!e&&beginIronOathBloodRage(e);},
+  damageBoss(amount=1){const e=(enemies||[]).find(z=>z.type==='ironOath');if(!e)return {blocked:false,damage:0};const sourceX=e.dir===1?e.x-8:e.x+e.w+8;return damageIronOath(e,Number(amount)||1,'skill',sourceX);},
+
+
+  activateExit(){
+   activateExit();
+   return state==="gateText";
+  },
+
+  getErrors(){
+   return {
+    state,
+    playerExists:!!player,
+    enemiesValid:Array.isArray(enemies),
+    platformsValid:Array.isArray(platforms),
+    hazardsValid:Array.isArray(hazards)
+   };
+  },
+
+  // ========== AUTO TEST API 3.0 ==========
+  getFullState(){
+   return {
+    state,
+    level,
+    tick,
+    worldWidth,
+    player: player ? {
+     x: player.x, y: player.y, hp: player.hp, max: player.max,
+     vx: player.vx, vy: player.vy, on: !!player.on, face: player.face || 1,
+     inv: player.inv || 0, w: player.w || 10, h: player.h || 16
+    } : null,
+    enemies: (enemies || []).map(e => ({
+     x: e.x, y: e.y, w: e.w, h: e.h, alive: !!e.alive, type: e.type || 'normal',
+     dir: e.dir || 1, hp: e.hp, aggro: !!e.aggro,
+     base: e.base ?? e.x, range: e.range ?? 0, stunTimer: e.stunTimer || 0
+    })),
+    platforms: (platforms || []).map(p => ({
+     x: p.x, y: p.y, w: p.w, h: p.h, moving: !!p.moving, ground: !!p.ground,
+     baseX: p.baseX ?? p.x, range: p.range ?? 0, phase: p.phase ?? 0
+    })),
+    hazards: (hazards || []).map(h => ({ x: h.x, w: h.w })),
+    pits: (pits || []).map(q => ({ x: q.x, w: q.w })),
+    arrowTraps: (arrowTraps || []).map(t => ({
+     x: t.x, y: t.y, alive: !!t.alive, axis: t.axis || 'y',
+     timer: t.timer || 0, period: t.period || 100, dir: t.dir || 1
+    })),
+    arrows: (arrows || []).filter(a => a.alive).map(a => ({
+     x: a.x, y: a.y, vx: a.vx || 0, vy: a.vy || 0
+    })),
+    exit: exit ? { x: exit.x, y: exit.y, w: exit.w, h: exit.h } : null,
+    magicType,
+    magicUses,
+    magicMax,
+    fireballCount: (fireballs || []).filter(f => !f.dead).length,
+    crossbowAiming:!!crossbowAiming,
+    crossbowReloadTimer,
+    crossbowCancelCooldown,
+    crossbowBoltCount:(crossbowBolts||[]).length,
+    crossbowBolts:(crossbowBolts||[]).map(b=>({x:b.x,y:b.y,startX:b.startX,startY:b.startY,vx:b.vx,vy:b.vy,travel:b.travel,maxTravel:b.maxTravel,damage:b.damage})),
+    crossbowUses:magicType==='crossbow'?magicUses:null,
+    ropeActive: !!ropeActive,
+    shieldActive: !!shieldActive,
+    rollActive: !!rollActive,
+    rewindSnapshot: !!rewindSnapshot,
+    tempHp,
+    strengthBonus,
+    skillCharges,
+    nearExit: !!nearExit,
+    activeInteractable: activeInteractable ? {
+     id: activeInteractable.id,
+     x: activeInteractable.x,
+     label: activeInteractable.label || ''
+    } : null
+   };
+  },
+
+  autoStartLevel(n, skillName){
+   n = Number(n);
+   if (!Number.isInteger(n) || n < 1 || n > 5) {
+    throw new Error("关卡编号必须为1至5");
+   }
+   // 使用 setLevel 内部逻辑但不强制写正式存档路径外的副作用
+   this.setLevel(n);
+   // setLevel 对 3/4 关会进入 magic_select
+   if ((n === 3 || n === 4) && skillName && magicPool.includes(skillName)) {
+    if (state === 'magic_select') {
+     this.chooseSkill(skillName);
+    }
+   } else if (n === 3 || n === 4) {
+    // 默认选火球，保证可继续测试
+    if (state === 'magic_select') {
+     this.chooseSkill('fireball');
+    }
+   }
+   // 测试器独占逻辑帧：gameActive=false，避免 rAF 与 autoStep 双重 update
+   gameActive = false;
+   state = 'play';
+   // 清理结束面板
+   const endp = document.getElementById('endpanel');
+   if (endp) endp.style.display = 'none';
+   const gatep = document.getElementById('gatepanel');
+   if (gatep) gatep.style.display = 'none';
+   const startp = document.getElementById('startscreen');
+   if (startp) startp.style.display = 'none';
+   return true;
+  },
+
+  grantSkill(name){
+   if(!magicPool.includes(name)){
+    throw new Error("不存在的技能："+name);
+   }
+   applyMagic(name);
+   state='play';
+   draw();
+   return magicType===name;
+  },
+
+  setGameActiveForTest(active){
+   gameActive = !!active;
+   return gameActive;
+  },
+
+  autoInput(map){
+   if (!map || typeof map !== 'object') return false;
+   const allowed = ['left','right','down','jump','attack','skill','interact'];
+   for (const k of allowed) {
+    if (Object.prototype.hasOwnProperty.call(map, k)) {
+     setKey(k, !!map[k]);
+    }
+   }
+   return true;
+  },
+
+  autoStep(frames){
+   frames = Math.max(1, Math.min(10000, Number(frames) || 1));
+   const prevActive = gameActive;
+   gameActive = false;
+   for (let i = 0; i < frames; i++) {
+    update();
+   }
+   draw();
+   gameActive = prevActive;
+   return tick;
+  },
+
+  autoContinue(){
+   // 模拟点击“继续”推进 gateText / dialogue
+   if (state === 'gateText') {
+    state = 'won';
+    const gp = document.getElementById('gatepanel');
+    if (gp) gp.style.display = 'none';
+    showEnd(
+     level === 5 ? '风暴之心' : level === 4 ? '遗迹出口' : (level === 3 ? '遗迹尽头' : (level === 2 ? '遗迹深处' : '遗迹已抵达')),
+     level === 5 ? '第五段旅程完成' : level === 4 ? '第四段旅程完成' : (level === 3 ? '第三段旅程完成' : (level === 2 ? '第二段旅程完成' : '第一段旅程完成'))
+    );
+    return true;
+   }
+   if (state === 'dialogue') {
+    const btn = document.getElementById('gatecontinue');
+    if (btn && typeof btn.onclick === 'function') {
+     btn.onclick();
+     return true;
+    }
+   }
+   return false;
+  },
+
+  autoRelease(){
+   ['left','right','down','jump','attack','skill','interact'].forEach(k => setKey(k, false));
+   return true;
+  }
+ }; // ===== 兼容补丁：第4关起技能改为继承，测试接口不再依赖选择面板 =====
+ try{
+  const __API = window.__NULLROOM_TEST__;
+
+  // 1) chooseSkill：选择面板存在时走原流程；已开局时直接应用技能
+  if(__API && typeof __API.chooseSkill === 'function'){
+   const __baseChooseSkill = __API.chooseSkill.bind(__API);
+
+   __API.chooseSkill = function(name){
+    if(state === 'magic_select'){
+     return __baseChooseSkill(name);
+    }
+    if(!magicPool.includes(name)){
+     throw new Error('不存在的技能：' + name);
+    }
+    if(state !== 'play'){
+     throw new Error('当前不在技能选择状态');
+    }
+    if(!applyMagic(name)){
+     throw new Error('技能应用失败：' + name);
+    }
+    return magicType === name;
+   };
+  }
+
+  // 2) autoStartLevel：3.2 跑测指定技能时，即使第4关已继承也强制换成指定技能
+  if(__API && typeof __API.autoStartLevel === 'function'){
+   const __baseAutoStartLevel = __API.autoStartLevel.bind(__API);
+
+   __API.autoStartLevel = function(n, skillName){
+    const ok = __baseAutoStartLevel(n, skillName);
+    if(ok && skillName && magicPool.includes(skillName) && magicType !== skillName){
+     try{ __API.chooseSkill(skillName); }catch(e){}
+    }
+    return ok;
+   };
+  }
+
+  console.log("[DARK RUINS] chooseSkill 兼容补丁已加载");
+ }catch(e){
+  console.warn("[DARK RUINS] 兼容补丁未生效：", e);
+ }
+
+
+ console.log("[DARK RUINS] AUTO TEST API 2.0 + 3.0 READY");
+}
+
+reset();requestAnimationFrame(loop);
+})();
+</script>
+</body>
+</html>

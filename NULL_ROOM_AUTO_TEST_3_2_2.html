@@ -1,0 +1,1606 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<title>NULL ROOM AUTO TEST 3.2.3 (Event Checkpoints)</title>
+<style>
+*{box-sizing:border-box}
+html,body{
+ margin:0;padding:0;
+ background:#0b0d12;color:#ddd;
+ font-family:Arial,"Microsoft YaHei",sans-serif;
+ -webkit-tap-highlight-color:transparent;
+}
+.wrap{padding:12px 14px 24px;max-width:720px;margin:0 auto}
+h1{font-size:20px;color:#eee;margin:8px 0 4px}
+h2{font-size:15px;color:#aaa;margin:18px 0 8px}
+small{color:#888}
+button{
+ width:100%;padding:12px;margin:5px 0;
+ background:#252a33;color:#eee;
+ border:1px solid #555;border-radius:8px;
+ font-size:15px;
+ cursor:pointer;
+}
+button:disabled{opacity:.4;cursor:not-allowed}
+#summary{
+ padding:12px;background:#1b2029;
+ border:1px solid #454b56;border-radius:8px;
+ line-height:1.75;font-size:14px;
+}
+#log{
+ height:min(42vh,320px);overflow:auto;
+ padding:10px;background:#050609;
+ border:1px solid #333;border-radius:8px;
+ font-size:12px;line-height:1.65;
+ white-space:pre-wrap;
+}
+.pass{color:#6ed69a}
+.fail{color:#ff7474}
+.warn{color:#e8bd65}
+
+.options{
+ margin:12px 0;
+ padding:12px;
+ background:#151820;
+ border:1px solid #333;
+ border-radius:8px;
+}
+.opt-row{
+ display:flex;align-items:center;justify-content:space-between;
+ gap:10px;margin:8px 0;flex-wrap:wrap;
+}
+.opt-label{font-size:14px;color:#ccc;flex:1 1 120px}
+.seg{
+ display:flex;gap:0;border:1px solid #555;border-radius:8px;overflow:hidden;
+}
+.seg button{
+ width:auto;margin:0;padding:8px 14px;border:0;border-radius:0;
+ background:#1a1e26;font-size:13px;
+}
+.seg button.active{
+ background:#3a4a5c;color:#fff;
+}
+.toggle{
+ position:relative;width:52px;height:30px;flex:0 0 auto;
+ background:#333;border-radius:15px;border:1px solid #555;
+ cursor:pointer;
+}
+.toggle.on{background:#2d5a3d;border-color:#4a8}
+.toggle::after{
+ content:"";position:absolute;top:3px;left:3px;
+ width:22px;height:22px;border-radius:50%;background:#ccc;
+ transition:transform .15s;
+}
+.toggle.on::after{transform:translateX(22px);background:#9d9}
+
+#gameStage{
+ display:none;
+ margin:10px 0 6px;
+ width:100%;
+ aspect-ratio:16/9;
+ background:#090b12;
+ border:1px solid #3a3a48;
+ border-radius:8px;
+ overflow:hidden;
+ position:relative;
+}
+#gameStage.visible{display:block}
+#mainStage{
+ display:none;margin:10px 0 6px;width:100%;aspect-ratio:16/9;
+ background:#090b12;border:1px solid #3a3a48;border-radius:8px;
+ overflow:hidden;position:relative;
+}
+#mainStage.visible{display:block}
+#mainFrame{
+ position:absolute;width:1px;height:1px;
+ left:-10000px;top:-10000px;border:0;
+}
+#mainFrame.in-stage{
+ position:absolute;inset:0;width:100%;height:100%;border:0;display:block;background:#050609;
+}
+#gameFrame.hidden-offscreen{
+ position:absolute;width:1px;height:1px;
+ left:-10000px;top:-10000px;border:0;
+}
+#gameFrame.in-stage{
+ position:absolute;inset:0;width:100%;height:100%;
+ border:0;display:block;background:#090b12;
+}
+.stage-hint{
+ font-size:11px;color:#777;margin:0 0 8px;
+}
+select{
+ width:100%;padding:10px;margin:5px 0;
+ background:#252a33;color:#eee;
+ border:1px solid #555;border-radius:8px;font-size:15px;
+}
+.quick-box{
+ padding:12px;margin-top:8px;background:#161a22;
+ border:1px solid #3a4150;border-radius:8px;
+}
+.quick-box small{display:block;line-height:1.6;margin-top:6px}
+#quickStatus{
+ font-size:13px;color:#9fd3a6;margin:8px 0;min-height:18px;
+}
+</style>
+</head>
+<body>
+<div class="wrap">
+
+<h1>NULL ROOM</h1>
+<p><small>AUTOMATED TEST SYSTEM / VERSION 3.2.3 (EVENT CHECKPOINTS + JAILBREAK RUNNER)</small></p>
+
+<div id="summary">
+状态：等待测试<br>
+通过：0<br>
+失败：0<br>
+受限：0
+</div>
+
+<div class="options">
+  <div class="opt-row">
+    <span class="opt-label">测试速度</span>
+    <div class="seg" id="speedSeg">
+      <button type="button" data-speed="fast" class="active">快速测试</button>
+      <button type="button" data-speed="slow">慢速测试</button>
+    </div>
+  </div>
+  <div class="opt-row">
+    <span class="opt-label">显示实际画面</span>
+    <div class="toggle" id="showToggle" role="switch" aria-checked="false" title="显示/隐藏游戏画面"></div>
+  </div>
+  <div class="stage-hint" id="optHint">当前：快速 · 画面关闭（后台跑测）</div>
+</div>
+
+<div id="gameStage"></div>
+
+<h2>主世界事件前存档</h2>
+<div class="quick-box">
+ <button id="loadMainWorld" type="button">加载主世界测试画面</button>
+ <div id="mainStage"></div>
+ <select id="eventCheckpointSelect">
+  <option value="">尚未发现事件前存档</option>
+ </select>
+ <button id="refreshEventCheckpoints" type="button">刷新事件存档列表</button>
+ <button id="restoreEventCheckpoint" type="button">恢复所选事件发生前状态</button>
+ <div id="eventCheckpointStatus">尚未加载主世界。进入并触发事件后，可在这里刷新事件前存档。</div>
+ <small>主世界会在事件正式开始前自动记录独立快照，不覆盖正式进度。恢复后会重新载入主世界测试画面；如果你在其他窗口运行主游戏，请刷新那个窗口以载入恢复后的进度。</small>
+</div>
+
+<h2>快捷进关（手动测试）</h2>
+<div class="quick-box">
+  <select id="quickLevel">
+    <option value="1">第1关</option>
+    <option value="2">第2关</option>
+    <option value="3">第3关（技能选择）</option>
+    <option value="4">第4关</option>
+    <option value="5">第5关</option>
+    <option value="6" selected>第6关（V10 Boss 战）</option>
+  </select>
+  <label for="quickParkour">跑酷技能（三选一，独立于魔法）</label>
+  <select id="quickParkour">
+    <option value="doubleJump">二段跳</option><option value="wallClimb">爬墙＋墙跳</option><option value="wings">魔法翅膀</option>
+  </select>
+  <label for="quickSkill">通用魔法（与跑酷技能分开）</label>
+  <select id="quickSkill"></select>
+  <button id="quickStart" type="button">进入关卡</button>
+  <div id="level6Tools" class="quick-box" style="display:none">
+   <strong>第6关测试工具</strong>
+   <div class="opt-row"><button type="button" id="bossIntroTest">触发 Boss 登场演出</button><button type="button" id="bossDamageTest">对 Boss 造成 10 点伤害</button></div>
+   <div class="opt-row"><button type="button" id="bossKillTest">击败 Boss（测试战后剧情）</button><button type="button" id="magicSelectTest">打开第二次魔法选择</button></div>
+   <div class="opt-row"><button type="button" id="parkourSelectTest">重新打开跑酷三选一</button><button type="button" id="refreshGameState">刷新状态</button></div>
+   <div id="level6DebugStatus" class="stage-hint">等待进入第6关</div>
+  </div>
+  <button id="quickRestore" type="button">恢复原存档并关闭快捷模式</button>
+  <div id="quickStatus">未进入关卡</div>
+  <small>进关会覆盖游戏存档（进入前已自动备份，可用上方按钮还原）。进入后可直接在本页按键操作：方向键/WASD 移动，K 跳跃，J 攻击，F 技能，E 交互，S 下跳；弩箭技能：点按F进入瞄准，拖动瞄准摇杆，点按F发射。</small>
+</div>
+
+<button id="run">开始完整自动测试 (2.0 接口)</button>
+<button id="runAuto3">开始四关自动通关测试 (3.2 越狱跑酷规划)</button>
+<button id="stopAuto3" disabled>停止自动通关测试</button>
+<button id="export" disabled>导出 JSON 测试报告</button>
+<button id="clear">清空日志</button>
+
+<h2>测试记录</h2>
+<div id="log">测试器已启动，等待执行。</div>
+
+<iframe id="mainFrame"></iframe>
+<iframe id="gameFrame" class="hidden-offscreen"></iframe>
+
+</div>
+<script>
+"use strict";
+
+const $=id=>document.getElementById(id);
+const mainFrame=$("mainFrame");
+const gameFrame=$("gameFrame");
+const gameStage=$("gameStage");
+
+let results=[];
+let passed=0;
+let failed=0;
+let limited=0;
+let running=false;
+let storageSnapshot=null;
+let report=null;
+
+const TEST_OPTS={
+  speed:"fast",
+  showGame:false
+};
+
+function log(message,type=""){
+ const line=document.createElement("div");
+ line.className=type;
+ line.textContent="["+new Date().toLocaleTimeString()+"] "+message;
+ $("log").appendChild(line);
+ $("log").scrollTop=$("log").scrollHeight;
+}
+
+function updateSummary(){
+ $("summary").innerHTML=
+  "状态："+(running||AUTO3.running?"正在测试":"等待执行")+
+  "<br>通过："+passed+
+  "<br>失败："+failed+
+  "<br>受限："+limited;
+}
+
+function updateOptHint(){
+ const sp=TEST_OPTS.speed==="slow"?"慢速（正常游戏帧率）":"快速";
+ const sh=TEST_OPTS.showGame?"画面开启":"画面关闭";
+ $("optHint").textContent="当前："+sp+" · "+sh+
+  (TEST_OPTS.showGame?"（真实 iframe 画面）":"（后台跑测）");
+}
+
+function applyGameVisibility(){
+ if(TEST_OPTS.showGame){
+  gameStage.classList.add("visible");
+  gameFrame.classList.remove("hidden-offscreen");
+  gameFrame.classList.add("in-stage");
+  if(gameFrame.parentElement!==gameStage){
+   gameStage.appendChild(gameFrame);
+  }
+ }else{
+  gameStage.classList.remove("visible");
+  gameFrame.classList.add("hidden-offscreen");
+  gameFrame.classList.remove("in-stage");
+  if(gameFrame.parentElement!==document.querySelector(".wrap")){
+   document.querySelector(".wrap").appendChild(gameFrame);
+  }
+ }
+}
+
+$("speedSeg").addEventListener("click",e=>{
+ const btn=e.target.closest("button[data-speed]");
+ if(!btn)return;
+ TEST_OPTS.speed=btn.dataset.speed;
+ $("speedSeg").querySelectorAll("button").forEach(b=>{
+  b.classList.toggle("active",b===btn);
+ });
+ updateOptHint();
+});
+
+$("showToggle").addEventListener("click",()=>{
+ TEST_OPTS.showGame=!TEST_OPTS.showGame;
+ $("showToggle").classList.toggle("on",TEST_OPTS.showGame);
+ $("showToggle").setAttribute("aria-checked",TEST_OPTS.showGame?"true":"false");
+ applyGameVisibility();
+ updateOptHint();
+});
+updateOptHint();
+
+function record(name,status,detail=""){
+ results.push({
+  name,
+  status,
+  detail,
+  time:new Date().toISOString()
+ });
+
+ if(status==="pass"){
+  passed++;
+  log("PASS："+name+" "+detail,"pass");
+ }else if(status==="fail"){
+  failed++;
+  log("FAIL："+name+" "+detail,"fail");
+ }else{
+  limited++;
+  log("LIMIT："+name+" "+detail,"warn");
+ }
+ updateSummary();
+}
+
+function wait(ms){
+ return new Promise(resolve=>setTimeout(resolve,ms));
+}
+
+function loadFrame(frame,url){
+ return new Promise((resolve,reject)=>{
+  let done=false;
+
+  const timer=setTimeout(()=>{
+   if(done)return;
+   done=true;
+   reject(new Error("页面加载超时："+url));
+  },12000);
+
+  frame.onload=()=>{
+   if(done)return;
+   done=true;
+   clearTimeout(timer);
+   resolve();
+  };
+
+  frame.onerror=()=>{
+   if(done)return;
+   done=true;
+   clearTimeout(timer);
+   reject(new Error("页面加载失败："+url));
+  };
+
+  frame.src=url;
+ });
+}
+
+function getMain(){
+ try{
+  return mainFrame.contentWindow.__NULLROOM_TEST__||null;
+ }catch(e){
+  return null;
+ }
+}
+
+function getGame(){
+ try{
+  return gameFrame.contentWindow.__NULLROOM_TEST__||null;
+ }catch(e){
+  return null;
+ }
+}
+
+async function check(name,fn){
+ try{
+  const value=await fn();
+  if(value===true){
+   record(name,"pass");
+  }else{
+   record(name,"fail",String(value));
+  }
+ }catch(e){
+  record(name,"fail",e.message||String(e));
+ }
+}
+
+function backupStorage(){
+ const data={};
+ for(let i=0;i<localStorage.length;i++){
+  const key=localStorage.key(i);
+  data[key]=localStorage.getItem(key);
+ }
+ storageSnapshot=data;
+}
+
+function restoreStorage(){
+ if(!storageSnapshot)return;
+
+ for(let i=localStorage.length-1;i>=0;i--){
+  localStorage.removeItem(localStorage.key(i));
+ }
+
+ for(const [key,value] of Object.entries(storageSnapshot)){
+  localStorage.setItem(key,value);
+ }
+
+ storageSnapshot=null;
+}
+
+async function testAssets(){
+ const assets=[
+  ["卧室背景","bedroom_scene.png","image"],
+  ["熄灯卧室背景","bedroom_scene_lights_off.png","image"],
+  ["走廊背景","hallway_scene.png","image"],
+  ["厨房背景","kitchen_scene.png","image"],
+  ["时钟过场视频","clock_event_cg.mp4","video"]
+ ];
+
+ for(const [name,path,type] of assets){
+  await check(name,()=>new Promise(resolve=>{
+   if(type==="image"){
+    const img=new Image();
+    img.onload=()=>resolve(true);
+    img.onerror=()=>resolve(false);
+    img.src=path+"?test="+Date.now();
+   }else{
+    const video=document.createElement("video");
+    video.preload="metadata";
+    video.onloadedmetadata=()=>resolve(true);
+    video.onerror=()=>resolve(false);
+    video.src=path;
+   }
+  }));
+ }
+}
+
+async function testMain(){
+ log("========== 主世界测试 ==========");
+
+ await check("主世界测试接口",()=>!!getMain());
+
+ const api=getMain();
+ if(!api){
+  record("主世界场景及交互测试","limited",
+   "请检查 index.html 是否添加测试接口。");
+  return;
+ }
+
+ await check("初始卧室场景",()=>api.getState().currentScene==="bedroom");
+
+ const expected=[
+  "computer","lamp","nightstand","clock",
+  "bookshelf","door","wardrobe","mirror",
+  "window","papers","desk","bed"
+ ];
+
+ await check("卧室物件数据",()=>{
+  const ids=api.getState().zones;
+  return expected.every(id=>ids.includes(id));
+ });
+
+ await check("未解锁时房门保持关闭",()=>{
+  api.setSave({hallway_unlocked:false});
+  api.switchScene("bedroom");
+  api.tryDoor();
+  return api.getState().currentScene==="bedroom";
+ });
+
+ await check("走廊解锁后可以进入",()=>{
+  api.setSave({hallway_unlocked:true});
+  api.switchScene("bedroom");
+  api.tryDoor();
+  return api.getState().currentScene==="hallway";
+ });
+
+ await check("厨房场景切换",()=>{
+  api.switchScene("kitchen");
+  return api.getState().currentScene==="kitchen";
+ });
+
+ await check("厨房返回走廊",()=>{
+  api.switchScene("hallway");
+  return api.getState().currentScene==="hallway";
+ });
+
+ await check("走廊返回卧室",()=>{
+  api.switchScene("bedroom");
+  return api.getState().currentScene==="bedroom";
+ });
+}
+
+async function testLevel(level){
+ const api=getGame();
+
+ await check("第"+level+"关初始化",()=>{
+  api.setLevel(level);
+  const s=api.getState();
+  return s.level===level&&!!s.player&&s.platformCount>0;
+ });
+
+ await check("第"+level+"关玩家生命值",()=>{
+  const s=api.getState();
+  return s.player.hp>0&&s.player.max>0;
+ });
+
+ await check("第"+level+"关敌人数据",()=>api.getState().enemyCount>0);
+
+ await check("第"+level+"关地形数据",()=>api.getState().platformCount>0);
+}
+
+async function testSkills(){
+ log("========== 技能测试 ==========");
+
+ const api=getGame();
+
+ const skills=[
+  "fireball","rope","shield",
+  "rewind","roll","rage","crossbow"
+ ];
+
+ for(const skill of skills){
+  await check("技能："+skill,()=>{
+   api.setLevel(4);
+
+   if(!api.chooseSkill(skill)){
+    return false;
+   }
+
+   api.input("skill",true);
+   api.step(1);
+   api.input("skill",false);
+
+   const s=api.getState();
+
+   if(skill==="fireball") return s.fireballCount>0;
+   if(skill==="crossbow") {
+    if(!s.crossbowAiming) return false;
+    api.setAimDirection(1,0);
+    api.input("skill",false); api.step(1);
+    api.input("skill",true); api.step(1); api.input("skill",false);
+    const fired=api.getState();
+    const firstBolt=fired.crossbowBolts&&fired.crossbowBolts[0];
+    const playerAtFire=fired.player;
+    const originTracksPlayer=!!(firstBolt&&playerAtFire&&Math.abs(firstBolt.startX-(playerAtFire.x+playerAtFire.w/2+firstBolt.vx/10.5*7))<0.01&&Math.abs(firstBolt.startY-(playerAtFire.y+8+firstBolt.vy/10.5*5))<0.01);
+    api.step(2);
+    const moving=api.getState();
+    const movedBolt=moving.crossbowBolts&&moving.crossbowBolts[0];
+    api.input("attack",true);api.step(1);api.input("attack",false);
+    const reloading=api.getState();
+    const projectileMoved=!!(firstBolt&&movedBolt&&movedBolt.travel>firstBolt.travel&&
+     (movedBolt.x!==firstBolt.x||movedBolt.y!==firstBolt.y));
+    return fired.magicUses===2&&fired.crossbowReloadTimer>0&&fired.crossbowBoltCount>0&&
+     projectileMoved&&originTracksPlayer&&fired.crossbowAimJoystick===false&&reloading.player.attackAnimation===0;
+   }
+   if(skill==="rope") return s.ropeActive===true;
+   if(skill==="shield") return s.shieldActive===true;
+   if(skill==="rewind") return s.rewindSnapshot===true;
+   if(skill==="roll") return s.rollActive===true;
+   if(skill==="rage") return s.tempHp>=2&&s.strengthBonus===1;
+
+   return false;
+  });
+ }
+}
+
+async function testGame(){
+ log("========== DARK RUINS 测试 ==========");
+
+ await check("小游戏测试接口",()=>!!getGame());
+
+ const api=getGame();
+ if(!api){
+  record("小游戏完整测试","limited",
+   "请检查 dark_ruins_v4.html 是否添加测试接口。");
+  return;
+ }
+
+ for(let level=1;level<=4;level++){
+  await testLevel(level);
+ }
+
+ await check("第三关猎手怪物",()=>{
+  api.setLevel(3);
+  return api.getState().hunterCount>0;
+ });
+
+ await check("第四关箭矢机关",()=>{
+  api.setLevel(4);
+  return api.getState().arrowTrapCount>0;
+ });
+
+ await check("第三关移动平台",()=>{
+  api.setLevel(3);
+  return api.getState().movingPlatformCount>0;
+ });
+
+ await check("第四关移动平台",()=>{
+  api.setLevel(4);
+  return api.getState().movingPlatformCount>0;
+ });
+
+ await check("玩家受伤扣血",()=>{
+  api.setLevel(1);
+  const before=api.getState().player.hp;
+  api.damage(1);
+  const after=api.getState().player.hp;
+  return after<before;
+ });
+
+ await check("游戏帧推进",()=>{
+  api.setLevel(1);
+  const before=api.getState().tick;
+  api.step(10);
+  return api.getState().tick>=before+10;
+ });
+
+ await check("触屏控制按钮",()=>api.getState().touchControls===true);
+
+ await testSkills();
+
+ await check("出口交互接口",()=>{
+  api.setLevel(1);
+  api.activateExit();
+  return api.getState().state==="gateText";
+ });
+}
+
+async function runTests(){
+ if(running||AUTO3.running)return;
+
+ running=true;
+ passed=0;
+ failed=0;
+ limited=0;
+ results=[];
+ report=null;
+ $("log").innerHTML="";
+ $("run").disabled=true;
+ $("runAuto3").disabled=true;
+ $("export").disabled=true;
+
+ updateSummary();
+
+ try{
+  backupStorage();
+ }catch(e){
+  record("存档安全检查","fail","浏览器不允许访问 localStorage："+e.message);
+  finish();
+  return;
+ }
+
+ log("开始 NULL ROOM 自动化测试 2.0");
+
+ try{
+  await testAssets();
+
+  log("正在加载主世界和小游戏……");
+
+  await loadFrame(mainFrame,"index.html?autotest=1");
+  await loadFrame(gameFrame,"dark_ruins_v4.html?autotest=1");
+  applyGameVisibility();
+
+  await wait(500);
+
+  await testMain();
+  await testGame();
+
+ }catch(e){
+  record("测试环境","fail",e.message);
+ }
+
+ finish();
+}
+
+function finish(){
+ try{
+  restoreStorage();
+  log("正式存档恢复完成。","pass");
+ }catch(e){
+  record("正式存档恢复","fail",e.message);
+ }
+
+ report={
+  tool:"NULL ROOM AUTO TEST",
+  version:"3.2",
+  createdAt:new Date().toISOString(),
+  userAgent:navigator.userAgent,
+  options:{speed:TEST_OPTS.speed,showGame:TEST_OPTS.showGame},
+  counts:{passed,failed,limited},
+  results
+ };
+
+ running=false;
+ $("run").disabled=false;
+ $("runAuto3").disabled=false;
+ $("export").disabled=false;
+ updateSummary();
+
+ log("==============================");
+ log("测试结束");
+ log("通过："+passed);
+ log("失败："+failed);
+ log("受限："+limited);
+ log("==============================");
+}
+
+$("run").addEventListener("click",runTests);
+
+$("export").addEventListener("click",()=>{
+ if(!report)return;
+
+ const blob=new Blob([JSON.stringify(report,null,2)],{type:"application/json"});
+ const url=URL.createObjectURL(blob);
+ const a=document.createElement("a");
+
+ a.href=url;
+ a.download="NULL_ROOM_AUTO_TEST_REPORT.json";
+ a.click();
+
+ setTimeout(()=>URL.revokeObjectURL(url),1500);
+});
+
+$("clear").addEventListener("click",()=>{
+ $("log").innerHTML="";
+ passed=0;
+ failed=0;
+ limited=0;
+ results=[];
+ report=null;
+ $("export").disabled=true;
+ updateSummary();
+});
+
+/* =========================================================
+   NULL ROOM AUTO TEST 3.2 — 越狱跑酷规划器 (Jailbreak Runner)
+   1. 废弃"清怪拉扯循环"：禁止 left: true 后退拉扯，全程保持单向突围。
+   2. 越狱规避优先级：
+      - 优先起跳从怪物头顶飞越（Jump-Over / 借平台高跳绕行）
+      - 无法越顶且拥有 roll 技能时，直接触发翻滚无敌帧穿怪
+      - 仅当怪物彻底堵死前方且无路可跳时，才边走边斩/火球击退后立刻继续冲刺
+   3. 强化地形跨越与脱困：当在某 X 坐标附近停滞超过 35 帧时，自动触发高跳突围，
+      并忽略非阻挡性怪物碰撞评分，防止在第二关 X=275 附近犹豫反复。
+========================================================= */
+
+const AUTO3 = {
+  running: false,
+  results: [],
+  maxFrames: 16000
+};
+
+const FRAME_MS = 1000 / 60;
+
+function autoLog(text, type = "") {
+  log("[AUTO 3.2] " + text, type);
+}
+
+function getAutoAPI() {
+  try {
+    return gameFrame.contentWindow.__NULLROOM_TEST__ || null;
+  } catch (e) {
+    return null;
+  }
+}
+
+function autoWait(ms) {
+  return new Promise(resolve => setTimeout(resolve, ms));
+}
+
+async function advanceFrames(api, frames) {
+  frames = Math.max(1, Math.min(300, Number(frames) || 1));
+  if (TEST_OPTS.speed === "slow") {
+    for (let i = 0; i < frames; i++) {
+      if (!AUTO3.running) return;
+      api.autoStep(1);
+      await autoWait(FRAME_MS);
+    }
+  } else {
+    api.autoStep(frames);
+  }
+}
+
+function autoResult(level, status, detail) {
+  AUTO3.results.push({
+    level,
+    status,
+    detail,
+    time: new Date().toISOString()
+  });
+  autoLog("第" + level + "关：" + status + "；" + detail,
+    status === "通关" ? "pass" : status === "死亡" ? "fail" : "warn");
+}
+
+function predictPlatformX(pl, futureTick) {
+  if (!pl.moving) return pl.x;
+  const baseX = pl.baseX !== undefined ? pl.baseX : pl.x;
+  const range = pl.range || 0;
+  const phase = pl.phase || 0;
+  return baseX + Math.sin((futureTick + phase) / 48) * range;
+}
+
+// 越狱模式碰撞检测：严格避开地刺和深渊；对敌人仅在"落地点正撞怪物中心"时判定危险，空中飞越怪物头顶完全允许！
+function isAreaDangerous(state, x, y, w, h, futureOffset, ignoreEnemies = false) {
+  // 1. 地刺检测 (hazards 在 y=145..151)
+  for (const hz of state.hazards) {
+    if (x + w + 1 > hz.x && x - 1 < hz.x + hz.w && y + h >= 145 && y < 151) {
+      return true;
+    }
+  }
+  // 2. 深渊检测 (掉入 y > 153)
+  if (y + h > 153) {
+    return true;
+  }
+  // 3. 敌人碰撞检测（越狱模式下缩小碰撞 padding，允许贴身飞越怪物头顶）
+  if (!ignoreEnemies) {
+    for (const e of state.enemies) {
+      if (!e.alive || (e.stunTimer || 0) > futureOffset) continue;
+      // 仅检测真实身体重叠（不再额外加 10~16px 恐惧光环，防止 AI 不敢跳越怪物）
+      const ex = e.x;
+      const ey = e.y;
+      if (x + w > ex + 1 && x < ex + e.w - 1 && y + h > ey + 2 && y < ey + e.h) {
+        return true;
+      }
+    }
+  }
+  return false;
+}
+
+// 严格复刻 dark_ruins 跳跃与重力物理（hold >= 1 真实输入映射）
+function simulateJumpArc(state, moveDir, holdFrames, preferGround = true, ignoreEnemies = false) {
+  const p = state.player;
+  const level = state.level;
+  const baseSpeed = level === 3 ? 1.35 : 1.55;
+  const vx = moveDir * baseSpeed;
+
+  let x = p.x;
+  let y = p.y;
+  const w = p.w || 10;
+  const h = p.h || 18;
+  const jumpStartY = y;
+
+  let vy = -4.0;
+  let jumpHold = 0;
+  let longJumpApplied = false;
+  let onGround = false;
+  let landedPlatform = null;
+
+  const actualHold = Math.max(1, holdFrames);
+
+  for (let f = 1; f <= 95; f++) {
+    const keyJumpHeld = f <= actualHold;
+
+    if (f > 1) {
+      if (keyJumpHeld && vy < 0 && !longJumpApplied) {
+        jumpHold++;
+        if (jumpHold < 18) {
+          vy -= 0.35;
+          if (vy < -7.0) vy = -7.0;
+        } else {
+          longJumpApplied = true;
+        }
+      }
+      if (vy < 0 && y < jumpStartY - 68) {
+        vy = 0;
+        longJumpApplied = true;
+      }
+      if (!keyJumpHeld && vy < -2.0 && !longJumpApplied) {
+        vy = -2.0;
+        longJumpApplied = true;
+      }
+    }
+
+    const oldY = y;
+    vy = Math.min(6, vy + 0.34);
+    x = Math.max(0, Math.min(state.worldWidth - 20, x + vx));
+    y += vy;
+
+    // 检查空中碰撞（排除起跳前3帧）
+    if (f > 3 && isAreaDangerous(state, x, y, w, h, f, ignoreEnemies)) {
+      return { safe: false, reason: "hazard_or_enemy", endX: x, endY: y, frames: f };
+    }
+
+    // 平台落地判定（含移动平台未来时刻坐标预测）
+    const futureTick = state.tick + f;
+    for (const pl of state.platforms) {
+      const plX = predictPlatformX(pl, futureTick);
+      if (x + w > plX + 2 && x < plX + pl.w - 2 && vy >= 0 && oldY + h <= pl.y + 4 && y + h >= pl.y) {
+        y = pl.y - h;
+        vy = 0;
+        onGround = true;
+        landedPlatform = pl;
+        break;
+      }
+    }
+
+    if (onGround) {
+      if (isAreaDangerous(state, x, y, w, h, f, ignoreEnemies)) {
+        return { safe: false, reason: "unsafe_landing", endX: x, endY: y, frames: f };
+      }
+      const distX = x - p.x;
+      const isMainGround = !!landedPlatform.ground;
+      let score = distX;
+      if (preferGround) {
+        score += isMainGround ? 45 : 10; // 允许借用低矮平台越过怪物，不再过度惩罚上台
+      } else {
+        score += isMainGround ? 10 : 40;
+      }
+      if (landedPlatform.moving) score += 25;
+      return {
+        safe: true,
+        endX: x,
+        endY: y,
+        frames: f,
+        holdFrames: actualHold,
+        isMainGround,
+        moving: !!landedPlatform.moving,
+        score
+      };
+    }
+
+    if (y > 165) {
+      return { safe: false, reason: "pit_fall", endX: x, endY: y, frames: f };
+    }
+  }
+
+  return { safe: false, reason: "timeout", endX: x, endY: y, frames: 95 };
+}
+
+// 预测前方路径上是否存在实时箭矢或即将发射的箭矢机关威胁
+function detectArrowThreat(state, lookaheadX = 64, lookaheadFrames = 38) {
+  const p = state.player;
+  const px = p.x;
+  const py = p.y;
+  const pw = p.w || 10;
+  const ph = p.h || 18;
+
+  for (const a of state.arrows) {
+    if (a.vx) {
+      for (let f = 0; f <= lookaheadFrames; f++) {
+        const ax = a.x + a.vx * f;
+        const ay = a.y;
+        const futurePx = px + (a.vx < 0 ? 1.35 * Math.min(f, 18) : 0);
+        if (futurePx + pw + 8 > ax && futurePx - 4 < ax + 9 && py + ph > ay - 4 && py < ay + 6) {
+          return { danger: true, axis: "x", eta: f };
+        }
+      }
+    } else if (a.vy) {
+      for (let f = 0; f <= lookaheadFrames; f++) {
+        const ax = a.x;
+        const ay = a.y + a.vy * f;
+        const futurePx = px + 1.45 * Math.min(f, 22);
+        if (futurePx + pw + 6 > ax - 2 && futurePx - 4 < ax + 4 && py + ph > ay && py < ay + 12) {
+          return { danger: true, axis: "y", eta: f };
+        }
+      }
+    }
+  }
+
+  for (const t of state.arrowTraps) {
+    if (!t.alive) continue;
+    const axis = t.axis || "y";
+    const timer = t.timer || 0;
+    const period = t.period || 100;
+    const dir = t.dir || 1;
+
+    if (axis === "x") {
+      const inYBand = py + ph > t.y - 6 && py < t.y + 8;
+      const inXCorridor = dir < 0 ? (px < t.x + 12 && px > t.x - 190) : (px > t.x - 12 && px < t.x + 190);
+      if (inYBand && inXCorridor && (timer <= 32 || timer >= period - 8)) {
+        return { danger: true, axis: "x", eta: timer };
+      }
+    } else {
+      if (t.x > px - 6 && t.x < px + lookaheadX && timer <= 36) {
+        return { danger: true, axis: "y", eta: timer };
+      }
+    }
+  }
+
+  return { danger: false };
+}
+
+// 检查前方是否有地形障碍（地刺、深渊、或前方有台阶/高墙阻挡前进）
+function getAheadObstacle(state, scanDist = 42) {
+  const p = state.player;
+  const footY = p.y + (p.h || 18);
+
+  // 1. 前方地刺
+  if (footY >= 142) {
+    for (const hz of state.hazards) {
+      if (hz.x >= p.x - 2 && hz.x <= p.x + scanDist) {
+        return { type: "hazard", x: hz.x, w: hz.w };
+      }
+    }
+  }
+
+  // 2. 前方深渊缺口
+  for (const pit of state.pits) {
+    if (pit.x >= p.x - 4 && pit.x <= p.x + scanDist) {
+      return { type: "pit", x: pit.x, w: pit.w };
+    }
+  }
+
+  // 3. 前方高台/台阶阻挡（例如某关卡在特定X处需要跳上高一层平台才能继续向右）
+  for (const pl of state.platforms) {
+    if (pl.ground) continue;
+    const plX = predictPlatformX(pl, state.tick);
+    if (plX > p.x + 4 && plX <= p.x + 38 && pl.y < footY - 4 && pl.y >= footY - 64) {
+      // 如果当前所在平台即将到达右边缘（前方无地面支撑），必须跳上该平台
+      const currentSupport = state.platforms.find(cur => {
+        const cx = predictPlatformX(cur, state.tick);
+        return p.x + (p.w || 10) > cx && p.x < cx + cur.w && Math.abs(cur.y - footY) <= 4;
+      });
+      if (currentSupport) {
+        const curRight = predictPlatformX(currentSupport, state.tick) + currentSupport.w;
+        if (curRight - (p.x + (p.w || 10)) <= 28) {
+          return { type: "step_up", x: plX, w: pl.w, targetY: pl.y };
+        }
+      }
+    }
+  }
+
+  // 4. 第四关跑酷上升房间检测
+  if (state.level === 4 && p.x >= 990 && p.x <= 1235 && p.y > 76) {
+    return { type: "parkour_climb", x: p.x + 18, w: 30 };
+  }
+
+  return null;
+}
+
+// 查找前方46px内阻挡去路的存活怪物（仅用于触发“越狱飞越/翻滚穿怪”）
+function getBlockingEnemy(state, maxDist = 46) {
+  const p = state.player;
+  let best = null;
+  let bestDx = 9999;
+  for (const e of state.enemies) {
+    if (!e.alive || (e.stunTimer || 0) > 0) continue;
+    const dx = e.x - p.x;
+    const dy = Math.abs(e.y - p.y);
+    // 只看正前方阻挡路线且高度重叠的怪物，身后怪物（dx < 0）彻底无视！
+    if (dx > 0 && dx <= maxDist && dy <= 22 && dx < bestDx) {
+      bestDx = dx;
+      best = e;
+    }
+  }
+  return best;
+}
+
+// 规划越狱跳跃（尝试不同蓄力时长，寻找能安全越过障碍物或怪物的最优弧线）
+function findBestJailbreakJump(state, minTargetX, preferGround = true, ignoreEnemies = false) {
+  const holdCandidates = [8, 12, 16, 18, 4, 1];
+  let bestPlan = null;
+
+  for (const hold of holdCandidates) {
+    const plan = simulateJumpArc(state, 1, hold, preferGround, ignoreEnemies);
+    if (!plan.safe) continue;
+    if (minTargetX !== null && plan.endX <= minTargetX && !plan.moving) continue;
+    if (!bestPlan || plan.score > bestPlan.score) {
+      bestPlan = plan;
+    }
+  }
+  return bestPlan;
+}
+
+async function runPlannedLevel(level) {
+  const api = getAutoAPI();
+  if (!api || typeof api.autoStartLevel !== "function" || typeof api.getFullState !== "function") {
+    autoResult(level, "接口缺失", "3.0 接口不可用");
+    return false;
+  }
+
+  autoLog(`开始第${level}关越狱跑酷自动通关`);
+
+  // 第3、4关优先选用 roll（翻滚穿怪越狱）或 fireball（远程开路）
+  const skillName = level >= 3 ? "roll" : "";
+  try {
+    api.autoStartLevel(level, skillName);
+    if (api.setGameActiveForTest) api.setGameActiveForTest(false);
+  } catch (e) {
+    autoResult(level, "接口错误", String(e.message || e));
+    return false;
+  }
+
+  let totalFrames = 0;
+  let maxX = 0;
+  let stallFrames = 0;
+  let lastCheckpointX = 0;
+  let activeJumpFramesLeft = 0;
+
+  while (totalFrames < AUTO3.maxFrames && AUTO3.running) {
+    let s;
+    try {
+      s = api.getFullState();
+    } catch (e) {
+      autoLog("getFullState 异常: " + (e.message || e), "warn");
+      break;
+    }
+
+    if (s.state === "won") {
+      api.autoRelease();
+      autoResult(level, "通关", `越狱突围通关成功，总帧数 ${totalFrames}`);
+      return true;
+    }
+    if (s.state === "dead") {
+      api.autoRelease();
+      autoResult(level, "死亡", `在帧 ${totalFrames} 死亡，最大X=${Math.round(maxX)}`);
+      return false;
+    }
+    if (s.state === "gateText" || s.state === "dialogue") {
+      api.autoContinue();
+      await advanceFrames(api, 2);
+      totalFrames += 2;
+      continue;
+    }
+    if (s.state === "magic_select") {
+      try {
+        if (!api.chooseSkill("roll")) api.chooseSkill("fireball");
+      } catch (e) {}
+      await advanceFrames(api, 2);
+      totalFrames += 2;
+      continue;
+    }
+    if (s.state !== "play" || !s.player) {
+      await advanceFrames(api, 1);
+      totalFrames++;
+      continue;
+    }
+
+    const p = s.player;
+    if (p.x > maxX) maxX = p.x;
+
+    // 停滞检测：只要30帧内向右推进不足 8px，立刻判定为需要跳跃脱困
+    if (p.x > lastCheckpointX + 8) {
+      lastCheckpointX = p.x;
+      stallFrames = 0;
+    } else {
+      stallFrames++;
+    }
+
+    // 1. 到达出口交互区：无视任何残余怪物，直接交互通关！
+    if (s.exit && p.x >= s.exit.x - 24) {
+      api.autoInput({ left: false, right: p.x < s.exit.x, jump: false, attack: false, skill: false, interact: true });
+      await advanceFrames(api, 2);
+      api.autoInput({ interact: false });
+      totalFrames += 2;
+      continue;
+    }
+
+    // 2. 正在空中执行已规划跳跃：全速向右飞行，绝不后退
+    if (!p.on && activeJumpFramesLeft > 0) {
+      api.autoInput({ right: true, left: false, jump: false, attack: false, skill: false, interact: false });
+      await advanceFrames(api, 1);
+      activeJumpFramesLeft--;
+      totalFrames++;
+      continue;
+    }
+    activeJumpFramesLeft = 0;
+
+    // 3. 箭矢威胁预测（第4关）：仅在即将撞上箭矢时短暂急停 2 帧躲避
+    const arrowThreat = detectArrowThreat(s, 54, 34);
+    if (arrowThreat.danger && p.on) {
+      if (arrowThreat.axis === "x" && arrowThreat.eta <= 10) {
+        const dodgeHop = simulateJumpArc(s, 1, 10, true, false);
+        if (dodgeHop.safe) {
+          api.autoInput({ right: true, left: false, jump: true, attack: false, skill: false });
+          await advanceFrames(api, 10);
+          api.autoInput({ jump: false });
+          activeJumpFramesLeft = Math.max(1, dodgeHop.frames - 10);
+          totalFrames += 10;
+          continue;
+        }
+      }
+      api.autoInput({ right: false, left: false, jump: false, attack: false, skill: false, interact: false });
+      await advanceFrames(api, 2);
+      totalFrames += 2;
+      continue;
+    }
+
+    // 4. 【核心越狱逻辑】前方有怪物挡路：跳过清怪拉扯，直接起跳越顶 / 翻滚穿身 / 边冲边砍！
+    const blockingEnemy = getBlockingEnemy(s, 46);
+    if (blockingEnemy && p.on) {
+      const targetAfterEnemyX = blockingEnemy.x + (blockingEnemy.w || 12) + 4;
+      // 方案A：高跳从怪物头顶直接飞越过去（最通用、无CD消耗）
+      const vaultJump = findBestJailbreakJump(s, targetAfterEnemyX, true, false);
+      if (vaultJump) {
+        const holdSteps = Math.max(1, vaultJump.holdFrames);
+        api.autoInput({ right: true, left: false, jump: true, attack: false, skill: false, interact: false });
+        await advanceFrames(api, holdSteps);
+        api.autoInput({ jump: false });
+        activeJumpFramesLeft = Math.max(1, vaultJump.frames - holdSteps);
+        stallFrames = 0;
+        totalFrames += holdSteps;
+        continue;
+      }
+
+      // 方案B：如果头顶空间太矮跳不过去，且有翻滚/火球技能，直接触发技能强行突围
+      if (s.magicType === "roll" && s.magicUses > 0 && (blockingEnemy.x - p.x) <= 34) {
+        api.autoInput({ right: true, left: false, jump: false, attack: false, skill: true, interact: false });
+        await advanceFrames(api, 2);
+        api.autoInput({ skill: false });
+        totalFrames += 2;
+        continue;
+      }
+      if (s.magicType === "fireball" && s.magicUses > 0 && (blockingEnemy.x - p.x) <= 46) {
+        api.autoInput({ right: true, left: false, jump: false, attack: false, skill: true, interact: false });
+        await advanceFrames(api, 1);
+        api.autoInput({ skill: false });
+        totalFrames += 1;
+        continue;
+      }
+
+      // 方案C：实在跳不过且无技能，边向右冲刺边挥刀硬闯（禁止 left: true 后退拉扯！）
+      if ((blockingEnemy.x - p.x) <= 24) {
+        api.autoInput({ right: true, left: false, jump: false, attack: true, skill: false, interact: false });
+        await advanceFrames(api, 2);
+        api.autoInput({ attack: false });
+        totalFrames += 2;
+        continue;
+      }
+    }
+
+    // 5. 前方地形障碍（地刺、深渊、高台台阶、跑酷上升）跳跃规划
+    const obstacle = getAheadObstacle(s, 40);
+    if (obstacle && p.on) {
+      const preferGround = !(obstacle.type === "parkour_climb" || obstacle.type === "step_up");
+      const minX = (obstacle.type === "hazard" || obstacle.type === "pit") ? (obstacle.x + obstacle.w + 2) : null;
+      let bestPlan = findBestJailbreakJump(s, minX, preferGround, false);
+
+      // 如果是上升台阶，过滤掉没有升高的方案
+      if (bestPlan && (obstacle.type === "parkour_climb" || obstacle.type === "step_up") && bestPlan.endY >= p.y - 4) {
+        bestPlan = null;
+      }
+
+      if (bestPlan) {
+        const holdSteps = Math.max(1, bestPlan.holdFrames);
+        api.autoInput({ right: true, left: false, jump: true, attack: false, skill: false, interact: false });
+        await advanceFrames(api, holdSteps);
+        api.autoInput({ jump: false });
+        activeJumpFramesLeft = Math.max(1, bestPlan.frames - holdSteps);
+        stallFrames = 0;
+        totalFrames += holdSteps;
+        continue;
+      } else {
+        // 等待移动平台进入跳跃窗口
+        api.autoInput({ right: false, left: false, jump: false, attack: false, skill: false });
+        await advanceFrames(api, 3);
+        totalFrames += 3;
+        continue;
+      }
+    }
+
+    // 6. 【防卡死强制高跳脱困】防止在任何地形台阶或怪物身前停滞（如第二关 X=275 处）
+    if (stallFrames >= 30 && p.on) {
+      // 优先严格安全高跳；若卡死超过 60 帧则允许忽略怪物碰撞强行大跳冲出包围
+      const ignoreMob = stallFrames >= 60;
+      const escapePlan = findBestJailbreakJump(s, p.x + 12, false, ignoreMob);
+      if (escapePlan) {
+        const holdSteps = Math.max(1, escapePlan.holdFrames);
+        api.autoInput({ right: true, left: false, jump: true, attack: false, skill: false, interact: false });
+        await advanceFrames(api, holdSteps);
+        api.autoInput({ jump: false });
+        activeJumpFramesLeft = Math.max(1, escapePlan.frames - holdSteps);
+        stallFrames = 0;
+        totalFrames += holdSteps;
+        continue;
+      } else {
+        // 兜底强制长跳 + 向右冲刺
+        api.autoInput({ right: true, left: false, jump: true, attack: true, skill: false, interact: false });
+        await advanceFrames(api, 14);
+        api.autoInput({ jump: false, attack: false });
+        stallFrames = 0;
+        totalFrames += 14;
+        continue;
+      }
+    }
+
+    // 7. 默认状态：全速向右越狱狂奔！
+    api.autoInput({
+      right: true,
+      left: false,
+      down: false,
+      jump: false,
+      attack: false,
+      skill: false,
+      interact: false
+    });
+    await advanceFrames(api, 2);
+    totalFrames += 2;
+  }
+
+  api.autoRelease();
+
+  let final = null;
+  try { final = api.getFullState(); } catch (e) {}
+
+  if (final && final.state === "won") {
+    autoResult(level, "通关", `越狱突围通关成功，总帧数 ${totalFrames}`);
+    return true;
+  }
+
+  autoResult(level, "未通关", `超出最大帧数限制（${totalFrames} 帧），最大X=${Math.round(maxX)}`);
+  return false;
+}
+
+async function autoPlayLevel(level) {
+  return await runPlannedLevel(level);
+}
+
+async function runAuto3() {
+  if (running || AUTO3.running) return;
+
+  AUTO3.running = true;
+  AUTO3.results = [];
+  $("run").disabled = true;
+  $("runAuto3").disabled = true;
+  $("stopAuto3").disabled = false;
+  $("export").disabled = true;
+  updateSummary();
+
+  autoLog("开始四关越狱跑酷自动通关测试 (3.2)");
+  autoLog("速度=" + TEST_OPTS.speed + "，显示画面=" + TEST_OPTS.showGame);
+
+  try {
+    backupStorage();
+  } catch (e) {
+    autoLog("存档备份失败：" + e.message, "fail");
+    AUTO3.running = false;
+    $("run").disabled = false;
+    $("runAuto3").disabled = false;
+    $("stopAuto3").disabled = true;
+    updateSummary();
+    return;
+  }
+
+  try {
+    autoLog("加载 dark_ruins_v4.html?autotest=1 ...");
+    await loadFrame(gameFrame, "dark_ruins_v4.html?autotest=1");
+    applyGameVisibility();
+    await autoWait(600);
+
+    const api = getAutoAPI();
+    if (!api) {
+      autoLog("无法获取测试接口", "fail");
+    } else {
+      autoLog("3.2 越狱规划器就绪，开始执行自动通关");
+    }
+
+    for (let level = 1; level <= 4; level++) {
+      if (!AUTO3.running) break;
+      await autoPlayLevel(level);
+      await autoWait(200);
+    }
+  } catch (e) {
+    autoLog("测试异常：" + (e.message || e), "fail");
+  }
+
+  try {
+    restoreStorage();
+    autoLog("正式存档已恢复", "pass");
+  } catch (e) {
+    autoLog("存档恢复失败：" + e.message, "fail");
+  }
+
+  const success = AUTO3.results.filter(r => r.status === "通关").length;
+  autoLog("自动通关测试结束，成功通关：" + success + "/4");
+
+  report = report || {
+    tool: "NULL ROOM AUTO TEST",
+    version: "3.2",
+    createdAt: new Date().toISOString(),
+    userAgent: navigator.userAgent,
+    counts: { passed, failed, limited },
+    results: results.slice()
+  };
+  report.options = { speed: TEST_OPTS.speed, showGame: TEST_OPTS.showGame };
+  report.autoPlay3 = {
+    results: AUTO3.results,
+    completed: success,
+    total: 4
+  };
+
+  AUTO3.running = false;
+  $("run").disabled = false;
+  $("runAuto3").disabled = false;
+  $("stopAuto3").disabled = true;
+  $("export").disabled = false;
+  updateSummary();
+}
+
+function stopAuto3() {
+  AUTO3.running = false;
+  const api = getAutoAPI();
+  if (api && api.autoRelease) {
+    try { api.autoRelease(); } catch (e) {}
+  }
+  autoLog("已停止自动通关测试", "warn");
+  $("stopAuto3").disabled = true;
+  $("run").disabled = false;
+  $("runAuto3").disabled = false;
+  updateSummary();
+}
+
+$("runAuto3").addEventListener("click", runAuto3);
+$("stopAuto3").addEventListener("click", stopAuto3);
+
+// ===== 快捷进关（手动测试）=====
+const GAME_URL_BASE = "dark_ruins_v4.html?autotest=1";
+const GAME_URL_LEVEL6 = "DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1";
+const QUICK_SKILLS=[
+ ["fireball","火球术"],["rope","绳索"],["shield","盾牌"],
+ ["rewind","回溯"],["roll","翻滚"],["rage","热血沸腾"],["crossbow","弩箭"]
+];
+const QUICK_KEYS=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","KeyA","KeyD","KeyW","KeyS","Space","KeyK","KeyJ","KeyZ","KeyE","KeyF","KeyQ","Digit1","Digit2","Digit3","Digit4","Digit5","Digit6","Digit7","Digit8"];
+let quickActive=false;
+let quickTimer=null;
+
+function initQuickPanel(){
+ const sel=$("quickSkill");
+ QUICK_SKILLS.forEach(([value,label])=>{
+  const opt=document.createElement("option");
+  opt.value=value;
+  opt.textContent=label;
+  sel.appendChild(opt);
+ });
+}
+
+function quickStatusText(){
+ const api=getGame();
+ if(!api||typeof api.getFullState!=="function")return "游戏接口未就绪";
+ try{
+  const st=api.getFullState();
+  const p=st.player;
+  const alive=(st.enemies||[]).filter(e=>e.alive).length;
+  return `关卡 ${st.level} · 状态 ${st.state} · HP ${p?p.hp+"/"+p.max:"-"} · x=${p?Math.round(p.x):"-"} · 存活敌人 ${alive}`;
+ }catch(e){
+  return "读取状态失败："+e.message;
+ }
+}
+
+function startQuickStatus(){
+ clearInterval(quickTimer);
+ quickTimer=setInterval(()=>{
+  if(!quickActive)return;
+  $("quickStatus").textContent=quickStatusText();
+ },300);
+}
+
+async function quickStart(){
+ if(running||AUTO3.running){
+  log("自动测试正在运行，请先停止后再手动进关","warn");
+  return;
+ }
+ const level=Number($("quickLevel").value);
+ const skill=$("quickSkill").value;
+ const parkour=$("quickParkour").value;
+
+ if(!storageSnapshot)backupStorage();
+
+ // 画面直接显示在测试页中
+ TEST_OPTS.showGame=true;
+ $("showToggle").classList.add("on");
+ $("showToggle").setAttribute("aria-checked","true");
+ applyGameVisibility();
+ updateOptHint();
+
+ try{
+  await loadFrame(gameFrame,level===6?GAME_URL_LEVEL6:GAME_URL_BASE);
+ }catch(e){
+  log("加载游戏失败："+e.message,"fail");
+  return;
+ }
+
+ const api=getGame();
+ if(!api||!(level===6?typeof api.startV10Level6==="function":typeof api.setLevel==="function")){
+  log("游戏测试接口不可用：第6关需要 V10 测试接口，其余关卡需要 dark_ruins_v4.html 接口","fail");
+  return;
+ }
+
+ try{
+  if(level===6){
+   localStorage.setItem("nullroom_magic_skills",JSON.stringify([skill]));
+   localStorage.setItem("nullroom_parkour_skill",parkour);
+   api.startV10Level6();
+   if(typeof api.selectParkour==="function")api.selectParkour(parkour);
+   const loaded=api.getFullState();
+   if(skill&&loaded.magicType!==skill)throw new Error("所选魔法载入失败：预期 "+skill+"，实际 "+loaded.magicType);
+   if(loaded.parkourSkill!==parkour)throw new Error("跑酷技能载入失败：预期 "+parkour+"，实际 "+loaded.parkourSkill);
+   $("level6Tools").style.display="block";
+  }else{
+   // 第4、5关从 nullroom_magic_skill 继承技能；先同步这个值，避免残留旧技能
+   localStorage.setItem("nullroom_magic_skill",skill);
+   api.setLevel(level);
+   if(skill){const st=api.getFullState();if(st.state==="magic_select")api.chooseSkill(skill);else api.grantSkill(skill);}
+   $("level6Tools").style.display="none";
+  }
+  api.setGameActiveForTest(true);
+ }catch(e){
+  log("进关失败："+e.message,"fail");
+  return;
+ }
+
+ quickActive=true;
+ try{gameFrame.contentWindow.focus();}catch(e){}
+ log(`快捷进入第${level}关${level===6?"，跑酷："+parkour+"，通用魔法："+skill:"，技能："+skill}`,"pass");
+ $("quickStatus").textContent=quickStatusText();
+ startQuickStatus();
+}
+
+function quickRestore(){
+ quickActive=false;
+ $("level6Tools").style.display="none";
+ clearInterval(quickTimer);
+ restoreStorage();
+ TEST_OPTS.showGame=false;
+ $("showToggle").classList.remove("on");
+ $("showToggle").setAttribute("aria-checked","false");
+ applyGameVisibility();
+ updateOptHint();
+ $("quickStatus").textContent="已恢复原存档，快捷模式已关闭";
+ log("已恢复原存档","pass");
+}
+
+// 按键转发：测试页获得焦点时，把按键交给游戏
+function forwardKey(type,e){
+ if(!quickActive||!gameFrame.contentWindow)return;
+ if(!QUICK_KEYS.includes(e.code))return;
+ if(e.target&&/INPUT|SELECT|TEXTAREA/.test(e.target.tagName))return;
+ e.preventDefault();
+ try{
+  gameFrame.contentWindow.dispatchEvent(new KeyboardEvent(type,{code:e.code,key:e.key,bubbles:true}));
+ }catch(err){}
+}
+document.addEventListener("keydown",e=>forwardKey("keydown",e));
+document.addEventListener("keyup",e=>forwardKey("keyup",e));
+
+$("quickStart").addEventListener("click",quickStart);
+$("quickRestore").addEventListener("click",quickRestore);
+
+function level6Action(label,fn){const api=getGame();if(!quickActive||!api){$("level6DebugStatus").textContent="请先进入第6关";return;}try{const result=fn(api);$("level6DebugStatus").textContent=label+"：完成 · "+JSON.stringify(result).slice(0,260);log("第6关调试："+label,"pass");}catch(e){$("level6DebugStatus").textContent=label+"：失败 · "+e.message;log("第6关调试失败："+label+" · "+e.message,"fail");}}
+$("bossIntroTest").addEventListener("click",()=>level6Action("Boss 登场",api=>api.triggerBossIntro?.()??"当前游戏版本未提供该接口"));
+$("bossDamageTest").addEventListener("click",()=>level6Action("Boss 伤害",api=>api.damageBoss?.(10)??"当前游戏版本未提供该接口"));
+$("bossKillTest").addEventListener("click",()=>level6Action("Boss 击败",api=>api.triggerBossReward?.()??"当前游戏版本未提供战后流程接口"));
+$("magicSelectTest").addEventListener("click",()=>level6Action("魔法选择",api=>api.openMagicSelection?.()??false));
+$("parkourSelectTest").addEventListener("click",()=>level6Action("跑酷选择",api=>api.openParkourSelection?.()??false));
+$("refreshGameState").addEventListener("click",()=>level6Action("当前状态",api=>api.getFullState?.()??api.getState?.()));
+
+// ===== 主世界事件前存档控制 =====
+const MAIN_WORLD_URL="index.html?autotest=1";
+function getMainEventAPI(){
+ try{return mainFrame.contentWindow.__NULLROOM_TEST__||null;}
+ catch(e){return null;}
+}
+async function loadMainWorldForEvents(){
+ try{
+  $("mainStage").classList.add("visible");
+  mainFrame.classList.add("in-stage");
+  $("mainStage").appendChild(mainFrame);
+  await loadFrame(mainFrame,MAIN_WORLD_URL);
+  $("eventCheckpointStatus").textContent="主世界已加载。正常游玩并触发事件后，点击“刷新事件存档列表”。";
+  refreshEventCheckpointList();
+ }catch(e){
+  $("eventCheckpointStatus").textContent="主世界加载失败："+e.message;
+  log("主世界加载失败："+e.message,"fail");
+ }
+}
+function refreshEventCheckpointList(){
+ const api=getMainEventAPI();
+ const sel=$("eventCheckpointSelect");
+ const previous=sel.value;
+ sel.innerHTML="";
+ if(!api||typeof api.getEventCheckpoints!=="function"){
+  sel.add(new Option("请先加载主世界测试画面",""));
+  $("eventCheckpointStatus").textContent="主世界测试接口未就绪。";
+  return;
+ }
+ const checkpoints=api.getEventCheckpoints()||{};
+ const entries=Object.values(checkpoints).sort((a,b)=>(b.capturedAt||"").localeCompare(a.capturedAt||""));
+ if(!entries.length){
+  sel.add(new Option("尚未记录事件前存档",""));
+  $("eventCheckpointStatus").textContent="目前没有事件前存档。请在主世界中推进剧情并触发事件。";
+  return;
+ }
+ entries.forEach(cp=>{
+  const time=cp.capturedAt?new Date(cp.capturedAt).toLocaleString():"时间未知";
+  sel.add(new Option(`${cp.label||cp.id} · ${time}`,cp.id));
+ });
+ if(entries.some(cp=>cp.id===previous))sel.value=previous;
+ $("eventCheckpointStatus").textContent=`已找到 ${entries.length} 个事件前存档。选择一个即可恢复到该事件触发前。`;
+}
+function restoreSelectedEventCheckpoint(){
+ const id=$("eventCheckpointSelect").value;
+ const api=getMainEventAPI();
+ if(!id||!api||typeof api.restoreEventCheckpoint!=="function"){
+  $("eventCheckpointStatus").textContent="请先加载主世界并选择一个有效的事件前存档。";
+  return;
+ }
+ try{
+  const restored=api.restoreEventCheckpoint(id);
+  $("eventCheckpointStatus").textContent=`已恢复：${restored.label}。正在重新载入主世界……`;
+  mainFrame.contentWindow.location.reload();
+  setTimeout(()=>{
+   refreshEventCheckpointList();
+   $("eventCheckpointStatus").textContent=`已恢复到「${restored.label}」发生前。当前存档场景：${restored.scene}。`;
+  },900);
+  log("已恢复主世界事件前存档："+restored.label,"pass");
+ }catch(e){
+  $("eventCheckpointStatus").textContent="恢复失败："+e.message;
+  log("恢复事件前存档失败："+e.message,"fail");
+ }
+}
+$("loadMainWorld").addEventListener("click",loadMainWorldForEvents);
+$("refreshEventCheckpoints").addEventListener("click",refreshEventCheckpointList);
+$("restoreEventCheckpoint").addEventListener("click",restoreSelectedEventCheckpoint);
+
+initQuickPanel();
+</script>
+</body>
+</html>
