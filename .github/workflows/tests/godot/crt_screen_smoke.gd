@@ -240,6 +240,15 @@ func _run_crt_screen_smoke_test() -> void:
 	await physics_frame
 	var assisted_computer := world.call("_get_look_target") as Node3D
 	if assisted_computer != computer_target:
+		var debug_direction: Vector3 = -camera_for_touch_test.global_transform.basis.z
+		var debug_offset: Vector3 = computer_target.global_position - camera_for_touch_test.global_position
+		var debug_horizontal_forward := Vector3(debug_direction.x, 0.0, debug_direction.z)
+		var debug_horizontal_target := Vector3(debug_offset.x, 0.0, debug_offset.z)
+		var debug_alignment := -1.0
+		if debug_horizontal_forward.length_squared() > 0.0001 and debug_horizontal_target.length_squared() > 0.0001:
+			debug_alignment = debug_horizontal_forward.normalized().dot(debug_horizontal_target.normalized())
+		var debug_line_clear := bool(world.call("_has_clear_interaction_line", camera_for_touch_test.global_position, computer_target.global_position, computer_target))
+		print("MOBILE_COMPUTER_AIM_DEBUG mobile=", world.get("mobile_controls_active"), " seated=", world.get("player_is_seated_at_computer"), " modal=", world.call("_is_modal_open"), " monitoring=", computer_target.monitoring, " monitorable=", computer_target.monitorable, " distance=", debug_offset.length(), " alignment=", debug_alignment, " line_clear=", debug_line_clear, " origin=", camera_for_touch_test.global_position, " target=", computer_target.global_position, " direction=", debug_direction, " resolved=", assisted_computer.name if assisted_computer != null else "none")
 		_fail("Mobile computer proximity aim did not resolve the monitor from a near approach angle")
 		return
 
