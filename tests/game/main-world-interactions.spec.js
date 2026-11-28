@@ -27,6 +27,9 @@ test('Godot bedroom uses a large virtual joystick and contextual interaction but
   expect(script).toContain('VirtualJoystickBase');
   expect(script).toContain('VirtualJoystickKnob');
   expect(script).toContain('JOYSTICK_RADIUS');
+  expect(script).toContain('_get_mobile_look_zone_start_x');
+  expect(script).toContain('joystick_base.get_global_rect().end.x + 14.0');
+  expect(script).toContain('event.position.x >= _get_mobile_look_zone_start_x()');
   expect(script).toContain('_update_virtual_joystick(event.position)');
   expect(script).toContain('interaction_button.visible = should_show');
   expect(script).toContain('interaction_button.disabled = not should_show');
@@ -36,6 +39,29 @@ test('Godot bedroom uses a large virtual joystick and contextual interaction but
   expect(script).toContain('computer_requested.connect(_open_computer_terminal)');
   expect(script).toContain('_notify_web_host("world-ready")');
   expect(script).not.toContain('["↑", Vector2(104, -190)');
+});
+
+test('Godot mobile look gestures start beyond the full joystick hit area', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const touch = script.slice(script.indexOf('func _handle_mobile_screen_touch('), script.indexOf('func _handle_mobile_screen_drag('));
+  const lookZone = script.slice(script.indexOf('func _get_mobile_look_zone_start_x('), script.indexOf('func _rotate_view('));
+
+  expect(touch).toContain('joystick_base.get_global_rect().has_point(event.position)');
+  expect(touch).toContain('event.position.x >= _get_mobile_look_zone_start_x()');
+  expect(lookZone).toContain('width * 0.56');
+  expect(lookZone).toContain('joystick_base.get_global_rect().end.x + 14.0');
+});
+
+test('Godot mobile players can resolve the computer from a nearby off-axis approach', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const assist = script.slice(script.indexOf('func _get_mobile_computer_target('), script.indexOf('func _find_interaction_target('));
+  const resolver = script.slice(script.indexOf('func _get_look_target('), script.indexOf('func _get_mobile_computer_target('));
+
+  expect(assist).toContain('if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:');
+  expect(assist).toContain('distance > interaction_distance');
+  expect(assist).toContain('facing_alignment < 0.48');
+  expect(assist).toContain('_has_clear_interaction_line(origin, computer_target.global_position, computer_target)');
+  expect(resolver).toContain('_get_mobile_computer_target(origin, direction)');
 });
 
 test('Godot interaction prompts resolve center-ray targets and preserve a forgiving mobile aim cone', async () => {

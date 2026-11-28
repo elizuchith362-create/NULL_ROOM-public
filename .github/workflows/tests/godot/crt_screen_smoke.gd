@@ -172,6 +172,36 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Releasing the joystick touch did not clear movement input")
 		return
 
+	# A 390 px portrait viewport used to place the look-zone boundary at 42%,
+	# directly over the right side of the 190 px joystick. Reserve the joystick
+	# bounds plus a gutter, and prove a nearby left-side drag cannot rotate view.
+	var joystick_rect: Rect2 = joystick_base.get_global_rect()
+	var portrait_look_start := float(world.call("_get_mobile_look_zone_start_x", 390.0))
+	if portrait_look_start < joystick_rect.end.x + 13.9:
+		_fail("Portrait look zone overlaps the virtual joystick")
+		return
+	var left_deadzone_down := InputEventScreenTouch.new()
+	left_deadzone_down.index = 5
+	left_deadzone_down.pressed = true
+	left_deadzone_down.position = Vector2(joystick_rect.end.x + 5.0, joystick_center.y)
+	world.call("_unhandled_input", left_deadzone_down)
+	if int(world.get("look_touch_index")) != -1:
+		_fail("A touch beside the joystick was incorrectly registered as camera look")
+		return
+	var left_deadzone_drag := InputEventScreenDrag.new()
+	left_deadzone_drag.index = 5
+	left_deadzone_drag.position = left_deadzone_down.position + Vector2(36.0, 0.0)
+	left_deadzone_drag.relative = Vector2(36.0, 0.0)
+	world.call("_unhandled_input", left_deadzone_drag)
+	if not player_for_touch_test.global_rotation.is_equal_approx(start_rotation) or not is_equal_approx(float(world.get("pitch")), start_pitch):
+		_fail("Dragging beside the portrait joystick rotated the camera")
+		return
+	var left_deadzone_up := InputEventScreenTouch.new()
+	left_deadzone_up.index = 5
+	left_deadzone_up.pressed = false
+	left_deadzone_up.position = left_deadzone_drag.position
+	world.call("_unhandled_input", left_deadzone_up)
+
 	var look_down := InputEventScreenTouch.new()
 	look_down.index = 9
 	look_down.pressed = true
@@ -200,6 +230,19 @@ func _run_crt_screen_smoke_test() -> void:
 		return
 	player_after_joystick.global_position = Vector3(chair.global_position.x, 1.0, chair.global_position.z + 1.35)
 	player_after_joystick.velocity = Vector3.ZERO
+
+	# Touch users should get a contextual computer target when standing close
+	# and facing the desk, without pixel-perfect alignment on the CRT surface.
+	var approach_origin: Vector3 = camera_for_touch_test.global_position
+	var approach_direction := (computer_target.global_position - approach_origin).normalized()
+	var slightly_off_axis := approach_direction.rotated(Vector3.UP, deg_to_rad(36.0))
+	camera_for_touch_test.look_at(approach_origin + slightly_off_axis * 3.0, Vector3.UP)
+	await physics_frame
+	var assisted_computer := world.call("_get_look_target") as Node3D
+	if assisted_computer != computer_target:
+		_fail("Mobile computer proximity aim did not resolve the monitor from a near approach angle")
+		return
+
 	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
 	await physics_frame
 	if not computer_target.is_in_group("computer_interaction") or not bool(world.call("_is_interaction_target", computer_target)):

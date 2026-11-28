@@ -637,7 +637,10 @@ func _should_build_mobile_controls() -> bool:
 	if OS.has_feature("mobile") or DisplayServer.is_touchscreen_available():
 		return true
 	if OS.has_feature("web"):
-		return bool(JavaScriptBridge.eval("!!(navigator.maxTouchPoints > 0 || (window.matchMedia && window.matchMedia('(pointer: coarse)').matches))"))
+		# Some Android browsers report incomplete pointer metadata in embedded WebGL/WebAssembly
+		# contexts. Include touch-capability, coarse/no-hover media features and the mobile UA
+		# fallback so the scene does not accidentally enable mouse-look on a touch device.
+		return bool(JavaScriptBridge.eval("!!(navigator.maxTouchPoints > 0 || (window.matchMedia && (window.matchMedia('(pointer: coarse)').matches || window.matchMedia('(hover: none)').matches)) || /Android|iPhone|iPad|iPod/i.test(navigator.userAgent || ''))"))
 	return false
 
 func _ensure_input_actions() -> void:
@@ -815,8 +818,9 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 			if joystick_touch_index == -1:
 				joystick_touch_index = event.index
 				_update_virtual_joystick(event.position)
+			# A touch that begins inside the movement control is never also a look gesture.
 			return
-		if look_touch_index == -1 and event.position.x > get_viewport().get_visible_rect().size.x * 0.42:
+		if look_touch_index == -1 and event.position.x >= _get_mobile_look_zone_start_x():
 			look_touch_index = event.index
 		return
 
@@ -833,6 +837,18 @@ func _handle_mobile_screen_drag(event: InputEventScreenDrag) -> void:
 		return
 	if event.index == look_touch_index and not _is_modal_open():
 		_rotate_view(event.relative * touch_sensitivity)
+
+func _get_mobile_look_zone_start_x(viewport_width: float = -1.0) -> float:
+	var width := viewport_width
+	if width <= 0.0:
+		width = get_viewport().get_visible_rect().size.x
+	# Reserve the full joystick width plus a gutter before camera-look begins.
+	# The previous 42% split overlapped the joystick on narrow portrait screens.
+	var safe_start := width * 0.56
+	if joystick_base != null and is_instance_valid(joystick_base):
+		safe_start = maxf(safe_start, joystick_base.get_global_rect().end.x + 14.0)
+	return safe_start
+
 
 func _rotate_view(delta: Vector2) -> void:
 	player.rotate_y(-delta.x)
@@ -896,6 +912,13 @@ func _get_look_target() -> Node:
 		var ray_target := _find_interaction_target(ray_hit.get("collider"))
 		var ray_position: Vector3 = ray_hit.get("position", end)
 		if ray_target != null and origin.distance_to(ray_position) <= interaction_distance:
+			# The desk's broad interaction volume can overlap the monitor volume.
+			# On touch devices, prefer the computer when the player is close and
+			# facing the desk, even if the ray first catches the desk body area.
+			if ray_target.is_in_group("desk_interaction"):
+				var assisted_computer := _get_mobile_computer_target(origin, direction)
+				if assisted_computer != null:
+					return assisted_computer
 			if _has_clear_interaction_line(origin, ray_position, ray_target):
 				return ray_target
 
@@ -943,11 +966,43 @@ func _get_look_target() -> Node:
 				best_lateral_distance = lateral_distance
 				best_depth = candidate_depth
 		if best_candidate != null:
+			if best_candidate.is_in_group("desk_interaction"):
+				var assisted_computer := _get_mobile_computer_target(origin, direction)
+				if assisted_computer != null:
+					return assisted_computer
 			return best_candidate
-	return null
+
+	# Mobile players should not have to pixel-hunt the monitor's interaction
+	# volume. Near the desk, a clear line of sight and a reasonable facing angle
+	# are enough to expose the contextual "使用电脑" button.
+	return _get_mobile_computer_target(origin, direction)
 
 
-func _find_interaction_target(collider: Object) -> Node3D:
+func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
+	if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:
+		return null
+	var computer_target := get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
+	if computer_target == null or not computer_target.is_inside_tree() or not computer_target.monitoring:
+		return null
+
+	var offset := computer_target.global_position - origin
+	var distance := offset.length()
+	if distance < 0.1 or distance > interaction_distance:
+		return null
+
+	var horizontal_forward := Vector3(direction.x, 0.0, direction.z)
+	var horizontal_to_target := Vector3(offset.x, 0.0, offset.z)
+	if horizontal_forward.length_squared() < 0.0001 or horizontal_to_target.length_squared() < 0.0001:
+		return null
+	var facing_alignment := horizontal_forward.normalized().dot(horizontal_to_target.normalized())
+	if facing_alignment < 0.48:
+		return null
+	if not _has_clear_interaction_line(origin, computer_target.global_position, computer_target):
+		return null
+	return computer_target
+
+
+func _find_interaction_target(collider: Object):
 	if not collider is Node3D:
 		return null
 	var node := collider as Node3D
@@ -1821,7 +1876,7 @@ func _build_mobile_controls() -> void:
 	interaction_button.pressed.connect(_interact)
 
 	var hint := Label.new()
-	hint.text = "右侧滑动：转动视角"
+	hint.text = "右半屏滑动：转动视角"
 	hint.anchor_left = 1.0
 	hint.anchor_right = 1.0
 	hint.anchor_top = 1.0
