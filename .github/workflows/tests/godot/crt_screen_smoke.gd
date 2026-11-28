@@ -204,6 +204,23 @@ func _run_crt_screen_smoke_test() -> void:
 	await physics_frame
 	var resolved_target := world.call("_get_look_target") as Node3D
 	if resolved_target != computer_target:
+		var camera_origin: Vector3 = camera_for_touch_test.global_position
+		var computer_position: Vector3 = computer_target.global_position
+		var camera_forward: Vector3 = -camera_for_touch_test.global_transform.basis.z
+		var target_direction := (computer_position - camera_origin).normalized()
+		var target_collision := computer_target.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		var exact_query := PhysicsRayQueryParameters3D.create(camera_origin, computer_position + target_direction * 0.05)
+		exact_query.collision_mask = 2
+		exact_query.collide_with_areas = true
+		exact_query.collide_with_bodies = false
+		exact_query.exclude = [player_after_joystick.get_rid()]
+		var exact_hit := world.get_world_3d().direct_space_state.intersect_ray(exact_query)
+		var hit_name := "none"
+		if not exact_hit.is_empty():
+			var hit_collider = exact_hit.get("collider")
+			hit_name = str(hit_collider.name) if hit_collider is Node else str(hit_collider)
+		var clear_line := bool(world.call("_has_clear_interaction_line", camera_origin, computer_position, computer_target))
+		print("COMPUTER_AIM_DEBUG origin=", camera_origin, " target=", computer_position, " forward=", camera_forward, " dot=", camera_forward.dot(target_direction), " distance=", camera_origin.distance_to(computer_position), " hit=", hit_name, " clear_line=", clear_line, " layer=", computer_target.collision_layer, " monitoring=", computer_target.monitoring, " monitorable=", computer_target.monitorable, " shape_disabled=", target_collision.disabled if target_collision != null else true, " resolved=", resolved_target.name if resolved_target != null else "none")
 		_fail("Center reticle could not resolve the computer interaction target from the chair approach lane")
 		return
 	world.call("_process", 0.016)
