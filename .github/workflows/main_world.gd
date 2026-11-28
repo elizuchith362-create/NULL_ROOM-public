@@ -970,6 +970,8 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	if owning_body is CollisionObject3D:
 		exclusions.append((owning_body as CollisionObject3D).get_rid())
 
+	if target.is_in_group("computer_interaction"):
+		print("COMPUTER_LOS_START target=", target.get_path(), " group=", target.is_in_group("computer_interaction"), " origin=", origin, " target_position=", target_position, " exclusions=", exclusions.size())
 	var blocker_query := PhysicsRayQueryParameters3D.create(origin, target_position)
 	blocker_query.collide_with_areas = false
 	blocker_query.collide_with_bodies = true
