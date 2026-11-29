@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: publish live Godot Web Playwright gameplay coverage from the private 3D branch.
+# Refresh request: refine live Godot Web clock aiming with opt-in camera-world telemetry.
 
 on:
   push:
