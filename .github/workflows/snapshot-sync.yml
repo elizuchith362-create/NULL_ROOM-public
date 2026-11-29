@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: add browser multitouch hardening before public Web PCK validation.
+# Refresh request: publish scene-exit audio and tween cleanup from the private 3D branch.
 
 on:
   push:
