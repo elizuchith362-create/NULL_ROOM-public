@@ -75,6 +75,9 @@ jobs:
           mkdir -p build/godot
           godot --headless --verbose --path .github/workflows --export-release "Web" ../../build/godot/index.html 2>&1 | tee build/godot-export.log
 
+      - name: Harden browser touch handling on the exported Web canvas
+        run: python3 scripts/harden_godot_web_touch.py
+
       - name: Validate exported Web payload
         run: |
           python3 - <<'PY'
