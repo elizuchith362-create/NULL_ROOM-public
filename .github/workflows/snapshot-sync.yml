@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: rerun public snapshot after clock smoke-test and CJK font CI fixes.
+# Refresh request: add browser multitouch hardening before public Web PCK validation.
 
 on:
   push:
