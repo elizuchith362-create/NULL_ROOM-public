@@ -1712,6 +1712,34 @@ func _ready() -> void:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
 	_notify_web_host("world-ready")
 
+func _exit_tree() -> void:
+	# Stop looping ambience and any one-shot audio before the scene releases its
+	# AudioStreamPlayers. This also prevents deferred startup from reviving audio
+	# after the world has already left the SceneTree.
+	for audio_value in room_audio_players.values():
+		var audio_player := audio_value as AudioStreamPlayer
+		if is_instance_valid(audio_player):
+			audio_player.stop()
+	room_audio_players.clear()
+
+	# Explicitly end tweens that can hold references to scene nodes or materials.
+	for tween_value in [
+		lamp_tween,
+		inspection_tween,
+		interaction_hint_tween,
+		computer_screen_tween,
+		computer_screen_light_tween
+	]:
+		var active_tween := tween_value as Tween
+		if active_tween != null and is_instance_valid(active_tween):
+			active_tween.kill()
+	lamp_tween = null
+	inspection_tween = null
+	interaction_hint_tween = null
+	computer_screen_tween = null
+	computer_screen_light_tween = null
+
+
 func _register_interaction_groups() -> void:
 	# Keep interaction areas usable even if a scene import or generated scene
 	# variation drops serialized Node groups during runtime instantiation.
@@ -2270,6 +2298,8 @@ func _init_room_audio() -> void:
 		call_deferred("_start_room_ambience")
 
 func _start_room_ambience() -> void:
+	if not is_inside_tree():
+		return
 	var ambient_player: AudioStreamPlayer = room_audio_players.get("ambient")
 	if ambient_player == null or not is_instance_valid(ambient_player) or ambient_player.stream == null:
 		push_warning("Room ambience could not start: audio player or stream is missing.")
