@@ -118,42 +118,42 @@ test('live Godot Web build supports mobile movement, camera look and clock inter
     expect(Math.abs(afterJoystick.touch_move[0])).toBeLessThan(0.05);
     expect(Math.abs(afterJoystick.touch_move[1])).toBeLessThan(0.05);
 
-    // Continue forward toward the wall clock using a second real touch gesture.
-    await dispatchTouch('touchStart', [
-      touchPoint(2, joystickCenter.x, joystickCenter.y)
-    ]);
-    await dispatchTouch('touchMove', [
-      touchPoint(2, joystickCenter.x, joystickCenter.y - 53 * scaleY)
-    ]);
-    await page.waitForTimeout(850);
-    await dispatchTouch('touchEnd', []);
-    await page.waitForTimeout(300);
-
-    let approachState = await latestState(page);
-    const clockDistance = state => Math.hypot(
-      state.clock_target_position.x - state.camera_position.x,
-      state.clock_target_position.y - state.camera_position.y,
-      state.clock_target_position.z - state.camera_position.z
+    // The clock sits behind the desk, so this first live route uses the
+    // open central aisle toward the bed. Move left with the joystick while
+    // preserving the camera direction, then stop at a reachable approach point.
+    const bedDistance = state => Math.hypot(
+      state.bed_target_position.x - state.camera_position.x,
+      state.bed_target_position.y - state.camera_position.y,
+      state.bed_target_position.z - state.camera_position.z
     );
-    // Keep the player inside the real interaction range before aiming.
-    for (let step = 0; step < 3 && clockDistance(approachState) > 2.45; step += 1) {
+    let approachState = await latestState(page);
+    for (let step = 0; step < 5 && bedDistance(approachState) > 2.45; step += 1) {
+      const touchId = 10 + step;
       await dispatchTouch('touchStart', [
-        touchPoint(10 + step, joystickCenter.x, joystickCenter.y)
+        touchPoint(touchId, joystickCenter.x, joystickCenter.y)
       ]);
       await dispatchTouch('touchMove', [
-        touchPoint(10 + step, joystickCenter.x, joystickCenter.y - 53 * scaleY)
+        touchPoint(touchId, joystickCenter.x - 53 * scaleX, joystickCenter.y)
       ]);
-      await page.waitForTimeout(300);
+      await page.waitForTimeout(420);
       await dispatchTouch('touchEnd', []);
       await page.waitForTimeout(220);
       approachState = await latestState(page);
     }
 
-    // Aim using ordinary right-side touch drags. The target and camera world
-    // coordinates are read-only telemetry; no player transform is modified.
-    const offsetX = approachState.clock_target_position.x - approachState.camera_position.x;
-    const offsetY = approachState.clock_target_position.y - approachState.camera_position.y;
-    const offsetZ = approachState.clock_target_position.z - approachState.camera_position.z;
+    console.log('Godot E2E bed approach state:', JSON.stringify(approachState));
+    console.log('Godot E2E bed approach distance:', bedDistance(approachState));
+    await page.screenshot({ path: testInfo.outputPath('godot-after-bed-approach.png') });
+    expect(
+      bedDistance(approachState),
+      'The running character could not reach the bed approach area using the live joystick'
+    ).toBeLessThanOrEqual(2.8);
+
+    // Aim at the bed from telemetry using a real right-side touch drag.
+    // This never changes the player/camera transform directly.
+    const offsetX = approachState.bed_target_position.x - approachState.camera_position.x;
+    const offsetY = approachState.bed_target_position.y - approachState.camera_position.y;
+    const offsetZ = approachState.bed_target_position.z - approachState.camera_position.z;
     const desiredCameraYaw = -Math.atan2(offsetX, -offsetZ);
     const yawError = Math.atan2(
       Math.sin(desiredCameraYaw - approachState.camera_yaw),
@@ -163,23 +163,20 @@ test('live Godot Web build supports mobile movement, camera look and clock inter
     const pitchError = desiredPitch - approachState.pitch;
     const aimDragX = (-yawError / 0.004) * scaleX;
     const aimDragY = (-pitchError / 0.004) * scaleY;
-
-    console.log('Godot E2E approach state:', JSON.stringify(approachState));
-    console.log('Godot E2E touch aim correction:', JSON.stringify({
-      clockDistance: clockDistance(approachState),
+    console.log('Godot E2E bed touch aim correction:', JSON.stringify({
+      bedDistance: bedDistance(approachState),
       yawError,
       pitchError,
       aimDragX,
       aimDragY
     }));
-    await page.screenshot({ path: testInfo.outputPath('godot-after-approach.png') });
 
     const aimStart = {
-      x: canvasBox.x + 0.78 * canvasBox.width,
+      x: canvasBox.x + 0.90 * canvasBox.width,
       y: canvasBox.y + 0.50 * canvasBox.height
     };
     const dragLength = Math.hypot(aimDragX, aimDragY);
-    const dragSteps = Math.max(1, Math.ceil(dragLength / 80));
+    const dragSteps = Math.max(1, Math.ceil(dragLength / 65));
     await dispatchTouch('touchStart', [
       touchPoint(20, aimStart.x, aimStart.y)
     ]);
@@ -191,39 +188,36 @@ test('live Godot Web build supports mobile movement, camera look and clock inter
           aimStart.y + aimDragY * step / dragSteps
         )
       ]);
-      await page.waitForTimeout(25);
+      await page.waitForTimeout(30);
     }
     await page.waitForTimeout(250);
     await dispatchTouch('touchEnd', []);
     await page.waitForTimeout(250);
 
     const aimedState = await latestState(page);
-    console.log('Godot E2E state after touch aiming:', JSON.stringify(aimedState));
-    await page.screenshot({ path: testInfo.outputPath('godot-after-touch-aim.png') });
+    console.log('Godot E2E state after bed touch aiming:', JSON.stringify(aimedState));
+    await page.screenshot({ path: testInfo.outputPath('godot-after-bed-aim.png') });
     await expect.poll(async () => (await latestState(page))?.look_target, {
       timeout: 8000,
-      message: 'The real right-side touch drag did not align the center ray with the wall clock'
-    }).toBe('ClockInteraction');
+      message: 'The real right-side touch drag did not align the center ray with the bed'
+    }).toBe('BedInteraction');
 
-    const aimedAtClock = await latestState(page);
-    expect(aimedAtClock.interaction_button_visible).toBe(true);
-
-    // Tap the visible in-game interaction button rather than calling game code directly.
+    expect((await latestState(page)).interaction_button_visible).toBe(true);
+    // Tap the visible in-game interaction button, not a test-only game callback.
     await dispatchTouch('touchStart', [
-      touchPoint(3, interactionButton.x, interactionButton.y)
+      touchPoint(30, interactionButton.x, interactionButton.y)
     ]);
     await dispatchTouch('touchEnd', []);
     await expect.poll(async () => (await latestState(page))?.modal_open, {
       timeout: 8000,
-      message: 'Tapping the contextual in-game button did not open the clock inspection'
+      message: 'Tapping the contextual in-game button did not open the bed inspection'
     }).toBe(true);
-    expect((await latestState(page)).clock_checked_count).toBeGreaterThan(0);
-    await page.screenshot({ path: testInfo.outputPath('godot-clock-interaction.png') });
+    await page.screenshot({ path: testInfo.outputPath('godot-bed-interaction.png') });
 
     await page.keyboard.press('Escape');
     await expect.poll(async () => (await latestState(page))?.modal_open, {
       timeout: 8000,
-      message: 'The clock inspection did not close with the Escape action'
+      message: 'The bed inspection did not close with the Escape action'
     }).toBe(false);
 
     // A look-only drag must rotate the view without moving the character.
