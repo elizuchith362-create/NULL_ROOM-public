@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: publish verbose Godot shutdown diagnostics from the private 3D branch.
+# Refresh request: publish live Godot Web Playwright gameplay coverage from the private 3D branch.
 
 on:
   push:
