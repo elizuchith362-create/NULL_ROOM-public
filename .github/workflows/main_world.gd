@@ -97,6 +97,8 @@ var look_touch_index := -1
 var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
 var mobile_controls_active := false
+var e2e_telemetry_enabled := false
+var e2e_telemetry_elapsed := 0.0
 var interface_theme: Theme
 var joystick_base: Panel
 var joystick_knob: Panel
@@ -1706,6 +1708,10 @@ func _ready() -> void:
 	if mobile_controls_active:
 		_build_mobile_controls()
 	computer_requested.connect(_open_computer_terminal)
+	# Runtime telemetry is opt-in and only exposed to the automated browser test.
+	# Normal players never enable this channel unless they explicitly add ?e2e=1.
+	if OS.has_feature("web"):
+		e2e_telemetry_enabled = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('e2e') === '1'"))
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
@@ -1838,6 +1844,11 @@ func _process(_delta: float) -> void:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
 	var target := _get_look_target()
 	var modal_open := _is_modal_open()
+	if e2e_telemetry_enabled:
+		e2e_telemetry_elapsed += _delta
+		if e2e_telemetry_elapsed >= 0.15:
+			e2e_telemetry_elapsed = 0.0
+			_emit_e2e_telemetry(target, modal_open)
 	if crosshair_label != null:
 		crosshair_label.visible = not modal_open
 	if modal_open:
@@ -1870,6 +1881,35 @@ func _process(_delta: float) -> void:
 	elif target.is_in_group("bed_interaction"):
 		hint_text = "E / 查看床"
 	_set_interaction_hint(str(target.get_instance_id()), hint_text)
+
+func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
+	var target_name := str(target.name) if target != null and is_instance_valid(target) else ""
+	var world_position := player.global_position
+	var state := {
+		"ready": true,
+		"position": {
+			"x": world_position.x,
+			"y": world_position.y,
+			"z": world_position.z
+		},
+		"yaw": player.rotation.y,
+		"pitch": pitch,
+		"look_target": target_name,
+		"modal_open": modal_open,
+		"mobile_controls": mobile_controls_active,
+		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
+		"touch_move": [touch_move.x, touch_move.y],
+		"clock_checked_count": clock_checked_count,
+		"door_open": door_is_open,
+		"lamp_on": bedside_lamp_is_on,
+		"wardrobe_open": wardrobe_is_open,
+		"player_seated": player_is_seated_at_computer,
+		"computer_screen_on": computer_screen_is_on,
+		"on_floor": player.is_on_floor()
+	}
+	var payload := JSON.stringify(state)
+	JavaScriptBridge.eval("window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));")
+
 
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 	var has_target := not hint_key.is_empty()

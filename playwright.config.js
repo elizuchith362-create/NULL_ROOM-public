@@ -2,13 +2,38 @@ const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
   testDir: './tests',
-  testMatch: '**/main-world-interactions.spec.js',
+  testMatch: [
+    '**/main-world-interactions.spec.js',
+    '**/live-gameplay.spec.js'
+  ],
   timeout: 30000,
   retries: 0,
-  workers: process.env.CI ? 2 : undefined,
+  workers: process.env.CI ? 1 : undefined,
   reporter: [
     ['list'],
     ['json', { outputFile: 'test-results/results.json' }],
     ['html', { outputFolder: 'playwright-report', open: 'never' }]
-  ]
+  ],
+  use: {
+    screenshot: 'only-on-failure',
+    video: 'retain-on-failure',
+    trace: 'retain-on-failure',
+    launchOptions: {
+      args: [
+        '--enable-webgl',
+        '--ignore-gpu-blocklist',
+        '--enable-unsafe-swiftshader',
+        '--use-gl=angle',
+        '--use-angle=swiftshader'
+      ]
+    }
+  },
+  webServer: {
+    command: 'node scripts/serve-godot-web.js',
+    url: 'http://127.0.0.1:4173/godot/index.html',
+    reuseExistingServer: !process.env.CI,
+    timeout: 30000,
+    stdout: 'pipe',
+    stderr: 'pipe'
+  }
 });

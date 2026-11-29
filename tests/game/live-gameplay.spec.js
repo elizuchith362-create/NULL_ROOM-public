@@ -1,0 +1,214 @@
+const { test, expect } = require('@playwright/test');
+
+const GAME_URL = 'http://127.0.0.1:4173/godot/index.html?e2e=1';
+const ANDROID_USER_AGENT =
+  'Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 ' +
+  '(KHTML, like Gecko) Chrome/132.0.0.0 Mobile Safari/537.36';
+
+async function latestState(page) {
+  return page.evaluate(() => {
+    const states = window.__nullRoomE2EStates || [];
+    return states.length ? states[states.length - 1] : null;
+  });
+}
+
+function touchPoint(id, x, y) {
+  return { id, x, y, radiusX: 1, radiusY: 1, force: 1 };
+}
+
+test('live Godot Web build supports mobile movement, camera look and clock interaction', async ({ browser }, testInfo) => {
+  test.setTimeout(180000);
+
+  const context = await browser.newContext({
+    viewport: { width: 1280, height: 720 },
+    deviceScaleFactor: 1,
+    isMobile: true,
+    hasTouch: true,
+    userAgent: ANDROID_USER_AGENT
+  });
+  const page = await context.newPage();
+  const pageErrors = [];
+  const failedEngineAssets = [];
+  const loadedEngineAssets = new Set();
+
+  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('response', response => {
+    const pathname = new URL(response.url()).pathname;
+    const assetName = pathname.split('/').pop();
+    if (!['index.js', 'index.wasm', 'index.pck'].includes(assetName)) return;
+    if (response.ok()) loadedEngineAssets.add(assetName);
+    else failedEngineAssets.push(`${assetName}: HTTP ${response.status()}`);
+  });
+
+  await page.addInitScript(() => {
+    window.__nullRoomE2EStates = [];
+    window.addEventListener('nullroom-e2e-state', event => {
+      window.__nullRoomE2EStates.push(event.detail);
+      if (window.__nullRoomE2EStates.length > 500) {
+        window.__nullRoomE2EStates.shift();
+      }
+    });
+  });
+
+  try {
+    await page.goto(GAME_URL, { waitUntil: 'domcontentloaded' });
+    await page.waitForFunction(() => {
+      const states = window.__nullRoomE2EStates || [];
+      return document.querySelector('canvas') && states.some(state => state.ready === true);
+    }, null, { timeout: 120000 });
+
+    const canvas = page.locator('canvas').first();
+    await expect(canvas).toBeVisible();
+    await expect.poll(async () => (await latestState(page))?.mobile_controls, {
+      timeout: 15000,
+      message: 'Godot did not detect the emulated Android touch environment'
+    }).toBe(true);
+
+    const canvasBox = await canvas.boundingBox();
+    expect(canvasBox, 'Godot Web canvas has no visible layout bounds').not.toBeNull();
+    const scaleX = canvasBox.width / 1280;
+    const scaleY = canvasBox.height / 720;
+    const joystickCenter = {
+      x: canvasBox.x + 121 * scaleX,
+      y: canvasBox.y + 593 * scaleY
+    };
+    const lookStart = {
+      x: canvasBox.x + 0.76 * canvasBox.width,
+      y: canvasBox.y + 0.72 * canvasBox.height
+    };
+    const interactionButton = {
+      x: canvasBox.x + 1191 * scaleX,
+      y: canvasBox.y + 629 * scaleY
+    };
+
+    const cdp = await context.newCDPSession(page);
+    const dispatchTouch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
+      type,
+      touchPoints: points
+    });
+
+    const initial = await latestState(page);
+    expect(initial).toBeTruthy();
+    expect(initial.on_floor).toBe(true);
+    expect(loadedEngineAssets.has('index.js')).toBe(true);
+    expect(loadedEngineAssets.has('index.wasm')).toBe(true);
+    expect(loadedEngineAssets.has('index.pck')).toBe(true);
+    await page.screenshot({ path: testInfo.outputPath('godot-live-start.png') });
+
+    // Drag only the movement joystick. The camera must remain stationary.
+    await dispatchTouch('touchStart', [
+      touchPoint(1, joystickCenter.x, joystickCenter.y)
+    ]);
+    await dispatchTouch('touchMove', [
+      touchPoint(1, joystickCenter.x, joystickCenter.y - 53 * scaleY)
+    ]);
+    await page.waitForTimeout(600);
+    await dispatchTouch('touchEnd', []);
+    await page.waitForTimeout(250);
+
+    const afterJoystick = await latestState(page);
+    expect(
+      initial.position.z - afterJoystick.position.z,
+      'The running character did not move forward from the virtual joystick'
+    ).toBeGreaterThan(0.45);
+    expect(
+      Math.abs(afterJoystick.yaw - initial.yaw),
+      'Dragging the movement joystick also rotated the camera'
+    ).toBeLessThan(0.035);
+    expect(Math.abs(afterJoystick.touch_move[0])).toBeLessThan(0.05);
+    expect(Math.abs(afterJoystick.touch_move[1])).toBeLessThan(0.05);
+
+    // Continue forward toward the wall clock using a second real touch gesture.
+    await dispatchTouch('touchStart', [
+      touchPoint(2, joystickCenter.x, joystickCenter.y)
+    ]);
+    await dispatchTouch('touchMove', [
+      touchPoint(2, joystickCenter.x, joystickCenter.y - 53 * scaleY)
+    ]);
+    await page.waitForTimeout(850);
+    await dispatchTouch('touchEnd', []);
+    await page.waitForTimeout(300);
+
+    await expect.poll(async () => (await latestState(page))?.look_target, {
+      timeout: 15000,
+      message: 'The player could not aim at the nearby imported wall clock after walking toward it'
+    }).toBe('ClockInteraction');
+
+    const aimedAtClock = await latestState(page);
+    expect(aimedAtClock.interaction_button_visible).toBe(true);
+
+    // Tap the visible in-game interaction button rather than calling game code directly.
+    await dispatchTouch('touchStart', [
+      touchPoint(3, interactionButton.x, interactionButton.y)
+    ]);
+    await dispatchTouch('touchEnd', []);
+    await expect.poll(async () => (await latestState(page))?.modal_open, {
+      timeout: 8000,
+      message: 'Tapping the contextual in-game button did not open the clock inspection'
+    }).toBe(true);
+    expect((await latestState(page)).clock_checked_count).toBeGreaterThan(0);
+    await page.screenshot({ path: testInfo.outputPath('godot-clock-interaction.png') });
+
+    await page.keyboard.press('Escape');
+    await expect.poll(async () => (await latestState(page))?.modal_open, {
+      timeout: 8000,
+      message: 'The clock inspection did not close with the Escape action'
+    }).toBe(false);
+
+    // A look-only drag must rotate the view without moving the character.
+    const beforeLook = await latestState(page);
+    await dispatchTouch('touchStart', [
+      touchPoint(4, lookStart.x, lookStart.y)
+    ]);
+    await dispatchTouch('touchMove', [
+      touchPoint(4, lookStart.x + 28 * scaleX, lookStart.y)
+    ]);
+    await page.waitForTimeout(250);
+    await dispatchTouch('touchEnd', []);
+    await page.waitForTimeout(200);
+
+    const afterLook = await latestState(page);
+    expect(
+      Math.abs(afterLook.yaw - beforeLook.yaw),
+      'Dragging the right-side look area did not rotate the camera'
+    ).toBeGreaterThan(0.035);
+    const lookOnlyMovement = Math.hypot(
+      afterLook.position.x - beforeLook.position.x,
+      afterLook.position.z - beforeLook.position.z
+    );
+    expect(lookOnlyMovement, 'A look-only touch also moved the character').toBeLessThan(0.12);
+
+    // Two simultaneous pointers must move and look independently in one gesture.
+    const beforeMultiTouch = await latestState(page);
+    await dispatchTouch('touchStart', [
+      touchPoint(5, joystickCenter.x, joystickCenter.y),
+      touchPoint(6, lookStart.x, lookStart.y)
+    ]);
+    await dispatchTouch('touchMove', [
+      touchPoint(5, joystickCenter.x, joystickCenter.y + 35 * scaleY),
+      touchPoint(6, lookStart.x + 18 * scaleX, lookStart.y)
+    ]);
+    await page.waitForTimeout(500);
+    await dispatchTouch('touchEnd', []);
+    await page.waitForTimeout(250);
+
+    const afterMultiTouch = await latestState(page);
+    const multiTouchMovement = Math.hypot(
+      afterMultiTouch.position.x - beforeMultiTouch.position.x,
+      afterMultiTouch.position.z - beforeMultiTouch.position.z
+    );
+    expect(multiTouchMovement, 'The joystick pointer did not move the player during a two-finger gesture').toBeGreaterThan(0.2);
+    expect(
+      Math.abs(afterMultiTouch.yaw - beforeMultiTouch.yaw),
+      'The look pointer did not rotate the camera during a two-finger gesture'
+    ).toBeGreaterThan(0.02);
+    expect(Math.abs(afterMultiTouch.touch_move[0])).toBeLessThan(0.05);
+    expect(Math.abs(afterMultiTouch.touch_move[1])).toBeLessThan(0.05);
+
+    expect(failedEngineAssets).toEqual([]);
+    expect(pageErrors, 'The running Godot Web page raised JavaScript errors').toEqual([]);
+    expect(loadedEngineAssets.size).toBe(3);
+  } finally {
+    await context.close();
+  }
+});
