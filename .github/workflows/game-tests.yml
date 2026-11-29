@@ -15,6 +15,8 @@ permissions:
 
 jobs:
   game-tests:
+    # Private source CI runs in CircleCI. GitHub Actions minutes are reserved for the public snapshot.
+    if: github.repository == 'elizuchith362-create/NULL_ROOM-public'
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -52,6 +54,17 @@ jobs:
       - name: Smoke-test CRT mesh extraction and screen power transitions
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/crt_screen_smoke.gd
 
+      - name: Smoke-test imported door and animated wall clock
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_furniture_smoke.gd
+
+      - name: Smoke-test imported bed, nightstand, desk-chair and bedside lamp assets
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_bedroom_furniture_smoke.gd
+
+      - name: Smoke-test optimized wardrobe and window curtains
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_wardrobe_curtains_smoke.gd
+      - name: Smoke-test bedroom furniture layout and approach clearances
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/bedroom_layout_smoke.gd
+
       - name: Install Godot Web export templates
         run: |
           set -euo pipefail
@@ -68,61 +81,7 @@ jobs:
           godot --headless --verbose --path .github/workflows --export-release "Web" ../../build/godot/index.html 2>&1 | tee build/godot-export.log
 
       - name: Validate exported PCK, engine and bundled audio
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import struct
-
-          root = Path("build/godot")
-          for filename in ("index.html", "index.js", "index.wasm", "index.pck"):
-              output = root / filename
-              assert output.is_file() and output.stat().st_size > 0, f"Missing or empty export file: {filename}"
-
-          js_size = (root / "index.js").stat().st_size
-          wasm_size = (root / "index.wasm").stat().st_size
-          assert js_size > 100_000, f"Web JavaScript engine is unexpectedly small: {js_size}"
-          assert wasm_size > 1_000_000, f"WebAssembly engine is missing or incomplete: {wasm_size}"
-
-          pck = (root / "index.pck").read_bytes()
-          assert pck[:4] == b"GDPC", "PCK magic header is missing"
-          version = struct.unpack_from("<I", pck, 4)[0]
-          assert version in (2, 3, 4), f"Unsupported PCK format: {version}"
-          directory_offset = struct.unpack_from("<Q", pck, 32)[0] if version in (3, 4) else 112
-          assert directory_offset + 4 <= len(pck), "PCK directory offset is outside the file"
-          file_count = struct.unpack_from("<I", pck, directory_offset)[0]
-          offset = directory_offset + 4
-          paths = []
-          for _ in range(file_count):
-              assert offset + 4 <= len(pck), "Truncated PCK directory entry"
-              name_length = struct.unpack_from("<I", pck, offset)[0]
-              offset += 4
-              assert offset + name_length + 36 <= len(pck), "Truncated PCK file record"
-              name = pck[offset:offset + name_length].decode("utf-8")
-              offset += name_length + 8 + 8 + 16 + 4
-              paths.append(name)
-
-          assert file_count >= 12, f"PCK contains too few resources: {file_count}"
-          assert any("main_world" in name and name.endswith((".scn", ".tscn")) for name in paths), "Main world scene is missing"
-          assert any("main_world.gd" in name or "main_world.gdc" in name for name in paths), "Main world script is missing"
-          assert any(name.endswith(".ctex") for name in paths), "Imported textures are missing"
-
-          required_audio = (
-              "ambient_night_room_loop.wav",
-              "footstep_wood_01.wav",
-              "footstep_wood_02.wav",
-              "lamp_switch_soft.wav",
-              "door_wood_creak.wav",
-              "keyboard_tap_01.wav",
-              "keyboard_tap_02.wav",
-              "keyboard_tap_03.wav",
-          )
-          missing_audio = [asset for asset in required_audio if not any(asset in name for name in paths)]
-          assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"
-
-          print(f"Godot Web export verified: {file_count} PCK entries; PCK {len(pck):,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes")
-          print("Main scene, script, imported textures and all eight current room WAV assets are present.")
-          PY
-
+        run: python3 scripts/validate_godot_web_export.py
       - name: Validate clock CG MP4 container and decode
         run: |
           ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4

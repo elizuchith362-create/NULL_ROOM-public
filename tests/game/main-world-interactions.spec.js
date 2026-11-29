@@ -58,11 +58,12 @@ test('Godot mobile players can resolve the computer from a nearby off-axis appro
   const resolver = script.slice(script.indexOf('func _get_look_target('), script.indexOf('func _get_mobile_computer_target('));
 
   expect(assist).toContain('if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:');
-  expect(assist).toContain('minf(interaction_distance, MOBILE_COMPUTER_AIM_DISTANCE)');
+  expect(assist).toContain('minf(_get_interaction_target_range(computer_target), MOBILE_COMPUTER_AIM_DISTANCE)');
   expect(assist).toContain('facing_alignment < 0.70');
   expect(assist).toContain('_has_clear_interaction_line(origin, computer_target.global_position, computer_target)');
   expect(resolver).toContain('var assisted_computer := _get_mobile_computer_target(origin, direction)');
-  expect(resolver.indexOf('if assisted_computer != null')).toBeLessThan(resolver.indexOf('var ray_query := PhysicsRayQueryParameters3D.create'));
+  expect(resolver.indexOf('var ray_query := PhysicsRayQueryParameters3D.create')).toBeLessThan(resolver.indexOf('if assisted_computer != null'));
+  expect(resolver.indexOf('return ray_target')).toBeLessThan(resolver.indexOf('if assisted_computer != null'));
 });
 
 test('Godot interaction prompts resolve center-ray targets and preserve a forgiving mobile aim cone', async () => {
@@ -82,14 +83,17 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(script).toContain('interaction_button.visible = false');
   expect(script).toContain('var origin := view_camera.global_position');
   expect(script).toContain('var direction := -view_camera.global_transform.basis.z');
-  expect(script).toContain('const INTERACTION_AIM_DISTANCE: float = 6.0');
+  expect(script).toContain('const INTERACTION_AIM_DISTANCE: float = 4.1');
   expect(script).toContain('var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)');
   expect(script).toContain('var end := origin + direction * aim_distance');
   const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
   expect(resolver).toContain('ray_query.collide_with_areas = true');
   expect(resolver).toContain('ray_query.collision_mask = 2');
-  expect(resolver).toContain('aim_shape.radius = 0.30');
-  expect(resolver).toContain('if ray_target != null and origin.distance_to(ray_position) <= interaction_distance:');
+  expect(resolver).toContain('aim_shape.radius = 0.18');
+  expect(resolver).toContain('if ray_target != null and origin.distance_to(ray_position) <= _get_interaction_target_range(ray_target):');
+  expect(resolver).toContain('var candidate_range := _get_interaction_target_range(candidate)');
+  expect(resolver).toContain('if origin.distance_to(candidate_position) > candidate_range:');
+  expect(resolver).toContain('candidate_depth > candidate_range');
   expect(resolver).toContain('var candidate := _find_interaction_target(nearby_hit.get("collider"))');
   expect(resolver).toContain('var candidate_position := candidate.global_position');
   expect(resolver).toContain('_has_clear_interaction_line(origin, candidate_position, candidate)');
@@ -115,9 +119,11 @@ test('Godot interaction range accepts its exact configured boundary but rejects 
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
 
-  expect(resolver).toContain('if origin.distance_to(candidate_position) > interaction_distance:');
-  expect(resolver).not.toContain('>= interaction_distance');
-  expect(resolver).toContain('aim_step > interaction_distance');
+  expect(resolver).toContain('var candidate_range := _get_interaction_target_range(candidate)');
+  expect(resolver).toContain('if origin.distance_to(candidate_position) > candidate_range:');
+  expect(resolver).not.toContain('>= candidate_range');
+  expect(resolver).toContain('if candidate_depth < 0.0 or candidate_depth > candidate_range:');
+  expect(script).toContain('func _get_interaction_target_range(target: Node) -> float:');
 });
 test('Godot occlusion exclusions resolve to the actual solid furniture bodies', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -510,16 +516,30 @@ test('Godot inspection panel adapts to narrow viewports while the computer deskt
 });
 
 
-test('Godot wall clock has independent 3D hands and a native chapter-event animation', async () => {
+test('Godot wall clock preserves its textured source body and animates three imported pointer meshes', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
   for (const node of ['ClockFace', 'ClockHands', 'HourHandPivot', 'MinuteHandPivot', 'SecondHandPivot']) {
     expect(scene).toContain('[node name="' + node + '"');
   }
-  expect(scene).toContain('ClockHourHandMesh');
-  expect(scene).toContain('ClockMinuteHandMesh');
-  expect(scene).toContain('ClockSecondHandMesh');
+  const clockAssetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/wall_clock.glb');
+  expect(fs.existsSync(clockAssetPath), 'original detailed clock GLB is committed').toBeTruthy();
+  expect(fs.statSync(clockAssetPath).size, 'clock GLB retains its embedded PBR texture data').toBeGreaterThan(5 * 1024 * 1024);
+  expect(script).toContain('const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"');
+  expect(script).toContain('func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: Node3D) -> bool:');
+  expect(script).toContain('if _setup_imported_wall_clock_visual(wall_clock, hands_root):');
+  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_body")');
+  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_hour")');
+  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_minute")');
+  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
+  expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
+  expect(script).toContain('wall_clock.material_override = null');
+  expect(script).toContain('func _generate_partition_smooth_normals(');
+  expect(script).toContain('output_mesh.regen_normal_maps()');
+  expect(script).toContain('clock_hour_base_degrees = 25.0');
+  expect(script).toContain('clock_minute_base_degrees = -60.0');
+  expect(script).toContain('clock_second_base_degrees = 0.0');
   expect(script).toContain('func _start_clock_chapter_event() -> void:');
   expect(script).toContain('func _play_clock_mechanism_sequence() -> void:');
   expect(script).toContain('clock_second_hand, "rotation_degrees:y"');
@@ -594,8 +614,8 @@ test('Godot bedroom footprint is expanded and floor, side walls, ceiling, and fu
 test('bedroom reference layout places the window on the left wall and bookshelf above the desk', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
-  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.75, 1.9, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
-  expect(scene).toContain('[node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.5625, 1.9, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
+  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.75, 1.7, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
+  expect(scene).toContain('[node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.66, 1.7, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
   expect(scene).toContain('[node name="Bookshelf" type="StaticBody3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-0.6875, 1.68, -4.55)');
   expect(scene).toContain('[node name="BookshelfInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-0.6875, 1.68, -4.55)');
 });
@@ -620,6 +640,7 @@ test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mir
   const mirror = positionOf('FullLengthMirror');
   const player = positionOf('Player');
   const doorHeader = positionOf('DoorHeader');
+  const rearDoor = positionOf('RearDoor');
 
   expect(bed[0] * 0.8).toBeLessThan(-2.4);
   expect(desk[2] * 0.8).toBeLessThan(-2.5);
@@ -627,7 +648,8 @@ test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mir
   expect(mirror[0] * 0.8).toBeGreaterThan(3.7);
   expect(player[0]).toBeGreaterThan(0);
   expect(player[2]).toBeGreaterThan(1.8);
-  expect(2.915 * 0.8).toBeCloseTo(doorHeader[0] * 0.68, 5);
+  const doorLeafCenterX = rearDoor[0] * 0.8 + 0.525 * 0.85 * 0.8;
+  expect(doorLeafCenterX).toBeCloseTo(doorHeader[0] * 0.68, 5);
 
   const bedRightEdge = bed[0] * 0.8 + 2.55 * 0.85 * 0.8 / 2;
   const rugLeftEdge = -0.04375 * 0.8 - 3.5 * 0.85 * 0.8 / 2;
@@ -657,10 +679,12 @@ test('Godot interaction targeting falls back to a narrow area query and validate
   expect(target).toContain('ray_query.collision_mask = 2');
   expect(target).toContain('ray_query.collide_with_areas = true');
   expect(target).toContain('space_state.intersect_shape(shape_query, 24)');
-  expect(target).toContain('aim_shape.radius = 0.30');
+  expect(target).toContain('aim_shape.radius = 0.18');
+  expect(target).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(script).toContain('func _find_interaction_target(collider: Object) -> Node3D:');
   expect(script).toContain('var candidate_position := candidate.global_position');
-  expect(script).toContain('@export var interaction_distance: float = 4.8');
+  expect(script).toContain('@export var interaction_distance: float = 3.8');
+  expect(script).toContain('func _fit_furniture_interaction_bounds() -> void:');
   expect(target).toContain('_has_clear_interaction_line(origin, candidate_position, candidate)');
   expect(script).toContain('"interact": [KEY_E, KEY_ENTER, KEY_KP_ENTER]');
   expect(script).toContain('event.is_action_pressed("interact")');
@@ -768,7 +792,7 @@ test('Godot imported bedside cabinet replaces only decorative meshes and preserv
   expect(loader).toContain('child_name.begins_with("Nightstand")');
   expect(loader).toContain('resized_body_shape.size = Vector3(0.95, 0.68, 0.78)');
   expect(loader).toContain('collision_body.position.y = 0.289');
-  expect(loader).toContain('resized_area_shape.size = Vector3(1.05, 0.80, 1.2)');
+  expect(loader).toContain('resized_area_shape.size = Vector3(0.95, 0.75, 0.85)');
   expect(loader).toContain('lamp_light.position.y += 0.08');
 
   // The functional nodes remain in the scene and the existing target group remains unchanged.
@@ -839,15 +863,48 @@ test('Godot bed collision follows the visible base and mattress height without a
 });
 
 
-test('Godot wall-mounted interaction areas sit inward of wall collision faces', async () => {
+test('Godot wall-mounted interaction areas are fitted to their visible window, mirror and clock models', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  expect(scene).toContain('[node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.5625, 1.9, -1.0)');
-  expect(scene).toContain('[node name="MirrorInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(4.5375, 1.35, 0.625)');
-  expect(scene).toContain('[node name="ClockInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(1.378125, 2.2, -4.61)');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const fitter = script.slice(script.indexOf('func _fit_furniture_interaction_bounds()'), script.indexOf('func _get_interaction_target_range('));
+
+  // Validate visible furniture placement, not serialized Area3D transforms:
+  // the runtime fitter recalculates those transforms from imported mesh bounds.
+  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.75, 1.7, -1.0)');
+  expect(scene).toContain('[node name="FullLengthMirror" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(4.725, 1.35, 0.625)');
+  expect(scene).toContain('[sub_resource type="StandardMaterial3D" id="MirrorSurfaceMaterial"]');
+  expect(scene).toContain('metallic = 0.94\nroughness = 0.10');
+  expect(scene).toContain('[node name="BedroomReflectionProbe" type="ReflectionProbe" parent="."]');
+  expect(scene).toContain('reflection_mask = 2');
+  expect(scene).toContain('[node name="Glass" type="MeshInstance3D" parent="BedroomFurniture/FullLengthMirror"]\nposition = Vector3(0, 0, 0.06)\nlayers = 2');
+  expect(scene).toContain('material_override = SubResource("MirrorSurfaceMaterial")');
+
+  const mirrorAssetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/full_length_mirror_optimized.glb');
+  expect(fs.existsSync(mirrorAssetPath), 'optimized mirror GLB is committed to the Godot project').toBeTruthy();
+  expect(fs.statSync(mirrorAssetPath).size, 'optimized mirror GLB is not an empty placeholder').toBeGreaterThan(8 * 1024 * 1024);
+  expect(script).toContain('const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"');
+  expect(script).toContain('func _setup_imported_full_length_mirror_visual() -> void:');
+  expect(script).toContain('_setup_imported_full_length_mirror_visual()');
+  expect(script).toContain('mirror_surface.layers = 2');
+  expect(script).toContain('mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF');
+
+  expect(scene).toContain('[node name="WallClock" type="MeshInstance3D" parent="BedroomFurniture"]\nscale = Vector3(0.95, 0.95, 0.95)\nposition = Vector3(1.378125, 2.2, -4.75)');
+
+  expect(fitter).toContain('"BedroomFurniture/WindowInteraction"');
+  expect(fitter).toContain('["BedroomFurniture/Curtains"]');
+  expect(fitter).toContain('"BedroomFurniture/MirrorInteraction"');
+  expect(fitter).toContain('["BedroomFurniture/FullLengthMirror"]');
+  expect(fitter).toContain('"BedroomFurniture/ClockInteraction"');
+  expect(fitter).toContain('["BedroomFurniture/WallClock"]');
+
   const wallInnerFace = 5.875 * 0.68 - 0.428571 * 0.68 / 2;
-  expect(4.5375 * 0.8).toBeLessThan(wallInnerFace);
-  expect(-4.5625 * 0.8).toBeGreaterThan(-wallInnerFace);
-  expect(-4.61 * 0.8).toBeGreaterThan(-4.875 * 0.82 + 0.3125 * 0.82 / 2);
+  const windowWorldX = -4.75 * 0.8;
+  const mirrorWorldX = 4.725 * 0.8;
+  const clockWorldZ = -4.75 * 0.8;
+  const rearWallInnerFace = -4.875 * 0.82 + 0.3125 * 0.82 / 2;
+  expect(windowWorldX).toBeGreaterThan(-wallInnerFace);
+  expect(mirrorWorldX).toBeLessThan(wallInnerFace);
+  expect(clockWorldZ).toBeGreaterThan(rearWallInnerFace);
 });
 
 
@@ -942,10 +999,10 @@ test('Godot fallback interaction cone covers close targets when the center ray i
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
 
-  expect(target).toContain('for step in range(0, int(ceil(interaction_distance * 2.0)) + 1):');
-  expect(target).toContain('var aim_step := float(step) * 0.5');
-  expect(target).toContain('aim_shape.radius = 0.30');
-  expect(target).toContain('if origin.distance_to(candidate_position) > interaction_distance:');
+  expect(target).toContain('for step in range(0, int(ceil(interaction_distance * 4.0)) + 1):');
+  expect(target).toContain('var aim_step := float(step) * 0.25');
+  expect(target).toContain('aim_shape.radius = 0.18');
+  expect(target).toContain('if origin.distance_to(candidate_position) > candidate_range:');
 });
 
 
@@ -1120,8 +1177,15 @@ test('Godot mobile touch input keeps joystick movement separate from camera look
   expect(script).toContain('_register_interaction_groups()');
   expect(smoke).toContain('Computer interaction Area3D was not registered in the runtime interaction group');
   expect(smoke).toContain('required_interaction_groups');
-  expect(script).toContain('if event.index == joystick_touch_index:');
-  expect(script).toContain('if event.index == look_touch_index and not _is_modal_open():');
+  expect(script).toContain('func _input(event: InputEvent) -> void:');
+  expect(script).toContain('mobile_touch_roles[event.index] = "move"');
+  expect(script).toContain('mobile_touch_roles[event.index] = "look"');
+  expect(script).toContain('var role := str(mobile_touch_roles.get(event.index, ""))');
+  expect(script).toContain('if role == "move" and event.index == joystick_touch_index:');
+  expect(script).toContain('if role != "look" or event.index != look_touch_index or _is_modal_open():');
+  expect(script).toContain('if look_delta.length() > MAX_MOBILE_LOOK_STEP_PIXELS:');
+  expect(script).toContain('func _clear_mobile_touch_state() -> void:');
+  expect(script).toContain('if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:');
   expect(script).toContain('func _append_collision_rids_recursive(node: Node, exclusions: Array[RID])');
   expect(script).toContain('_append_collision_rids_recursive(desk_assembly, exclusions)');
   expect(script).toContain('_append_collision_rids_recursive(chair_assembly, exclusions)');

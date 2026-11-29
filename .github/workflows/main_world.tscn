@@ -80,6 +80,11 @@ transparency = 1
 metallic = 0.15
 roughness = 0.25
 
+[sub_resource type="StandardMaterial3D" id="MirrorSurfaceMaterial"]
+albedo_color = Color(0.28, 0.34, 0.39, 1)
+metallic = 0.94
+roughness = 0.10
+
 [sub_resource type="BoxMesh" id="FloorMesh"]
 size = Vector3(12, 0.3, 10)
 [sub_resource type="BoxShape3D" id="FloorShape"]
@@ -94,17 +99,17 @@ size = Vector3(24, 0.2, 24)
 [sub_resource type="BoxShape3D" id="BedsideTableCollisionShape"]
 size = Vector3(0.95, 0.50, 0.78)
 [sub_resource type="BoxMesh" id="BackWallLeftMesh"]
-size = Vector3(8.48, 2.6, 0.3125)
+size = Vector3(8.789412, 2.6, 0.3125)
 [sub_resource type="BoxShape3D" id="BackWallLeftShape"]
-size = Vector3(8.48, 2.6, 0.3125)
+size = Vector3(8.789412, 2.6, 0.3125)
 [sub_resource type="BoxMesh" id="BackWallRightMesh"]
-size = Vector3(1.62, 2.6, 0.3125)
+size = Vector3(1.930588, 2.6, 0.3125)
 [sub_resource type="BoxShape3D" id="BackWallRightShape"]
-size = Vector3(1.62, 2.6, 0.3125)
+size = Vector3(1.930588, 2.6, 0.3125)
 [sub_resource type="BoxMesh" id="DoorHeaderMesh"]
-size = Vector3(1.9, 0.55, 0.3125)
+size = Vector3(1.28, 0.55, 0.3125)
 [sub_resource type="BoxShape3D" id="DoorHeaderShape"]
-size = Vector3(1.9, 0.55, 0.3125)
+size = Vector3(1.28, 0.55, 0.3125)
 [sub_resource type="BoxMesh" id="SideWallMesh"]
 size = Vector3(0.428571, 2.6, 10)
 [sub_resource type="BoxShape3D" id="SideWallShape"]
@@ -188,15 +193,15 @@ metallic = 0.22
 roughness = 0.38
 
 [sub_resource type="BoxMesh" id="MirrorMesh"]
-size = Vector3(0.82, 1.9, 0.06)
+size = Vector3(0.82, 1.9, 0.012)
 [sub_resource type="BoxMesh" id="MirrorFrameMesh"]
 size = Vector3(0.96, 2.04, 0.1)
 [sub_resource type="BoxShape3D" id="ComputerUseShape"]
 size = Vector3(1.4, 1.4, 0.9)
 [sub_resource type="BoxShape3D" id="DoorUseShape"]
-size = Vector3(1.6, 2.7, 1.4)
+size = Vector3(1.22, 2.55, 0.36)
 [sub_resource type="BoxShape3D" id="LampUseShape"]
-size = Vector3(0.9, 0.9, 0.9)
+size = Vector3(0.55, 0.66, 0.55)
 [sub_resource type="BoxShape3D" id="DoorPanelCollision"]
 size = Vector3(1.05, 2.35, 0.12)
 [sub_resource type="CapsuleShape3D" id="PlayerCapsule"]
@@ -211,16 +216,16 @@ size = Vector3(1.7, 2.7, 0.78)
 [sub_resource type="BoxShape3D" id="ShelfCollisionShape"]
 size = Vector3(1.85, 2.3, 0.48)
 [sub_resource type="BoxShape3D" id="WardrobeUseShape"]
-size = Vector3(2.0, 2.9, 1.45)
+size = Vector3(1.82, 2.85, 0.96)
 [sub_resource type="BoxShape3D" id="MirrorUseShape"]
-size = Vector3(1.35, 2.35, 0.85)
+size = Vector3(1.1, 2.2, 0.3)
 [sub_resource type="BoxShape3D" id="ClockUseShape"]
-size = Vector3(1.15, 1.15, 0.65)
+size = Vector3(1.15, 0.28, 0.9)
 
 [sub_resource type="BoxShape3D" id="BookshelfUseShape"]
-size = Vector3(2.1, 2.5, 0.8)
+size = Vector3(1.95, 2.4, 0.58)
 [sub_resource type="BoxShape3D" id="WindowUseShape"]
-size = Vector3(2.8, 2.0, 0.55)
+size = Vector3(2.72, 1.9, 0.3)
 [sub_resource type="BoxShape3D" id="NightstandUseShape"]
 size = Vector3(1.05, 0.65, 1.2)
 [sub_resource type="BoxShape3D" id="ChairSeatCollisionShape"]
@@ -230,9 +235,9 @@ size = Vector3(0.96, 0.96, 0.20)
 [sub_resource type="BoxShape3D" id="ChairLegCollisionShape"]
 size = Vector3(0.12, 0.55, 0.12)
 [sub_resource type="BoxShape3D" id="DeskUseShape"]
-size = Vector3(1.8, 0.45, 0.45)
+size = Vector3(2.9, 1.15, 1.25)
 [sub_resource type="BoxShape3D" id="BedUseShape"]
-size = Vector3(2.8, 1.6, 3.8)
+size = Vector3(2.8, 1.2, 3.8)
 
 
 [sub_resource type="BoxMesh" id="BedHeadboardMesh"]
@@ -571,6 +576,14 @@ script = ExtResource("2_script")
 [node name="WorldEnvironment" type="WorldEnvironment" parent="."]
 environment = SubResource("RoomEnvironment")
 
+[node name="BedroomReflectionProbe" type="ReflectionProbe" parent="."]
+position = Vector3(0, 1.35, 0)
+size = Vector3(9, 3.4, 9)
+box_projection = true
+cull_mask = 1
+reflection_mask = 2
+update_mode = 0
+
 [node name="Room" type="Node3D" parent="."]
 scale = Vector3(0.68, 1, 0.82)
 [node name="Floor" type="StaticBody3D" parent="Room"]
@@ -586,14 +599,14 @@ position = Vector3(0, -1.0, 0)
 shape = SubResource("SafetyFloorShape")
 
 [node name="BackWallLeft" type="StaticBody3D" parent="Room"]
-position = Vector3(-1.76, 1.3, -4.875)
+position = Vector3(-1.605294, 1.3, -4.875)
 [node name="Mesh" type="MeshInstance3D" parent="Room/BackWallLeft"]
 mesh = SubResource("BackWallLeftMesh")
 material_override = SubResource("WallMaterial")
 [node name="Collision" type="CollisionShape3D" parent="Room/BackWallLeft"]
 shape = SubResource("BackWallLeftShape")
 [node name="BackWallRight" type="StaticBody3D" parent="Room"]
-position = Vector3(5.19, 1.3, -4.875)
+position = Vector3(5.034706, 1.3, -4.875)
 [node name="Mesh" type="MeshInstance3D" parent="Room/BackWallRight"]
 mesh = SubResource("BackWallRightMesh")
 material_override = SubResource("WallMaterial")
@@ -758,7 +771,7 @@ material_override = SubResource("Metal")
 
 [node name="Window" type="Node3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-4.75, 1.9, -1.0)
+position = Vector3(-4.75, 1.7, -1.0)
 rotation_degrees = Vector3(0, 90, 0)
 [node name="Frame" type="MeshInstance3D" parent="BedroomFurniture/Window"]
 mesh = SubResource("WindowFrameMesh")
@@ -806,7 +819,7 @@ material_override = SubResource("DarkWood")
 [node name="Curtains" type="Node3D" parent="BedroomFurniture"]
 rotation_degrees = Vector3(0, 90, 0)
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-4.75, 1.9, -1.0)
+position = Vector3(-4.75, 1.7, -1.0)
 [node name="LeftCurtain" type="MeshInstance3D" parent="BedroomFurniture/Curtains"]
 position = Vector3(-1.12, 0, 0)
 mesh = SubResource("CurtainMesh")
@@ -818,7 +831,7 @@ material_override = SubResource("BedFabric")
 
 [node name="RearDoor" type="Node3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(2.915, 1.25, -4.75)
+position = Vector3(2.46875, 1.25, -4.75)
 groups = ["door_interaction"]
 [node name="Frame" type="MeshInstance3D" parent="BedroomFurniture/RearDoor"]
 position = Vector3(0.525, 0, 0)
@@ -839,7 +852,7 @@ mesh = SubResource("LampStemMesh")
 material_override = SubResource("Metal")
 
 [node name="DoorInteraction" type="Area3D" parent="BedroomFurniture/RearDoor"]
-position = Vector3(0.5, 0, 0.35)
+position = Vector3(0.5, 0, 0.16)
 collision_layer = 2
 collision_mask = 0
 input_ray_pickable = true
@@ -848,7 +861,7 @@ groups = ["door_interaction"]
 shape = SubResource("DoorUseShape")
 
 [node name="WallClock" type="MeshInstance3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
+scale = Vector3(0.95, 0.95, 0.95)
 position = Vector3(1.378125, 2.2, -4.75)
 rotation_degrees = Vector3(90, 0, 0)
 mesh = SubResource("ClockMesh")
@@ -887,8 +900,9 @@ mesh = SubResource("MirrorFrameMesh")
 material_override = SubResource("DarkWood")
 [node name="Glass" type="MeshInstance3D" parent="BedroomFurniture/FullLengthMirror"]
 position = Vector3(0, 0, 0.06)
+layers = 2
 mesh = SubResource("MirrorMesh")
-material_override = SubResource("WindowGlass")
+material_override = SubResource("MirrorSurfaceMaterial")
 
 [node name="ComputerInteraction" type="Area3D" parent="BedroomFurniture/Desk"]
 position = Vector3(0, 1.3, -0.22)
@@ -944,7 +958,7 @@ shape = SubResource("WardrobeUseShape")
 
 [node name="MirrorInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(4.5375, 1.35, 0.625)
+position = Vector3(4.67, 1.35, 0.625)
 rotation_degrees = Vector3(0, -90, 0)
 collision_layer = 2
 collision_mask = 0
@@ -955,7 +969,7 @@ shape = SubResource("MirrorUseShape")
 
 [node name="ClockInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(1.378125, 2.2, -4.61)
+position = Vector3(1.378125, 2.2, -4.68)
 rotation_degrees = Vector3(90, 0, 0)
 collision_layer = 2
 collision_mask = 0
@@ -976,7 +990,7 @@ shape = SubResource("BookshelfUseShape")
 
 [node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-4.5625, 1.9, -1.0)
+position = Vector3(-4.66, 1.7, -1.0)
 rotation_degrees = Vector3(0, 90, 0)
 collision_layer = 2
 collision_mask = 0
@@ -997,7 +1011,7 @@ shape = SubResource("NightstandUseShape")
 
 [node name="DeskInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-0.6875, 0.68, -2.9825)
+position = Vector3(-0.6875, 0.5, -3.20)
 collision_layer = 2
 collision_mask = 0
 input_ray_pickable = true
@@ -1226,7 +1240,7 @@ position = Vector3(0, 0, 0.11)
 mesh = SubResource("WindowCrossbarMesh")
 material_override = SubResource("DarkWood")
 [node name="CurtainRod" type="MeshInstance3D" parent="BedroomFurniture/Curtains"]
-position = Vector3(0, 0.98, 0)
+position = Vector3(0, 0.82, 0)
 rotation_degrees = Vector3(0, 0, 90)
 mesh = SubResource("CurtainRodMesh")
 material_override = SubResource("WarmBrass")
@@ -1642,7 +1656,7 @@ omni_shadow_mode = 0
 
 [node name="LampInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-1.55, 1.2, -0.3125)
+position = Vector3(-1.6625, 0.818, -0.3125)
 collision_layer = 2
 collision_mask = 0
 input_ray_pickable = true

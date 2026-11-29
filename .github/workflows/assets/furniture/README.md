@@ -1,6 +1,6 @@
 # Imported bedroom furniture
 
-All four furniture GLBs listed below are committed in this directory and load as optional visual replacements. The original scene collision bodies and interaction areas remain in place; the procedural meshes are kept as fallbacks.
+All eight furniture GLBs listed below are committed in this directory and load as optional visual replacements. The original scene collision bodies and interaction areas remain in place; the procedural meshes are kept as fallbacks. The rear door and wall clock are single-mesh source assets, so the runtime partitions their triangles into a fixed door frame/moving door leaf and a clock shell/three independently animated hands.
 
 | Asset | File size | Runtime role |
 |---|---:|---|
@@ -8,6 +8,10 @@ All four furniture GLBs listed below are committed in this directory and load as
 | `bedside_lamp.glb` | 6,582,112 bytes | Bedside lamp; approximately 0.30 x 0.48 x 0.30 m after scene scaling |
 | `desk_chair_set.glb` | 13,483,604 bytes | Combined desk-and-chair visual assembly; original desk and chair physics remain separate |
 | `computer_set.glb` | 21,120,968 bytes (20.14 MiB) | Retro CRT, tower, keyboard and mouse assembly; approximately 0.645 x 0.404 x 0.617 m after the 0.875 model scale and 0.85 desk-node scale |
+| `rear_door.glb` | 5,468,192 bytes (5.21 MiB) | Optimized wooden rear door; split at runtime so the casing remains fixed and the leaf/handle follow the original hinge animation |
+| `wall_clock.glb` | 5,887,560 bytes (5.62 MiB) | Optimized vintage wall clock; shell and three pointer meshes are separated at runtime so ticking and chapter-event animations remain active |
+| `wardrobe_optimized.glb` | 4,139,456 bytes (3.95 MiB) | Optimized wardrobe visual; proportionally fitted inside the existing wardrobe envelope while preserving the solid collider and interaction area |
+| `window_curtains_optimized.glb` | 4,319,996 bytes (4.12 MiB) | Complete wooden window plus paired curtain visual; fitted to the existing window-frame envelope while retaining the transparent glass, distant night view and interaction area |
 
 ## Compatibility notes
 
@@ -17,4 +21,11 @@ All four furniture GLBs listed below are committed in this directory and load as
 - The computer GLB's source bounds are offset toward +Z relative to its origin. The runtime applies a `-0.065` desk-local Z alignment so the assembly is centered on the tabletop depth.
 - The dimensions above are calculated from the GLB position accessor bounds. The measured depth is approximately 0.617 m, slightly greater than the documented 0.61 m tabletop depth; verify the imported tabletop edge clearance in the rendered scene before treating the fit as visually confirmed.
 - Missing or invalid optional GLBs leave the original procedural visuals visible.
+- The rear door GLB is fitted to the existing 1.28 x 2.58 m frame. Its fixed casing and moving leaf are separated from the single source mesh; the original DoorBody and CollisionShape3D nodes remain, with the box extents and offset refitted to the imported leaf bounds. DoorInteraction stays in its original position.
+- The wall-clock GLB is centred on the existing WallClock node. Its three source pointers are separated from the dial mesh and attached to the original HourHandPivot, MinuteHandPivot and SecondHandPivot nodes, preserving the existing story animation and ticking logic.
+- The optimized wardrobe GLB is fitted per axis inside the existing 1.65 x 2.65 x 0.72 m visual envelope so its double doors and upper drawers fill the available wardrobe width and height without exceeding the original collider. The old procedural wardrobe meshes are hidden only after a valid model is attached; the original Wardrobe StaticBody3D, BoxShape3D collider and WardrobeInteraction Area3D/group remain unchanged. The layout smoke test verifies that the imported visual occupies at least 90% of each collider dimension.
+- The optimized window-and-curtain GLB contains the wooden frame, crossbars, rod, tie-backs and both cloth panels. It is fitted per axis to the existing 2.62 x 1.87 x 0.18 m outer-frame envelope (the source model has a different aspect ratio from the room window). Legacy frame/trim/curtain hardware is hidden to prevent double geometry; the original transparent glass, distant night scenery, WindowInteraction Area3D and group remain active.
+- CircleCI and the public GitHub Actions workflow both run `imported_wardrobe_curtains_smoke.gd` after Godot imports the project. The dedicated test checks imported geometry, UVs/materials, legacy-mesh visibility and the original wardrobe/window interaction colliders.
+- CircleCI and the public GitHub Actions workflow also run `bedroom_layout_smoke.gd`. It measures transformed world-space collision bounds and guards the wardrobe/right-wall, bed/nightstand, desk/chair, bookshelf/desk and bed/rug clearances against accidental layout regressions.
+- The runtime separates the clock's three hands including their back-facing caps, so the original pointer silhouettes are not left behind on the static dial. The current triangle partition is 80,739 clock-shell triangles plus 784 hour-hand, 1,291 minute-hand and 662 second-hand triangles (83,476 total). Split meshes compact their vertex/UV buffers instead of duplicating the full source mesh for every part.
 - These files are visual-only replacements; no imported model is allowed to silently replace or remove gameplay collision and interaction nodes.

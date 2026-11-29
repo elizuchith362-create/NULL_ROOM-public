@@ -2,7 +2,7 @@ extends Node3D
 
 signal computer_requested
 
-@export var interaction_distance: float = 4.8
+@export var interaction_distance: float = 3.8
 @export var door_open_angle: float = -92.0
 @export var walk_speed: float = 3.2
 @export var mouse_sensitivity: float = 0.0025
@@ -38,6 +38,23 @@ const COMPUTER_SET_SCALE := Vector3(0.875, 0.875, 0.875)
 const COMPUTER_SET_TABLETOP_Y: float = 0.89
 # The GLB bounds are offset toward +Z; this centers the assembly on the tabletop depth.
 const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
+
+const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
+const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"
+const WARDROBE_MODEL_PATH: String = "res://assets/furniture/wardrobe_optimized.glb"
+const WINDOW_CURTAINS_MODEL_PATH: String = "res://assets/furniture/window_curtains_optimized.glb"
+const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"
+const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
+# The optimized door is centred at X=0 with its base at Y=0. These dimensions
+# match the existing 1.28 x 2.58 m frame while leaving the hinge at local X=0.
+const REAR_DOOR_MODEL_SCALE := Vector3(2.46, 2.386, 1.40)
+const REAR_DOOR_FRAME_CENTER_X: float = 0.525
+const REAR_DOOR_FRAME_CENTER_Y: float = -1.29
+const WALL_CLOCK_CENTER_Y: float = 0.575
+const WALL_CLOCK_DEPTH_SCALE: float = 0.60
+var clock_hour_base_degrees: float = 25.0
+var clock_minute_base_degrees: float = -60.0
+var clock_second_base_degrees: float = 0.0
 
 var door_is_open := false
 var bedside_lamp_is_on := true
@@ -77,13 +94,18 @@ var pre_computer_seat_head_position := Vector3.ZERO
 var pre_computer_seat_pitch := 0.0
 var joystick_touch_index := -1
 var look_touch_index := -1
+var look_last_position := Vector2.ZERO
+var mobile_touch_roles: Dictionary = {}
 var mobile_controls_active := false
+var interface_theme: Theme
 var joystick_base: Panel
 var joystick_knob: Panel
 var interaction_button: Button
 const JOYSTICK_RADIUS: float = 58.0
-const INTERACTION_AIM_DISTANCE: float = 6.0
+const INTERACTION_AIM_DISTANCE: float = 4.1
 const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
+const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
+const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
@@ -179,7 +201,7 @@ func _setup_imported_nightstand_visual() -> void:
 		var area_shape := nightstand_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 		if area_shape != null and area_shape.shape is BoxShape3D:
 			var resized_area_shape := (area_shape.shape as BoxShape3D).duplicate() as BoxShape3D
-			resized_area_shape.size = Vector3(1.05, 0.80, 1.2)
+			resized_area_shape.size = Vector3(0.95, 0.75, 0.85)
 			area_shape.shape = resized_area_shape
 
 	# Raise the bedside lamp and book to the new tabletop height (about 0.58 m).
@@ -243,6 +265,272 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).visible = false
 	desk.add_child(imported_set)
+
+
+# Collect the imported mesh bounds in the GLB scene-root coordinate space.
+# This lets optional furniture assets fit the existing visual footprint without
+# hard-coding a source-export scale that may change when the model is re-exported.
+func _get_imported_scene_bounds(root: Node3D) -> AABB:
+	var mesh_nodes: Array[Node] = []
+	if root is MeshInstance3D:
+		mesh_nodes.append(root)
+	mesh_nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
+
+	var has_bounds := false
+	var combined_bounds := AABB()
+	for candidate in mesh_nodes:
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var local_bounds := mesh_instance.get_aabb()
+		if local_bounds.size.length_squared() <= 0.000001:
+			continue
+
+		var transform_chain: Array[Node3D] = []
+		var cursor: Node3D = mesh_instance
+		while cursor != null:
+			transform_chain.push_front(cursor)
+			if cursor == root:
+				break
+			cursor = cursor.get_parent() as Node3D
+		if transform_chain.is_empty() or transform_chain[0] != root:
+			continue
+
+		var root_relative_transform := Transform3D.IDENTITY
+		for part in transform_chain:
+			root_relative_transform = root_relative_transform * part.transform
+		for corner_index in range(8):
+			var point := root_relative_transform * local_bounds.get_endpoint(corner_index)
+			if not has_bounds:
+				combined_bounds = AABB(point, Vector3.ZERO)
+				has_bounds = true
+			else:
+				combined_bounds = combined_bounds.expand(point)
+
+	return combined_bounds if has_bounds else AABB()
+
+
+# Fit an imported model inside its measured furniture envelope. Proportional
+# uniform scaling is the default; a specifically measured asset may request
+# per-axis fitting when its source aspect ratio does not match its host opening.
+# The imported root's native orientation/materials remain untouched.
+func _attach_fitted_imported_scene(
+	parent: Node3D,
+	imported_root: Node3D,
+	target_size: Vector3,
+	wrapper_name: String,
+	preserve_proportions: bool = true
+) -> Node3D:
+	var source_bounds := _get_imported_scene_bounds(imported_root)
+	if (
+		source_bounds.size.x <= 0.001
+		or source_bounds.size.y <= 0.001
+		or target_size.x <= 0.001
+		or target_size.y <= 0.001
+		or target_size.z <= 0.001
+	):
+		return null
+
+	var fit_x := target_size.x / source_bounds.size.x
+	var fit_y := target_size.y / source_bounds.size.y
+	var fit_z := INF
+	if source_bounds.size.z > 0.001:
+		fit_z = target_size.z / source_bounds.size.z
+	var uniform_scale := minf(fit_x, minf(fit_y, fit_z))
+	if uniform_scale <= 0.000001:
+		return null
+
+	var fitted_scale := Vector3.ONE * uniform_scale
+	if not preserve_proportions:
+		var axis_fit_z := target_size.z / source_bounds.size.z if source_bounds.size.z > 0.001 else uniform_scale
+		fitted_scale = Vector3(fit_x, fit_y, axis_fit_z)
+	if fitted_scale.x <= 0.000001 or fitted_scale.y <= 0.000001 or fitted_scale.z <= 0.000001:
+		return null
+
+	var source_center := source_bounds.position + source_bounds.size * 0.5
+	var fit_wrapper := Node3D.new()
+	fit_wrapper.name = wrapper_name
+	fit_wrapper.scale = fitted_scale
+	fit_wrapper.position = -source_center * fitted_scale
+	parent.add_child(fit_wrapper)
+	fit_wrapper.add_child(imported_root)
+
+	print("%s source bounds=%s, fitted scale=%s, target envelope=%s, preserve proportions=%s" % [
+		wrapper_name,
+		str(source_bounds.size),
+		str(fitted_scale),
+		str(target_size),
+		str(preserve_proportions)
+	])
+	return fit_wrapper
+
+
+func _set_mesh_visibility_recursive_except(node: Node, is_visible: bool, preserved_subtree: Node) -> void:
+	if node == preserved_subtree:
+		return
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).visible = is_visible
+	for child in node.get_children():
+		_set_mesh_visibility_recursive_except(child, is_visible, preserved_subtree)
+
+
+func _set_mesh_visibility_recursive_except_many(node: Node, is_visible: bool, preserved_subtrees: Array) -> void:
+	if preserved_subtrees.has(node):
+		return
+	if node is MeshInstance3D:
+		(node as MeshInstance3D).visible = is_visible
+	for child in node.get_children():
+		_set_mesh_visibility_recursive_except_many(child, is_visible, preserved_subtrees)
+
+
+func _setup_imported_full_length_mirror_visual() -> void:
+	# Replace only the old placeholder visuals. Keep FullLengthMirror's transform,
+	# the interaction Area3D, and the room reflection probe intact.
+	if not ResourceLoader.exists(FULL_LENGTH_MIRROR_MODEL_PATH):
+		return
+	var mirror_root := get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	var legacy_frame := get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
+	var legacy_glass := get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
+	if mirror_root == null or legacy_frame == null or legacy_glass == null:
+		push_warning("Optimized mirror exists, but the original mirror/frame/glass nodes are missing.")
+		return
+	var mirror_scene := load(FULL_LENGTH_MIRROR_MODEL_PATH) as PackedScene
+	if mirror_scene == null:
+		push_warning("Optimized full-length mirror could not be loaded; keeping the procedural mirror.")
+		return
+	var imported_mirror := mirror_scene.instantiate() as Node3D
+	if imported_mirror == null:
+		push_warning("Optimized full-length mirror has no Node3D root; keeping the procedural mirror.")
+		return
+	var ornate_frame := imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
+	var mirror_surface := imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
+	if ornate_frame == null or ornate_frame.mesh == null or mirror_surface == null or mirror_surface.mesh == null:
+		imported_mirror.free()
+		push_warning("Optimized mirror must contain separate OrnateFrame and MirrorGlassSurface meshes.")
+		return
+	var source_bounds := _get_imported_scene_bounds(imported_mirror)
+	if source_bounds.size.y <= 0.1 or source_bounds.size.x <= 0.1:
+		imported_mirror.free()
+		push_warning("Optimized mirror has invalid mesh bounds; keeping the procedural mirror.")
+		return
+	var source_mirror_material := legacy_glass.material_override as StandardMaterial3D
+	if source_mirror_material == null:
+		imported_mirror.free()
+		push_warning("Original mirror surface material is missing; keeping the procedural mirror.")
+		return
+	var fitted_mirror_material := source_mirror_material.duplicate() as StandardMaterial3D
+	if fitted_mirror_material == null:
+		imported_mirror.free()
+		push_warning("Mirror surface material could not be duplicated; keeping the procedural mirror.")
+		return
+
+	# Fit by height without stretching the ornate frame. Center the source bounds
+	# while preserving its local +Z mirror-facing direction.
+	var uniform_scale := FULL_LENGTH_MIRROR_TARGET_HEIGHT / source_bounds.size.y
+	var source_center := source_bounds.position + source_bounds.size * 0.5
+	var fit_wrapper := Node3D.new()
+	fit_wrapper.name = "OptimizedMirrorFit"
+	fit_wrapper.scale = Vector3.ONE * uniform_scale
+	fit_wrapper.position = -source_center * uniform_scale
+	imported_mirror.name = "OptimizedFullLengthMirrorModel"
+	mirror_root.add_child(fit_wrapper)
+	fit_wrapper.add_child(imported_mirror)
+
+	# The imported pane is a standalone, front-facing surface. Its +Z normal
+	# points into the room after FullLengthMirror's existing -90 degree Y rotation.
+	mirror_surface.material_override = fitted_mirror_material
+	mirror_surface.layers = 2
+	mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	legacy_frame.visible = false
+	legacy_glass.visible = false
+
+	print("Optimized full-length mirror loaded: source bounds=%s, uniform scale=%.4f, frame triangles=%d, mirror triangles=%d" % [
+		str(source_bounds.size),
+		uniform_scale,
+		ornate_frame.mesh.get_faces().size() / 3,
+		mirror_surface.mesh.get_faces().size() / 3
+	])
+
+
+func _setup_imported_wardrobe_visual() -> void:
+	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
+		return
+	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
+	var wardrobe_area := get_node_or_null("BedroomFurniture/WardrobeInteraction") as Area3D
+	if wardrobe == null or wardrobe_area == null:
+		push_warning("Optimized wardrobe model exists, but the original wardrobe/collision interaction nodes are missing.")
+		return
+	var wardrobe_scene := load(WARDROBE_MODEL_PATH) as PackedScene
+	if wardrobe_scene == null:
+		push_warning("Optimized wardrobe model could not be loaded; keeping the procedural wardrobe.")
+		return
+	var imported_wardrobe := wardrobe_scene.instantiate() as Node3D
+	if imported_wardrobe == null:
+		push_warning("Optimized wardrobe scene has no Node3D root; keeping the procedural wardrobe.")
+		return
+	imported_wardrobe.name = "WardrobeOptimizedSource"
+
+	var fitted_wardrobe := _attach_fitted_imported_scene(
+		wardrobe,
+		imported_wardrobe,
+		Vector3(1.65, 2.65, 0.72),
+		"OptimizedWardrobeModel",
+		false
+	)
+	if fitted_wardrobe == null:
+		imported_wardrobe.free()
+		push_warning("Optimized wardrobe has no valid mesh bounds; keeping the procedural wardrobe.")
+		return
+
+	# Only visual meshes are hidden. The wardrobe StaticBody3D, solid collider,
+	# WardrobeInteraction Area3D and ray-pick group remain unchanged.
+	_set_mesh_visibility_recursive_except(wardrobe, false, fitted_wardrobe)
+
+
+func _setup_imported_curtains_visual() -> void:
+	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
+		return
+	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
+	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
+	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	if curtains == null or window_root == null or window_area == null:
+		push_warning("Optimized window assembly exists, but the original window/curtain/interaction nodes are missing.")
+		return
+	var window_glass := window_root.get_node_or_null("Glass") as MeshInstance3D
+	var night_view := window_root.get_node_or_null("DistantNightView") as Node3D
+	if window_glass == null or night_view == null:
+		push_warning("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
+		return
+
+	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
+	if curtains_scene == null:
+		push_warning("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
+		return
+	var imported_curtains := curtains_scene.instantiate() as Node3D
+	if imported_curtains == null:
+		push_warning("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
+		return
+	imported_curtains.name = "WindowCurtainsOptimizedSource"
+
+	# This GLB contains the wooden window frame as well as both curtain panels.
+	# Fit its complete bounds to the existing frame envelope; the original glass
+	# and distant night view stay behind the imported open panes.
+	var fitted_curtains := _attach_fitted_imported_scene(
+		curtains,
+		imported_curtains,
+		Vector3(2.62, 1.87, 0.18),
+		"OptimizedWindowCurtainsModel",
+		false
+	)
+	if fitted_curtains == null:
+		imported_curtains.free()
+		push_warning("Optimized window assembly has no valid mesh bounds; keeping the procedural window and curtains.")
+		return
+
+	# The imported GLB replaces the old curtain rod/tie-backs/cloth and the old
+	# window frame/mullions/sill. Preserve only the glass and night scenery behind it.
+	_set_mesh_visibility_recursive_except(curtains, false, fitted_curtains)
+	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
 
 
 func _setup_legacy_computer_screen() -> void:
@@ -528,6 +816,652 @@ func _setup_imported_computer_set_visual() -> void:
 	if not _setup_imported_computer_screen_surface(computer_set) and legacy_monitor != null:
 		legacy_monitor.visible = true
 
+
+func _find_imported_array_mesh(root: Node3D) -> MeshInstance3D:
+	if root is MeshInstance3D and (root as MeshInstance3D).mesh is ArrayMesh:
+		return root as MeshInstance3D
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh is ArrayMesh:
+			return mesh_instance
+	return null
+
+
+func _clock_hand_direction(hand_name: String) -> Vector2:
+	# Principal axes measured from the optimized pointer geometry; this keeps
+	# the separated hands exactly aligned with their baked, textured positions.
+	match hand_name:
+		"clock_hour":
+			return Vector2(-0.81649591, 0.57735121).normalized()
+		"clock_minute":
+			return Vector2(0.85303149, 0.52185944).normalized()
+		"clock_second":
+			return Vector2(-0.58898266, -0.80814567).normalized()
+	return Vector2.ZERO
+
+
+func _clock_hand_length(hand_name: String) -> float:
+	match hand_name:
+		"clock_hour":
+			return 0.244
+		"clock_minute":
+			return 0.463
+		"clock_second":
+			return 0.272
+	return 0.0
+
+
+func _clock_hand_width(hand_name: String) -> float:
+	match hand_name:
+		"clock_hour":
+			return 0.050
+		"clock_minute":
+			return 0.045
+		"clock_second":
+			return 0.025
+	return 0.0
+
+
+func _clock_hand_rest_angle(hand_name: String) -> float:
+	var direction := _clock_hand_direction(hand_name)
+	# Normalize the equivalent signed atan2 result into [0, 360) so every
+	# imported hand uses the same positive-degree representation.
+	return fposmod(rad_to_deg(atan2(-direction.x, direction.y)), 360.0)
+
+
+func _classify_clock_hand_triangle(center: Vector3, face_normal: Vector3) -> String:
+	# The imported clock is one mesh. Select the raised front/side faces and
+	# the downward-facing back caps of each hand, but leave the dial surface.
+	var is_front_or_side := center.z > 0.065
+	# Godot's imported GLB ArrayMesh has the cap winding reversed relative to
+	# the raw glTF triangle order. The back caps therefore face +Z at runtime.
+	# Use the actual imported triangle winding, including valid very small caps.
+	var is_hand_backface := center.z > 0.055 and face_normal.z > 0.0
+	if not is_front_or_side and not is_hand_backface:
+		return ""
+	var relative := Vector2(center.x, center.y - WALL_CLOCK_CENTER_Y)
+	for hand_name in ["clock_hour", "clock_minute", "clock_second"]:
+		var direction := _clock_hand_direction(hand_name)
+		var along := relative.dot(direction)
+		var across := absf(relative.x * direction.y - relative.y * direction.x)
+		if along > 0.035 and along < _clock_hand_length(hand_name) + 0.035 and across < _clock_hand_width(hand_name):
+			return hand_name
+	return ""
+
+
+func _compact_imported_vertex_array(source_array: Variant, used_vertices: PackedInt32Array, source_vertex_count: int) -> Variant:
+	# Compact per-vertex attributes as well as POSITION. Without this, each
+	# split mesh would retain a duplicate of the whole source vertex/UV buffers.
+	if source_vertex_count <= 0:
+		return source_array
+	match typeof(source_array):
+		TYPE_PACKED_VECTOR2_ARRAY:
+			var source_vector2: PackedVector2Array = source_array
+			if source_vector2.size() != source_vertex_count:
+				return source_array
+			var compact_vector2 := PackedVector2Array()
+			compact_vector2.resize(used_vertices.size())
+			for i in range(used_vertices.size()):
+				compact_vector2[i] = source_vector2[used_vertices[i]]
+			return compact_vector2
+		TYPE_PACKED_VECTOR3_ARRAY:
+			var source_vector3: PackedVector3Array = source_array
+			if source_vector3.size() != source_vertex_count:
+				return source_array
+			var compact_vector3 := PackedVector3Array()
+			compact_vector3.resize(used_vertices.size())
+			for i in range(used_vertices.size()):
+				compact_vector3[i] = source_vector3[used_vertices[i]]
+			return compact_vector3
+		TYPE_PACKED_FLOAT32_ARRAY:
+			var source_floats: PackedFloat32Array = source_array
+			if source_floats.size() % source_vertex_count != 0:
+				return source_array
+			var float_stride := int(source_floats.size() / source_vertex_count)
+			if float_stride <= 0:
+				return source_array
+			var compact_floats := PackedFloat32Array()
+			compact_floats.resize(used_vertices.size() * float_stride)
+			for i in range(used_vertices.size()):
+				var source_offset := used_vertices[i] * float_stride
+				var target_offset := i * float_stride
+				for component in range(float_stride):
+					compact_floats[target_offset + component] = source_floats[source_offset + component]
+			return compact_floats
+		TYPE_PACKED_INT32_ARRAY:
+			var source_ints: PackedInt32Array = source_array
+			if source_ints.size() % source_vertex_count != 0:
+				return source_array
+			var int_stride := int(source_ints.size() / source_vertex_count)
+			if int_stride <= 0:
+				return source_array
+			var compact_ints := PackedInt32Array()
+			compact_ints.resize(used_vertices.size() * int_stride)
+			for i in range(used_vertices.size()):
+				var source_offset := used_vertices[i] * int_stride
+				var target_offset := i * int_stride
+				for component in range(int_stride):
+					compact_ints[target_offset + component] = source_ints[source_offset + component]
+			return compact_ints
+		TYPE_PACKED_COLOR_ARRAY:
+			var source_colors: PackedColorArray = source_array
+			if source_colors.size() != source_vertex_count:
+				return source_array
+			var compact_colors := PackedColorArray()
+			compact_colors.resize(used_vertices.size())
+			for i in range(used_vertices.size()):
+				compact_colors[i] = source_colors[used_vertices[i]]
+			return compact_colors
+	return source_array
+
+func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, partition: String) -> ArrayMesh:
+	var output_mesh := ArrayMesh.new()
+	var hand_rest_angle := _clock_hand_rest_angle(partition) if partition.begins_with("clock_") and partition != "clock_body" else 0.0
+	var inverse_hand_basis := Basis(Vector3.UP, deg_to_rad(-hand_rest_angle))
+	for surface_index in range(source_mesh.get_surface_count()):
+		if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var source_arrays: Array = source_mesh.surface_get_arrays(surface_index)
+		if source_arrays.size() <= Mesh.ARRAY_INDEX or typeof(source_arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
+			continue
+		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+		if source_vertices.is_empty():
+			continue
+		var source_indices := PackedInt32Array()
+		if typeof(source_arrays[Mesh.ARRAY_INDEX]) == TYPE_PACKED_INT32_ARRAY:
+			source_indices = source_arrays[Mesh.ARRAY_INDEX]
+		var index_count := source_indices.size() if not source_indices.is_empty() else source_vertices.size()
+		if index_count < 3 or index_count % 3 != 0:
+			continue
+
+		var kept_indices := PackedInt32Array()
+		for triangle_start in range(0, index_count, 3):
+			var index_a: int = source_indices[triangle_start] if not source_indices.is_empty() else triangle_start
+			var index_b: int = source_indices[triangle_start + 1] if not source_indices.is_empty() else triangle_start + 1
+			var index_c: int = source_indices[triangle_start + 2] if not source_indices.is_empty() else triangle_start + 2
+			if index_a < 0 or index_b < 0 or index_c < 0 or index_a >= source_vertices.size() or index_b >= source_vertices.size() or index_c >= source_vertices.size():
+				continue
+			var vertex_a := source_vertices[index_a]
+			var vertex_b := source_vertices[index_b]
+			var vertex_c := source_vertices[index_c]
+			var triangle_center := (vertex_a + vertex_b + vertex_c) / 3.0
+			var selected := false
+			if model_kind == "door":
+				var is_leaf := absf(triangle_center.x) < 0.195 and triangle_center.y > 0.06 and triangle_center.y < 1.03
+				selected = is_leaf if partition == "door_leaf" else not is_leaf
+			elif model_kind == "clock":
+				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
+				# Preserve the winding of very small bevel triangles too. A fixed
+				# 1e-12 area-squared cutoff erased a valid minute-hand cap face.
+				var face_normal := face_cross.normalized() if face_cross.length_squared() > 0.0 else Vector3.ZERO
+				var detected_hand := _classify_clock_hand_triangle(triangle_center, face_normal)
+				selected = detected_hand == partition if partition != "clock_body" else detected_hand.is_empty()
+			if selected:
+				kept_indices.append(index_a)
+				kept_indices.append(index_b)
+				kept_indices.append(index_c)
+		if kept_indices.is_empty():
+			continue
+
+		# Re-index only vertices referenced by this partition. This avoids four
+		# copies of the clock's full 76k-vertex source buffer.
+		var source_to_compact: Dictionary = {}
+		var used_vertices := PackedInt32Array()
+		var compact_indices := PackedInt32Array()
+		for source_index in kept_indices:
+			var compact_index: int
+			if source_to_compact.has(source_index):
+				compact_index = int(source_to_compact[source_index])
+			else:
+				compact_index = used_vertices.size()
+				source_to_compact[source_index] = compact_index
+				used_vertices.append(source_index)
+			compact_indices.append(compact_index)
+
+		var transformed_arrays: Array = source_arrays.duplicate()
+		for array_index in range(transformed_arrays.size()):
+			if array_index == Mesh.ARRAY_INDEX:
+				continue
+			transformed_arrays[array_index] = _compact_imported_vertex_array(source_arrays[array_index], used_vertices, source_vertices.size())
+		transformed_arrays[Mesh.ARRAY_INDEX] = compact_indices
+
+		var transformed_vertices := PackedVector3Array()
+		transformed_vertices.resize(used_vertices.size())
+		for compact_vertex_index in range(used_vertices.size()):
+			var source_vertex := source_vertices[used_vertices[compact_vertex_index]]
+			var transformed_vertex: Vector3
+			if model_kind == "door":
+				transformed_vertex = Vector3(
+					source_vertex.x * REAR_DOOR_MODEL_SCALE.x + REAR_DOOR_FRAME_CENTER_X,
+					source_vertex.y * REAR_DOOR_MODEL_SCALE.y + REAR_DOOR_FRAME_CENTER_Y,
+					source_vertex.z * REAR_DOOR_MODEL_SCALE.z
+				)
+			else:
+				transformed_vertex = Vector3(
+					source_vertex.x,
+					source_vertex.z * WALL_CLOCK_DEPTH_SCALE,
+					-(source_vertex.y - WALL_CLOCK_CENTER_Y)
+				)
+				if partition != "clock_body":
+					transformed_vertex = inverse_hand_basis * transformed_vertex
+			transformed_vertices[compact_vertex_index] = transformed_vertex
+		transformed_arrays[Mesh.ARRAY_VERTEX] = transformed_vertices
+
+		if transformed_arrays.size() > Mesh.ARRAY_NORMAL and typeof(transformed_arrays[Mesh.ARRAY_NORMAL]) == TYPE_PACKED_VECTOR3_ARRAY:
+			var source_normals: PackedVector3Array = transformed_arrays[Mesh.ARRAY_NORMAL]
+			if source_normals.size() == used_vertices.size():
+				var transformed_normals := PackedVector3Array()
+				transformed_normals.resize(source_normals.size())
+				for normal_index in range(source_normals.size()):
+					var source_normal := source_normals[normal_index]
+					var transformed_normal: Vector3
+					if model_kind == "door":
+						transformed_normal = Vector3(
+							source_normal.x / REAR_DOOR_MODEL_SCALE.x,
+							source_normal.y / REAR_DOOR_MODEL_SCALE.y,
+							source_normal.z / REAR_DOOR_MODEL_SCALE.z
+						).normalized()
+					else:
+						transformed_normal = Vector3(
+							source_normal.x,
+							source_normal.z / WALL_CLOCK_DEPTH_SCALE,
+							-source_normal.y
+						).normalized()
+						if partition != "clock_body":
+							transformed_normal = (inverse_hand_basis * transformed_normal).normalized()
+					transformed_normals[normal_index] = transformed_normal
+				transformed_arrays[Mesh.ARRAY_NORMAL] = transformed_normals
+
+		if transformed_arrays.size() > Mesh.ARRAY_TANGENT and typeof(transformed_arrays[Mesh.ARRAY_TANGENT]) == TYPE_PACKED_FLOAT32_ARRAY:
+			var source_tangents: PackedFloat32Array = transformed_arrays[Mesh.ARRAY_TANGENT]
+			if source_tangents.size() == used_vertices.size() * 4:
+				var transformed_tangents := PackedFloat32Array()
+				transformed_tangents.resize(source_tangents.size())
+				for tangent_index in range(used_vertices.size()):
+					var tangent_offset := tangent_index * 4
+					var source_tangent := Vector3(source_tangents[tangent_offset], source_tangents[tangent_offset + 1], source_tangents[tangent_offset + 2])
+					var transformed_tangent: Vector3
+					if model_kind == "door":
+						transformed_tangent = Vector3(
+							source_tangent.x * REAR_DOOR_MODEL_SCALE.x,
+							source_tangent.y * REAR_DOOR_MODEL_SCALE.y,
+							source_tangent.z * REAR_DOOR_MODEL_SCALE.z
+						).normalized()
+					else:
+						transformed_tangent = Vector3(source_tangent.x, source_tangent.z * WALL_CLOCK_DEPTH_SCALE, -source_tangent.y).normalized()
+						if partition != "clock_body":
+							transformed_tangent = (inverse_hand_basis * transformed_tangent).normalized()
+					transformed_tangents[tangent_offset] = transformed_tangent.x
+					transformed_tangents[tangent_offset + 1] = transformed_tangent.y
+					transformed_tangents[tangent_offset + 2] = transformed_tangent.z
+					transformed_tangents[tangent_offset + 3] = source_tangents[tangent_offset + 3]
+				transformed_arrays[Mesh.ARRAY_TANGENT] = transformed_tangents
+
+		var normals_are_valid := false
+		if transformed_arrays.size() > Mesh.ARRAY_NORMAL and typeof(transformed_arrays[Mesh.ARRAY_NORMAL]) == TYPE_PACKED_VECTOR3_ARRAY:
+			var final_normals: PackedVector3Array = transformed_arrays[Mesh.ARRAY_NORMAL]
+			normals_are_valid = final_normals.size() == transformed_vertices.size()
+		if not normals_are_valid:
+			transformed_arrays[Mesh.ARRAY_NORMAL] = _generate_partition_smooth_normals(transformed_vertices, compact_indices)
+
+		var output_surface_index := output_mesh.get_surface_count()
+		output_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, transformed_arrays)
+		var surface_material := source_mesh.surface_get_material(surface_index)
+		if output_mesh.get_surface_count() > output_surface_index and surface_material != null:
+			output_mesh.surface_set_material(output_surface_index, surface_material)
+	if output_mesh.get_surface_count() > 0:
+		output_mesh.regen_normal_maps()
+	return output_mesh
+
+func _setup_imported_rear_door_visual() -> void:
+	if not ResourceLoader.exists(REAR_DOOR_MODEL_PATH):
+		return
+	var door_root := get_node_or_null("BedroomFurniture/RearDoor") as Node3D
+	var hinge := get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D
+	if door_root == null or hinge == null:
+		push_warning("Rear door GLB exists, but the original door hinge hierarchy is missing.")
+		return
+	var packed_scene := load(REAR_DOOR_MODEL_PATH) as PackedScene
+	if packed_scene == null:
+		push_warning("Rear door GLB could not be loaded; keeping the original door visuals.")
+		return
+	var imported_root := packed_scene.instantiate() as Node3D
+	if imported_root == null:
+		push_warning("Rear door GLB has no Node3D root; keeping the original door visuals.")
+		return
+	var source_instance := _find_imported_array_mesh(imported_root)
+	if source_instance == null:
+		imported_root.free()
+		push_warning("Rear door GLB has no ArrayMesh; keeping the original door visuals.")
+		return
+	var source_mesh := source_instance.mesh as ArrayMesh
+	var frame_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_frame")
+	var leaf_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_leaf")
+	imported_root.free()
+	if frame_mesh.get_surface_count() == 0 or leaf_mesh.get_surface_count() == 0:
+		push_warning("Rear door mesh separation failed; keeping the original door visuals.")
+		return
+
+	var frame_visual := MeshInstance3D.new()
+	frame_visual.name = "ImportedRearDoorFrame"
+	frame_visual.mesh = frame_mesh
+	door_root.add_child(frame_visual)
+	var leaf_visual := MeshInstance3D.new()
+	leaf_visual.name = "ImportedRearDoorLeaf"
+	leaf_visual.mesh = leaf_mesh
+	hinge.add_child(leaf_visual)
+
+	# The old collider was centred 9 cm in front of the imported leaf. Preserve
+	# the original body/shape nodes, but refit the box to the GLB leaf thickness.
+	var door_collision := door_root.get_node_or_null("Hinge/DoorBody/CollisionShape3D") as CollisionShape3D
+	if door_collision != null and door_collision.shape is BoxShape3D:
+		var fitted_collision := (door_collision.shape as BoxShape3D).duplicate() as BoxShape3D
+		fitted_collision.size = Vector3(1.05, 2.40, 0.16)
+		door_collision.shape = fitted_collision
+		door_collision.position = Vector3(0.525, -0.0227, 0.005)
+
+	# Only replace visible geometry. The DoorBody collider and DoorInteraction
+	# Area3D remain active under the original hinge/interaction hierarchy.
+	for node_path in ["Frame", "Hinge/Panel", "Hinge/Handle"]:
+		var legacy_visual := door_root.get_node_or_null(node_path) as MeshInstance3D
+		if legacy_visual != null:
+			legacy_visual.visible = false
+
+
+func _generate_partition_smooth_normals(vertices: PackedVector3Array, indices: PackedInt32Array) -> PackedVector3Array:
+	var normals := PackedVector3Array()
+	normals.resize(vertices.size())
+	for triangle_start in range(0, indices.size(), 3):
+		var index_a := indices[triangle_start]
+		var index_b := indices[triangle_start + 1]
+		var index_c := indices[triangle_start + 2]
+		var face_normal := (vertices[index_b] - vertices[index_a]).cross(vertices[index_c] - vertices[index_a])
+		if face_normal.length_squared() <= 1.0e-20:
+			continue
+		normals[index_a] = normals[index_a] + face_normal
+		normals[index_b] = normals[index_b] + face_normal
+		normals[index_c] = normals[index_c] + face_normal
+	for vertex_index in range(normals.size()):
+		if normals[vertex_index].length_squared() > 1.0e-20:
+			normals[vertex_index] = normals[vertex_index].normalized()
+		else:
+			normals[vertex_index] = Vector3.UP
+	return normals
+
+
+func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: Node3D) -> bool:
+	if not ResourceLoader.exists(WALL_CLOCK_MODEL_PATH):
+		return false
+	var packed_scene := load(WALL_CLOCK_MODEL_PATH) as PackedScene
+	if packed_scene == null:
+		push_warning("Wall clock GLB could not be loaded; keeping the procedural clock fallback.")
+		return false
+	var imported_root := packed_scene.instantiate() as Node3D
+	if imported_root == null:
+		push_warning("Wall clock GLB has no Node3D root; keeping the procedural clock fallback.")
+		return false
+	var source_instance := _find_imported_array_mesh(imported_root)
+	if source_instance == null:
+		imported_root.free()
+		push_warning("Wall clock GLB has no triangle ArrayMesh; keeping the procedural clock fallback.")
+		return false
+	var source_mesh := source_instance.mesh as ArrayMesh
+	var body_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_body")
+	var hour_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_hour")
+	var minute_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_minute")
+	var second_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_second")
+	var part_meshes: Array[ArrayMesh] = [body_mesh, hour_mesh, minute_mesh, second_mesh]
+	for part_mesh in part_meshes:
+		if part_mesh == null or part_mesh.get_surface_count() == 0:
+			imported_root.free()
+			push_warning("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
+			return false
+	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
+		imported_root.free()
+		push_warning("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
+		return false
+
+	# The source GLB retains its textured case, dial, engraved numerals and
+	# ornamentation. Only the three pointer corridors become separate meshes.
+	wall_clock.mesh = body_mesh
+	wall_clock.material_override = null
+	hands_root.position = Vector3.ZERO
+	clock_hour_hand.position = Vector3.ZERO
+	clock_minute_hand.position = Vector3.ZERO
+	clock_second_hand.position = Vector3.ZERO
+
+	var pivot_nodes: Array[Node3D] = [clock_hour_hand, clock_minute_hand, clock_second_hand]
+	var pointer_meshes: Array[ArrayMesh] = [hour_mesh, minute_mesh, second_mesh]
+	var pointer_names: Array[String] = ["ImportedHourHand", "ImportedMinuteHand", "ImportedSecondHand"]
+	for pointer_index in range(pivot_nodes.size()):
+		var legacy_pointer := pivot_nodes[pointer_index].get_node_or_null(pointer_names[pointer_index])
+		if legacy_pointer != null:
+			legacy_pointer.queue_free()
+		var pointer_visual := MeshInstance3D.new()
+		pointer_visual.name = pointer_names[pointer_index]
+		pointer_visual.mesh = pointer_meshes[pointer_index]
+		pivot_nodes[pointer_index].add_child(pointer_visual)
+
+	# The splitter rotates each pointer mesh back around its own hub, so these
+	# pivots preserve the established 11:10 display and remain independently animated.
+	clock_hour_base_degrees = 25.0
+	clock_minute_base_degrees = -60.0
+	clock_second_base_degrees = 0.0
+	clock_hour_hand.rotation_degrees = Vector3(0.0, clock_hour_base_degrees, 0.0)
+	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
+	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
+
+	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
+	if legacy_face != null:
+		legacy_face.visible = false
+	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
+		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
+		if legacy_hand != null:
+			legacy_hand.visible = false
+
+	var triangle_counts: Array[int] = []
+	for part_mesh in part_meshes:
+		triangle_counts.append(int(part_mesh.get_faces().size() / 3))
+	imported_root.free()
+	print("Textured wall clock loaded: body=%d triangles, hour=%d, minute=%d, second=%d" % [
+		triangle_counts[0], triangle_counts[1], triangle_counts[2], triangle_counts[3]
+	])
+	return true
+
+
+func _setup_wall_clock_visual() -> void:
+	var wall_clock := get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
+	if wall_clock == null:
+		return
+
+	var hands_root := get_node_or_null("BedroomFurniture/WallClock/ClockHands") as Node3D
+	if hands_root == null or clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
+		push_warning("Wall clock pivots are missing; keeping the original clock fallback.")
+		return
+	if _setup_imported_wall_clock_visual(wall_clock, hands_root):
+		return
+
+	# Fallback only: when the textured source model cannot be loaded or split,
+	# keep the scene's original procedural clock so interaction/story logic survives.
+	wall_clock.mesh = null
+	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
+	if legacy_face != null:
+		legacy_face.visible = false
+	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
+		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
+		if legacy_hand != null:
+			legacy_hand.visible = false
+
+	# Restrained warm fill keeps the ivory dial legible without brightening the wall.
+	var clock_accent_light := OmniLight3D.new()
+	clock_accent_light.name = "ClockAccentLight"
+	clock_accent_light.position = Vector3(0.0, 0.20, 0.0)
+	clock_accent_light.light_color = Color(1.0, 0.80, 0.62, 1.0)
+	clock_accent_light.light_energy = 0.38
+	clock_accent_light.omni_range = 1.35
+	clock_accent_light.shadow_enabled = false
+	wall_clock.add_child(clock_accent_light)
+
+	var casing_material := StandardMaterial3D.new()
+	casing_material.albedo_color = Color(0.025, 0.032, 0.040, 1.0)
+	casing_material.metallic = 0.48
+	casing_material.roughness = 0.34
+
+	var bezel_material := StandardMaterial3D.new()
+	bezel_material.albedo_color = Color(0.12, 0.14, 0.16, 1.0)
+	bezel_material.metallic = 0.58
+	bezel_material.roughness = 0.27
+
+	var dial_material := StandardMaterial3D.new()
+	dial_material.albedo_color = Color(0.91, 0.89, 0.82, 1.0)
+	dial_material.roughness = 0.82
+
+	var marker_material := StandardMaterial3D.new()
+	marker_material.albedo_color = Color(0.045, 0.052, 0.058, 1.0)
+	marker_material.roughness = 0.68
+
+	var hand_material := StandardMaterial3D.new()
+	hand_material.albedo_color = Color(0.025, 0.032, 0.040, 1.0)
+	hand_material.metallic = 0.24
+	hand_material.roughness = 0.38
+
+	var second_hand_material := StandardMaterial3D.new()
+	second_hand_material.albedo_color = Color(0.42, 0.095, 0.075, 1.0)
+	second_hand_material.metallic = 0.18
+	second_hand_material.roughness = 0.42
+
+	# CylinderMesh is aligned on local Y. The WallClock scene node rotates that
+	# axis toward the room, so the visible face remains flush with the back wall.
+	var casing_mesh := CylinderMesh.new()
+	casing_mesh.top_radius = 0.44
+	casing_mesh.bottom_radius = 0.44
+	casing_mesh.height = 0.072
+	casing_mesh.radial_segments = 96
+	var casing := MeshInstance3D.new()
+	casing.name = "ClockCasing"
+	casing.mesh = casing_mesh
+	casing.material_override = casing_material
+	wall_clock.add_child(casing)
+
+	var bezel_mesh := CylinderMesh.new()
+	bezel_mesh.top_radius = 0.418
+	bezel_mesh.bottom_radius = 0.418
+	bezel_mesh.height = 0.012
+	bezel_mesh.radial_segments = 96
+	var bezel := MeshInstance3D.new()
+	bezel.name = "ClockBezel"
+	bezel.mesh = bezel_mesh
+	bezel.position.y = 0.040
+	bezel.material_override = bezel_material
+	wall_clock.add_child(bezel)
+
+	var dial_mesh := CylinderMesh.new()
+	dial_mesh.top_radius = 0.397
+	dial_mesh.bottom_radius = 0.397
+	dial_mesh.height = 0.010
+	dial_mesh.radial_segments = 96
+	var dial := MeshInstance3D.new()
+	dial.name = "ClockDial"
+	dial.mesh = dial_mesh
+	dial.position.y = 0.050
+	dial.material_override = dial_material
+	wall_clock.add_child(dial)
+
+	var ticks_root := Node3D.new()
+	ticks_root.name = "ClockMinuteMarkers"
+	wall_clock.add_child(ticks_root)
+	for tick_index in range(60):
+		var is_hour_marker := tick_index % 5 == 0
+		var tick_length := 0.024 if is_hour_marker else 0.010
+		var tick_width := 0.009 if is_hour_marker else 0.004
+		var angle := TAU * float(tick_index) / 60.0
+		var tick_mesh := BoxMesh.new()
+		tick_mesh.size = Vector3(tick_width, 0.003, tick_length)
+		var tick := MeshInstance3D.new()
+		if is_hour_marker:
+			tick.name = "HourMark_%02d" % tick_index
+		else:
+			tick.name = "MinuteMark_%02d" % tick_index
+		tick.mesh = tick_mesh
+		tick.material_override = marker_material
+		tick.position = Vector3(sin(angle) * 0.365, 0.057, -cos(angle) * 0.365)
+		tick.rotation.y = angle
+		ticks_root.add_child(tick)
+
+	var numbers_root := Node3D.new()
+	numbers_root.name = "ClockNumbers"
+	wall_clock.add_child(numbers_root)
+	var clock_numbers_font := load(CJK_UI_FONT_PATH) as Font
+	for hour_index in range(12):
+		var angle := TAU * float(hour_index) / 12.0
+		var hour_number := 12 if hour_index == 0 else hour_index
+		var number_label := Label3D.new()
+		number_label.name = "HourNumber_%02d" % hour_number
+		number_label.text = str(hour_number)
+		number_label.font_size = 64
+		number_label.pixel_size = 0.0010
+		number_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+		number_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+		number_label.modulate = Color(0.045, 0.052, 0.058, 1.0)
+		number_label.rotation_degrees.x = -90.0
+		number_label.position = Vector3(sin(angle) * 0.313, 0.058, -cos(angle) * 0.313)
+		if clock_numbers_font != null:
+			number_label.font = clock_numbers_font
+		numbers_root.add_child(number_label)
+
+	# Reuse the existing pivots so the chapter-event and ticking tweens remain
+	# independent, but give each hand its own simple low-poly mesh.
+	hands_root.position = Vector3(0.0, 0.067, 0.0)
+	clock_hour_base_degrees = 25.0
+	clock_minute_base_degrees = -60.0
+	clock_second_base_degrees = 0.0
+	clock_hour_hand.position = Vector3.ZERO
+	clock_minute_hand.position = Vector3.ZERO
+	clock_second_hand.position = Vector3.ZERO
+	clock_hour_hand.rotation_degrees = Vector3(0.0, clock_hour_base_degrees, 0.0)
+	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
+	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
+
+	var hour_hand_mesh := BoxMesh.new()
+	hour_hand_mesh.size = Vector3(0.026, 0.008, 0.188)
+	var hour_hand := MeshInstance3D.new()
+	hour_hand.name = "ProceduralHourHand"
+	hour_hand.mesh = hour_hand_mesh
+	hour_hand.position = Vector3(0.0, 0.003, -0.094)
+	hour_hand.material_override = hand_material
+	clock_hour_hand.add_child(hour_hand)
+
+	var minute_hand_mesh := BoxMesh.new()
+	minute_hand_mesh.size = Vector3(0.015, 0.006, 0.278)
+	var minute_hand := MeshInstance3D.new()
+	minute_hand.name = "ProceduralMinuteHand"
+	minute_hand.mesh = minute_hand_mesh
+	minute_hand.position = Vector3(0.0, 0.008, -0.139)
+	minute_hand.material_override = hand_material
+	clock_minute_hand.add_child(minute_hand)
+
+	var second_hand_mesh := BoxMesh.new()
+	second_hand_mesh.size = Vector3(0.006, 0.004, 0.326)
+	var second_hand := MeshInstance3D.new()
+	second_hand.name = "ProceduralSecondHand"
+	second_hand.mesh = second_hand_mesh
+	second_hand.position = Vector3(0.0, 0.013, -0.163)
+	second_hand.material_override = second_hand_material
+	clock_second_hand.add_child(second_hand)
+
+	var hub_mesh := SphereMesh.new()
+	hub_mesh.radius = 0.022
+	hub_mesh.height = 0.022
+	hub_mesh.radial_segments = 20
+	hub_mesh.rings = 10
+	var hub := MeshInstance3D.new()
+	hub.name = "ClockCenterHub"
+	hub.mesh = hub_mesh
+	hub.position.y = 0.085
+	hub.material_override = bezel_material
+	wall_clock.add_child(hub)
+
+
 func _setup_imported_bedside_lamp_visual() -> void:
 	# Keep the procedural lamp if the optional GLB is missing or cannot be prepared.
 	if not ResourceLoader.exists(BEDSIDE_LAMP_MODEL_PATH):
@@ -583,13 +1517,184 @@ func _setup_imported_bedside_lamp_visual() -> void:
 	if lamp_light != null:
 		lamp_light.position = Vector3(-1.33, 0.96, -0.25)
 
+func _compute_visible_mesh_bounds_in_space(visual_roots: Array[Node3D], target_space: Node3D) -> AABB:
+	if target_space == null:
+		return AABB()
+	target_space.force_update_transform()
+	var found_mesh := false
+	var bounds := AABB()
+	for visual_root in visual_roots:
+		if visual_root == null or not is_instance_valid(visual_root):
+			continue
+		var mesh_nodes: Array[Node] = []
+		if visual_root is MeshInstance3D:
+			mesh_nodes.append(visual_root)
+		mesh_nodes.append_array(visual_root.find_children("*", "MeshInstance3D", true, false))
+		for candidate in mesh_nodes:
+			var mesh_instance := candidate as MeshInstance3D
+			if mesh_instance == null or mesh_instance.mesh == null or not mesh_instance.is_visible_in_tree():
+				continue
+			mesh_instance.force_update_transform()
+			var local_bounds := mesh_instance.get_aabb()
+			if local_bounds.size.length_squared() <= 0.000001:
+				continue
+			for corner_index in range(8):
+				var point := target_space.to_local(mesh_instance.to_global(local_bounds.get_endpoint(corner_index)))
+				if not found_mesh:
+					bounds = AABB(point, Vector3.ZERO)
+					found_mesh = true
+				else:
+					bounds = bounds.expand(point)
+	return bounds if found_mesh else AABB()
+
+
+func _apply_interaction_area_bounds(
+	area: Area3D,
+	raw_center: Vector3,
+	raw_size: Vector3,
+	padding: Vector3,
+	max_distance: float
+) -> bool:
+	if area == null:
+		return false
+	var collision := area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collision == null or not (collision.shape is BoxShape3D):
+		push_warning("Interaction area %s does not have a BoxShape3D." % area.name)
+		return false
+	var fitted_shape := (collision.shape as BoxShape3D).duplicate() as BoxShape3D
+	fitted_shape.size = Vector3(
+		maxf(0.12, raw_size.x + padding.x * 2.0),
+		maxf(0.12, raw_size.y + padding.y * 2.0),
+		maxf(0.12, raw_size.z + padding.z * 2.0)
+	)
+	collision.shape = fitted_shape
+	area.position = raw_center
+	area.rotation = Vector3.ZERO
+	area.scale = Vector3.ONE
+	collision.position = Vector3.ZERO
+	collision.rotation = Vector3.ZERO
+	collision.scale = Vector3.ONE
+	area.set_meta("interaction_visual_bounds_center", raw_center)
+	area.set_meta("interaction_visual_bounds_size", raw_size)
+	area.set_meta("interaction_padding", padding)
+	area.set_meta("max_interaction_distance", max_distance)
+	print("Interaction bounds %s: centre=%s size=%s padding=%s range=%.2f m" % [
+		area.name, str(raw_center), str(fitted_shape.size), str(padding), max_distance
+	])
+	return true
+
+
+func _fit_interaction_area_to_visuals(
+	area_path: String,
+	visual_paths: Array[String],
+	padding: Vector3,
+	max_distance: float
+) -> bool:
+	var area := get_node_or_null(area_path) as Area3D
+	if area == null:
+		push_warning("Interaction area is missing: " + area_path)
+		return false
+	var parent_space := area.get_parent() as Node3D
+	if parent_space == null:
+		push_warning("Interaction area parent is not Node3D: " + area_path)
+		return false
+	var visual_roots: Array[Node3D] = []
+	for visual_path in visual_paths:
+		var visual_root := get_node_or_null(visual_path) as Node3D
+		if visual_root != null:
+			visual_roots.append(visual_root)
+	if visual_roots.is_empty():
+		push_warning("No visual roots were found for interaction area: " + area_path)
+		return false
+	var visual_bounds := _compute_visible_mesh_bounds_in_space(visual_roots, parent_space)
+	if visual_bounds.size.length_squared() <= 0.000001:
+		push_warning("No visible mesh bounds were found for interaction area: " + area_path)
+		return false
+	var center := visual_bounds.position + visual_bounds.size * 0.5
+	return _apply_interaction_area_bounds(area, center, visual_bounds.size, padding, max_distance)
+
+
+func _fit_furniture_interaction_bounds() -> void:
+	# Fit interaction-only Areas to visible models after all imported assets attach.
+	# Existing StaticBody3D collision and navigation remain separate and unchanged.
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/RearDoor/DoorInteraction",
+		["BedroomFurniture/RearDoor"],
+		Vector3(0.06, 0.06, 0.08), 3.2
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/Desk/ComputerInteraction",
+		["BedroomFurniture/Desk/ImportedVintageComputerSet"],
+		Vector3(0.05, 0.06, 0.07), 3.4
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/WardrobeInteraction",
+		["BedroomFurniture/Wardrobe"],
+		Vector3(0.07, 0.07, 0.08), 3.0
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/MirrorInteraction",
+		["BedroomFurniture/FullLengthMirror"],
+		Vector3(0.06, 0.06, 0.10), 2.8
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/ClockInteraction",
+		["BedroomFurniture/WallClock"],
+		Vector3(0.06, 0.06, 0.08), 2.8
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/BookshelfInteraction",
+		["BedroomFurniture/Bookshelf"],
+		Vector3(0.06, 0.06, 0.08), 3.0
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/WindowInteraction",
+		["BedroomFurniture/Curtains"],
+		Vector3(0.06, 0.08, 0.10), 3.1
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/NightstandInteraction",
+		["BedroomFurniture/OptimizedNightstandModel"],
+		Vector3(0.07, 0.06, 0.07), 2.45
+	)
+	# Desk/chair share one GLB. Keep the inspection target on the desktop only.
+	_apply_interaction_area_bounds(
+		get_node_or_null("BedroomFurniture/DeskInteraction") as Area3D,
+		Vector3(-0.6875, 0.85, -3.20),
+		Vector3(2.15, 0.18, 0.78),
+		Vector3(0.04, 0.03, 0.04), 2.8
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/BedInteraction",
+		["BedroomFurniture/Bed/OptimizedBedModel"],
+		Vector3(0.08, 0.06, 0.08), 2.8
+	)
+	_fit_interaction_area_to_visuals(
+		"BedroomFurniture/LampInteraction",
+		["BedroomFurniture/ImportedBedsideLampModel"],
+		Vector3(0.08, 0.06, 0.08), 2.35
+	)
+
+
+func _get_interaction_target_range(target: Node) -> float:
+	if target != null and target.has_meta("max_interaction_distance"):
+		return minf(interaction_distance, float(target.get_meta("max_interaction_distance")))
+	return interaction_distance
+
+
 func _ready() -> void:
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
 	_setup_imported_bedside_lamp_visual()
 	_setup_imported_desk_chair_set_visual()
+	_setup_imported_rear_door_visual()
+	_setup_wall_clock_visual()
+	_setup_imported_wardrobe_visual()
+	_setup_imported_curtains_visual()
+	_setup_imported_full_length_mirror_visual()
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
+	_fit_furniture_interaction_bounds()
 	_register_interaction_groups()
 	_set_computer_screen_power(false, false)
 	head.rotation.x = pitch
@@ -604,7 +1709,7 @@ func _ready() -> void:
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
-		clock_second_hand.rotation_degrees.y = 6.0
+		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
 	_notify_web_host("world-ready")
 
 func _register_interaction_groups() -> void:
@@ -701,7 +1806,8 @@ func _physics_process(delta: float) -> void:
 
 func _process(_delta: float) -> void:
 	if clock_event_completed and not clock_event_active:
-		clock_second_hand.rotation_degrees.y = fposmod(clock_second_hand.rotation_degrees.y + _delta * 6.0, 360.0)
+		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + _delta * 6.0, 360.0)
+		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
 	var target := _get_look_target()
 	var modal_open := _is_modal_open()
 	if crosshair_label != null:
@@ -774,6 +1880,33 @@ func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 		interaction_hint_tween.tween_property(interaction_button, "modulate:a", 0.9, 0.18)
 		interaction_hint_tween.tween_property(interaction_button, "scale", Vector2.ONE, 0.24)
 
+func _notification(what: int) -> void:
+	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
+		_clear_mobile_touch_state()
+
+
+func _input(event: InputEvent) -> void:
+	if not mobile_controls_active:
+		return
+	if event is InputEventScreenTouch:
+		var touch := event as InputEventScreenTouch
+		var allow_gui := false
+		if touch.pressed:
+			allow_gui = _is_modal_open() or _is_over_interaction_button(touch.position)
+		else:
+			allow_gui = str(mobile_touch_roles.get(touch.index, "")) == "ui"
+		_handle_mobile_screen_touch(touch)
+		if not allow_gui:
+			get_viewport().set_input_as_handled()
+		return
+	if event is InputEventScreenDrag:
+		var drag := event as InputEventScreenDrag
+		var allow_gui := str(mobile_touch_roles.get(drag.index, "")) == "ui"
+		_handle_mobile_screen_drag(drag)
+		if not allow_gui:
+			get_viewport().set_input_as_handled()
+
+
 func _unhandled_input(event: InputEvent) -> void:
 	# Mobile browsers may synthesize mouse events for the same finger gesture.
 	# The joystick/look split below is authoritative on touch devices; accepting
@@ -813,31 +1946,63 @@ func _unhandled_input(event: InputEvent) -> void:
 
 func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
+		if mobile_touch_roles.has(event.index):
+			_release_mobile_screen_touch(event.index)
 		if _is_modal_open() or _is_over_interaction_button(event.position):
+			mobile_touch_roles[event.index] = "ui"
 			return
 		if joystick_base != null and joystick_base.get_global_rect().has_point(event.position):
 			if joystick_touch_index == -1:
 				joystick_touch_index = event.index
+				mobile_touch_roles[event.index] = "move"
 				_update_virtual_joystick(event.position)
-			# A touch that begins inside the movement control is never also a look gesture.
+			else:
+				mobile_touch_roles[event.index] = "blocked"
 			return
 		if look_touch_index == -1 and event.position.x >= _get_mobile_look_zone_start_x():
 			look_touch_index = event.index
+			mobile_touch_roles[event.index] = "look"
+			look_last_position = event.position
+			return
+		mobile_touch_roles[event.index] = "blocked"
 		return
+	_release_mobile_screen_touch(event.index)
 
-	if event.index == joystick_touch_index:
+
+func _release_mobile_screen_touch(touch_index: int) -> void:
+	var role := str(mobile_touch_roles.get(touch_index, ""))
+	mobile_touch_roles.erase(touch_index)
+	if role == "move" and touch_index == joystick_touch_index:
 		joystick_touch_index = -1
 		touch_move = Vector2.ZERO
 		_reset_virtual_joystick()
-	if event.index == look_touch_index:
+	elif role == "look" and touch_index == look_touch_index:
 		look_touch_index = -1
+		look_last_position = Vector2.ZERO
+
+
+func _clear_mobile_touch_state() -> void:
+	mobile_touch_roles.clear()
+	joystick_touch_index = -1
+	look_touch_index = -1
+	touch_move = Vector2.ZERO
+	look_last_position = Vector2.ZERO
+	_reset_virtual_joystick()
+
 
 func _handle_mobile_screen_drag(event: InputEventScreenDrag) -> void:
-	if event.index == joystick_touch_index:
+	var role := str(mobile_touch_roles.get(event.index, ""))
+	if role == "move" and event.index == joystick_touch_index:
 		_update_virtual_joystick(event.position)
 		return
-	if event.index == look_touch_index and not _is_modal_open():
-		_rotate_view(event.relative * touch_sensitivity)
+	if role != "look" or event.index != look_touch_index or _is_modal_open():
+		return
+	var look_delta := event.position - look_last_position
+	look_last_position = event.position
+	if look_delta.length() > MAX_MOBILE_LOOK_STEP_PIXELS:
+		return
+	if look_delta.length_squared() > 0.0:
+		_rotate_view(look_delta * touch_sensitivity)
 
 func _get_mobile_look_zone_start_x(viewport_width: float = -1.0) -> float:
 	var width := viewport_width
@@ -898,12 +2063,6 @@ func _get_look_target() -> Node:
 	var origin := view_camera.global_position
 	var direction := -view_camera.global_transform.basis.z
 
-	# Give the nearby computer priority over overlapping desk/lamp interaction
-	# volumes when a mobile player is clearly approaching the workstation.
-	var assisted_computer := _get_mobile_computer_target(origin, direction)
-	if assisted_computer != null:
-		return assisted_computer
-
 	var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)
 	var end := origin + direction * aim_distance
 	var space_state := get_world_3d().direct_space_state
@@ -919,15 +2078,22 @@ func _get_look_target() -> Node:
 	if not ray_hit.is_empty():
 		var ray_target := _find_interaction_target(ray_hit.get("collider"))
 		var ray_position: Vector3 = ray_hit.get("position", end)
-		if ray_target != null and origin.distance_to(ray_position) <= interaction_distance:
+		if ray_target != null and origin.distance_to(ray_position) <= _get_interaction_target_range(ray_target):
 			if _has_clear_interaction_line(origin, ray_position, ray_target):
 				return ray_target
+
+	# Prefer the exact centre-ray result before applying the mobile computer
+	# assist. When the reticle is on the tabletop, the desk must stay selected;
+	# the assist is only a fallback for a missed/offset computer hit.
+	var assisted_computer := _get_mobile_computer_target(origin, direction)
+	if assisted_computer != null:
+		return assisted_computer
 
 	# A forgiving narrow cone is also queried when the center ray hit a
 	# non-interactable Area3D or an occluded target. This avoids false negatives
 	# from small/offset interaction volumes on touch screens.
 	var aim_shape := SphereShape3D.new()
-	aim_shape.radius = 0.30
+	aim_shape.radius = 0.18
 	var shape_query := PhysicsShapeQueryParameters3D.new()
 	shape_query.shape = aim_shape
 	shape_query.collision_mask = 2
@@ -935,8 +2101,8 @@ func _get_look_target() -> Node:
 	shape_query.collide_with_bodies = false
 	shape_query.exclude = [player.get_rid()]
 	var checked_targets: Dictionary = {}
-	for step in range(0, int(ceil(interaction_distance * 2.0)) + 1):
-		var aim_step := float(step) * 0.5
+	for step in range(0, int(ceil(interaction_distance * 4.0)) + 1):
+		var aim_step := float(step) * 0.25
 		if aim_step > interaction_distance:
 			break
 		shape_query.transform = Transform3D(Basis.IDENTITY, origin + direction * aim_step)
@@ -952,11 +2118,12 @@ func _get_look_target() -> Node:
 				continue
 			checked_targets[candidate_id] = true
 			var candidate_position := candidate.global_position
-			if origin.distance_to(candidate_position) > interaction_distance:
+			var candidate_range := _get_interaction_target_range(candidate)
+			if origin.distance_to(candidate_position) > candidate_range:
 				continue
 			var candidate_offset := candidate_position - origin
 			var candidate_depth := candidate_offset.dot(direction)
-			if candidate_depth < 0.0 or candidate_depth > interaction_distance:
+			if candidate_depth < 0.0 or candidate_depth > candidate_range:
 				continue
 			var closest_ray_point := origin + direction * candidate_depth
 			var lateral_distance := candidate_position.distance_to(closest_ray_point)
@@ -980,7 +2147,7 @@ func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 
 	var offset := computer_target.global_position - origin
 	var distance := offset.length()
-	var maximum_distance := minf(interaction_distance, MOBILE_COMPUTER_AIM_DISTANCE)
+	var maximum_distance := minf(_get_interaction_target_range(computer_target), MOBILE_COMPUTER_AIM_DISTANCE)
 	if distance < 0.1 or distance > maximum_distance:
 		return null
 
@@ -1159,7 +2326,24 @@ func _toggle_bedside_lamp() -> void:
 	if imported_lamp_material != null:
 		lamp_tween.parallel().tween_property(imported_lamp_material, "emission_energy_multiplier", target_glow, 0.22)
 
+func _build_ui_theme() -> void:
+	var cjk_font := load(CJK_UI_FONT_PATH) as Font
+	if cjk_font == null:
+		push_error("Embedded CJK UI font is missing: " + CJK_UI_FONT_PATH)
+		interface_theme = null
+		return
+	interface_theme = Theme.new()
+	interface_theme.default_font = cjk_font
+	interface_theme.default_font_size = 16
+
+
+func _apply_ui_theme(control: Control) -> void:
+	if control != null and interface_theme != null:
+		control.theme = interface_theme
+
+
 func _build_hud() -> void:
+	_build_ui_theme()
 	var layer := CanvasLayer.new()
 	layer.name = "InteractionUI"
 	add_child(layer)
@@ -1178,6 +2362,7 @@ func _build_hud() -> void:
 	prompt_label.modulate.a = 0.78
 	prompt_label.add_theme_font_size_override("font_size", 22)
 	prompt_label.add_theme_color_override("font_color", Color(0.92, 0.86, 0.72))
+	_apply_ui_theme(prompt_label)
 	layer.add_child(prompt_label)
 
 	# A small, persistent center reticle makes the raycast target direction explicit.
@@ -1198,6 +2383,7 @@ func _build_hud() -> void:
 	crosshair_label.add_theme_font_size_override("font_size", 18)
 	crosshair_label.add_theme_color_override("font_color", Color(0.94, 0.91, 0.82, 0.88))
 	crosshair_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(crosshair_label)
 	layer.add_child(crosshair_label)
 
 func _show_wardrobe_panel() -> void:
@@ -1231,6 +2417,7 @@ func _show_inspection_panel(heading_text: String, body_text: String) -> void:
 	if inspection_panel == null:
 		inspection_panel = PanelContainer.new()
 		inspection_panel.name = "InspectionPanel"
+		_apply_ui_theme(inspection_panel)
 		inspection_panel.anchor_left = 0.5
 		inspection_panel.anchor_top = 0.5
 		inspection_panel.anchor_right = 0.5
@@ -1361,34 +2548,34 @@ func _play_clock_mechanism_sequence() -> void:
 	first.set_ease(Tween.EASE_IN_OUT)
 	first.tween_property(view_camera, "fov", maxf(48.0, camera_fov - 10.0), 1.25)
 	first.parallel().tween_property(view_camera, "position:z", camera_start.z - 0.10, 1.25)
-	first.tween_property(clock_second_hand, "rotation_degrees:y", -6.0, 0.42)
-	first.tween_property(clock_second_hand, "rotation_degrees:y", 18.0, 0.18)
-	first.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", 64.0, 0.55)
+	first.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees - 6.0, 0.42)
+	first.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees + 18.0, 0.18)
+	first.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees + 4.0, 0.55)
 	await first.finished
 
 	var stutter := create_tween()
-	stutter.tween_property(clock_second_hand, "rotation_degrees:y", -24.0, 0.24)
-	stutter.tween_property(clock_second_hand, "rotation_degrees:y", 118.0, 0.34)
-	stutter.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", 92.0, 0.75)
-	stutter.tween_property(clock_second_hand, "rotation_degrees:y", 310.0, 0.38)
-	stutter.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", 338.0, 0.82)
+	stutter.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees - 24.0, 0.24)
+	stutter.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees + 118.0, 0.34)
+	stutter.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees + 32.0, 0.75)
+	stutter.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees + 310.0, 0.38)
+	stutter.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", clock_hour_base_degrees + 3.0, 0.82)
 	await stutter.finished
 
 	var surge := create_tween()
 	surge.set_trans(Tween.TRANS_CUBIC)
 	surge.set_ease(Tween.EASE_IN)
-	surge.tween_property(clock_second_hand, "rotation_degrees:y", 1080.0, 1.55)
-	surge.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", 420.0, 1.55)
-	surge.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", 695.0, 1.55)
+	surge.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees + 1080.0, 1.55)
+	surge.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees + 360.0, 1.55)
+	surge.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", clock_hour_base_degrees + 360.0, 1.55)
 	surge.parallel().tween_property(clock_camera_light, "light_energy", light_energy * 0.18, 0.45)
 	await surge.finished
 
 	var snap := create_tween()
 	snap.set_trans(Tween.TRANS_BACK)
 	snap.set_ease(Tween.EASE_OUT)
-	snap.tween_property(clock_second_hand, "rotation_degrees:y", 0.0, 0.24)
-	snap.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", 60.0, 0.32)
-	snap.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", 335.0, 0.36)
+	snap.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees, 0.24)
+	snap.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees, 0.32)
+	snap.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", clock_hour_base_degrees, 0.36)
 	snap.parallel().tween_property(clock_camera_light, "light_energy", light_energy, 0.55)
 	snap.parallel().tween_property(view_camera, "fov", camera_fov, 0.65)
 	snap.parallel().tween_property(view_camera, "position", camera_start, 0.65)
@@ -1480,6 +2667,7 @@ func _open_computer_terminal() -> void:
 
 	computer_panel = PanelContainer.new()
 	computer_panel.name = "ComputerTerminal"
+	_apply_ui_theme(computer_panel)
 	computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	computer_panel.offset_left = 18.0
 	computer_panel.offset_top = 18.0
@@ -1821,6 +3009,7 @@ func _build_mobile_controls() -> void:
 	# Large analog joystick: movement only. Other actions remain separate buttons.
 	joystick_base = Panel.new()
 	joystick_base.name = "VirtualJoystickBase"
+	_apply_ui_theme(joystick_base)
 	joystick_base.anchor_left = 0.0
 	joystick_base.anchor_right = 0.0
 	joystick_base.anchor_top = 1.0
@@ -1853,6 +3042,7 @@ func _build_mobile_controls() -> void:
 
 	interaction_button = Button.new()
 	interaction_button.name = "InteractionButton"
+	_apply_ui_theme(interaction_button)
 	interaction_button.text = "交互"
 	interaction_button.visible = false
 	interaction_button.disabled = true
@@ -1870,6 +3060,7 @@ func _build_mobile_controls() -> void:
 	interaction_button.pressed.connect(_interact)
 
 	var hint := Label.new()
+	_apply_ui_theme(hint)
 	hint.text = "右半屏滑动：转动视角"
 	hint.anchor_left = 1.0
 	hint.anchor_right = 1.0

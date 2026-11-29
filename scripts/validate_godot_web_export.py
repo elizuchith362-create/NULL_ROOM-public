@@ -1,0 +1,103 @@
+#!/usr/bin/env python3
+"""Validate the exported NULL_ROOM Godot Web build and critical PCK resources."""
+
+from pathlib import Path
+import struct
+
+
+ROOT = Path("build/godot")
+REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck")
+REQUIRED_AUDIO = (
+    "ambient_night_room_loop.wav",
+    "footstep_wood_01.wav",
+    "footstep_wood_02.wav",
+    "lamp_switch_soft.wav",
+    "door_wood_creak.wav",
+    "keyboard_tap_01.wav",
+    "keyboard_tap_02.wav",
+    "keyboard_tap_03.wav",
+)
+
+
+def validate_export() -> None:
+    for filename in REQUIRED_OUTPUTS:
+        output = ROOT / filename
+        assert output.is_file() and output.stat().st_size > 0, (
+            f"Missing or empty export file: {filename}"
+        )
+
+    html = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "NULL_ROOM: keep multi-touch gestures inside the game canvas" in html, (
+        "Web export is missing browser multitouch hardening"
+    )
+    assert "touch-action: none" in html and "overscroll-behavior: none" in html, (
+        "Web canvas still allows browser-level touch or scroll gestures"
+    )
+
+    js_size = (ROOT / "index.js").stat().st_size
+    wasm_size = (ROOT / "index.wasm").stat().st_size
+    assert js_size > 100_000, f"Web JavaScript engine is unexpectedly small: {js_size}"
+    assert wasm_size > 1_000_000, (
+        f"WebAssembly engine is missing or incomplete: {wasm_size}"
+    )
+
+    pck = (ROOT / "index.pck").read_bytes()
+    assert len(pck) >= 8 and pck[:4] == b"GDPC", "PCK magic header is missing"
+    version = struct.unpack_from("<I", pck, 4)[0]
+    assert version in (2, 3, 4), f"Unsupported PCK format: {version}"
+
+    directory_offset = (
+        struct.unpack_from("<Q", pck, 32)[0] if version in (3, 4) else 112
+    )
+    assert directory_offset + 4 <= len(pck), (
+        f"PCK directory offset is outside the file: {directory_offset}"
+    )
+
+    file_count = struct.unpack_from("<I", pck, directory_offset)[0]
+    offset = directory_offset + 4
+    paths = []
+
+    for index in range(file_count):
+        assert offset + 4 <= len(pck), f"Truncated PCK directory entry {index}"
+        name_length = struct.unpack_from("<I", pck, offset)[0]
+        offset += 4
+        record_end = offset + name_length + 36
+        assert record_end <= len(pck), f"Truncated PCK file record {index}"
+        try:
+            name = pck[offset : offset + name_length].decode("utf-8")
+        except UnicodeDecodeError as error:
+            raise AssertionError(f"Invalid UTF-8 path in PCK record {index}") from error
+        paths.append(name)
+        offset = record_end
+
+    assert file_count >= 12, f"PCK contains too few resources: {file_count}"
+    assert any(
+        "main_world" in name and name.endswith((".scn", ".tscn"))
+        for name in paths
+    ), "Main world scene is missing"
+    assert any(
+        "main_world.gd" in name or "main_world.gdc" in name for name in paths
+    ), "Main world script is missing"
+    assert any(name.endswith(".ctex") for name in paths), (
+        "Imported textures are missing"
+    )
+
+    missing_audio = [
+        asset for asset in REQUIRED_AUDIO
+        if not any(asset in name for name in paths)
+    ]
+    assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"
+
+    pck_size = len(pck)
+    print(
+        f"Godot Web export verified: {file_count} PCK entries; "
+        f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes"
+    )
+    print(
+        "Main scene, script, imported textures and all eight current room WAV "
+        "assets are present."
+    )
+
+
+if __name__ == "__main__":
+    validate_export()
