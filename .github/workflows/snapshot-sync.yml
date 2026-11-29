@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: publish scene-exit audio and tween cleanup from the private 3D branch.
+# Refresh request: publish verbose Godot shutdown diagnostics from the private 3D branch.
 
 on:
   push:
