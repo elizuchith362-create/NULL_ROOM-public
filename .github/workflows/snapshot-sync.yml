@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: publish the current bedroom visual-detail development snapshot.
+# Refresh request: rerun public snapshot after clock smoke-test and CJK font CI fixes.
 
 on:
   push:
