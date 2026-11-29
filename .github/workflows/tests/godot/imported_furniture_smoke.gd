@@ -392,6 +392,7 @@ func _run_imported_furniture_smoke_test() -> void:
 
 	# Crossing 360 degrees must preserve the optimized model's baked second-hand
 	# rest angle instead of wrapping to world angle zero.
+	var expected_angles := {"hour": 25.0, "minute": -60.0, "second": 0.0}
 	world.set("clock_event_completed", true)
 	second_pivot.rotation_degrees.y = expected_angles.second + 359.95
 	await create_timer(0.08).timeout
