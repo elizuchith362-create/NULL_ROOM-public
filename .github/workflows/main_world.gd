@@ -1885,12 +1885,26 @@ func _process(_delta: float) -> void:
 func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var target_name := str(target.name) if target != null and is_instance_valid(target) else ""
 	var world_position := player.global_position
+	var camera_position := view_camera.global_position
+	var clock_target := get_node_or_null("BedroomFurniture/ClockInteraction") as Node3D
+	var clock_position := clock_target.global_position if clock_target != null else Vector3.ZERO
 	var state := {
 		"ready": true,
 		"position": {
 			"x": world_position.x,
 			"y": world_position.y,
 			"z": world_position.z
+		},
+		"camera_position": {
+			"x": camera_position.x,
+			"y": camera_position.y,
+			"z": camera_position.z
+		},
+		"camera_yaw": view_camera.global_rotation.y,
+		"clock_target_position": {
+			"x": clock_position.x,
+			"y": clock_position.y,
+			"z": clock_position.z
 		},
 		"yaw": player.rotation.y,
 		"pitch": pitch,

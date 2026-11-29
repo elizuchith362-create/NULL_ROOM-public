@@ -129,9 +129,80 @@ test('live Godot Web build supports mobile movement, camera look and clock inter
     await dispatchTouch('touchEnd', []);
     await page.waitForTimeout(300);
 
+    let approachState = await latestState(page);
+    const clockDistance = state => Math.hypot(
+      state.clock_target_position.x - state.camera_position.x,
+      state.clock_target_position.y - state.camera_position.y,
+      state.clock_target_position.z - state.camera_position.z
+    );
+    // Keep the player inside the real interaction range before aiming.
+    for (let step = 0; step < 3 && clockDistance(approachState) > 2.45; step += 1) {
+      await dispatchTouch('touchStart', [
+        touchPoint(10 + step, joystickCenter.x, joystickCenter.y)
+      ]);
+      await dispatchTouch('touchMove', [
+        touchPoint(10 + step, joystickCenter.x, joystickCenter.y - 53 * scaleY)
+      ]);
+      await page.waitForTimeout(300);
+      await dispatchTouch('touchEnd', []);
+      await page.waitForTimeout(220);
+      approachState = await latestState(page);
+    }
+
+    // Aim using ordinary right-side touch drags. The target and camera world
+    // coordinates are read-only telemetry; no player transform is modified.
+    const offsetX = approachState.clock_target_position.x - approachState.camera_position.x;
+    const offsetY = approachState.clock_target_position.y - approachState.camera_position.y;
+    const offsetZ = approachState.clock_target_position.z - approachState.camera_position.z;
+    const desiredCameraYaw = -Math.atan2(offsetX, -offsetZ);
+    const yawError = Math.atan2(
+      Math.sin(desiredCameraYaw - approachState.camera_yaw),
+      Math.cos(desiredCameraYaw - approachState.camera_yaw)
+    );
+    const desiredPitch = Math.atan2(offsetY, Math.hypot(offsetX, offsetZ));
+    const pitchError = desiredPitch - approachState.pitch;
+    const aimDragX = (-yawError / 0.004) * scaleX;
+    const aimDragY = (-pitchError / 0.004) * scaleY;
+
+    console.log('Godot E2E approach state:', JSON.stringify(approachState));
+    console.log('Godot E2E touch aim correction:', JSON.stringify({
+      clockDistance: clockDistance(approachState),
+      yawError,
+      pitchError,
+      aimDragX,
+      aimDragY
+    }));
+    await page.screenshot({ path: testInfo.outputPath('godot-after-approach.png') });
+
+    const aimStart = {
+      x: canvasBox.x + 0.78 * canvasBox.width,
+      y: canvasBox.y + 0.50 * canvasBox.height
+    };
+    const dragLength = Math.hypot(aimDragX, aimDragY);
+    const dragSteps = Math.max(1, Math.ceil(dragLength / 80));
+    await dispatchTouch('touchStart', [
+      touchPoint(20, aimStart.x, aimStart.y)
+    ]);
+    for (let step = 1; step <= dragSteps; step += 1) {
+      await dispatchTouch('touchMove', [
+        touchPoint(
+          20,
+          aimStart.x + aimDragX * step / dragSteps,
+          aimStart.y + aimDragY * step / dragSteps
+        )
+      ]);
+      await page.waitForTimeout(25);
+    }
+    await page.waitForTimeout(250);
+    await dispatchTouch('touchEnd', []);
+    await page.waitForTimeout(250);
+
+    const aimedState = await latestState(page);
+    console.log('Godot E2E state after touch aiming:', JSON.stringify(aimedState));
+    await page.screenshot({ path: testInfo.outputPath('godot-after-touch-aim.png') });
     await expect.poll(async () => (await latestState(page))?.look_target, {
-      timeout: 15000,
-      message: 'The player could not aim at the nearby imported wall clock after walking toward it'
+      timeout: 8000,
+      message: 'The real right-side touch drag did not align the center ray with the wall clock'
     }).toBe('ClockInteraction');
 
     const aimedAtClock = await latestState(page);
