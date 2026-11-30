@@ -154,3 +154,5 @@ jobs:
 # Type-safety follow-up: preserve Node3D typing in the interaction target resolver before final mobile build.
 # Aim diagnostic refresh: capture proximity, facing and line-of-sight rejection reasons in the Godot smoke log.
 # Computer target priority regression: prefer the monitor over overlapping nearby interaction areas on mobile.
+
+# Host bridge refresh: synchronize Godot and legacy room game-screen state.
