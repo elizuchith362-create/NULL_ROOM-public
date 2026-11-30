@@ -493,6 +493,9 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
   expect(script).toContain('subtitle_panel.name = "InteractionSubtitle"');
+  expect(script).toContain('subtitle_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)');
+  expect(script).toContain('subtitle_style.set_border_width_all(0)');
+  expect(script).toContain('subtitle_body.add_theme_constant_override("outline_size", 3)');
   expect(script).toContain('func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0)');
   expect(script).toContain('func _hide_interaction_text()');
   expect(script).toContain('subtitle_panel.visible = true');

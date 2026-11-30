@@ -2465,14 +2465,15 @@ func _build_hud() -> void:
 	subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_apply_ui_theme(subtitle_panel)
 	var subtitle_style := StyleBoxFlat.new()
-	subtitle_style.bg_color = Color(0.018, 0.027, 0.032, 0.84)
-	subtitle_style.border_color = Color(0.48, 0.40, 0.29, 0.62)
-	subtitle_style.set_border_width_all(1)
-	subtitle_style.set_corner_radius_all(5)
-	subtitle_style.content_margin_left = 16.0
-	subtitle_style.content_margin_right = 16.0
-	subtitle_style.content_margin_top = 9.0
-	subtitle_style.content_margin_bottom = 9.0
+	# Keep this as plain on-screen text, not a second dialogue card.
+	subtitle_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
+	subtitle_style.border_color = Color(0.0, 0.0, 0.0, 0.0)
+	subtitle_style.set_border_width_all(0)
+	subtitle_style.set_corner_radius_all(0)
+	subtitle_style.content_margin_left = 0.0
+	subtitle_style.content_margin_right = 0.0
+	subtitle_style.content_margin_top = 0.0
+	subtitle_style.content_margin_bottom = 0.0
 	subtitle_panel.add_theme_stylebox_override("panel", subtitle_style)
 	layer.add_child(subtitle_panel)
 
@@ -2483,7 +2484,9 @@ func _build_hud() -> void:
 
 	subtitle_heading = Label.new()
 	subtitle_heading.add_theme_font_size_override("font_size", 13)
-	subtitle_heading.add_theme_color_override("font_color", Color(0.76, 0.68, 0.55, 0.96))
+	subtitle_heading.add_theme_color_override("font_color", Color(0.84, 0.75, 0.61, 1.0))
+	subtitle_heading.add_theme_color_override("font_outline_color", Color(0.008, 0.012, 0.017, 0.98))
+	subtitle_heading.add_theme_constant_override("outline_size", 3)
 	subtitle_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle_column.add_child(subtitle_heading)
 
@@ -2494,7 +2497,12 @@ func _build_hud() -> void:
 	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_body.custom_minimum_size = Vector2(0.0, 54.0)
 	subtitle_body.add_theme_font_size_override("font_size", 17 if not mobile_controls_active else 16)
-	subtitle_body.add_theme_color_override("font_color", Color(0.93, 0.93, 0.89))
+	subtitle_body.add_theme_color_override("font_color", Color(0.96, 0.96, 0.93, 1.0))
+	subtitle_body.add_theme_color_override("font_outline_color", Color(0.008, 0.012, 0.017, 0.98))
+	subtitle_body.add_theme_constant_override("outline_size", 3)
+	subtitle_body.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.82))
+	subtitle_body.add_theme_constant_override("shadow_offset_x", 1)
+	subtitle_body.add_theme_constant_override("shadow_offset_y", 2)
 	subtitle_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle_column.add_child(subtitle_body)
 
