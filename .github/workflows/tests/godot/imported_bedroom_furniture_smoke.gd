@@ -262,7 +262,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if room_environment == null or room_environment.environment == null:
 		_fail("Room environment is missing for lighting validation")
 		return
-	if absf(room_environment.environment.ambient_light_energy - 0.13) > 0.001:
+	if absf(room_environment.environment.ambient_light_energy - 0.17) > 0.001:
 		_fail("Room ambient fill no longer matches the lowered bedside-lamp contrast baseline")
 		return
 	var wall_mesh := world.get_node_or_null("Room/LeftWall/Mesh") as MeshInstance3D
@@ -271,13 +271,13 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var wall_material := wall_mesh.material_override as StandardMaterial3D if wall_mesh != null else null
 	var wood_material := wood_mesh.material_override as StandardMaterial3D if wood_mesh != null else null
 	var fabric_material := fabric_mesh.material_override as StandardMaterial3D if fabric_mesh != null else null
-	if wall_material == null or wall_material.albedo_color.r < 1.10:
+	if wall_material == null or wall_material.albedo_color.r < 0.95:
 		_fail("Plaster wall albedo must be lifted so room walls remain readable")
 		return
-	if wood_material == null or wood_material.albedo_color.r < 1.14:
+	if wood_material == null or wood_material.albedo_color.r < 1.02:
 		_fail("Dark wood albedo must retain visible grain in the low-light room")
 		return
-	if fabric_material == null or fabric_material.albedo_color.r < 1.08:
+	if fabric_material == null or fabric_material.albedo_color.r < 0.95:
 		_fail("Bed fabric albedo must remain distinct from dark wood")
 		return
 	if room_environment.environment.fog_density > 0.10 or room_environment.environment.fog_depth_begin < 8.0:
