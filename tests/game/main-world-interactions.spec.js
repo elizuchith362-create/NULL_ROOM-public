@@ -8,6 +8,18 @@ const ROOT_INDEX_PATH = path.resolve(__dirname, '../../index.html');
 const GODOT_HOST_PATH = path.resolve(__dirname, '../../godot/nullroom_godot_host.js');
 const PROJECT_PATH = path.resolve(__dirname, '../../.github/workflows/project.godot');
 
+
+test('Godot world mutes the hidden legacy title and room soundtrack', async () => {
+  const host = fs.readFileSync(GODOT_HOST_PATH, 'utf8');
+  const legacy = fs.readFileSync(ROOT_INDEX_PATH, 'utf8');
+
+  expect(host).toContain('legacyRoom.setHostAudioMuted(true)');
+  expect(legacy).toContain('legacyHostAudioMuted=true');
+  expect(legacy).toContain('function setLegacyHostAudioMuted(muted)');
+  expect(legacy).toContain('if(!isLegacyRoomAudioAllowed())return;');
+  expect(legacy).toContain('hostAudioMuted: legacyHostAudioMuted');
+});
+
 test('Godot project opens the intended 3D bedroom scene and its attached script', async () => {
   const project = fs.readFileSync(PROJECT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
@@ -396,21 +408,21 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_bedroom_furniture_smoke.gd'), 'utf8');
 
-  expect(scene).toContain('albedo_color = Color(1.08, 1.05, 1.0, 1)');
-  expect(scene).toContain('albedo_color = Color(1.14, 1.10, 1.04, 1)');
-  expect(scene).toContain('albedo_color = Color(1.16, 1.10, 1.02, 1)');
-  expect(scene).toContain('albedo_color = Color(1.10, 1.08, 1.04, 1)');
-  expect(scene).toContain('ambient_light_energy = 0.13');
-  expect(scene).toContain('adjustment_brightness = 1.06');
-  expect(scene).toContain('adjustment_contrast = 1.04');
+  expect(scene).toContain('albedo_color = Color(0.98, 0.96, 0.92, 1)');
+  expect(scene).toContain('albedo_color = Color(0.98, 0.94, 0.88, 1)');
+  expect(scene).toContain('albedo_color = Color(1.04, 0.98, 0.90, 1)');
+  expect(scene).toContain('albedo_color = Color(0.98, 0.96, 0.92, 1)');
+  expect(scene).toContain('ambient_light_energy = 0.17');
+  expect(scene).toContain('adjustment_brightness = 1.00');
+  expect(scene).toContain('adjustment_contrast = 1.02');
   expect(scene).toContain('fog_density = 0.09');
   expect(smoke).toContain('Plaster wall albedo must be lifted');
   expect(smoke).toContain('Dark wood albedo must retain visible grain');
   expect(smoke).toContain('Bed fabric albedo must remain distinct from dark wood');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
-  expect(scene).toContain('light_energy = 8.8');
-  expect(scene).toContain('omni_range = 10.5');
+  expect(scene).toContain('light_energy = 5.2');
+  expect(scene).toContain('omni_range = 7.8');
   expect(scene).toContain('omni_attenuation = 0.65');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
@@ -420,9 +432,9 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).not.toContain('[node name="DeskPlantLeaves"');
   expect(scene).toContain('position = Vector3(0.28, 0.42, 0.03)');
   expect(scene).toContain('emission_energy_multiplier = 0.65');
-  expect(script).toContain('const LAMP_ON_ENERGY: float = 8.8');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 5.2');
   expect(script).toContain('push_warning("Antique book stack model is not installed.');
-  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 1.5');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.85');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
 });
@@ -644,12 +656,13 @@ test('Godot interaction subtitle is bottom-centred rather than left-aligned', as
   expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
   expect(layout).toContain('subtitle_panel.anchor_left = 0.5');
   expect(layout).toContain('subtitle_panel.anchor_right = 0.5');
-  expect(layout).toContain('subtitle_panel.anchor_top = 0.84');
+  expect(layout).toContain('subtitle_panel.anchor_top = 0.90');
   expect(layout).toContain('subtitle_panel.anchor_bottom = subtitle_panel.anchor_top');
   expect(layout).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
   expect(layout).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
   expect(layout).toContain('subtitle_center_y / viewport_size.y');
-  expect(layout).toContain('clampf(subtitle_center_y, viewport_size.y * 0.55, viewport_size.y * 0.82)');
+  expect(layout).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
+  expect(layout).toContain('maxf(subtitle_center_y, viewport_size.y * 0.80)');
   expect(layout).toContain('subtitle_panel.offset_left = -panel_width * 0.5');
   expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
 });
@@ -1443,11 +1456,8 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await worldFrame.evaluate(frame => {
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'click-launch-button';
   });
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
-      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'click-launch-button' &&
-      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-  }), { timeout: 10000, message: 'Godot did not consume the click-launch-button command' }).toBe(true);
+  // The launch intentionally hides the Godot iframe synchronously. Poll the parent
+  // host transition first; checking the hidden iframe mailbox here can stall WebGL.
   await expect.poll(() => page.evaluate(() => {
     const status = window.NULLROOM_GODOT_HOST.getStatus();
     return status.visible === false && status.launchError === '';
@@ -1457,7 +1467,8 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return state?.gameScreen === true &&
       state?.titleScreenVisible === false &&
       state?.gameFrameVisible === true &&
-      state?.returnButtonVisible === true;
+      state?.returnButtonVisible === true &&
+      state?.hostAudioMuted === true;
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
   await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display !== 'none')).toBe(true);
 

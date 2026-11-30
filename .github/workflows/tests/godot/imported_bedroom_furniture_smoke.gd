@@ -409,7 +409,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
-	if lamp_light.omni_range < 10.0 or lamp_light.omni_range > 11.0 or lamp_light.omni_attenuation > 0.70 or lamp_light.omni_attenuation < 0.60 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
+	if lamp_light.omni_range < 7.4 or lamp_light.omni_range > 8.4 or lamp_light.omni_attenuation > 0.70 or lamp_light.omni_attenuation < 0.60 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
 		_fail("Bedside lamp light must illuminate nearby furniture without an over-wide range or self-shadowing")
 		return
 	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
@@ -420,7 +420,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if imported_lamp_material == null or lamp_bulb == null or lamp_bulb.material_override != imported_lamp_material or not imported_lamp_material.emission_enabled:
 		_fail("Imported bedside lamp is missing its separate switchable bulb glow")
 		return
-	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
+	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.85):
 		_fail("Imported bedside lamp bulb did not start with the restrained warm emission")
 		return
 	for lamp_mesh_node in lamp_model.find_children("*", "MeshInstance3D", true, false):
@@ -440,7 +440,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or lamp_light.omni_range < 10.0:
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 5.2) or lamp_light.omni_range < 7.4:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
@@ -451,7 +451,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	world.call("_toggle_bedside_lamp")
 	await create_timer(0.30).timeout
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 5.2) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.85):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
 
@@ -465,8 +465,13 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Wall clock local fill is too weak to keep the dial and frame readable")
 		return
 	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
-	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled:
+	var clock_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
+	var clock_face_material := clock_face.material_override as BaseMaterial3D if clock_face != null else null
+	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled or clock_material.emission_energy_multiplier < 0.75:
 		_fail("Imported wall clock still uses near-black metallic-only material response")
+		return
+	if clock_face == null or not clock_face.visible or clock_face_material == null or clock_face_material.albedo_color.r < 0.70:
+		_fail("Imported wall clock must retain its light readable dial overlay")
 		return
 
 	# Full-length mirror: the source asset may contain only its ornate frame.

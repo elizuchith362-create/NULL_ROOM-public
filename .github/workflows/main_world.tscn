@@ -15,19 +15,19 @@
 
 [sub_resource type="StandardMaterial3D" id="FloorMaterial"]
 albedo_texture = ExtResource("1_floor")
-albedo_color = Color(1.08, 1.05, 1.0, 1)
+albedo_color = Color(0.98, 0.96, 0.92, 1)
 uv1_scale = Vector3(2, 2, 1)
 roughness = 0.85
 
 [sub_resource type="StandardMaterial3D" id="WallMaterial"]
 albedo_texture = ExtResource("wall_color")
-albedo_color = Color(1.14, 1.10, 1.04, 1)
+albedo_color = Color(0.98, 0.94, 0.88, 1)
 roughness_texture = ExtResource("wall_rough")
 roughness = 0.94
 
 [sub_resource type="StandardMaterial3D" id="DarkWood"]
 albedo_texture = ExtResource("wood_color")
-albedo_color = Color(1.16, 1.10, 1.02, 1)
+albedo_color = Color(1.04, 0.98, 0.90, 1)
 normal_enabled = true
 normal_texture = ExtResource("wood_normal")
 roughness_texture = ExtResource("wood_rough")
@@ -536,15 +536,15 @@ background_mode = 1
 background_color = Color(0.018, 0.016, 0.014, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.25, 0.22, 0.18, 1)
-ambient_light_energy = 0.13
+ambient_light_energy = 0.17
 tonemap_mode = 2
 adjustment_enabled = true
-adjustment_brightness = 1.06
-adjustment_contrast = 1.04
+adjustment_brightness = 1.00
+adjustment_contrast = 1.02
 adjustment_saturation = 0.86
 glow_enabled = true
-glow_intensity = 0.30
-glow_bloom = 0.045
+glow_intensity = 0.18
+glow_bloom = 0.025
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.105, 0.092, 0.082, 1)
@@ -1592,8 +1592,8 @@ shadow_enabled = false
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
 position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.58, 0.32, 1)
-light_energy = 8.8
-omni_range = 10.5
+light_energy = 5.2
+omni_range = 7.8
 omni_attenuation = 0.65
 shadow_enabled = false
 shadow_bias = 0.045

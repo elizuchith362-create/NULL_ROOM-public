@@ -15,8 +15,8 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 8.8
-const LAMP_GLOW_ON_ENERGY: float = 1.5
+const LAMP_ON_ENERGY: float = 5.2
+const LAMP_GLOW_ON_ENERGY: float = 0.85
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
 const BOOK_STACK_MAX_TRIANGLES: int = 110000
@@ -1461,8 +1461,8 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 		readable_material.roughness = maxf(readable_material.roughness, 0.78)
 		readable_material.metallic_specular = 0.28
 		readable_material.emission_enabled = true
-		readable_material.emission = Color(0.20, 0.14, 0.08, 1.0)
-		readable_material.emission_energy_multiplier = 0.28
+		readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)
+		readable_material.emission_energy_multiplier = 0.78
 		mesh.surface_set_material(surface_index, readable_material)
 
 
@@ -1536,14 +1536,14 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.78
-	clock_accent_light.omni_range = 1.85
+	clock_accent_light.light_energy = 0.95
+	clock_accent_light.omni_range = 2.05
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null:
-		legacy_face.visible = false
+		legacy_face.visible = true
 	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
 		if legacy_hand != null:
@@ -2922,16 +2922,14 @@ func _layout_interaction_text() -> void:
 	subtitle_panel.offset_left = -panel_width * 0.5
 	subtitle_panel.offset_right = panel_width * 0.5
 	if mobile_controls_active:
-		# Place the subtitle in the lower-middle band, just above the mobile action button.
-		# Derive its vertical anchor from the actual viewport height so short screens stay usable.
-		var interaction_button_top := viewport_size.y - 154.0
-		var subtitle_center_y := interaction_button_top - 12.0 - panel_height * 0.5
-		subtitle_center_y = clampf(subtitle_center_y, viewport_size.y * 0.55, viewport_size.y * 0.82)
+		# Keep interaction text in the bottom band, with a safety margin on short screens.
+		var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)
+		subtitle_center_y = maxf(subtitle_center_y, viewport_size.y * 0.80)
 		subtitle_panel.anchor_top = subtitle_center_y / viewport_size.y
 		subtitle_panel.anchor_bottom = subtitle_panel.anchor_top
 	else:
-		# Desktop subtitles remain horizontally centred near the bottom of the viewport.
-		subtitle_panel.anchor_top = 0.84
+		# Desktop subtitles sit close to the bottom edge, not at the viewport centre.
+		subtitle_panel.anchor_top = 0.90
 		subtitle_panel.anchor_bottom = subtitle_panel.anchor_top
 	subtitle_panel.offset_top = -panel_height * 0.5
 	subtitle_panel.offset_bottom = panel_height * 0.5

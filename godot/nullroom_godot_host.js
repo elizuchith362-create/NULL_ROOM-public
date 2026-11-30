@@ -116,6 +116,10 @@
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
     worldVisible = true;
+    const legacyRoom = window.NULLROOM_LEGACY_ROOM;
+    if (legacyRoom && typeof legacyRoom.setHostAudioMuted === 'function') {
+      legacyRoom.setHostAudioMuted(true);
+    }
     syncLegacyGameActive(false);
     if (worldReady && frame.contentWindow) {
       frame.contentWindow.postMessage({
