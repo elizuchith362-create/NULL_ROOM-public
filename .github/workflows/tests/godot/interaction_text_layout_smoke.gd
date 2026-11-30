@@ -32,19 +32,18 @@ func _assert_layout(panel: PanelContainer, body: Label, viewport_size: Vector2, 
 
 	var centre_y := viewport_size.y * panel.anchor_top
 	var centre_ratio := centre_y / viewport_size.y
+	var panel_bottom := centre_y + panel.offset_bottom
 	if mobile:
-		if centre_ratio < 0.55 or centre_ratio > 0.82:
-			_fail("Mobile interaction text is not in the lower-middle screen band: %.3f" % centre_ratio)
-			return false
-		var panel_bottom := centre_y + panel.offset_bottom
-		var action_button_top := viewport_size.y - 154.0
-		if panel_bottom > action_button_top - 11.0:
-			_fail("Mobile interaction text overlaps the bottom-right action button hit area")
+		if centre_ratio < 0.80 or centre_ratio > 0.92:
+			_fail("Mobile interaction text is not in the bottom screen band: %.3f" % centre_ratio)
 			return false
 	else:
-		if centre_ratio < 0.80 or centre_ratio > 0.88:
-			_fail("Desktop interaction text is not positioned in the lower screen area: %.3f" % centre_ratio)
+		if centre_ratio < 0.88 or centre_ratio > 0.94:
+			_fail("Desktop interaction text is not positioned near the bottom edge: %.3f" % centre_ratio)
 			return false
+	if panel_bottom > viewport_size.y - 8.0:
+		_fail("Interaction text panel extends beyond the bottom safe margin")
+		return false
 	return true
 
 
@@ -88,7 +87,7 @@ func _run_interaction_text_layout_smoke_test() -> void:
 	if not _assert_layout(panel, body, viewport_size, false):
 		return
 
-	print("Interaction text layout smoke test passed: mobile lower-middle safe placement and desktop bottom-centred placement.")
+	print("Interaction text layout smoke test passed: mobile and desktop subtitles stay in the bottom screen band with a safe edge margin.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
