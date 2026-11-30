@@ -86,6 +86,22 @@ func _legacy_meshes_hidden_except(root: Node, preserved_subtree: Node) -> bool:
 	return true
 
 
+func _contains_moon_like_geometry(root: Node) -> bool:
+	if root == null:
+		return false
+	for candidate in root.find_children("*", "Node3D", true, false):
+		var candidate_name := str(candidate.name).to_lower()
+		if candidate_name.contains("moon") or candidate_name.contains("sphere"):
+			return true
+	for mesh_node in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh is SphereMesh:
+			return true
+	if not root.find_children("*", "CSGSphere3D", true, false).is_empty():
+		return true
+	return false
+
+
 func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var packed_scene := load("res://main_world.tscn") as PackedScene
 	if packed_scene == null:
@@ -131,8 +147,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# Exercise the existing inspection toggle to ensure the model replacement did
 	# not break the current wardrobe interaction flow.
 	world.set("wardrobe_is_open", false)
-	world.call("_toggle_wardrobe_interaction")
+	world.call("_interact_with_target", wardrobe_area)
 	await create_timer(0.50).timeout
+	var room_audio_players: Dictionary = world.get("room_audio_players")
+	var wardrobe_sound := room_audio_players.get("wardrobe") as AudioStreamPlayer
+	if wardrobe_sound == null or not wardrobe_sound.playing:
+		_fail("Opening the wardrobe did not play its dedicated wood creak")
+		return
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
 		return
@@ -153,7 +174,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if subtitle_panel == null or not subtitle_panel.visible or subtitle_body == null or not subtitle_body.text.contains("柜门打开了"):
 		_fail("Wardrobe inspection did not display its bottom subtitle")
 		return
-	world.call("_toggle_wardrobe_interaction")
+	world.call("_interact_with_target", wardrobe_area)
 	await create_timer(0.50).timeout
 	if bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not return to its closed state")
@@ -176,11 +197,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if night_view == null:
 		_fail("Original distant night view is missing")
 		return
-	var moon := night_view.find_child("Moon", true, false)
-	if moon != null:
-		_fail("The glowing white moon-like sphere must be removed from the window scenery")
+	if _contains_moon_like_geometry(window_root) or _contains_moon_like_geometry(curtains_model):
+		_fail("The glowing white moon-like sphere must be removed from the window and imported scenery")
 		return
-	print("Window/curtain smoke: wardrobe hinges and interior passed; moon-like sphere is absent.")
+	print("Window/curtain smoke: wardrobe hinges and interior passed; no moon/sphere mesh remains in the window assembly.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return
