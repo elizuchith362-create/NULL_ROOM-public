@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: enable ready-gated computer launch and verify real browser game handoff.
+# Refresh request: fix iframe-global E2E mailbox and verify computer launch handoff.
 
 on:
   push:
