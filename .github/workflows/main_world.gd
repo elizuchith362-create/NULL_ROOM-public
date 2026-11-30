@@ -2022,7 +2022,11 @@ func _ready() -> void:
 	# Runtime telemetry is opt-in and only exposed to the automated browser test.
 	# Normal players never enable this channel unless they explicitly add ?e2e=1.
 	if OS.has_feature("web"):
-		e2e_telemetry_enabled = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('e2e') === '1'"))
+		e2e_telemetry_enabled = bool(JavaScriptBridge.eval(
+			"(function(){try{return new URLSearchParams(window.location.search).get('e2e') === '1' || (window.parent && new URLSearchParams(window.parent.location.search).get('e2e') === '1');}catch(e){return false;}})()",
+			true
+		))
+		JavaScriptBridge.eval("window.__NULLROOM_E2E_ENABLED = " + ("true" if e2e_telemetry_enabled else "false") + ";", true)
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
@@ -2199,10 +2203,16 @@ func _process(delta: float) -> void:
 		hint_text = "E / 查看床"
 	_set_interaction_hint(str(target.get_instance_id()), hint_text)
 func _process_e2e_commands() -> void:
-	var command := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND || ''"))
+	# Evaluate against the actual iframe window global. The default eval context
+	# is a temporary runtime function scope, which is not suitable for this
+	# cross-frame E2E command mailbox.
+	var command := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND || ''", true))
 	if command.is_empty():
 		return
-	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = '';")
+	JavaScriptBridge.eval(
+		"window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = ''; window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + ";",
+		true
+	)
 	match command:
 		"open-computer":
 			_sit_at_computer_chair()
@@ -2210,11 +2220,11 @@ func _process_e2e_commands() -> void:
 			if computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled:
 				computer_launch_button.pressed.emit()
 			else:
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Launch button is missing or disabled';")
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Launch button is missing or disabled';", true)
 		"close-computer":
 			_close_computer_terminal()
 		_:
-			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';")
+			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';", true)
 
 
 func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
@@ -2266,10 +2276,11 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,
 		"computer_bridge_enabled": _is_web_game_bridge_enabled(),
 		"computer_launch_available": computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled,
+		"e2e_enabled": e2e_telemetry_enabled,
 		"on_floor": player.is_on_floor()
 	}
 	var payload := JSON.stringify(state)
-	JavaScriptBridge.eval("window.__NULLROOM_E2E_STATE = " + payload + "; window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));")
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_STATE = " + payload + "; window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));", true)
 
 
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:

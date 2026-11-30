@@ -1407,10 +1407,18 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       window.NULLROOM_GODOT_HOST.getStatus().ready;
   }), { timeout: 120000, intervals: [500, 1000, 2000] }).toBe(true);
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_ENABLED === true;
+  }), { timeout: 10000, message: 'Godot iframe did not enable its E2E control channel' }).toBe(true);
 
   await worldFrame.evaluate(frame => {
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'open-computer';
   });
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
+      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'open-computer' &&
+      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+  }), { timeout: 10000, message: 'Godot did not consume the open-computer command' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
   }), { timeout: 15000 }).toBe(true);
@@ -1423,6 +1431,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await worldFrame.evaluate(frame => {
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'click-launch-button';
   });
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
+      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'click-launch-button' &&
+      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+  }), { timeout: 10000, message: 'Godot did not consume the click-launch-button command' }).toBe(true);
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(false);
   await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display !== 'none')).toBe(true);
 
