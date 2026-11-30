@@ -508,9 +508,23 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Bedroom reflection probe no longer captures the mirror's reflection layer")
 		return
 
-	# When the optimized user book-stack GLB is installed, it must replace the
-	# lower procedural placeholders. The runtime warns when the Library copy
-	# has not yet been committed to the expected project asset path.
+	# Every legacy procedural book must stay hidden, whether the optional GLB is
+	# installed or not; showing the wrong placeholder models is not a valid fallback.
+	var bookshelf_body := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
+	if bookshelf_body == null:
+		_fail("Original bookshelf body is missing")
+		return
+	for legacy_book_node in bookshelf_body.find_children("*", "MeshInstance3D", true, false):
+		var legacy_book := legacy_book_node as MeshInstance3D
+		if legacy_book != null:
+			var legacy_name := str(legacy_book.name)
+			if (legacy_name.begins_with("Book") or legacy_name.begins_with("LowerBook") or legacy_name.begins_with("UpperBook")) and legacy_book.visible:
+				_fail("Procedural book placeholder remains visible instead of the supplied book GLB: " + legacy_name)
+				return
+	var standalone_decor_book := world.get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
+	if standalone_decor_book != null and standalone_decor_book.visible:
+		_fail("Standalone procedural bookshelf decor book must be hidden")
+		return
 	if ResourceLoader.exists("res://assets/furniture/antique_book_stack.glb"):
 		var book_stack := world.get_node_or_null("BedroomFurniture/Bookshelf/ImportedBookStack") as Node3D
 		var bookshelf := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
