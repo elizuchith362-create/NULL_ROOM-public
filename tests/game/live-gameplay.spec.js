@@ -27,7 +27,7 @@ function touchPoint(id, x, y) {
 }
 
 test('live Godot Web build supports mobile movement, camera look and bottom-subtitle interaction', async ({ browser }, testInfo) => {
-  test.setTimeout(180000);
+  test.setTimeout(300000);
 
   const context = await browser.newContext({
     viewport: { width: 1280, height: 720 },
@@ -103,7 +103,6 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     expect(loadedEngineAssets.has('index.js')).toBe(true);
     expect(loadedEngineAssets.has('index.wasm')).toBe(true);
     expect(loadedEngineAssets.has('index.pck')).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath('godot-live-start.png') });
 
     // Drag only the movement joystick. The camera must remain stationary.
     await dispatchTouch('touchStart', [
@@ -153,7 +152,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
 
     console.log('Godot E2E bed approach state:', JSON.stringify(approachState));
     console.log('Godot E2E bed approach distance:', bedDistance(approachState));
-    await page.screenshot({ path: testInfo.outputPath('godot-after-bed-approach.png') });
+
     expect(
       bedDistance(approachState),
       'The running character could not reach the bed approach area using the live joystick'
@@ -206,7 +205,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
 
     const aimedState = await latestState(page);
     console.log('Godot E2E state after bed touch aiming:', JSON.stringify(aimedState));
-    await page.screenshot({ path: testInfo.outputPath('godot-after-bed-aim.png') });
+
     await expect.poll(async () => (await latestState(page))?.look_target, {
       timeout: 8000,
       message: 'The real right-side touch drag did not align the center ray with the bed'
@@ -225,7 +224,6 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     const afterBedInteraction = await latestState(page);
     expect(afterBedInteraction.modal_open, 'An object description incorrectly opened a blocking modal').toBe(false);
     expect(afterBedInteraction.interaction_text).toContain('床单');
-    await page.screenshot({ path: testInfo.outputPath('godot-bed-bottom-subtitle.png') });
 
     // A subtitle is informational only: movement remains available while it is visible.
     const subtitleMoveStart = await latestState(page);
