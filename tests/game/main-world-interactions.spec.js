@@ -434,7 +434,7 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).toContain('emission_energy_multiplier = 0.65');
   expect(script).toContain('const LAMP_ON_ENERGY: float = 3.25');
   expect(script).toContain('push_warning("Antique book stack model is not installed.');
-  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.85');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.32');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
 });
