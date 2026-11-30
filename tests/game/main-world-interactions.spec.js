@@ -575,6 +575,10 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).toContain('subtitle_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)');
   expect(script).toContain('subtitle_style.set_border_width_all(0)');
   expect(script).toContain('subtitle_body.add_theme_constant_override("outline_size", 3)');
+  expect(script).toContain('subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(script).toContain('subtitle_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL');
+  expect(script).toContain('subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL');
   expect(script).toContain('func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0)');
   expect(script).toContain('func _hide_interaction_text()');
   expect(script).toContain('subtitle_panel.visible = true');
@@ -583,7 +587,25 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).not.toContain('inspection_panel');
   expect(script).not.toContain('_show_inspection_panel');
   expect(script).toContain('return computer_panel != null and computer_panel.visible');
-});test('Godot bottom subtitle stays above mobile controls while the computer desktop remains full-screen', async () => {
+});
+
+test('Godot interaction subtitle is bottom-centred rather than left-aligned', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const layoutStart = script.indexOf('func _layout_interaction_text()');
+  const layoutEnd = script.indexOf('func _show_wardrobe_panel()', layoutStart);
+  const layout = script.slice(layoutStart, layoutEnd);
+
+  expect(script).toContain('subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(layout).toContain('subtitle_panel.anchor_left = 0.5');
+  expect(layout).toContain('subtitle_panel.anchor_right = 0.5');
+  expect(layout).toContain('subtitle_panel.anchor_top = 1.0');
+  expect(layout).toContain('subtitle_panel.anchor_bottom = 1.0');
+  expect(layout).toContain('subtitle_panel.offset_left = -panel_width * 0.5');
+  expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
+});
+
+test('Godot bottom subtitle stays above mobile controls while the computer desktop remains full-screen', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
   expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
