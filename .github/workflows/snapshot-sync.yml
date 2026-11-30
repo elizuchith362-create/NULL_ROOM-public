@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: fix iframe-global E2E mailbox and verify computer launch handoff.
+# Refresh request: direct host API launch path and end-to-end computer-to-game-to-room regression.
 
 on:
   push:
