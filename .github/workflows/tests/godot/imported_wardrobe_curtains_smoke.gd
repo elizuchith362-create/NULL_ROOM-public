@@ -269,6 +269,26 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original window interaction collision shape is missing")
 		return
 
+	# The left-wall aperture must match the imported window frame. The old
+	# uninterrupted wall collider is disabled and replaced by four solid sections.
+	var left_wall := world.get_node_or_null("Room/LeftWall") as StaticBody3D
+	var old_wall_mesh := world.get_node_or_null("Room/LeftWall/Mesh") as MeshInstance3D
+	var old_wall_collision := world.get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
+	if left_wall == null or old_wall_mesh == null or old_wall_collision == null:
+		_fail("Left wall aperture setup lost the original wall nodes")
+		return
+	if old_wall_mesh.visible or not old_wall_collision.disabled:
+		_fail("Original solid left wall is still covering the imported window opening")
+		return
+	for segment_name in ["WindowWallLeft", "WindowWallRight", "WindowWallBelow", "WindowWallAbove"]:
+		var segment := world.get_node_or_null("Room/" + segment_name) as StaticBody3D
+		var segment_mesh := segment.get_node_or_null("Mesh") as MeshInstance3D if segment != null else null
+		var segment_collision := segment.get_node_or_null("Collision") as CollisionShape3D if segment != null else null
+		if segment == null or segment_mesh == null or segment_mesh.mesh == null or segment_collision == null or segment_collision.shape == null:
+			_fail("Window wall aperture segment is missing mesh/collision: " + segment_name)
+			return
+	print("Window aperture smoke: four wall sections and matching collision bodies passed.")
+
 	print("Window/curtain smoke: original interaction and glass checks passed; releasing world.")
 	world.queue_free()
 	await process_frame
