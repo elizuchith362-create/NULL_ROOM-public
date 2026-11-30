@@ -438,7 +438,19 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).not.toContain('[node name="DeskPlantPot"');
   expect(scene).not.toContain('[node name="DeskPlantLeaves"');
   // The floating wall painting was deleted; remove its now-unused scene resources too.
-  expect(scene).not.toMatch(/\\[sub_resource [^\\]]+ id="Picture[^"]+"\\]/);
+  for (const pictureResource of [
+    'PictureFrameMesh',
+    'PictureInsetMesh',
+    'PictureArt',
+    'PictureHorizonMesh',
+    'PictureHillMesh',
+    'PictureHorizonMaterial',
+    'PictureHillMaterial',
+    'PictureMoonMesh',
+    'PictureMoonMaterial'
+  ]) {
+    expect(scene).not.toContain('id="' + pictureResource + '"');
+  }
   expect(scene).not.toContain('[node name="WallPicture"');
   expect(scene).toContain('emission_energy_multiplier = 0.65');
   expect(script).toContain('const LAMP_ON_ENERGY: float = 3.25');
