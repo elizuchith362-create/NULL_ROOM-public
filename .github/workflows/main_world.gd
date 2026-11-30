@@ -540,8 +540,8 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		return
 
 	fitted_mirror_material.albedo_color = Color(0.42, 0.46, 0.50, 1.0)
-	fitted_mirror_material.metallic = 0.76
-	fitted_mirror_material.roughness = 0.18
+	fitted_mirror_material.metallic = 0.94
+	fitted_mirror_material.roughness = 0.10
 
 	# Fit by height without stretching the ornate frame
 	# while preserving its local +Z mirror-facing direction.
