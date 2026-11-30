@@ -1101,6 +1101,24 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
     expect(script, file + ' is registered').toContain(file);
     expect(fs.existsSync(assetPath), file + ' exists in the 3D project').toBeTruthy();
     expect(fs.statSync(assetPath).size, file + ' is not empty').toBeGreaterThan(0);
+
+    // Validate WAV headers and real non-silent PCM samples, not just file presence.
+    const wav = fs.readFileSync(assetPath);
+    expect(wav.toString('ascii', 0, 4), file + ' RIFF header').toBe('RIFF');
+    expect(wav.toString('ascii', 8, 12), file + ' WAVE header').toBe('WAVE');
+    expect(wav.readUInt16LE(20), file + ' PCM format').toBe(1);
+    expect(wav.readUInt16LE(22), file + ' channel count').toBeGreaterThan(0);
+    expect(wav.readUInt32LE(24), file + ' sample rate').toBeGreaterThanOrEqual(22050);
+    expect(wav.readUInt16LE(34), file + ' 16-bit samples').toBe(16);
+    const dataOffset = wav.indexOf('data', 12);
+    expect(dataOffset, file + ' data chunk').toBeGreaterThanOrEqual(12);
+    const dataStart = dataOffset + 8;
+    const dataEnd = Math.min(wav.length, dataStart + wav.readUInt32LE(dataOffset + 4));
+    let peak = 0;
+    for (let offset = dataStart; offset + 1 < dataEnd; offset += 2) {
+      peak = Math.max(peak, Math.abs(wav.readInt16LE(offset)));
+    }
+    expect(peak, file + ' non-silent samples').toBeGreaterThan(128);
   }
   expect(script).toContain('func _play_keyboard_tap() -> void:');
   expect(script).toContain('_play_room_sound("keyboard_%02d" % variant)');
@@ -1111,7 +1129,59 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
   expect(script).toContain('call_deferred("_start_room_ambience")');
   expect(script).toContain('ambient_player.play()');
   expect(script).toContain('player_audio.bus = "Master"');
-  expect(script).toContain('"ambient": -14.0');
+  expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
+  expect(script).toContain('player_audio.stream_paused = false');
+  expect(script).toContain('audio_player.stream_paused = false');
+  expect(script).toContain('"ambient": -12.0');
+  expect(script).toContain('"lamp": -7.5');
+  expect(script).toContain('"door": -5.5');
+});
+
+
+test('all non-footstep room interactions trigger feedback after successful actions', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
+
+  expect(interaction).toContain('var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction")');
+  expect(interaction).toContain('_play_keyboard_tap()');
+  const clockEvent = interaction.indexOf('_start_clock_chapter_event()');
+  expect(interaction.indexOf('_play_keyboard_tap()', clockEvent)).toBeGreaterThan(clockEvent);
+  expect(interaction.lastIndexOf('_play_keyboard_tap()')).toBeGreaterThan(interaction.indexOf('elif target.is_in_group("bed_interaction")'));
+  expect(interaction).toContain('if target.is_in_group("computer_interaction") and computer_transition_active:');
+  expect(interaction).toContain('_toggle_door()');
+  expect(interaction).toContain('_toggle_bedside_lamp()');
+});
+
+test('computer desktop tabs produce keyboard feedback without double-playing the open-library button', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const builder = script.slice(script.indexOf('func _build_computer_terminal()'), script.indexOf('func _on_computer_tab_changed('));
+  expect(builder).toContain('tabs.tab_changed.connect(_on_computer_tab_changed)');
+  expect(builder).not.toContain('open_library_button.pressed.connect(_play_keyboard_tap)');
+  const callback = script.slice(script.indexOf('func _on_computer_tab_changed('), script.indexOf('func _legacy_story_flag('));
+  expect(callback).toContain('_play_keyboard_tap()');
+});
+
+test('legacy iframe audio resumes after a real user gesture and waits before playing effects', async () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
+  expect(html).toContain('audioResumePromise=null');
+  expect(html).toContain('function ensureAudioRunning()');
+  expect(html).toContain("audioCtx.resume().then(()=>audioCtx.state==='running')");
+  expect(html).toContain("['pointerdown','touchstart','keydown'].forEach(eventName=>window.addEventListener(eventName,unlockAudioFromGesture");
+  expect(html).toContain('function playSfxNow(name)');
+  expect(html).toContain("if(audioCtx.state!=='running'){ensureAudioRunning().then(running=>{if(running&&audioEnabled)tone(freq,duration,type,volume,slide);});return;}");
+  expect(html).toContain('ensureAudioRunning().then(running=>{if(running&&audioEnabled)playSfxNow(name);});');
+  expect(html).toContain("if(gameActive&&audioEnabled&&audioCtx.state!=='running')ensureAudioRunning()");
+});
+
+test('legacy game maps each statically requested sound effect to a playback case', async () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
+  const requested = [...html.matchAll(/playSfx\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]);
+  const playbackCases = new Set([...html.matchAll(/case\s*['"]([^'"]+)['"]\s*:/g)].map(match => match[1]));
+  expect(requested.length).toBeGreaterThan(0);
+  expect([...new Set(requested)].filter(name => !playbackCases.has(name))).toEqual([]);
+  // These two are selected by a conditional expression instead of a literal call.
+  expect(playbackCases.has('slash')).toBeTruthy();
+  expect(playbackCases.has('downSlash')).toBeTruthy();
 });
 
 
