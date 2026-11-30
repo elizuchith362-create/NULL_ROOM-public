@@ -15,8 +15,8 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 5.2
-const LAMP_GLOW_ON_ENERGY: float = 0.85
+const LAMP_ON_ENERGY: float = 3.25
+const LAMP_GLOW_ON_ENERGY: float = 0.32
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
 const BOOK_STACK_MAX_TRIANGLES: int = 110000
@@ -1536,8 +1536,8 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.95
-	clock_accent_light.omni_range = 2.05
+	clock_accent_light.light_energy = 0.42
+	clock_accent_light.omni_range = 1.75
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
@@ -1587,8 +1587,8 @@ func _setup_wall_clock_visual() -> void:
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.20, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.80, 0.62, 1.0)
-	clock_accent_light.light_energy = 0.38
-	clock_accent_light.omni_range = 1.35
+	clock_accent_light.light_energy = 0.18
+	clock_accent_light.omni_range = 1.10
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
@@ -2921,18 +2921,12 @@ func _layout_interaction_text() -> void:
 	subtitle_panel.anchor_right = 0.5
 	subtitle_panel.offset_left = -panel_width * 0.5
 	subtitle_panel.offset_right = panel_width * 0.5
-	if mobile_controls_active:
-		# Keep interaction text in the bottom band, with a safety margin on short screens.
-		var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)
-		subtitle_center_y = maxf(subtitle_center_y, viewport_size.y * 0.80)
-		subtitle_panel.anchor_top = subtitle_center_y / viewport_size.y
-		subtitle_panel.anchor_bottom = subtitle_panel.anchor_top
-	else:
-		# Desktop subtitles sit close to the bottom edge, not at the viewport centre.
-		subtitle_panel.anchor_top = 0.90
-		subtitle_panel.anchor_bottom = subtitle_panel.anchor_top
-	subtitle_panel.offset_top = -panel_height * 0.5
-	subtitle_panel.offset_bottom = panel_height * 0.5
+	# Pin interaction text to the bottom safe band on both desktop and touch.
+	# A fixed bottom anchor avoids the panel drifting toward the reticle on tall/mobile viewports.
+	subtitle_panel.anchor_top = 1.0
+	subtitle_panel.anchor_bottom = 1.0
+	subtitle_panel.offset_top = -(panel_height + 30.0)
+	subtitle_panel.offset_bottom = -30.0
 func _show_wardrobe_panel() -> void:
 	if wardrobe_is_open:
 		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")

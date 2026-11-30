@@ -771,6 +771,13 @@ function syncLegacyRoomAudioGate(){
 function setLegacyHostAudioMuted(muted){
  legacyHostAudioMuted=!!muted;
  syncLegacyRoomAudioGate();
+ if(roomAudio){
+  if(legacyHostAudioMuted && roomAudio.state==='running'){
+   roomAudio.suspend().catch(()=>{});
+  }else if(!legacyHostAudioMuted && roomAudio.state==='suspended'){
+   roomAudio.resume().catch(()=>{});
+  }
+ }
  if(isLegacyRoomAudioAllowed())initRoomAudio();
  return true;
 }
