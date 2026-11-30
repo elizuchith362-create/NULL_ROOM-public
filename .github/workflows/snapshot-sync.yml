@@ -164,3 +164,5 @@ jobs:
 # Lighting thresholds now assert readable dark-room materials without forcing overexposed albedo.
 
 # Subtitle regression now verifies the bottom safe area instead of the obsolete lower-middle band.
+
+# Real-device feedback pass: reduce lamp glare, pin HUD subtitles low, and suspend legacy title audio.
