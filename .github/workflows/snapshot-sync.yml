@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: align lamp and clock interaction test expectations with the current 3D scene transforms.
+# Refresh request: publish lower-middle interaction subtitles and their new Godot layout regression check.
 
 on:
   push:
