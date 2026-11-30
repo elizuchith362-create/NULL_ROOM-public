@@ -12,6 +12,16 @@ async function latestState(page) {
   });
 }
 
+async function waitForTouchRelease(page, context) {
+  await expect.poll(
+    async () => (await latestState(page))?.touch_move ?? null,
+    {
+      timeout: 3500,
+      message: `${context}: joystick movement input did not reset after touch release`
+    }
+  ).toEqual([0, 0]);
+}
+
 function touchPoint(id, x, y) {
   return { id, x, y, radiusX: 1, radiusY: 1, force: 1 };
 }
@@ -104,7 +114,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await page.waitForTimeout(600);
     await dispatchTouch('touchEnd', []);
-    await page.waitForTimeout(250);
+    await waitForTouchRelease(page, 'Initial joystick drag');
 
     const afterJoystick = await latestState(page);
     expect(
@@ -137,7 +147,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
       ]);
       await page.waitForTimeout(420);
       await dispatchTouch('touchEnd', []);
-      await page.waitForTimeout(220);
+      await waitForTouchRelease(page, 'Bed approach joystick drag');
       approachState = await latestState(page);
     }
 
@@ -192,7 +202,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     }
     await page.waitForTimeout(250);
     await dispatchTouch('touchEnd', []);
-    await page.waitForTimeout(250);
+    await waitForTouchRelease(page, 'Bed aiming touch drag');
 
     const aimedState = await latestState(page);
     console.log('Godot E2E state after bed touch aiming:', JSON.stringify(aimedState));
@@ -227,7 +237,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await page.waitForTimeout(380);
     await dispatchTouch('touchEnd', []);
-    await page.waitForTimeout(180);
+    await waitForTouchRelease(page, 'Movement during bottom subtitle');
     const subtitleMoveEnd = await latestState(page);
     const movementDuringSubtitle = Math.hypot(
       subtitleMoveEnd.position.x - subtitleMoveStart.position.x,
@@ -275,7 +285,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await page.waitForTimeout(500);
     await dispatchTouch('touchEnd', []);
-    await page.waitForTimeout(250);
+    await waitForTouchRelease(page, 'Two-finger movement gesture');
 
     const afterMultiTouch = await latestState(page);
     const multiTouchMovement = Math.hypot(
