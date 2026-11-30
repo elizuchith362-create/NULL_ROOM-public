@@ -950,10 +950,14 @@ func _setup_imported_curtains_visual() -> void:
 	# This GLB contains the wooden window frame as well as both curtain panels.
 	# Fit its complete bounds to the existing frame envelope; the original glass
 	# and distant night view stay behind the imported open panes.
+	# Match the wall aperture, not the larger legacy frame envelope. The wall
+	# opening is explicitly scaled by the original window root (0.85), so fitting
+	# the imported frame to unscaled 2.62 x 1.87 m made it protrude past the hole.
+	var aperture_size := Vector3(2.62 * 0.85, 1.87 * 0.85, 0.18 * 0.85)
 	var fitted_curtains := _attach_fitted_imported_scene(
 		curtains,
 		imported_curtains,
-		Vector3(2.62, 1.87, 0.18),
+		aperture_size,
 		"OptimizedWindowCurtainsModel",
 		false
 	)
