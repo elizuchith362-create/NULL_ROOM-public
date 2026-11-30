@@ -663,7 +663,7 @@ func _setup_imported_curtains_visual() -> void:
 				continue
 			matte_material.metallic = 0.0
 			matte_material.roughness = maxf(matte_material.roughness, 0.88)
-			matte_material.specular = 0.16
+			matte_material.metallic_specular = 0.16
 			mesh_instance.set_surface_override_material(surface_index, matte_material)
 
 
@@ -1358,7 +1358,7 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 		# Keep all source textures, but use dielectric response and a warm readable lift.
 		readable_material.metallic = 0.0
 		readable_material.roughness = maxf(readable_material.roughness, 0.78)
-		readable_material.specular = 0.28
+		readable_material.metallic_specular = 0.28
 		readable_material.emission_enabled = true
 		readable_material.emission = Color(0.20, 0.14, 0.08, 1.0)
 		readable_material.emission_energy_multiplier = 0.28
