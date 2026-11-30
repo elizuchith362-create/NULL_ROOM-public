@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: correct real-device lamp overexposure, lower the wall clock below the ceiling, and prepare the antique book-stack asset loader with smoke coverage.
+# Refresh request: lift dark wood, wall, floor and fabric albedo; soften color contrast and distant fog with regression checks.
 
 on:
   push:
