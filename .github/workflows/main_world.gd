@@ -1615,12 +1615,22 @@ func _setup_imported_rear_door_visual() -> void:
 
 	# The old collider was centred 9 cm in front of the imported leaf. Preserve
 	# the original body/shape nodes, but refit the box to the GLB leaf thickness.
+	var door_body := door_root.get_node_or_null("Hinge/DoorBody") as StaticBody3D
 	var door_collision := door_root.get_node_or_null("Hinge/DoorBody/CollisionShape3D") as CollisionShape3D
 	if door_collision != null and door_collision.shape is BoxShape3D:
 		var fitted_collision := (door_collision.shape as BoxShape3D).duplicate() as BoxShape3D
 		fitted_collision.size = Vector3(1.05, 2.40, 0.16)
 		door_collision.shape = fitted_collision
 		door_collision.position = Vector3(0.525, -0.0227, 0.005)
+	# The imported leaf is already centred on DoorHeader, but the old collider
+	# parent and Area3D retained the legacy root offset. Move only those logical
+	# nodes by the measured -0.411 m world residual (/-0.85 root scale). Keep the
+	# collision shape's authored local centre intact for its fitted leaf bounds.
+	if door_body != null:
+		door_body.position.x = -0.4835
+	var door_area := door_root.get_node_or_null("DoorInteraction") as Area3D
+	if door_area != null:
+		door_area.position.x = 0.0165
 
 	# Only replace visible geometry. The DoorBody collider and DoorInteraction
 	# Area3D remain active under the original hinge/interaction hierarchy.
