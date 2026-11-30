@@ -455,18 +455,17 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
 
-	# Wall clock: imported GLB materials must be dielectric/readable on mobile.
+	# Wall clock: brighter PBR albedo, with no local lamp and no self-emission.
 	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
-	var clock_light := world.get_node_or_null("BedroomFurniture/WallClock/ClockAccentLight") as OmniLight3D
-	if wall_clock == null or wall_clock.mesh == null or clock_light == null:
-		_fail("Imported wall clock mesh or local readability light is missing")
+	if wall_clock == null or wall_clock.mesh == null:
+		_fail("Imported wall clock mesh is missing")
 		return
-	if clock_light.light_energy < 0.75 or clock_light.omni_range < 1.8:
-		_fail("Wall clock local fill is too weak to keep the dial and frame readable")
+	if wall_clock.get_node_or_null("ClockAccentLight") != null:
+		_fail("Clock brightness must not depend on a separate local light")
 		return
 	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
-	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled or clock_material.emission_energy_multiplier < 0.75:
-		_fail("Imported wall clock still uses near-black metallic-only material response")
+	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.80 or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001 or clock_material.albedo_color.r < 1.10:
+		_fail("Imported clock must have a brighter base-color response without self-emission")
 		return
 	var placeholder_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if placeholder_face != null and placeholder_face.visible:

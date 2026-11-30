@@ -140,7 +140,7 @@ test('Godot interaction range accepts its exact configured boundary but rejects 
 test('Godot occlusion exclusions resolve to the actual solid furniture bodies', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _toggle_door()'));
+  const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _init_room_audio()'));
   const mappings = [
     'BedroomFurniture/Desk',
     'BedroomFurniture/Bed',
@@ -160,7 +160,7 @@ test('Godot occlusion exclusions resolve to the actual solid furniture bodies', 
 
 test('Godot furniture interactions are blocked by intervening solid geometry', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _toggle_door()'));
+  const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _init_room_audio()'));
 
   expect(blockerCheck).toContain('blocker_query.collide_with_areas = false');
   expect(blockerCheck).toContain('blocker_query.collide_with_bodies = true');
@@ -700,14 +700,13 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_minute")');
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
-  expect(script).toContain('clock_accent_light.name = "ClockAccentLight"');
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
   expect(script).toContain('readable_material.metallic = 0.0');
-  expect(script).toContain('readable_material.emission_energy_multiplier = 0.78');
-  expect(script).toContain('readable_material.metallic_specular = 0.28');
+  expect(script).toContain('readable_material.albedo_color = readable_material.albedo_color * Color(1.18, 1.15, 1.08, 1.0)');
+  expect(script).toContain('readable_material.emission_enabled = false');
+  expect(script).toContain('readable_material.emission_energy_multiplier = 0.0');
+  expect(script).not.toContain('ClockAccentLight');
   expect(script).toContain('matte_material.metallic_specular = 0.16');
-  expect(script).toContain('clock_accent_light.light_energy = 0.95');
-  expect(script).toContain('clock_accent_light.omni_range = 2.05');
   expect(script).toContain('wall_clock.material_override = null');
   expect(script).toContain('func _generate_partition_smooth_normals(');
   expect(script).toContain('output_mesh.regen_normal_maps()');
