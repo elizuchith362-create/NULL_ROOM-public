@@ -156,3 +156,5 @@ jobs:
 # Computer target priority regression: prefer the monitor over overlapping nearby interaction areas on mobile.
 
 # Host bridge refresh: synchronize Godot and legacy room game-screen state.
+
+# Bedroom presentation pass: tune lamp contrast, mute hidden title audio, restore clock dial, and bottom-anchor subtitles.
