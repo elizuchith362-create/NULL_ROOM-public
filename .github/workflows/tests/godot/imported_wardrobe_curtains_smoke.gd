@@ -128,6 +128,39 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original wardrobe interaction collision shape is missing")
 		return
 
+	# Inspect the merged GLB geometry before splitting its moving front panels.
+	var wardrobe_mesh_node := wardrobe_model.find_child("*", "MeshInstance3D", true, false) as MeshInstance3D
+	if wardrobe_mesh_node != null and wardrobe_mesh_node.mesh is ArrayMesh:
+		var source_mesh := wardrobe_mesh_node.mesh as ArrayMesh
+		var source_arrays: Array = source_mesh.surface_get_arrays(0)
+		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+		var source_normals: PackedVector3Array = source_arrays[Mesh.ARRAY_NORMAL]
+		var source_indices: PackedInt32Array = source_arrays[Mesh.ARRAY_INDEX]
+		var source_bounds := source_mesh.get_aabb()
+		var z_bin_counts := PackedInt32Array()
+		z_bin_counts.resize(12)
+		var front_face_count := 0
+		var front_x_min := INF
+		var front_x_max := -INF
+		var front_y_min := INF
+		var front_y_max := -INF
+		for index_offset in range(0, source_indices.size(), 3):
+			var i0 := source_indices[index_offset]
+			var i1 := source_indices[index_offset + 1]
+			var i2 := source_indices[index_offset + 2]
+			var centre := (source_vertices[i0] + source_vertices[i1] + source_vertices[i2]) / 3.0
+			var z_bin := clampi(int(floor(inverse_lerp(source_bounds.position.z, source_bounds.end.z, centre.z) * 12.0)), 0, 11)
+			z_bin_counts[z_bin] += 1
+			var average_normal := (source_normals[i0] + source_normals[i1] + source_normals[i2]).normalized()
+			if average_normal.z > 0.60:
+				front_face_count += 1
+				front_x_min = minf(front_x_min, centre.x)
+				front_x_max = maxf(front_x_max, centre.x)
+				front_y_min = minf(front_y_min, centre.y)
+				front_y_max = maxf(front_y_max, centre.y)
+		print("WARDROBE_DIAG bounds=", source_bounds, " vertices=", source_vertices.size(), " triangles=", source_indices.size() / 3)
+		print("WARDROBE_DIAG front_faces=", front_face_count, " front_xy_bounds=", Vector4(front_x_min, front_x_max, front_y_min, front_y_max), " z_bins=", z_bin_counts)
+
 	# Exercise the existing inspection toggle to ensure the model replacement did
 	# not break the current wardrobe interaction flow.
 	world.set("wardrobe_is_open", false)
@@ -160,10 +193,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original distant night view is missing")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
-	if moon == null or moon.position.x < 0.15 or moon.position.x > 0.45 or moon.position.y < 0.35:
-		_fail("Window moon must remain inside the upper window pane and clear of the right curtain")
+	if moon != null:
+		_fail("The moon-like white sphere must be removed from the distant night view")
 		return
-	print("Window/curtain smoke: wardrobe checks completed; moon is inside the window pane.")
+	print("Window/curtain smoke: wardrobe checks completed; moon sphere removed and night scenery retained.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return
