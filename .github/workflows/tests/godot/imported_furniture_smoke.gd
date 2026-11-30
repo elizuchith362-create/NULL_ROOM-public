@@ -242,7 +242,7 @@ func _run_imported_furniture_smoke_test() -> void:
 		_fail("Door collider is horizontally offset from the wall opening by %.3f m" % (collider_center_x - opening_center_x))
 		return
 	if absf(door_area.global_position.x - opening_center_x) > 0.04:
-		_fail("Door interaction area is no longer centred on the opening")
+		_fail("Door interaction area offset: area_global_x=%.6f opening_global_x=%.6f area_local_x=%.6f door_root_global_x=%.6f door_root_scale_x=%.6f" % [door_area.global_position.x, opening_center_x, door_area.position.x, door_root.global_position.x, door_root.global_transform.basis.get_scale().x])
 		return
 	for legacy_path in ["Frame", "Hinge/Panel", "Hinge/Handle"]:
 		var legacy_visual := door_root.get_node_or_null(legacy_path) as MeshInstance3D
