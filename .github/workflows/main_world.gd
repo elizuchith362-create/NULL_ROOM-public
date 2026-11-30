@@ -280,7 +280,7 @@ func _setup_imported_bookshelf_visual() -> void:
 		imported_bookshelf,
 		BOOKSHELF_TARGET_SIZE,
 		"OptimizedBookshelfModel",
-		false
+		true
 	)
 	if fitted_bookshelf == null:
 		imported_bookshelf.free()
@@ -523,8 +523,9 @@ func _get_imported_scene_bounds(root: Node3D) -> AABB:
 
 
 # Fit an imported model inside its measured furniture envelope. Proportional
-# uniform scaling is the default; a specifically measured asset may request
-# per-axis fitting when its source aspect ratio does not match its host opening.
+# uniform scaling is used for visible furniture so doors, frames and panels are
+# not stretched to fill a host box. Per-axis fitting is reserved for assets whose
+# geometry was deliberately authored to match a non-uniform host opening.
 # The imported root's native orientation/materials remain untouched.
 func _attach_fitted_imported_scene(
 	parent: Node3D,
@@ -709,7 +710,7 @@ func _setup_imported_wardrobe_visual() -> void:
 		imported_wardrobe,
 		Vector3(1.65, 2.65, 0.72),
 		"OptimizedWardrobeModel",
-		false
+		true
 	)
 	if fitted_wardrobe == null:
 		imported_wardrobe.free()
@@ -889,7 +890,7 @@ func _setup_imported_curtains_visual() -> void:
 		imported_curtains,
 		Vector3(2.62, 1.87, 0.18),
 		"OptimizedWindowCurtainsModel",
-		false
+		true
 	)
 	if fitted_curtains == null:
 		imported_curtains.free()
