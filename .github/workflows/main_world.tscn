@@ -34,7 +34,7 @@ roughness_texture = ExtResource("wood_rough")
 roughness = 0.82
 [sub_resource type="StandardMaterial3D" id="WarmWood"]
 albedo_texture = ExtResource("wood_color")
-albedo_color = Color(0.95, 0.88, 0.78, 1)
+albedo_color = Color(1.04, 0.96, 0.86, 1)
 normal_enabled = true
 normal_texture = ExtResource("wood_normal")
 roughness_texture = ExtResource("wood_rough")
@@ -50,6 +50,7 @@ normal_texture = ExtResource("fabric_normal")
 roughness_texture = ExtResource("fabric_rough")
 ao_enabled = true
 ao_texture = ExtResource("fabric_ao")
+ao_light_affect = 0.55
 roughness = 1.0
 
 [sub_resource type="StandardMaterial3D" id="PillowFabric"]
@@ -60,11 +61,12 @@ normal_texture = ExtResource("fabric_normal")
 roughness_texture = ExtResource("fabric_rough")
 ao_enabled = true
 ao_texture = ExtResource("fabric_ao")
+ao_light_affect = 0.55
 roughness = 1.0
 
 [sub_resource type="StandardMaterial3D" id="Metal"]
-albedo_color = Color(0.20, 0.21, 0.22, 1)
-metallic = 0.45
+albedo_color = Color(0.27, 0.29, 0.31, 1)
+metallic = 0.40
 roughness = 0.58
 
 [sub_resource type="StandardMaterial3D" id="ScreenGlow"]
@@ -86,9 +88,9 @@ metallic = 0.15
 roughness = 0.25
 
 [sub_resource type="StandardMaterial3D" id="MirrorSurfaceMaterial"]
-albedo_color = Color(0.28, 0.34, 0.39, 1)
-metallic = 0.94
-roughness = 0.10
+albedo_color = Color(0.42, 0.46, 0.50, 1)
+metallic = 0.76
+roughness = 0.18
 
 [sub_resource type="BoxMesh" id="FloorMesh"]
 size = Vector3(12, 0.3, 10)
@@ -536,11 +538,11 @@ background_mode = 1
 background_color = Color(0.018, 0.016, 0.014, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.25, 0.22, 0.18, 1)
-ambient_light_energy = 0.30
+ambient_light_energy = 0.14
 tonemap_mode = 2
 adjustment_enabled = true
-adjustment_brightness = 1.02
-adjustment_contrast = 1.04
+adjustment_brightness = 1.04
+adjustment_contrast = 1.00
 adjustment_saturation = 0.86
 glow_enabled = true
 glow_intensity = 0.30
@@ -1622,15 +1624,15 @@ fov = 70.0
 [node name="CeilingAmbientLight" type="OmniLight3D" parent="Room"]
 position = Vector3(0, 2.32, 0)
 light_color = Color(1, 0.78, 0.58, 1)
-light_energy = 0.06
+light_energy = 0.015
 omni_range = 7.2
 shadow_enabled = false
 
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
 position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.58, 0.32, 1)
-light_energy = 1.7
-omni_range = 4.1
+light_energy = 3.2
+omni_range = 5.1
 shadow_enabled = false
 shadow_bias = 0.045
 shadow_normal_bias = 1.0
