@@ -1627,16 +1627,7 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
 	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
 
-	# This clock came from a textured GLB; a gentle local fill makes its dial readable
-	# without restoring the bright ceiling-wide light that used to flatten the room.
-	var clock_accent_light := OmniLight3D.new()
-	clock_accent_light.name = "ClockAccentLight"
-	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
-	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.82
-	clock_accent_light.omni_range = 1.85
-	clock_accent_light.shadow_enabled = false
-	wall_clock.add_child(clock_accent_light)
+	# No clock-specific light or emission: increase its PBR base colour instead.
 
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null:
