@@ -15,10 +15,11 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 1.7
-const LAMP_GLOW_ON_ENERGY: float = 0.55
+const LAMP_ON_ENERGY: float = 8.8
+const LAMP_GLOW_ON_ENERGY: float = 1.5
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
+const BOOK_STACK_MAX_TRIANGLES: int = 110000
 const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
@@ -221,14 +222,31 @@ func _setup_imported_nightstand_visual() -> void:
 	if lamp_light != null:
 		lamp_light.position.y += 0.08
 
-func _setup_imported_bookshelf_book_stack() -> void:
-	# This optional asset is a stack of four antique books, not a replacement
-	# bookcase. The structural shelf, collision and interaction volume stay intact.
-	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
+func _hide_procedural_bookshelf_book_visuals(bookshelf: Node3D) -> void:
+	if bookshelf == null:
 		return
+	for mesh_node in bookshelf.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null:
+			continue
+		var mesh_name := str(mesh_instance.name)
+		if mesh_name.begins_with("Book") or mesh_name.begins_with("LowerBook") or mesh_name.begins_with("UpperBook"):
+			mesh_instance.visible = false
+	var standalone_decor_book := get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
+	if standalone_decor_book != null:
+		standalone_decor_book.visible = false
+
+
+func _setup_imported_bookshelf_book_stack() -> void:
+	# The bookcase remains attached to its existing collision/interaction body;
+	# all hand-built book placeholders are hidden so only the supplied GLB is shown.
 	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf == null:
-		push_warning("Antique book stack exists, but the original bookshelf body is missing.")
+		push_warning("Antique book stack cannot be fitted because the original bookshelf body is missing.")
+		return
+	_hide_procedural_bookshelf_book_visuals(bookshelf)
+	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
+		push_warning("Antique book stack model is not installed. Copy the optimized user GLB to res://assets/furniture/antique_book_stack.glb; the shelf will remain empty until it is installed.")
 		return
 	var packed_scene := load(BOOK_STACK_MODEL_PATH) as PackedScene
 	if packed_scene == null:
@@ -243,6 +261,33 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		book_stack.free()
 		push_warning("Antique book stack has no triangle ArrayMesh; keeping the existing shelf books.")
 		return
+
+	# Keep this small mobile prop within a predictable geometry budget. An
+	# unoptimized source export can exceed 400k triangles and is rejected safely.
+	var book_stack_triangle_count := 0
+	for mesh_node in book_stack.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+			if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
+				continue
+			var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
+			if surface_indices is PackedInt32Array and not surface_indices.is_empty():
+				book_stack_triangle_count += int(surface_indices.size() / 3)
+			else:
+				var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+				book_stack_triangle_count += int(surface_vertices.size() / 3)
+	if book_stack_triangle_count <= 0 or book_stack_triangle_count > BOOK_STACK_MAX_TRIANGLES:
+		book_stack.free()
+		push_warning("Antique book stack exceeds the mobile geometry budget (%d / %d triangles); keeping the procedural books." % [
+			book_stack_triangle_count, BOOK_STACK_MAX_TRIANGLES
+		])
+		return
+	print("Antique book stack accepted: %d triangles (mobile budget %d)." % [
+		book_stack_triangle_count, BOOK_STACK_MAX_TRIANGLES
+	])
 	book_stack.name = "ImportedBookStack"
 	book_stack.position = Vector3(0.0, -0.445, 0.02)
 	book_stack.scale = BOOK_STACK_MODEL_SCALE
@@ -272,11 +317,9 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		return
 
 	bookshelf.add_child(book_stack)
-	# Hide the lower-row block placeholders only; upper-shelf books and gold details remain.
-	for child in bookshelf.get_children():
-		if child is MeshInstance3D and str(child.name).begins_with("LowerBook"):
-			(child as MeshInstance3D).visible = false
-	print("Imported antique book stack fitted to the lower bookshelf board.")
+	# Do not leave the old procedural upper/lower books visible behind the GLB.
+	_hide_procedural_bookshelf_book_visuals(bookshelf)
+	print("Imported antique book stack fitted to the original bookshelf body.")
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
@@ -467,9 +510,9 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		return
 	var ornate_frame := imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
 	var mirror_surface := imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
-	if ornate_frame == null or ornate_frame.mesh == null or mirror_surface == null or mirror_surface.mesh == null:
+	if ornate_frame == null or ornate_frame.mesh == null:
 		imported_mirror.free()
-		push_warning("Optimized mirror must contain separate OrnateFrame and MirrorGlassSurface meshes.")
+		push_warning("Optimized mirror has no valid OrnateFrame mesh; keeping the procedural mirror.")
 		return
 	var source_bounds := _get_imported_scene_bounds(imported_mirror)
 	if source_bounds.size.y <= 0.1 or source_bounds.size.x <= 0.1:
@@ -487,6 +530,27 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		push_warning("Mirror surface material could not be duplicated; keeping the procedural mirror.")
 		return
 
+	# Some supplied mirror GLBs contain only the ornate frame. In that case,
+	# generate a shallow glass pane from the measured frame envelope instead of
+	# rejecting the complete model and reverting to the old placeholder frame.
+	if mirror_surface == null or mirror_surface.mesh == null:
+		var generated_glass_mesh := BoxMesh.new()
+		var glass_depth := maxf(0.008, minf(0.025, source_bounds.size.z * 0.08))
+		generated_glass_mesh.size = Vector3(
+			source_bounds.size.x * 0.84,
+			source_bounds.size.y * 0.92,
+			glass_depth
+		)
+		mirror_surface = MeshInstance3D.new()
+		mirror_surface.name = "GeneratedMirrorGlassSurface"
+		mirror_surface.mesh = generated_glass_mesh
+		mirror_surface.position = Vector3(
+			source_bounds.position.x + source_bounds.size.x * 0.5,
+			source_bounds.position.y + source_bounds.size.y * 0.5,
+			source_bounds.position.z + source_bounds.size.z - glass_depth * 0.75
+		)
+		imported_mirror.add_child(mirror_surface)
+
 	# Fit by height without stretching the ornate frame. Center the source bounds
 	# while preserving its local +Z mirror-facing direction.
 	var uniform_scale := FULL_LENGTH_MIRROR_TARGET_HEIGHT / source_bounds.size.y
@@ -499,19 +563,20 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	mirror_root.add_child(fit_wrapper)
 	fit_wrapper.add_child(imported_mirror)
 
-	# The imported pane is a standalone, front-facing surface. Its +Z normal
-	# points into the room after FullLengthMirror's existing -90 degree Y rotation.
+	# The pane's +Z normal faces into the room after the mirror's existing
+	# -90 degree Y rotation. Layer 2 is sampled by BedroomReflectionProbe.
 	mirror_surface.material_override = fitted_mirror_material
 	mirror_surface.layers = 2
 	mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	legacy_frame.visible = false
 	legacy_glass.visible = false
 
-	print("Optimized full-length mirror loaded: source bounds=%s, uniform scale=%.4f, frame triangles=%d, mirror triangles=%d" % [
+	print("Optimized full-length mirror loaded: source bounds=%s, uniform scale=%.4f, frame triangles=%d, mirror triangles=%d, generated_glass=%s" % [
 		str(source_bounds.size),
 		uniform_scale,
 		ornate_frame.mesh.get_faces().size() / 3,
-		mirror_surface.mesh.get_faces().size() / 3
+		mirror_surface.mesh.get_faces().size() / 3,
+		str(mirror_surface.name == "GeneratedMirrorGlassSurface")
 	])
 
 
@@ -565,6 +630,16 @@ func _setup_imported_curtains_visual() -> void:
 		push_warning("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
 		return
 
+	# The imported frame has a deeper sill. Hide old block-shaped city props that
+	# otherwise poke through its lower panes.
+	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
+		var scenery_mesh := scenery_node as MeshInstance3D
+		if scenery_mesh != null and (
+			str(scenery_mesh.name).begins_with("Building")
+			or str(scenery_mesh.name).begins_with("WindowLit")
+		):
+			scenery_mesh.visible = false
+
 	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
 	if curtains_scene == null:
 		push_warning("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
@@ -574,6 +649,23 @@ func _setup_imported_curtains_visual() -> void:
 		push_warning("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
 		return
 	imported_curtains.name = "WindowCurtainsOptimizedSource"
+	# Prevent harsh white mobile specular hotspots while retaining source textures.
+	for mesh_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			if source_material == null:
+				continue
+			var matte_material := source_material.duplicate() as BaseMaterial3D
+			if matte_material == null:
+				continue
+			matte_material.metallic = 0.0
+			matte_material.roughness = maxf(matte_material.roughness, 0.88)
+			matte_material.metallic_specular = 0.16
+			mesh_instance.set_surface_override_material(surface_index, matte_material)
+
 
 	# This GLB contains the wooden window frame as well as both curtain panels.
 	# Fit its complete bounds to the existing frame envelope; the original glass
@@ -1252,6 +1344,27 @@ func _generate_partition_smooth_normals(vertices: PackedVector3Array, indices: P
 	return normals
 
 
+func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
+	if mesh == null:
+		return
+	for surface_index in range(mesh.get_surface_count()):
+		var source_material := mesh.surface_get_material(surface_index) as BaseMaterial3D
+		if source_material == null:
+			continue
+		var readable_material := source_material.duplicate() as BaseMaterial3D
+		if readable_material == null:
+			continue
+		# Fully metallic source surfaces render almost black on the mobile renderer.
+		# Keep all source textures, but use dielectric response and a warm readable lift.
+		readable_material.metallic = 0.0
+		readable_material.roughness = maxf(readable_material.roughness, 0.78)
+		readable_material.metallic_specular = 0.28
+		readable_material.emission_enabled = true
+		readable_material.emission = Color(0.20, 0.14, 0.08, 1.0)
+		readable_material.emission_energy_multiplier = 0.28
+		mesh.surface_set_material(surface_index, readable_material)
+
+
 func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: Node3D) -> bool:
 	if not ResourceLoader.exists(WALL_CLOCK_MODEL_PATH):
 		return false
@@ -1279,6 +1392,8 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 			imported_root.free()
 			push_warning("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
 			return false
+	for part_mesh in part_meshes:
+		_tune_imported_clock_mesh_materials(part_mesh)
 	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
 		imported_root.free()
 		push_warning("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
@@ -1320,8 +1435,8 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.18
-	clock_accent_light.omni_range = 1.35
+	clock_accent_light.light_energy = 0.78
+	clock_accent_light.omni_range = 1.85
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
@@ -2572,11 +2687,14 @@ func _build_hud() -> void:
 
 	var subtitle_column := VBoxContainer.new()
 	subtitle_column.add_theme_constant_override("separation", 4)
+	subtitle_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle_panel.add_child(subtitle_column)
 
 	subtitle_heading = Label.new()
 	subtitle_heading.add_theme_font_size_override("font_size", 13)
+	subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_heading.add_theme_color_override("font_color", Color(0.84, 0.75, 0.61, 1.0))
 	subtitle_heading.add_theme_color_override("font_outline_color", Color(0.008, 0.012, 0.017, 0.98))
 	subtitle_heading.add_theme_constant_override("outline_size", 3)
@@ -2585,8 +2703,9 @@ func _build_hud() -> void:
 
 	subtitle_body = Label.new()
 	subtitle_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_body.custom_minimum_size = Vector2(0.0, 54.0)
 	subtitle_body.add_theme_font_size_override("font_size", 17 if not mobile_controls_active else 16)
