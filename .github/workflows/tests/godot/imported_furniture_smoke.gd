@@ -302,8 +302,8 @@ func _run_imported_furniture_smoke_test() -> void:
 		_fail("Imported clock protrudes into the ceiling: top Y=%.3f m" % clock_top_y)
 		return
 	var clock_accent := wall_clock.get_node_or_null("ClockAccentLight") as OmniLight3D
-	if clock_accent == null or clock_accent.light_energy > 0.2 or clock_accent.omni_range > 1.5:
-		_fail("Clock face accent light is missing or too bright")
+	if clock_accent == null or clock_accent.light_energy < 0.75 or clock_accent.omni_range < 1.8:
+		_fail("Clock face accent light is missing or too weak to reveal the imported clock materials")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
