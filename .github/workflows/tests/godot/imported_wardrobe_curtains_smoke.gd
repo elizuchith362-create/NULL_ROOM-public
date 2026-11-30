@@ -156,12 +156,39 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
 	var window_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	if night_view == null:
+		_fail("Original distant night view is missing")
+		return
+	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
+	if moon == null or moon.position.x < 0.15 or moon.position.x > 0.45 or moon.position.y < 0.35:
+		_fail("Window moon must remain inside the upper window pane and clear of the right curtain")
+		return
+	print("Window/curtain smoke: wardrobe checks completed; moon is inside the window pane.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return
 	if not _has_valid_imported_geometry(curtains_model, "Window and curtains"):
 		_fail("Optimized window assembly geometry/UV/material validation failed")
 		return
+	print("Window/curtain smoke: imported window geometry and UVs passed.")
+	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
+		var scenery_mesh := scenery_node as MeshInstance3D
+		if scenery_mesh != null and (
+			str(scenery_mesh.name).begins_with("Building")
+			or str(scenery_mesh.name).begins_with("WindowLit")
+		) and scenery_mesh.visible:
+			_fail("Legacy block-shaped window scenery must not protrude through the imported sill: " + str(scenery_mesh.name))
+			return
+	for mesh_node in curtains_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			if material != null and (material.metallic > 0.01 or material.roughness < 0.86 or material.metallic_specular > 0.20):
+				_fail("Imported window/curtain material still has a harsh metallic/specular response")
+				return
+	print("Window/curtain smoke: old skyline hidden and imported materials checked.")
 	for legacy_path in [
 		"LeftCurtain",
 		"RightCurtain",
@@ -205,6 +232,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original window interaction collision shape is missing")
 		return
 
+	print("Window/curtain smoke: original interaction and glass checks passed; releasing world.")
 	world.queue_free()
 	await process_frame
 	print("Imported furniture smoke test passed: wardrobe collider/interaction plus complete window-and-curtain GLB, preserved glass/night scenery and original window interaction.")

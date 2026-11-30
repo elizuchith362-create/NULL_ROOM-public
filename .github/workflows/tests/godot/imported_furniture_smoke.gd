@@ -302,8 +302,8 @@ func _run_imported_furniture_smoke_test() -> void:
 		_fail("Imported clock protrudes into the ceiling: top Y=%.3f m" % clock_top_y)
 		return
 	var clock_accent := wall_clock.get_node_or_null("ClockAccentLight") as OmniLight3D
-	if clock_accent == null or clock_accent.light_energy > 0.2 or clock_accent.omni_range > 1.5:
-		_fail("Clock face accent light is missing or too bright")
+	if clock_accent == null or clock_accent.light_energy < 0.75 or clock_accent.omni_range < 1.8:
+		_fail("Clock face accent light is missing or too weak to reveal the imported clock materials")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
@@ -332,6 +332,9 @@ func _run_imported_furniture_smoke_test() -> void:
 	if imported_mirror != null:
 		mirror_frame = imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
 		mirror_glass = imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
+		# Frame-only optimized GLBs receive a separate generated pane at runtime.
+		if mirror_glass == null:
+			mirror_glass = imported_mirror.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D
 	var reflection_probe := world.find_child("BedroomReflectionProbe", true, false) as ReflectionProbe
 	var mirror_interaction := world.find_child("MirrorInteraction", true, false) as Area3D
 	var missing_mirror_nodes: Array[String] = []
@@ -364,8 +367,13 @@ func _run_imported_furniture_smoke_test() -> void:
 	if mirror_frame_triangles < 150000 or mirror_frame_triangles > 200000:
 		_fail("Optimized ornate frame triangle count is outside the expected 150k–200k budget: %d" % mirror_frame_triangles)
 		return
-	if mirror_pane_triangles < 1000 or mirror_pane_triangles > 10000:
-		_fail("Independent mirror pane is missing or unexpectedly dense: %d triangles" % mirror_pane_triangles)
+	var generated_mirror_pane := mirror_glass.name == "GeneratedMirrorGlassSurface"
+	if generated_mirror_pane:
+		if mirror_pane_triangles != 12:
+			_fail("Generated mirror pane should use a simple 12-triangle box, got %d" % mirror_pane_triangles)
+			return
+	elif mirror_pane_triangles < 1000 or mirror_pane_triangles > 10000:
+		_fail("Imported mirror pane is missing or unexpectedly dense: %d triangles" % mirror_pane_triangles)
 		return
 	var mirror_material := mirror_glass.material_override as StandardMaterial3D
 	var frame_material := mirror_frame.get_active_material(0) as StandardMaterial3D

@@ -158,10 +158,95 @@ test('Godot furniture interactions are blocked by intervening solid geometry', a
   expect(blockerCheck).toContain('BedroomFurniture/RearDoor/Hinge/DoorBody');
 });
 
+
+
+test('Godot antique book stack stays within the mobile mesh budget and retains PBR textures', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const assetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/antique_book_stack_mobile_optimized.glb');
+
+  expect(script).toContain('BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"');
+  expect(script).toContain('BOOK_STACK_MAX_TRIANGLES: int = 110000');
+  expect(script).toContain('book_stack_triangle_count > BOOK_STACK_MAX_TRIANGLES');
+
+  expect(fs.existsSync(assetPath), 'optimized four-book model is committed in the private 3D project').toBeTruthy();
+
+  const glb = fs.readFileSync(assetPath);
+  expect(glb.subarray(0, 4).toString('ascii')).toBe('glTF');
+  expect(glb.length).toBeLessThan(5 * 1024 * 1024);
+  const jsonLength = glb.readUInt32LE(12);
+  const document = JSON.parse(glb.subarray(20, 20 + jsonLength).toString('utf8').trim());
+  const primitive = document.meshes.flatMap((mesh) => mesh.primitives || [])[0];
+  const indexAccessor = document.accessors[primitive.indices];
+  const positionAccessor = document.accessors[primitive.attributes.POSITION];
+
+  expect(indexAccessor.count % 3).toBe(0);
+  expect(indexAccessor.count / 3).toBeLessThanOrEqual(110000);
+  expect(positionAccessor.count).toBeLessThan(100000);
+  expect(document.images.length).toBeGreaterThanOrEqual(3);
+  expect(document.images.every((image) => image.mimeType === 'image/jpeg')).toBe(true);
+  expect(document.materials[0].normalTexture).toBeTruthy();
+  expect(document.materials[0].pbrMetallicRoughness.baseColorTexture).toBeTruthy();
+  expect(document.materials[0].pbrMetallicRoughness.metallicFactor).toBe(0);
+});
+
+
+
+test('Godot mirror smoke test accepts the generated glass pane for frame-only GLBs', async () => {
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_furniture_smoke.gd'), 'utf8');
+
+  expect(smoke).toContain('GeneratedMirrorGlassSurface');
+  expect(smoke).toContain('var generated_mirror_pane := mirror_glass.name == "GeneratedMirrorGlassSurface"');
+  expect(smoke).toContain('mirror_pane_triangles != 12');
+  expect(smoke).toContain('mirror_interaction == null');
+  expect(smoke).toContain('reflection_probe == null');
+});
+
+
+test('Godot bookshelf loads the committed mobile GLB with its original PBR textures', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const assetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/bookshelf_optimized_mobile.glb');
+
+  expect(script).toContain('const BOOKSHELF_MODEL_PATH: String = "res://assets/furniture/bookshelf_optimized_mobile.glb"');
+  expect(script).toContain('const BOOKSHELF_MAX_TRIANGLES: int = 170000');
+  expect(script).toContain('func _setup_imported_bookshelf_visual() -> void:');
+  expect(script).toContain('_setup_imported_bookshelf_visual()');
+  expect(script).toContain('OptimizedBookshelfModel');
+  expect(script).toContain('_set_mesh_visibility_recursive_except(bookshelf, false, fitted_bookshelf)');
+  expect(script).toContain('const BOOKSHELF_TARGET_SIZE := Vector3(1.85, 1.22, 0.48)');
+  expect(script).toContain('fitted_collision.size = BOOKSHELF_TARGET_SIZE');
+  expect(script).toContain('book_stack.position = Vector3(0.0, -0.06 if has_imported_bookshelf else -0.445, 0.02)');
+
+  expect(fs.existsSync(assetPath), 'optimized bookshelf GLB is committed in the private 3D project').toBeTruthy();
+
+  const glb = fs.readFileSync(assetPath);
+  expect(glb.subarray(0, 4).toString('ascii')).toBe('glTF');
+  expect(glb.readUInt32LE(4)).toBe(2);
+  expect(glb.readUInt32LE(8)).toBe(glb.length);
+  expect(glb.length).toBeLessThan(9 * 1024 * 1024);
+  const jsonLength = glb.readUInt32LE(12);
+  const document = JSON.parse(glb.subarray(20, 20 + jsonLength).toString('utf8').trim());
+  const primitives = document.meshes.flatMap((mesh) => mesh.primitives || []);
+  const triangleCount = primitives.reduce((sum, primitive) => {
+    const accessor = document.accessors[primitive.indices];
+    return sum + (accessor ? accessor.count / 3 : 0);
+  }, 0);
+  expect(triangleCount).toBeGreaterThan(0);
+  expect(triangleCount).toBeLessThanOrEqual(170000);
+  expect(document.images).toHaveLength(3);
+  expect(document.images.every((image) => image.mimeType === 'image/png')).toBe(true);
+  expect(document.materials[0].pbrMetallicRoughness.metallicFactor).toBe(0);
+  expect(document.materials[0].pbrMetallicRoughness.baseColorTexture).toBeTruthy();
+  expect(document.materials[0].normalTexture).toBeTruthy();
+});
+
 test('Godot bookshelf books have paired fine gold spine title rules', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
   expect(scene).toContain('[sub_resource type="BoxMesh" id="BookSpineRuleMesh"]');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  expect(script).toContain('func _hide_procedural_bookshelf_book_visuals(bookshelf: Node3D) -> void:');
+  expect(script).toContain('_hide_procedural_bookshelf_book_visuals(bookshelf)');
+  expect(script).toContain('ImportedBookStack');
   for (const tier of ['Upper', 'Lower']) {
     for (const book of ['A', 'B', 'C']) {
       expect(scene).toContain('name="' + tier + 'BookRule' + book + 'Upper"');
@@ -281,7 +366,7 @@ test('Godot imported bedside lamp replaces decorative geometry and keeps its ori
   const setup = script.slice(setupStart, setupEnd);
 
   expect(script).toContain('const BEDSIDE_LAMP_MODEL_PATH: String = "res://assets/furniture/bedside_lamp.glb"');
-  expect(script).toContain('const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"');
+  expect(script).toContain('const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"');
   expect(script).toContain('func _setup_imported_bookshelf_book_stack() -> void:');
   expect(script).toContain('const BEDSIDE_LAMP_MODEL_SCALE := Vector3(0.006, 0.006, 0.006)');
   expect(script).toContain('_setup_imported_bedside_lamp_visual()');
@@ -315,8 +400,8 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).toContain('albedo_color = Color(1.14, 1.10, 1.04, 1)');
   expect(scene).toContain('albedo_color = Color(1.16, 1.10, 1.02, 1)');
   expect(scene).toContain('albedo_color = Color(1.10, 1.08, 1.04, 1)');
-  expect(scene).toContain('ambient_light_energy = 0.30');
-  expect(scene).toContain('adjustment_brightness = 1.02');
+  expect(scene).toContain('ambient_light_energy = 0.13');
+  expect(scene).toContain('adjustment_brightness = 1.06');
   expect(scene).toContain('adjustment_contrast = 1.04');
   expect(scene).toContain('fog_density = 0.09');
   expect(smoke).toContain('Plaster wall albedo must be lifted');
@@ -324,15 +409,20 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(smoke).toContain('Bed fabric albedo must remain distinct from dark wood');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
-  expect(scene).toContain('light_energy = 1.7');
-  expect(scene).toContain('omni_range = 4.1');
+  expect(scene).toContain('light_energy = 8.8');
+  expect(scene).toContain('omni_range = 10.5');
+  expect(scene).toContain('omni_attenuation = 0.65');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
   expect(scene).not.toContain('CeilingLightDiffuser');
-  expect(scene).toContain('position = Vector3(0.35, 2.0, -3.59)');
-  expect(scene).toContain('scale = Vector3(1, 1, 0.12)');
-  expect(script).toContain('const LAMP_ON_ENERGY: float = 1.7');
-  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.55');
+  expect(scene).not.toContain('[node name="WallPicture"');
+  expect(scene).not.toContain('[node name="DeskPlantPot"');
+  expect(scene).not.toContain('[node name="DeskPlantLeaves"');
+  expect(scene).toContain('position = Vector3(0.28, 0.42, 0.03)');
+  expect(scene).toContain('emission_energy_multiplier = 0.65');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 8.8');
+  expect(script).toContain('push_warning("Antique book stack model is not installed.');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 1.5');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
 });
@@ -530,6 +620,10 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).toContain('subtitle_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)');
   expect(script).toContain('subtitle_style.set_border_width_all(0)');
   expect(script).toContain('subtitle_body.add_theme_constant_override("outline_size", 3)');
+  expect(script).toContain('subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(script).toContain('subtitle_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL');
+  expect(script).toContain('subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL');
   expect(script).toContain('func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0)');
   expect(script).toContain('func _hide_interaction_text()');
   expect(script).toContain('subtitle_panel.visible = true');
@@ -538,7 +632,25 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).not.toContain('inspection_panel');
   expect(script).not.toContain('_show_inspection_panel');
   expect(script).toContain('return computer_panel != null and computer_panel.visible');
-});test('Godot bottom subtitle stays above mobile controls while the computer desktop remains full-screen', async () => {
+});
+
+test('Godot interaction subtitle is bottom-centred rather than left-aligned', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const layoutStart = script.indexOf('func _layout_interaction_text()');
+  const layoutEnd = script.indexOf('func _show_wardrobe_panel()', layoutStart);
+  const layout = script.slice(layoutStart, layoutEnd);
+
+  expect(script).toContain('subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
+  expect(layout).toContain('subtitle_panel.anchor_left = 0.5');
+  expect(layout).toContain('subtitle_panel.anchor_right = 0.5');
+  expect(layout).toContain('subtitle_panel.anchor_top = 1.0');
+  expect(layout).toContain('subtitle_panel.anchor_bottom = 1.0');
+  expect(layout).toContain('subtitle_panel.offset_left = -panel_width * 0.5');
+  expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
+});
+
+test('Godot bottom subtitle stays above mobile controls while the computer desktop remains full-screen', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
   expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
@@ -573,6 +685,13 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
   expect(script).toContain('clock_accent_light.name = "ClockAccentLight"');
+  expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
+  expect(script).toContain('readable_material.metallic = 0.0');
+  expect(script).toContain('readable_material.emission_energy_multiplier = 0.28');
+  expect(script).toContain('readable_material.metallic_specular = 0.28');
+  expect(script).toContain('matte_material.metallic_specular = 0.16');
+  expect(script).toContain('clock_accent_light.light_energy = 0.78');
+  expect(script).toContain('clock_accent_light.omni_range = 1.85');
   expect(script).toContain('wall_clock.material_override = null');
   expect(script).toContain('func _generate_partition_smooth_normals(');
   expect(script).toContain('output_mesh.regen_normal_maps()');

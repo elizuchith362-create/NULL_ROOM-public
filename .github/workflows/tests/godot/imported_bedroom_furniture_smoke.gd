@@ -262,8 +262,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if room_environment == null or room_environment.environment == null:
 		_fail("Room environment is missing for lighting validation")
 		return
-	if absf(room_environment.environment.ambient_light_energy - 0.30) > 0.001:
-		_fail("Room ambient fill no longer matches the dim baseline")
+	if absf(room_environment.environment.ambient_light_energy - 0.13) > 0.001:
+		_fail("Room ambient fill no longer matches the lowered bedside-lamp contrast baseline")
 		return
 	var wall_mesh := world.get_node_or_null("Room/LeftWall/Mesh") as MeshInstance3D
 	var wood_mesh := world.get_node_or_null("BedroomFurniture/Desk/Top") as MeshInstance3D
@@ -290,10 +290,11 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if world.get_node_or_null("Room/CeilingLightHousing") != null or world.get_node_or_null("Room/CeilingLightDiffuser") != null:
 		_fail("Floating ceiling puck visuals must not be present")
 		return
-	var wall_picture := world.get_node_or_null("BedroomFurniture/WallPicture") as Node3D
-	var picture_moon := world.get_node_or_null("BedroomFurniture/WallPicture/PictureMoon") as MeshInstance3D
-	if wall_picture == null or wall_picture.position.y > 2.01 or picture_moon == null or picture_moon.scale.z > 0.15:
-		_fail("Wall picture moon is still protruding or the wall picture is too close to the ceiling")
+	if world.get_node_or_null("BedroomFurniture/WallPicture") != null:
+		_fail("Floating wall picture must be removed from the room")
+		return
+	if world.get_node_or_null("BedroomFurniture/DeskPlantPot") != null or world.get_node_or_null("BedroomFurniture/DeskPlantLeaves") != null:
+		_fail("Decorative cactus/plant must be removed from the room")
 		return
 
 	# Bed: imported linen/wood visuals replace the old meshes, never the player collider.
@@ -408,7 +409,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
-	if lamp_light.omni_range < 4.0 or lamp_light.omni_range > 4.3 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
+	if lamp_light.omni_range < 10.0 or lamp_light.omni_range > 11.0 or lamp_light.omni_attenuation > 0.70 or lamp_light.omni_attenuation < 0.60 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
 		_fail("Bedside lamp light must illuminate nearby furniture without an over-wide range or self-shadowing")
 		return
 	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
@@ -419,7 +420,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if imported_lamp_material == null or lamp_bulb == null or lamp_bulb.material_override != imported_lamp_material or not imported_lamp_material.emission_enabled:
 		_fail("Imported bedside lamp is missing its separate switchable bulb glow")
 		return
-	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.55):
+	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
 		_fail("Imported bedside lamp bulb did not start with the restrained warm emission")
 		return
 	for lamp_mesh_node in lamp_model.find_children("*", "MeshInstance3D", true, false):
@@ -439,7 +440,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.7) or lamp_light.omni_range < 4.0:
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or lamp_light.omni_range < 10.0:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
@@ -450,21 +451,149 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	world.call("_toggle_bedside_lamp")
 	await create_timer(0.30).timeout
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.7) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.55):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
 
-	# The uploaded antique-books GLB is optional until it is placed at
-	# res://assets/furniture/antique_book_stack.glb. When present it replaces
-	# only the lower-row book placeholders; shelf physics and interaction stay.
-	if ResourceLoader.exists("res://assets/furniture/antique_book_stack.glb"):
+	# Wall clock: imported GLB materials must be dielectric/readable on mobile.
+	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
+	var clock_light := world.get_node_or_null("BedroomFurniture/WallClock/ClockAccentLight") as OmniLight3D
+	if wall_clock == null or wall_clock.mesh == null or clock_light == null:
+		_fail("Imported wall clock mesh or local readability light is missing")
+		return
+	if clock_light.light_energy < 0.75 or clock_light.omni_range < 1.8:
+		_fail("Wall clock local fill is too weak to keep the dial and frame readable")
+		return
+	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
+	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled:
+		_fail("Imported wall clock still uses near-black metallic-only material response")
+		return
+
+	# Full-length mirror: the source asset may contain only its ornate frame.
+	# Runtime must still provide a reflective glass pane and keep targeting intact.
+	var mirror_root := world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	var mirror_model := world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit/OptimizedFullLengthMirrorModel") as Node3D
+	var mirror_frame := mirror_model.find_child("OrnateFrame", true, false) as MeshInstance3D if mirror_model != null else null
+	var mirror_surface := mirror_model.find_child("MirrorGlassSurface", true, false) as MeshInstance3D if mirror_model != null else null
+	if mirror_surface == null and mirror_model != null:
+		mirror_surface = mirror_model.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D
+	var mirror_interaction := world.get_node_or_null("BedroomFurniture/MirrorInteraction") as Area3D
+	var reflection_probe := world.get_node_or_null("BedroomReflectionProbe") as ReflectionProbe
+	if mirror_root == null or mirror_model == null or mirror_frame == null or mirror_frame.mesh == null:
+		_fail("Imported full-length mirror frame is missing")
+		return
+	if mirror_surface == null or mirror_surface.mesh == null or not mirror_surface.visible:
+		_fail("Full-length mirror has no visible glass pane; frame-only GLBs must receive a generated surface")
+		return
+	if mirror_surface.layers != 2 or mirror_surface.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		_fail("Mirror glass must remain on the reflection-probe layer and must not cast a hard shadow")
+		return
+	var mirror_material := mirror_surface.material_override as StandardMaterial3D
+	if mirror_material == null or mirror_material.metallic < 0.85 or mirror_material.roughness > 0.2:
+		_fail("Mirror glass material is not configured as a reflective surface")
+		return
+	var mirror_bounds := mirror_surface.get_aabb()
+	if mirror_bounds.size.x < 0.2 or mirror_bounds.size.y < 0.5 or mirror_bounds.size.z <= 0.0:
+		_fail("Full-length mirror glass surface has invalid dimensions")
+		return
+	var legacy_mirror_frame := world.get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
+	var legacy_mirror_glass := world.get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
+	if (legacy_mirror_frame != null and legacy_mirror_frame.visible) or (legacy_mirror_glass != null and legacy_mirror_glass.visible):
+		_fail("Legacy mirror placeholder geometry remains visible beside the imported frame")
+		return
+	if mirror_interaction == null or not mirror_interaction.input_ray_pickable or not mirror_interaction.is_in_group("mirror_interaction"):
+		_fail("Original full-length mirror interaction area was lost")
+		return
+	if reflection_probe == null or (reflection_probe.reflection_mask & 2) == 0:
+		_fail("Bedroom reflection probe no longer captures the mirror's reflection layer")
+		return
+
+	# Every legacy procedural book must stay hidden; the optimized book GLB is committed.
+	var bookshelf_body := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
+	if bookshelf_body == null:
+		_fail("Original bookshelf body is missing")
+		return
+	for legacy_book_node in bookshelf_body.find_children("*", "MeshInstance3D", true, false):
+		var legacy_book := legacy_book_node as MeshInstance3D
+		if legacy_book != null:
+			var legacy_name := str(legacy_book.name)
+			if (legacy_name.begins_with("Book") or legacy_name.begins_with("LowerBook") or legacy_name.begins_with("UpperBook")) and legacy_book.visible:
+				_fail("Procedural book placeholder remains visible instead of the supplied book GLB: " + legacy_name)
+				return
+	var standalone_decor_book := world.get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
+	if standalone_decor_book != null and standalone_decor_book.visible:
+		_fail("Standalone procedural bookshelf decor book must be hidden")
+		return
+	if not ResourceLoader.exists("res://assets/furniture/bookshelf_optimized_mobile.glb"):
+		_fail("Committed optimized bookshelf GLB is missing from the private project")
+		return
+	var imported_shelf := bookshelf_body.get_node_or_null("OptimizedBookshelfModel") as Node3D
+	if imported_shelf == null:
+		_fail("Bookshelf GLB exists but was not instantiated under the original StaticBody3D")
+		return
+	if not _validate_imported_geometry(imported_shelf, "Bookshelf"):
+		_fail("Optimized bookshelf geometry/UV/material validation failed")
+		return
+	var shelf_triangles := 0
+	for shelf_mesh in _mesh_instances(imported_shelf):
+		for surface_index in range(shelf_mesh.mesh.get_surface_count()):
+			var arrays: Array = shelf_mesh.mesh.surface_get_arrays(surface_index)
+			if arrays.size() <= Mesh.ARRAY_VERTEX:
+				continue
+			var indices = arrays[Mesh.ARRAY_INDEX]
+			if indices is PackedInt32Array and not indices.is_empty():
+				shelf_triangles += int(indices.size() / 3)
+			else:
+				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				shelf_triangles += int(vertices.size() / 3)
+	if shelf_triangles <= 0 or shelf_triangles > 170000:
+		_fail("Optimized bookshelf exceeds the mobile triangle budget: %d triangles" % shelf_triangles)
+		return
+	var shelf_collision := bookshelf_body.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if shelf_collision == null or not (shelf_collision.shape is BoxShape3D):
+		_fail("Optimized bookshelf replaced or lost the original collision body")
+		return
+	var fitted_shelf_size := (shelf_collision.shape as BoxShape3D).size
+	if not fitted_shelf_size.is_equal_approx(Vector3(1.85, 1.22, 0.48)):
+		_fail("Optimized bookshelf collider does not match its natural two-tier proportions: " + str(fitted_shelf_size))
+		return
+	for legacy_name in ["Carcass", "Shelf1", "Shelf2", "Shelf3", "Books"]:
+		var legacy_visual := bookshelf_body.get_node_or_null(legacy_name)
+		if legacy_visual is MeshInstance3D and (legacy_visual as MeshInstance3D).visible:
+			_fail("Procedural bookshelf visual remains visible beside the imported model: " + legacy_name)
+			return
+	print("Optimized bookshelf smoke passed: %d triangles." % shelf_triangles)
+
+	if not ResourceLoader.exists("res://assets/furniture/antique_book_stack_mobile_optimized.glb"):
+		_fail("Committed optimized four-book GLB is missing")
+		return
+	if ResourceLoader.exists("res://assets/furniture/antique_book_stack_mobile_optimized.glb"):
 		var book_stack := world.get_node_or_null("BedroomFurniture/Bookshelf/ImportedBookStack") as Node3D
 		var bookshelf := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 		if book_stack == null or bookshelf == null or book_stack.get_parent() != bookshelf:
 			_fail("Imported antique book stack was not fitted to the original bookshelf")
 			return
+		var expected_book_stack_y := -0.06 if bookshelf.get_node_or_null("OptimizedBookshelfModel") != null else -0.445
+		if absf(book_stack.position.y - expected_book_stack_y) > 0.001:
+			_fail("Optimized book stack is not seated on the active lower shelf tier")
+			return
 		if not _validate_imported_geometry(book_stack, "Antique book stack"):
 			_fail("Imported antique book stack geometry/UV/material validation failed")
+			return
+		var imported_book_triangles := 0
+		for mesh_instance in _mesh_instances(book_stack):
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+				if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
+					continue
+				var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
+				if surface_indices is PackedInt32Array and not surface_indices.is_empty():
+					imported_book_triangles += int(surface_indices.size() / 3)
+				else:
+					var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+					imported_book_triangles += int(surface_vertices.size() / 3)
+		if imported_book_triangles > 110000:
+			_fail("Imported antique book stack exceeds the mobile mesh budget: %d triangles" % imported_book_triangles)
 			return
 		for hidden_name in ["LowerBookA", "LowerBookB", "LowerBookC"]:
 			var old_book := bookshelf.get_node_or_null(hidden_name) as MeshInstance3D
@@ -472,7 +601,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 				_fail("Procedural lower-row placeholder remains visible beside the imported book stack")
 				return
 	else:
-		print("Antique book stack asset is not yet in the project; keeping the existing bookshelf books.")
+		_fail("Committed optimized book stack failed to instantiate")
+		return
 
 	# Exact interaction bounds are now calculated from imported visible meshes at
 	# runtime and validated by furniture_interaction_bounds_smoke.gd.
