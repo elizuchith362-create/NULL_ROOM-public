@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: direct host API launch path and end-to-end computer-to-game-to-room regression.
+# Refresh request: exercise the real Continue flow before verifying game return.
 
 on:
   push:
