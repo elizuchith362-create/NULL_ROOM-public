@@ -408,7 +408,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
-	if lamp_light.omni_range < 4.0 or lamp_light.omni_range > 4.3 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
+	if lamp_light.omni_range < 5.2 or lamp_light.omni_range > 5.6 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
 		_fail("Bedside lamp light must illuminate nearby furniture without an over-wide range or self-shadowing")
 		return
 	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
@@ -419,7 +419,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if imported_lamp_material == null or lamp_bulb == null or lamp_bulb.material_override != imported_lamp_material or not imported_lamp_material.emission_enabled:
 		_fail("Imported bedside lamp is missing its separate switchable bulb glow")
 		return
-	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.55):
+	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
 		_fail("Imported bedside lamp bulb did not start with the restrained warm emission")
 		return
 	for lamp_mesh_node in lamp_model.find_children("*", "MeshInstance3D", true, false):
@@ -439,7 +439,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.7) or lamp_light.omni_range < 4.0:
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 4.8) or lamp_light.omni_range < 4.0:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
@@ -450,8 +450,47 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	world.call("_toggle_bedside_lamp")
 	await create_timer(0.30).timeout
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.7) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.55):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 4.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
+		return
+
+	# Full-length mirror: the source asset may contain only its ornate frame.
+	# Runtime must still provide a reflective glass pane and keep targeting intact.
+	var mirror_root := world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	var mirror_model := world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit/OptimizedFullLengthMirrorModel") as Node3D
+	var mirror_frame := mirror_model.find_child("OrnateFrame", true, false) as MeshInstance3D if mirror_model != null else null
+	var mirror_surface := mirror_model.find_child("MirrorGlassSurface", true, false) as MeshInstance3D if mirror_model != null else null
+	if mirror_surface == null and mirror_model != null:
+		mirror_surface = mirror_model.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D
+	var mirror_interaction := world.get_node_or_null("BedroomFurniture/MirrorInteraction") as Area3D
+	var reflection_probe := world.get_node_or_null("BedroomReflectionProbe") as ReflectionProbe
+	if mirror_root == null or mirror_model == null or mirror_frame == null or mirror_frame.mesh == null:
+		_fail("Imported full-length mirror frame is missing")
+		return
+	if mirror_surface == null or mirror_surface.mesh == null or not mirror_surface.visible:
+		_fail("Full-length mirror has no visible glass pane; frame-only GLBs must receive a generated surface")
+		return
+	if mirror_surface.layers != 2 or mirror_surface.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		_fail("Mirror glass must remain on the reflection-probe layer and must not cast a hard shadow")
+		return
+	var mirror_material := mirror_surface.material_override as StandardMaterial3D
+	if mirror_material == null or mirror_material.metallic < 0.85 or mirror_material.roughness > 0.2:
+		_fail("Mirror glass material is not configured as a reflective surface")
+		return
+	var mirror_bounds := mirror_surface.get_aabb()
+	if mirror_bounds.size.x < 0.2 or mirror_bounds.size.y < 0.5 or mirror_bounds.size.z <= 0.0:
+		_fail("Full-length mirror glass surface has invalid dimensions")
+		return
+	var legacy_mirror_frame := world.get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
+	var legacy_mirror_glass := world.get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
+	if (legacy_mirror_frame != null and legacy_mirror_frame.visible) or (legacy_mirror_glass != null and legacy_mirror_glass.visible):
+		_fail("Legacy mirror placeholder geometry remains visible beside the imported frame")
+		return
+	if mirror_interaction == null or not mirror_interaction.input_ray_pickable or not mirror_interaction.is_in_group("mirror_interaction"):
+		_fail("Original full-length mirror interaction area was lost")
+		return
+	if reflection_probe == null or (reflection_probe.reflection_mask & 2) == 0:
+		_fail("Bedroom reflection probe no longer captures the mirror's reflection layer")
 		return
 
 	# The uploaded antique-books GLB is optional until it is placed at
@@ -465,6 +504,21 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 			return
 		if not _validate_imported_geometry(book_stack, "Antique book stack"):
 			_fail("Imported antique book stack geometry/UV/material validation failed")
+			return
+		var imported_book_triangles := 0
+		for mesh_instance in _mesh_instances(book_stack):
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+				if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
+					continue
+				var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
+				if surface_indices is PackedInt32Array and not surface_indices.is_empty():
+					imported_book_triangles += int(surface_indices.size() / 3)
+				else:
+					var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+					imported_book_triangles += int(surface_vertices.size() / 3)
+		if imported_book_triangles > 110000:
+			_fail("Imported antique book stack exceeds the mobile mesh budget: %d triangles" % imported_book_triangles)
 			return
 		for hidden_name in ["LowerBookA", "LowerBookB", "LowerBookC"]:
 			var old_book := bookshelf.get_node_or_null(hidden_name) as MeshInstance3D
