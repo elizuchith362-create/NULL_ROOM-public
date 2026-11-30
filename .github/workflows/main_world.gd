@@ -15,10 +15,11 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 1.7
-const LAMP_GLOW_ON_ENERGY: float = 0.55
+const LAMP_ON_ENERGY: float = 4.8
+const LAMP_GLOW_ON_ENERGY: float = 1.5
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
+const BOOK_STACK_MAX_TRIANGLES: int = 110000
 const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
@@ -243,6 +244,33 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		book_stack.free()
 		push_warning("Antique book stack has no triangle ArrayMesh; keeping the existing shelf books.")
 		return
+
+	# Keep this small mobile prop within a predictable geometry budget. An
+	# unoptimized source export can exceed 400k triangles and is rejected safely.
+	var book_stack_triangle_count := 0
+	for mesh_node in book_stack.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+			if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
+				continue
+			var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
+			if surface_indices is PackedInt32Array and not surface_indices.is_empty():
+				book_stack_triangle_count += int(surface_indices.size() / 3)
+			else:
+				var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+				book_stack_triangle_count += int(surface_vertices.size() / 3)
+	if book_stack_triangle_count <= 0 or book_stack_triangle_count > BOOK_STACK_MAX_TRIANGLES:
+		book_stack.free()
+		push_warning("Antique book stack exceeds the mobile geometry budget (%d / %d triangles); keeping the procedural books." % [
+			book_stack_triangle_count, BOOK_STACK_MAX_TRIANGLES
+		])
+		return
+	print("Antique book stack accepted: %d triangles (mobile budget %d)." % [
+		book_stack_triangle_count, BOOK_STACK_MAX_TRIANGLES
+	])
 	book_stack.name = "ImportedBookStack"
 	book_stack.position = Vector3(0.0, -0.445, 0.02)
 	book_stack.scale = BOOK_STACK_MODEL_SCALE
@@ -467,9 +495,9 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		return
 	var ornate_frame := imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
 	var mirror_surface := imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
-	if ornate_frame == null or ornate_frame.mesh == null or mirror_surface == null or mirror_surface.mesh == null:
+	if ornate_frame == null or ornate_frame.mesh == null:
 		imported_mirror.free()
-		push_warning("Optimized mirror must contain separate OrnateFrame and MirrorGlassSurface meshes.")
+		push_warning("Optimized mirror has no valid OrnateFrame mesh; keeping the procedural mirror.")
 		return
 	var source_bounds := _get_imported_scene_bounds(imported_mirror)
 	if source_bounds.size.y <= 0.1 or source_bounds.size.x <= 0.1:
@@ -487,6 +515,27 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		push_warning("Mirror surface material could not be duplicated; keeping the procedural mirror.")
 		return
 
+	# Some supplied mirror GLBs contain only the ornate frame. In that case,
+	# generate a shallow glass pane from the measured frame envelope instead of
+	# rejecting the complete model and reverting to the old placeholder frame.
+	if mirror_surface == null or mirror_surface.mesh == null:
+		var generated_glass_mesh := BoxMesh.new()
+		var glass_depth := maxf(0.008, minf(0.025, source_bounds.size.z * 0.08))
+		generated_glass_mesh.size = Vector3(
+			source_bounds.size.x * 0.84,
+			source_bounds.size.y * 0.92,
+			glass_depth
+		)
+		mirror_surface = MeshInstance3D.new()
+		mirror_surface.name = "GeneratedMirrorGlassSurface"
+		mirror_surface.mesh = generated_glass_mesh
+		mirror_surface.position = Vector3(
+			source_bounds.position.x + source_bounds.size.x * 0.5,
+			source_bounds.position.y + source_bounds.size.y * 0.5,
+			source_bounds.position.z + source_bounds.size.z - glass_depth * 0.75
+		)
+		imported_mirror.add_child(mirror_surface)
+
 	# Fit by height without stretching the ornate frame. Center the source bounds
 	# while preserving its local +Z mirror-facing direction.
 	var uniform_scale := FULL_LENGTH_MIRROR_TARGET_HEIGHT / source_bounds.size.y
@@ -499,19 +548,20 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	mirror_root.add_child(fit_wrapper)
 	fit_wrapper.add_child(imported_mirror)
 
-	# The imported pane is a standalone, front-facing surface. Its +Z normal
-	# points into the room after FullLengthMirror's existing -90 degree Y rotation.
+	# The pane's +Z normal faces into the room after the mirror's existing
+	# -90 degree Y rotation. Layer 2 is sampled by BedroomReflectionProbe.
 	mirror_surface.material_override = fitted_mirror_material
 	mirror_surface.layers = 2
 	mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	legacy_frame.visible = false
 	legacy_glass.visible = false
 
-	print("Optimized full-length mirror loaded: source bounds=%s, uniform scale=%.4f, frame triangles=%d, mirror triangles=%d" % [
+	print("Optimized full-length mirror loaded: source bounds=%s, uniform scale=%.4f, frame triangles=%d, mirror triangles=%d, generated_glass=%s" % [
 		str(source_bounds.size),
 		uniform_scale,
 		ornate_frame.mesh.get_faces().size() / 3,
-		mirror_surface.mesh.get_faces().size() / 3
+		mirror_surface.mesh.get_faces().size() / 3,
+		str(mirror_surface.name == "GeneratedMirrorGlassSurface")
 	])
 
 
