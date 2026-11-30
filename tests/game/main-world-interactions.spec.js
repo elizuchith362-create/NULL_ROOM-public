@@ -1133,10 +1133,10 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
   expect(script).toContain('player_audio.stream_paused = false');
   expect(script).toContain('audio_player.stream_paused = false');
-  expect(script).toContain('"ambient": -16.0');
-  expect(script).toContain('"lamp": -11.0');
-  expect(script).toContain('"wardrobe": -10.0');
-  expect(script).toContain('"keyboard_01": -12.0');
+  expect(script).toContain('"ambient": -12.0');
+  expect(script).toContain('"lamp": -7.5');
+  expect(script).toContain('"wardrobe": -7.5');
+  expect(script).toContain('"keyboard_01": -8.0');
 });
 
 
@@ -1218,6 +1218,13 @@ test('Godot wardrobe toggles with a dedicated creak and reports state through th
   expect(script).toContain('func _toggle_wardrobe_interaction() -> void:');
   expect(script).toContain('_toggle_wardrobe_interaction()');
   expect(script).toContain('_play_room_sound("wardrobe")');
+  expect(script).toContain('_animate_wardrobe_doors(wardrobe_is_open)');
+  expect(script).toContain('_setup_animated_wardrobe_parts(fitted_wardrobe)');
+  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_left_door")');
+  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_right_door")');
+  expect(script).toContain('func _animate_wardrobe_doors(is_open: bool, animate: bool = true) -> void:');
+  expect(script).toContain('WardrobeLeftDoorPivot');
+  expect(script).toContain('WardrobeRightDoorPivot');
   expect(script).toContain('_show_interaction_text("衣柜"');
   expect(smoke).toContain('Wardrobe inspection did not display its bottom subtitle');
   expect(smoke).toContain('Wardrobe close feedback did not update the bottom subtitle');
@@ -1575,9 +1582,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'close-computer';
   });
   await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
+      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'close-computer' &&
+      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+  }), { timeout: 15000, message: 'Godot did not consume the close-computer command after returning from DARK RUINS' }).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === false &&
       frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
-  }), { timeout: 10000 }).toBe(true);
+  }), { timeout: 15000, message: 'Computer state did not close after the E2E command was consumed' }).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });

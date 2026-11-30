@@ -128,67 +128,34 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original wardrobe interaction collision shape is missing")
 		return
 
-	# Inspect the merged GLB geometry before splitting its moving front panels.
-	var wardrobe_mesh_node: MeshInstance3D = null
-	var wardrobe_mesh_candidates := wardrobe_model.find_children("*", "MeshInstance3D", true, false)
-	if not wardrobe_mesh_candidates.is_empty():
-		wardrobe_mesh_node = wardrobe_mesh_candidates[0] as MeshInstance3D
-	if wardrobe_mesh_node != null and wardrobe_mesh_node.mesh is ArrayMesh:
-		var source_mesh := wardrobe_mesh_node.mesh as ArrayMesh
-		var source_arrays: Array = source_mesh.surface_get_arrays(0)
-		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-		var source_normals: PackedVector3Array = source_arrays[Mesh.ARRAY_NORMAL]
-		var source_indices: PackedInt32Array = source_arrays[Mesh.ARRAY_INDEX]
-		var source_bounds := source_mesh.get_aabb()
-		var z_bin_counts := PackedInt32Array()
-		z_bin_counts.resize(12)
-		var front_y_bin_stats: Array[Dictionary] = []
-		for bin_index in range(12):
-			front_y_bin_stats.append({
-				"triangles": 0,
-				"x_min": INF,
-				"x_max": -INF,
-				"z_min": INF,
-				"z_max": -INF
-			})
-		var front_face_count := 0
-		var front_x_min := INF
-		var front_x_max := -INF
-		var front_y_min := INF
-		var front_y_max := -INF
-		for index_offset in range(0, source_indices.size(), 3):
-			var i0 := source_indices[index_offset]
-			var i1 := source_indices[index_offset + 1]
-			var i2 := source_indices[index_offset + 2]
-			var centre := (source_vertices[i0] + source_vertices[i1] + source_vertices[i2]) / 3.0
-			var z_bin := clampi(int(floor(inverse_lerp(source_bounds.position.z, source_bounds.end.z, centre.z) * 12.0)), 0, 11)
-			z_bin_counts[z_bin] += 1
-			var average_normal := (source_normals[i0] + source_normals[i1] + source_normals[i2]).normalized()
-			if average_normal.z > 0.60:
-				front_face_count += 1
-				front_x_min = minf(front_x_min, centre.x)
-				front_x_max = maxf(front_x_max, centre.x)
-				front_y_min = minf(front_y_min, centre.y)
-				front_y_max = maxf(front_y_max, centre.y)
-				var y_bin := clampi(int(floor(inverse_lerp(source_bounds.position.y, source_bounds.end.y, centre.y) * 12.0)), 0, 11)
-				var y_stats: Dictionary = front_y_bin_stats[y_bin]
-				y_stats["triangles"] = int(y_stats["triangles"]) + 1
-				y_stats["x_min"] = minf(float(y_stats["x_min"]), centre.x)
-				y_stats["x_max"] = maxf(float(y_stats["x_max"]), centre.x)
-				y_stats["z_min"] = minf(float(y_stats["z_min"]), centre.z)
-				y_stats["z_max"] = maxf(float(y_stats["z_max"]), centre.z)
-				front_y_bin_stats[y_bin] = y_stats
-		print("WARDROBE_DIAG bounds=", source_bounds, " vertices=", source_vertices.size(), " triangles=", source_indices.size() / 3)
-		print("WARDROBE_DIAG front_faces=", front_face_count, " front_xy_bounds=", Vector4(front_x_min, front_x_max, front_y_min, front_y_max), " z_bins=", z_bin_counts)
-		for y_bin in range(front_y_bin_stats.size()):
-			print("WARDROBE_DIAG_Y bin=", y_bin, " stats=", front_y_bin_stats[y_bin])
-
-	# Exercise the existing inspection toggle to ensure the model replacement did
-	# not break the current wardrobe interaction flow.
+	# The merged source GLB must be split into a static shell plus two separate door leaves.
+	var source_mesh_node := wardrobe_model.find_child("*", "MeshInstance3D", true, false) as MeshInstance3D
+	var left_pivot := wardrobe_model.find_child("WardrobeLeftDoorPivot", "Node3D", true, false) as Node3D
+	var right_pivot := wardrobe_model.find_child("WardrobeRightDoorPivot", "Node3D", true, false) as Node3D
+	var static_shell := wardrobe_model.find_child("WardrobeStaticShell", "MeshInstance3D", true, false) as MeshInstance3D
+	var left_panel := wardrobe_model.find_child("WardrobeLeftDoorPanel", "MeshInstance3D", true, false) as MeshInstance3D
+	var right_panel := wardrobe_model.find_child("WardrobeRightDoorPanel", "MeshInstance3D", true, false) as MeshInstance3D
+	if source_mesh_node == null or source_mesh_node.visible:
+		_fail("Original merged wardrobe GLB must be hidden after splitting")
+		return
+	if left_pivot == null or right_pivot == null or static_shell == null or left_panel == null or right_panel == null:
+		_fail("Wardrobe must expose a static carcass and two independent door pivots")
+		return
+	if left_panel.mesh == null or right_panel.mesh == null or (left_panel.mesh as ArrayMesh).get_faces().size() < 3000 or (right_panel.mesh as ArrayMesh).get_faces().size() < 3000:
+		_fail("Wardrobe door partitions are empty or too small to represent both front leaves")
+		return
+	var shell_transform_before := static_shell.transform
 	world.set("wardrobe_is_open", false)
 	world.call("_toggle_wardrobe_interaction")
+	await create_timer(0.68).timeout
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
+		return
+	if rad_to_deg(left_pivot.rotation.y) > -65.0 or rad_to_deg(right_pivot.rotation.y) < 65.0:
+		_fail("Both wardrobe doors must swing outward on separate hinges")
+		return
+	if not static_shell.transform.is_equal_approx(shell_transform_before):
+		_fail("Wardrobe carcass moved together with its animated door leaves")
 		return
 	var subtitle_panel := world.get("subtitle_panel") as PanelContainer
 	var subtitle_body := world.get("subtitle_body") as Label
@@ -196,8 +163,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Wardrobe inspection did not display its bottom subtitle")
 		return
 	world.call("_toggle_wardrobe_interaction")
+	await create_timer(0.68).timeout
 	if bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not return to its closed state")
+		return
+	if absf(left_pivot.rotation.y) > 0.01 or absf(right_pivot.rotation.y) > 0.01:
+		_fail("Both wardrobe doors must close back onto the carcass")
 		return
 	if not subtitle_body.text.contains("柜门"):
 		_fail("Wardrobe close feedback did not update the bottom subtitle")

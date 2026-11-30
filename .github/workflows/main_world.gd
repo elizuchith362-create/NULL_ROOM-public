@@ -63,6 +63,9 @@ var clock_second_base_degrees: float = 0.0
 var door_is_open := false
 var bedside_lamp_is_on := true
 var wardrobe_is_open := false
+var wardrobe_left_door_pivot: Node3D
+var wardrobe_right_door_pivot: Node3D
+var wardrobe_door_tween: Tween
 var clock_checked_count := 0
 var clock_event_active := false
 var clock_event_page := 0
@@ -709,9 +712,133 @@ func _setup_imported_wardrobe_visual() -> void:
 		push_warning("Optimized wardrobe has no valid mesh bounds; keeping the procedural wardrobe.")
 		return
 
-	# Only visual meshes are hidden. The wardrobe StaticBody3D, solid collider,
-	# WardrobeInteraction Area3D and ray-pick group remain unchanged.
+	# Partition the single-mesh GLB so only the two front door leaves move.
+	# The imported carcass and the original collision/interaction nodes remain fixed.
+	if not _setup_animated_wardrobe_parts(fitted_wardrobe):
+		push_warning("Optimized wardrobe door separation failed; imported wardrobe remains closed.")
+		return
+
+	# Only the obsolete procedural meshes are hidden; the original StaticBody3D,
+	# solid collider and WardrobeInteraction Area3D remain unchanged.
 	_set_mesh_visibility_recursive_except(wardrobe, false, fitted_wardrobe)
+
+
+func _setup_animated_wardrobe_parts(fitted_wardrobe: Node3D) -> bool:
+	var source_instance := _find_imported_array_mesh(fitted_wardrobe)
+	if source_instance == null:
+		return false
+	var source_mesh := source_instance.mesh as ArrayMesh
+	if source_mesh == null or source_mesh.get_surface_count() == 0:
+		return false
+	var mesh_parent := source_instance.get_parent() as Node3D
+	if mesh_parent == null:
+		return false
+
+	var body_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_body")
+	var left_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_left_door")
+	var right_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_right_door")
+	if body_mesh.get_surface_count() == 0 or left_door_mesh.get_surface_count() == 0 or right_door_mesh.get_surface_count() == 0:
+		push_warning("Wardrobe GLB partition is incomplete. body=%d left=%d right=%d" % [
+			body_mesh.get_surface_count(),
+			left_door_mesh.get_surface_count(),
+			right_door_mesh.get_surface_count()
+		])
+		return false
+
+	var source_transform := source_instance.transform
+	var static_shell := MeshInstance3D.new()
+	static_shell.name = "WardrobeStaticShell"
+	static_shell.mesh = body_mesh
+	static_shell.transform = source_transform
+	mesh_parent.add_child(static_shell)
+	_copy_imported_surface_materials(source_instance, static_shell)
+
+	var left_bounds := left_door_mesh.get_aabb()
+	var right_bounds := right_door_mesh.get_aabb()
+	var left_hinge := Vector3(
+		left_bounds.position.x,
+		(left_bounds.position.y + left_bounds.end.y) * 0.5,
+		(left_bounds.position.z + left_bounds.end.z) * 0.5
+	)
+	var right_hinge := Vector3(
+		right_bounds.end.x,
+		(right_bounds.position.y + right_bounds.end.y) * 0.5,
+		(right_bounds.position.z + right_bounds.end.z) * 0.5
+	)
+
+	wardrobe_left_door_pivot = _create_wardrobe_door_pivot(
+		mesh_parent, source_instance, left_door_mesh, left_hinge,
+		"WardrobeLeftDoorPivot", "WardrobeLeftDoorPanel"
+	)
+	wardrobe_right_door_pivot = _create_wardrobe_door_pivot(
+		mesh_parent, source_instance, right_door_mesh, right_hinge,
+		"WardrobeRightDoorPivot", "WardrobeRightDoorPanel"
+	)
+	source_instance.visible = false
+
+	print("Wardrobe door partition passed: shell=%d left=%d right=%d triangles" % [
+		_mesh_triangle_count(body_mesh),
+		_mesh_triangle_count(left_door_mesh),
+		_mesh_triangle_count(right_door_mesh)
+	])
+	return wardrobe_left_door_pivot != null and wardrobe_right_door_pivot != null
+
+
+func _create_wardrobe_door_pivot(
+	mesh_parent: Node3D,
+	source_instance: MeshInstance3D,
+	door_mesh: ArrayMesh,
+	hinge_point: Vector3,
+	pivot_name: String,
+	panel_name: String
+) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.name = pivot_name
+	pivot.transform = source_instance.transform * Transform3D(Basis.IDENTITY, hinge_point)
+	mesh_parent.add_child(pivot)
+
+	var panel := MeshInstance3D.new()
+	panel.name = panel_name
+	panel.mesh = door_mesh
+	panel.position = -hinge_point
+	pivot.add_child(panel)
+	_copy_imported_surface_materials(source_instance, panel)
+	return pivot
+
+
+func _copy_imported_surface_materials(source_instance: MeshInstance3D, target_instance: MeshInstance3D) -> void:
+	if source_instance.mesh == null or target_instance.mesh == null:
+		return
+	var surface_count := mini(source_instance.mesh.get_surface_count(), target_instance.mesh.get_surface_count())
+	for surface_index in range(surface_count):
+		var active_material := source_instance.get_active_material(surface_index)
+		if active_material != null:
+			target_instance.set_surface_override_material(surface_index, active_material)
+
+
+func _mesh_triangle_count(mesh: ArrayMesh) -> int:
+	var triangle_count := 0
+	for surface_index in range(mesh.get_surface_count()):
+		triangle_count += mesh.surface_get_array_len(surface_index) / 3
+	return triangle_count
+
+
+func _animate_wardrobe_doors(is_open: bool, animate: bool = true) -> void:
+	if not is_instance_valid(wardrobe_left_door_pivot) or not is_instance_valid(wardrobe_right_door_pivot):
+		return
+	if wardrobe_door_tween != null and is_instance_valid(wardrobe_door_tween) and wardrobe_door_tween.is_running():
+		wardrobe_door_tween.kill()
+	var left_target := deg_to_rad(-78.0 if is_open else 0.0)
+	var right_target := deg_to_rad(78.0 if is_open else 0.0)
+	if not animate:
+		wardrobe_left_door_pivot.rotation.y = left_target
+		wardrobe_right_door_pivot.rotation.y = right_target
+		return
+	wardrobe_door_tween = create_tween()
+	wardrobe_door_tween.set_trans(Tween.TRANS_SINE)
+	wardrobe_door_tween.set_ease(Tween.EASE_IN_OUT)
+	wardrobe_door_tween.parallel().tween_property(wardrobe_left_door_pivot, "rotation:y", left_target, 0.58)
+	wardrobe_door_tween.parallel().tween_property(wardrobe_right_door_pivot, "rotation:y", right_target, 0.58)
 
 
 func _setup_imported_curtains_visual() -> void:
@@ -1212,6 +1339,11 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 	var output_mesh := ArrayMesh.new()
 	var hand_rest_angle := _clock_hand_rest_angle(partition) if partition.begins_with("clock_") and partition != "clock_body" else 0.0
 	var inverse_hand_basis := Basis(Vector3.UP, deg_to_rad(-hand_rest_angle))
+	var wardrobe_bounds := source_mesh.get_aabb()
+	var wardrobe_door_y_min := wardrobe_bounds.position.y + wardrobe_bounds.size.y * 0.035
+	var wardrobe_door_y_max := wardrobe_bounds.position.y + wardrobe_bounds.size.y * 0.75
+	var wardrobe_front_z_min := wardrobe_bounds.position.z + wardrobe_bounds.size.z * 0.62
+	var wardrobe_center_x := wardrobe_bounds.position.x + wardrobe_bounds.size.x * 0.5
 	for surface_index in range(source_mesh.get_surface_count()):
 		if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 			continue
@@ -1243,6 +1375,20 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 			if model_kind == "door":
 				var is_leaf := absf(triangle_center.x) < 0.195 and triangle_center.y > 0.06 and triangle_center.y < 1.03
 				selected = is_leaf if partition == "door_leaf" else not is_leaf
+			elif model_kind == "wardrobe":
+				# The optimized cabinet is a single merged GLB. Its paired door
+				# leaves occupy the front slab below the top drawer section.
+				var in_door_front_slab := (
+					triangle_center.y >= wardrobe_door_y_min and
+					triangle_center.y <= wardrobe_door_y_max and
+					triangle_center.z >= wardrobe_front_z_min
+				)
+				if partition == "wardrobe_left_door":
+					selected = in_door_front_slab and triangle_center.x < wardrobe_center_x
+				elif partition == "wardrobe_right_door":
+					selected = in_door_front_slab and triangle_center.x >= wardrobe_center_x
+				else:
+					selected = not in_door_front_slab
 			elif model_kind == "clock":
 				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
 				# Preserve the winding of very small bevel triangles too. A fixed
@@ -1290,6 +1436,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 					source_vertex.y * REAR_DOOR_MODEL_SCALE.y + REAR_DOOR_FRAME_CENTER_Y,
 					source_vertex.z * REAR_DOOR_MODEL_SCALE.z
 				)
+			elif model_kind == "wardrobe":
+				transformed_vertex = source_vertex
 			else:
 				transformed_vertex = Vector3(
 					source_vertex.x,
@@ -1315,6 +1463,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 							source_normal.y / REAR_DOOR_MODEL_SCALE.y,
 							source_normal.z / REAR_DOOR_MODEL_SCALE.z
 						).normalized()
+					elif model_kind == "wardrobe":
+						transformed_normal = source_normal
 					else:
 						transformed_normal = Vector3(
 							source_normal.x,
@@ -1341,6 +1491,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 							source_tangent.y * REAR_DOOR_MODEL_SCALE.y,
 							source_tangent.z * REAR_DOOR_MODEL_SCALE.z
 						).normalized()
+					elif model_kind == "wardrobe":
+						transformed_tangent = source_tangent
 					else:
 						transformed_tangent = Vector3(source_tangent.x, source_tangent.z * WALL_CLOCK_DEPTH_SCALE, -source_tangent.y).normalized()
 						if partition != "clock_body":
@@ -2005,6 +2157,7 @@ func _ready() -> void:
 		))
 		JavaScriptBridge.eval("window.__NULLROOM_E2E_ENABLED = " + ("true" if e2e_telemetry_enabled else "false") + ";", true)
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
+	_animate_wardrobe_doors(wardrobe_is_open, false)
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
@@ -2026,7 +2179,8 @@ func _exit_tree() -> void:
 		subtitle_tween,
 		interaction_hint_tween,
 		computer_screen_tween,
-		computer_screen_light_tween
+		computer_screen_light_tween,
+		wardrobe_door_tween
 	]:
 		var active_tween := tween_value as Tween
 		if active_tween != null and is_instance_valid(active_tween):
@@ -2036,6 +2190,7 @@ func _exit_tree() -> void:
 	interaction_hint_tween = null
 	computer_screen_tween = null
 	computer_screen_light_tween = null
+	wardrobe_door_tween = null
 
 
 func _register_interaction_groups() -> void:
@@ -2647,14 +2802,14 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -16.0,
+		"ambient": -12.0,
 		"footstep_01": -10.0,
 		"footstep_02": -10.0,
-		"lamp": -11.0,
-		"wardrobe": -10.0,
-		"keyboard_01": -12.0,
-		"keyboard_02": -12.0,
-		"keyboard_03": -12.0
+		"lamp": -7.5,
+		"wardrobe": -7.5,
+		"keyboard_01": -8.0,
+		"keyboard_02": -8.0,
+		"keyboard_03": -8.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -2921,6 +3076,7 @@ func _toggle_wardrobe_interaction() -> void:
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
 	wardrobe_is_open = not wardrobe_is_open
 	_set_legacy_wardrobe_state(wardrobe_is_open)
+	_animate_wardrobe_doors(wardrobe_is_open)
 	_play_room_sound("wardrobe")
 	_show_wardrobe_panel()
 
