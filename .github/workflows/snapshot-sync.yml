@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: synchronize final wardrobe subtitle coverage and make mobile touch-release checks wait for zero input.
+# Refresh request: publish plain outlined bottom captions with no dialogue box backdrop.
 
 on:
   push:
