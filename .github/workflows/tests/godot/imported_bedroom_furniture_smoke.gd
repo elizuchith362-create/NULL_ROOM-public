@@ -262,8 +262,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if room_environment == null or room_environment.environment == null:
 		_fail("Room environment is missing for lighting validation")
 		return
-	if absf(room_environment.environment.ambient_light_energy - 0.30) > 0.001:
-		_fail("Room ambient fill no longer matches the dim baseline")
+	if absf(room_environment.environment.ambient_light_energy - 0.13) > 0.001:
+		_fail("Room ambient fill no longer matches the lowered bedside-lamp contrast baseline")
 		return
 	var wall_mesh := world.get_node_or_null("Room/LeftWall/Mesh") as MeshInstance3D
 	var wood_mesh := world.get_node_or_null("BedroomFurniture/Desk/Top") as MeshInstance3D
