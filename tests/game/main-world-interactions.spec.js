@@ -1391,7 +1391,19 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
 
+  // Follow the real existing-save entry flow. The parent room title screen
+  // intentionally blocks the page until the player chooses Continue.
+  await page.addInitScript(() => {
+    localStorage.setItem('nullroom_save_v1', JSON.stringify({
+      save_exists: true,
+      opening_story_seen: true
+    }));
+  });
   await page.goto('http://127.0.0.1:4173/index.html?e2e=1');
+  await expect(page.locator('#continueBtn')).toBeEnabled();
+  await page.locator('#continueBtn').click();
+  await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
+
   const gameFrame = page.locator('#gameFrame');
   await page.evaluate(() => {
     document.querySelector('#gameFrame').src = 'dark_ruins_v4.html?autotest=1';
@@ -1447,6 +1459,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return el.contentWindow.__NULLROOM_TEST__?.getFullState().state;
   }), { timeout: 10000 }).toBe('play');
 
+  await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
   await page.locator('#returnRoom').click();
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
   await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display === 'none')).toBe(true);
