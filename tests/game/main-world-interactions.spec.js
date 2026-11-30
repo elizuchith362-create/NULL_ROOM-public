@@ -649,6 +649,8 @@ test('Godot bottom subtitle stays above mobile controls while the computer deskt
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
   expect(script).toContain('readable_material.metallic = 0.0');
   expect(script).toContain('readable_material.emission_energy_multiplier = 0.28');
+  expect(script).toContain('readable_material.metallic_specular = 0.28');
+  expect(script).toContain('matte_material.metallic_specular = 0.16');
   expect(script).toContain('clock_accent_light.light_energy = 0.78');
   expect(script).toContain('clock_accent_light.omni_range = 1.85');
   expect(script).toContain('wall_clock.material_override = null');
