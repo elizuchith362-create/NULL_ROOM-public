@@ -1622,12 +1622,12 @@ func _setup_imported_rear_door_visual() -> void:
 		fitted_collision.size = Vector3(1.05, 2.40, 0.16)
 		door_collision.shape = fitted_collision
 		door_collision.position = Vector3(0.525, -0.0227, 0.005)
-	# The imported leaf is already centred on DoorHeader, but the old collider
-	# parent and Area3D retained the legacy root offset. Move only those logical
-	# nodes by the measured -0.411 m world residual (/-0.85 root scale). Keep the
-	# collision shape's authored local centre intact for its fitted leaf bounds.
+	# The imported leaf is centred on DoorHeader. The collider parent retained a
+	# +0.083 m world-space residual after the first correction; compensate by
+	# another -0.083 / 0.85 m in root-local space. Keep the leaf mesh and fitted
+	# collision shape centre unchanged.
 	if door_body != null:
-		door_body.position.x = -0.4835
+		door_body.position.x = -0.58115
 	var door_area := door_root.get_node_or_null("DoorInteraction") as Area3D
 	if door_area != null:
 		door_area.position.x = 0.0165
