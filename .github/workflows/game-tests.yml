@@ -77,6 +77,9 @@ jobs:
       - name: Smoke-test visible-model furniture interaction bounds
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/furniture_interaction_bounds_smoke.gd
 
+      - name: Smoke-test interaction subtitle lower-middle layout
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/interaction_text_layout_smoke.gd
+
       - name: Smoke-test embedded CJK font and glyph coverage
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/cjk_font_smoke.gd
 

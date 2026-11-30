@@ -2877,20 +2877,28 @@ func _layout_interaction_text() -> void:
 	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
+	if viewport_size.y <= 0.0:
+		return
 	var panel_width := maxf(240.0, minf(760.0, viewport_size.x - 32.0))
+	var panel_height := 112.0 if mobile_controls_active else 108.0
 	subtitle_panel.anchor_left = 0.5
 	subtitle_panel.anchor_right = 0.5
-	subtitle_panel.anchor_top = 1.0
-	subtitle_panel.anchor_bottom = 1.0
 	subtitle_panel.offset_left = -panel_width * 0.5
 	subtitle_panel.offset_right = panel_width * 0.5
 	if mobile_controls_active:
-		# Keep the text above the joystick and interaction button hit areas.
-		subtitle_panel.offset_top = -354.0
-		subtitle_panel.offset_bottom = -228.0
+		# Place the subtitle in the lower-middle band, just above the mobile action button.
+		# Derive its vertical anchor from the actual viewport height so short screens stay usable.
+		var interaction_button_top := viewport_size.y - 154.0
+		var subtitle_center_y := interaction_button_top - 12.0 - panel_height * 0.5
+		subtitle_center_y = clampf(subtitle_center_y, viewport_size.y * 0.55, viewport_size.y * 0.82)
+		subtitle_panel.anchor_top = subtitle_center_y / viewport_size.y
+		subtitle_panel.anchor_bottom = subtitle_panel.anchor_top
 	else:
-		subtitle_panel.offset_top = -130.0
-		subtitle_panel.offset_bottom = -22.0
+		# Desktop subtitles remain horizontally centred near the bottom of the viewport.
+		subtitle_panel.anchor_top = 0.84
+		subtitle_panel.anchor_bottom = subtitle_panel.anchor_top
+	subtitle_panel.offset_top = -panel_height * 0.5
+	subtitle_panel.offset_bottom = panel_height * 0.5
 func _show_wardrobe_panel() -> void:
 	if wardrobe_is_open:
 		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")
