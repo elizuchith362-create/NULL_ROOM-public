@@ -2622,11 +2622,14 @@ func _build_hud() -> void:
 
 	var subtitle_column := VBoxContainer.new()
 	subtitle_column.add_theme_constant_override("separation", 4)
+	subtitle_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle_panel.add_child(subtitle_column)
 
 	subtitle_heading = Label.new()
 	subtitle_heading.add_theme_font_size_override("font_size", 13)
+	subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_heading.add_theme_color_override("font_color", Color(0.84, 0.75, 0.61, 1.0))
 	subtitle_heading.add_theme_color_override("font_outline_color", Color(0.008, 0.012, 0.017, 0.98))
 	subtitle_heading.add_theme_constant_override("outline_size", 3)
@@ -2635,8 +2638,9 @@ func _build_hud() -> void:
 
 	subtitle_body = Label.new()
 	subtitle_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
 	subtitle_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_body.custom_minimum_size = Vector2(0.0, 54.0)
 	subtitle_body.add_theme_font_size_override("font_size", 17 if not mobile_controls_active else 16)
