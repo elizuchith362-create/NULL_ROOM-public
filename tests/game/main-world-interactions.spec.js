@@ -430,8 +430,10 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).not.toContain('[node name="WallPicture"');
   expect(scene).not.toContain('[node name="DeskPlantPot"');
   expect(scene).not.toContain('[node name="DeskPlantLeaves"');
-  expect(scene).toContain('position = Vector3(0.28, 0.42, 0.03)');
-  expect(scene).toContain('emission_energy_multiplier = 0.65');
+  expect(scene).toContain('[node name="DistantNightView" type="Node3D" parent="BedroomFurniture/Window"]');
+  expect(scene).not.toContain('[node name="Moon" type="MeshInstance3D" parent="BedroomFurniture/Window/DistantNightView"]');
+  expect(scene).not.toContain('WindowMoonMesh');
+  expect(scene).not.toContain('WindowMoonMaterial');
   expect(script).toContain('const LAMP_ON_ENERGY: float = 3.25');
   expect(script).toContain('push_warning("Antique book stack model is not installed.');
   expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.32');
@@ -720,7 +722,10 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('clock_hour_hand, "rotation_degrees:y"');
   expect(script).toContain('clock_event_completed = true');
   expect(script).not.toContain('_call_legacy_story("startClockChapterEvent")');
-  expect(script).toContain('readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)');
+  expect(script).toContain('readable_material.albedo_color = readable_material.albedo_color * Color(1.18, 1.15, 1.08, 1.0)');
+  expect(script).toContain('readable_material.emission_enabled = false');
+  expect(script).toContain('readable_material.emission_energy_multiplier = 0.0');
+  expect(script).not.toContain('ClockAccentLight');
   expect(script).toContain('legacy_face.visible = false');
 });
 

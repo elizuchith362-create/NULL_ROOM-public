@@ -142,6 +142,15 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		var source_bounds := source_mesh.get_aabb()
 		var z_bin_counts := PackedInt32Array()
 		z_bin_counts.resize(12)
+		var front_y_bin_stats: Array[Dictionary] = []
+		for bin_index in range(12):
+			front_y_bin_stats.append({
+				"triangles": 0,
+				"x_min": INF,
+				"x_max": -INF,
+				"z_min": INF,
+				"z_max": -INF
+			})
 		var front_face_count := 0
 		var front_x_min := INF
 		var front_x_max := -INF
@@ -161,8 +170,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				front_x_max = maxf(front_x_max, centre.x)
 				front_y_min = minf(front_y_min, centre.y)
 				front_y_max = maxf(front_y_max, centre.y)
+				var y_bin := clampi(int(floor(inverse_lerp(source_bounds.position.y, source_bounds.end.y, centre.y) * 12.0)), 0, 11)
+				var y_stats: Dictionary = front_y_bin_stats[y_bin]
+				y_stats["triangles"] = int(y_stats["triangles"]) + 1
+				y_stats["x_min"] = minf(float(y_stats["x_min"]), centre.x)
+				y_stats["x_max"] = maxf(float(y_stats["x_max"]), centre.x)
+				y_stats["z_min"] = minf(float(y_stats["z_min"]), centre.z)
+				y_stats["z_max"] = maxf(float(y_stats["z_max"]), centre.z)
+				front_y_bin_stats[y_bin] = y_stats
 		print("WARDROBE_DIAG bounds=", source_bounds, " vertices=", source_vertices.size(), " triangles=", source_indices.size() / 3)
 		print("WARDROBE_DIAG front_faces=", front_face_count, " front_xy_bounds=", Vector4(front_x_min, front_x_max, front_y_min, front_y_max), " z_bins=", z_bin_counts)
+		for y_bin in range(front_y_bin_stats.size()):
+			print("WARDROBE_DIAG_Y bin=", y_bin, " stats=", front_y_bin_stats[y_bin])
 
 	# Exercise the existing inspection toggle to ensure the model replacement did
 	# not break the current wardrobe interaction flow.
