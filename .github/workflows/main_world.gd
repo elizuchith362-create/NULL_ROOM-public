@@ -2463,7 +2463,8 @@ func _interact() -> void:
 	if target == null or _is_modal_open() or clock_event_active:
 		return
 	if target.is_in_group("door_interaction"):
-		_show_interaction_text("房门", "门外是一条陌生的走廊。你试着转动门把手，门锁没有任何反应。暂时无法进入。")
+		_toggle_door()
+		_show_interaction_text("房门", "门轴发出一声沉闷的吱呀声。门外仍是一条陌生的走廊。")
 	elif target.is_in_group("lamp_interaction"):
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
@@ -2674,14 +2675,14 @@ func _toggle_door() -> void:
 
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -14.0,
+		"ambient": -16.0,
 		"footstep_01": -10.0,
 		"footstep_02": -10.0,
-		"lamp": -16.0,
-		"door": -14.0,
-		"keyboard_01": -17.0,
-		"keyboard_02": -17.0,
-		"keyboard_03": -17.0
+		"lamp": -11.0,
+		"door": -9.0,
+		"keyboard_01": -12.0,
+		"keyboard_02": -12.0,
+		"keyboard_03": -12.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -2720,12 +2721,18 @@ func _play_keyboard_tap() -> void:
 	_play_room_sound("keyboard_%02d" % variant)
 
 func _play_room_sound(audio_name: String) -> void:
-	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
-	if audio_player == null:
+	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name) as AudioStreamPlayer
+	if audio_player == null or not is_instance_valid(audio_player):
+		push_warning("Room sound player is unavailable: " + audio_name)
+		return
+	if audio_player.stream == null:
+		push_warning("Room sound has no loaded stream: " + audio_name)
 		return
 	if audio_name != "ambient":
 		audio_player.stop()
 	audio_player.play()
+	if not audio_player.playing:
+		push_warning("Room sound did not start playback: " + audio_name)
 
 func _stop_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)

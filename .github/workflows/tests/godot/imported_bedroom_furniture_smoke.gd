@@ -608,6 +608,34 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Committed optimized book stack failed to instantiate")
 		return
 
+	# Validate every non-footstep sound independently; footsteps are the known-good
+	# control path and must not mask missing or disconnected one-shot players.
+	var audio_names := ["ambient", "lamp", "door", "keyboard_01", "keyboard_02", "keyboard_03"]
+	var audio_players: Dictionary = world.get("room_audio_players")
+	for audio_name in audio_names:
+		var audio_player := audio_players.get(audio_name) as AudioStreamPlayer
+		if audio_player == null or not is_instance_valid(audio_player):
+			_fail("Non-footstep audio player was not created: " + audio_name)
+			return
+		if audio_player.stream == null:
+			_fail("Non-footstep audio stream failed to load: " + audio_name)
+			return
+		if audio_name != "ambient":
+			world.call("_play_room_sound", audio_name)
+			if not audio_player.playing:
+				_fail("Non-footstep one-shot did not enter playback: " + audio_name)
+				return
+	var ambient_player := audio_players.get("ambient") as AudioStreamPlayer
+	if ambient_player == null or ambient_player.stream == null:
+		_fail("Room ambience stream is missing")
+		return
+	if not ambient_player.playing:
+		world.call("_start_room_ambience")
+		if not ambient_player.playing:
+			_fail("Room ambience did not enter playback")
+			return
+	print("Room audio smoke passed: ambience, lamp, door, and all keyboard variants.")
+
 	# Exact interaction bounds are now calculated from imported visible meshes at
 	# runtime and validated by furniture_interaction_bounds_smoke.gd.
 	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp geometry/materials, original collisions and interactions.")
