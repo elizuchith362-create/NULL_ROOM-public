@@ -269,8 +269,9 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_material == null or clock_material.albedo_texture == null or clock_material.normal_texture == null:
 		_fail("Clock body did not retain its embedded base-color and normal textures")
 		return
-	if clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled or clock_material.emission_energy_multiplier < 0.75:
-		_fail("Imported clock dial material is still too dark for mobile readability")
+	var dial_albedo_luminance := (clock_material.albedo_color.r + clock_material.albedo_color.g + clock_material.albedo_color.b) / 3.0
+	if clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001 or dial_albedo_luminance < 0.35:
+		_fail("Imported clock dial must be readable from its brighter non-emissive PBR base colour")
 		return
 	if wall_clock.material_override != null:
 		_fail("Legacy DarkWood material override is hiding the imported clock's own PBR surface")
