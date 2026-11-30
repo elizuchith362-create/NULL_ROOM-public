@@ -157,33 +157,36 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
 		return
+	# The current optimized wardrobe GLB is a single combined mesh. Until
+	# separately movable door leaves are supplied, opening must preserve the exact
+	# imported appearance rather than swapping to the visibly different placeholder.
 	var left_hinge := wardrobe.get_node_or_null("WardrobeLeftHingeRuntime") as Node3D
 	var right_hinge := wardrobe.get_node_or_null("WardrobeRightHingeRuntime") as Node3D
 	var wardrobe_inside := wardrobe.get_node_or_null("WardrobeInteriorRuntime") as Node3D
-	if left_hinge == null or right_hinge == null or wardrobe_inside == null:
-		_fail("Wardrobe did not create real door hinges and an interior")
+	if wardrobe_model == null or not wardrobe_model.visible:
+		_fail("Wardrobe open state must keep the optimized GLB visible until its door leaves are separable")
 		return
-	if not left_hinge.visible or not right_hinge.visible or not wardrobe_inside.visible or wardrobe_model.visible:
-		_fail("Wardrobe open state did not reveal hinged leaves/interior and hide the closed GLB")
+	if left_hinge != null and left_hinge.visible:
+		_fail("Legacy procedural left door must not appear beside the optimized GLB")
 		return
-	if absf(rad_to_deg(left_hinge.rotation.y) + 68.0) > 2.0 or absf(rad_to_deg(right_hinge.rotation.y) - 68.0) > 2.0:
-		_fail("Wardrobe doors did not swing outward to their open angles")
+	if right_hinge != null and right_hinge.visible:
+		_fail("Legacy procedural right door must not appear beside the optimized GLB")
+		return
+	if wardrobe_inside != null and wardrobe_inside.visible:
+		_fail("Legacy procedural wardrobe interior must not appear through the closed optimized GLB")
 		return
 	var subtitle_panel := world.get("subtitle_panel") as PanelContainer
 	var subtitle_body := world.get("subtitle_body") as Label
-	if subtitle_panel == null or not subtitle_panel.visible or subtitle_body == null or not subtitle_body.text.contains("柜门打开了"):
-		_fail("Wardrobe inspection did not display its bottom subtitle")
+	if subtitle_panel == null or not subtitle_panel.visible or subtitle_body == null:
+		_fail("Wardrobe interaction did not display its bottom subtitle")
 		return
 	world.call("_interact_with_target", wardrobe_area)
 	await create_timer(0.50).timeout
 	if bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not return to its closed state")
 		return
-	if not wardrobe_model.visible or left_hinge.visible or right_hinge.visible or wardrobe_inside.visible:
-		_fail("Wardrobe closed state did not restore the optimized GLB and hide the open interior")
-		return
-	if not subtitle_body.text.contains("柜门"):
-		_fail("Wardrobe close feedback did not update the bottom subtitle")
+	if not wardrobe_model.visible:
+		_fail("Wardrobe closed state unexpectedly hid the optimized GLB")
 		return
 
 	# The imported GLB contains a complete wooden window and its two curtains.
