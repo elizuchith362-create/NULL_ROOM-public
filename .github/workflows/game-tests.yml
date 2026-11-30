@@ -127,6 +127,15 @@ jobs:
       - name: Run game tests
         run: npm test
 
+      - name: Package importable Godot project source
+        run: |
+          set -euo pipefail
+          mkdir -p build/source-package
+          cp -a .github/workflows/. build/source-package/
+          rm -f build/source-package/game-tests.yml build/source-package/deploy-pages.yml build/source-package/snapshot-sync.yml
+          (cd build/source-package && zip -qr ../NULL_ROOM-Godot-project-source.zip .)
+          unzip -Z1 build/NULL_ROOM-Godot-project-source.zip | grep -Fx 'project.godot'
+          unzip -Z1 build/NULL_ROOM-Godot-project-source.zip | grep -Fx 'main_world.tscn'
       - name: Upload test and export reports
         if: always()
         uses: actions/upload-artifact@v4
@@ -137,5 +146,6 @@ jobs:
             test-results/
             build/godot/
             build/godot-export.log
+            build/NULL_ROOM-Godot-project-source.zip
           if-no-files-found: ignore
           retention-days: 14
