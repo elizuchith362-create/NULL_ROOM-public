@@ -288,7 +288,7 @@ test('Godot imported bedside lamp replaces decorative geometry and keeps its ori
   expect(setup).toContain('lamp_model.position = Vector3(-1.6625, 0.578, -0.3125)');
   expect(setup).toContain('old_visual.visible = false');
   expect(setup).toContain('lamp_material.emission_enabled = true');
-  expect(setup).toContain('lamp_light.position = Vector3(-1.33, 0.96, -0.25)');
+  expect(setup).toContain('lamp_light.position = Vector3(-1.33, 1.06, -0.25)');
   expect(setup).not.toContain('OmniLight3D.new()');
 
   const toggleStart = script.indexOf('func _toggle_bedside_lamp()');
