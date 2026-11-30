@@ -281,14 +281,17 @@ test('Godot imported bedside lamp replaces decorative geometry and keeps its ori
   const setup = script.slice(setupStart, setupEnd);
 
   expect(script).toContain('const BEDSIDE_LAMP_MODEL_PATH: String = "res://assets/furniture/bedside_lamp.glb"');
+  expect(script).toContain('const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"');
+  expect(script).toContain('func _setup_imported_bookshelf_book_stack() -> void:');
   expect(script).toContain('const BEDSIDE_LAMP_MODEL_SCALE := Vector3(0.006, 0.006, 0.006)');
   expect(script).toContain('_setup_imported_bedside_lamp_visual()');
   expect(setup).toContain('if not ResourceLoader.exists(BEDSIDE_LAMP_MODEL_PATH):');
   expect(setup).toContain('var lamp_scene := load(BEDSIDE_LAMP_MODEL_PATH) as PackedScene');
   expect(setup).toContain('lamp_model.position = Vector3(-1.6625, 0.578, -0.3125)');
   expect(setup).toContain('old_visual.visible = false');
-  expect(setup).toContain('lamp_material.emission_enabled = true');
-  expect(setup).toContain('lamp_light.position = Vector3(-1.33, 1.06, -0.25)');
+  expect(setup).toContain('lamp_material.emission_enabled = false');
+  expect(setup).toContain('bulb_glow.name = "BedsideLampBulbGlow"');
+  expect(setup).toContain('lamp_light.position = Vector3(-1.33, 1.01, -0.25)');
   expect(setup).not.toContain('OmniLight3D.new()');
 
   const toggleStart = script.indexOf('func _toggle_bedside_lamp()');
@@ -311,15 +314,15 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).toContain('ambient_light_energy = 0.26');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
-  expect(scene).toContain('light_energy = 3.8');
-  expect(scene).toContain('omni_range = 5.6');
+  expect(scene).toContain('light_energy = 1.7');
+  expect(scene).toContain('omni_range = 4.1');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
   expect(scene).not.toContain('CeilingLightDiffuser');
   expect(scene).toContain('position = Vector3(0.35, 2.0, -3.59)');
   expect(scene).toContain('scale = Vector3(1, 1, 0.12)');
-  expect(script).toContain('const LAMP_ON_ENERGY: float = 3.8');
-  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 1.35');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 1.7');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.55');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
 });
@@ -559,6 +562,7 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_minute")');
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
+  expect(script).toContain('clock_accent_light.name = "ClockAccentLight"');
   expect(script).toContain('wall_clock.material_override = null');
   expect(script).toContain('func _generate_partition_smooth_normals(');
   expect(script).toContain('output_mesh.regen_normal_maps()');
@@ -913,7 +917,7 @@ test('Godot wall-mounted interaction areas are fitted to their visible window, m
   expect(script).toContain('mirror_surface.layers = 2');
   expect(script).toContain('mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF');
 
-  expect(scene).toContain('[node name="WallClock" type="MeshInstance3D" parent="BedroomFurniture"]\nscale = Vector3(0.95, 0.95, 0.95)\nposition = Vector3(1.378125, 2.2, -4.75)');
+  expect(scene).toContain('[node name="WallClock" type="MeshInstance3D" parent="BedroomFurniture"]\nscale = Vector3(0.72, 0.72, 0.72)\nposition = Vector3(1.378125, 2.05, -4.75)');
 
   expect(fitter).toContain('"BedroomFurniture/WindowInteraction"');
   expect(fitter).toContain('["BedroomFurniture/Curtains"]');

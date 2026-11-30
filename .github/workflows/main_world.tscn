@@ -72,7 +72,7 @@ emission_energy_multiplier = 1.4
 albedo_color = Color(0.5, 0.31, 0.12, 1)
 emission_enabled = true
 emission = Color(1, 0.48, 0.16, 1)
-emission_energy_multiplier = 1.35
+emission_energy_multiplier = 0.55
 
 [sub_resource type="StandardMaterial3D" id="WindowGlass"]
 albedo_color = Color(0.025, 0.045, 0.065, 0.24)
@@ -846,8 +846,8 @@ groups = ["door_interaction"]
 shape = SubResource("DoorUseShape")
 
 [node name="WallClock" type="MeshInstance3D" parent="BedroomFurniture"]
-scale = Vector3(0.95, 0.95, 0.95)
-position = Vector3(1.378125, 2.2, -4.75)
+scale = Vector3(0.72, 0.72, 0.72)
+position = Vector3(1.378125, 2.05, -4.75)
 rotation_degrees = Vector3(90, 0, 0)
 mesh = SubResource("ClockMesh")
 material_override = SubResource("DarkWood")
@@ -953,8 +953,8 @@ groups = ["mirror_interaction"]
 shape = SubResource("MirrorUseShape")
 
 [node name="ClockInteraction" type="Area3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(1.378125, 2.2, -4.68)
+scale = Vector3(0.72, 0.72, 0.72)
+position = Vector3(1.378125, 2.05, -4.68)
 rotation_degrees = Vector3(90, 0, 0)
 collision_layer = 2
 collision_mask = 0
@@ -1622,10 +1622,10 @@ omni_range = 7.2
 shadow_enabled = false
 
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
-position = Vector3(-1.33, 1.06, -0.25)
+position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.58, 0.32, 1)
-light_energy = 3.8
-omni_range = 5.6
+light_energy = 1.7
+omni_range = 4.1
 shadow_enabled = false
 shadow_bias = 0.045
 shadow_normal_bias = 1.0

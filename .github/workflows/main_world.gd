@@ -15,8 +15,10 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 3.8
-const LAMP_GLOW_ON_ENERGY: float = 1.35
+const LAMP_ON_ENERGY: float = 1.7
+const LAMP_GLOW_ON_ENERGY: float = 0.55
+const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"
+const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
 const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
@@ -218,6 +220,64 @@ func _setup_imported_nightstand_visual() -> void:
 	var lamp_light := get_node_or_null("BedsideLampLight") as OmniLight3D
 	if lamp_light != null:
 		lamp_light.position.y += 0.08
+
+func _setup_imported_bookshelf_book_stack() -> void:
+	# This optional asset is a stack of four antique books, not a replacement
+	# bookcase. The structural shelf, collision and interaction volume stay intact.
+	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
+		return
+	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
+	if bookshelf == null:
+		push_warning("Antique book stack exists, but the original bookshelf body is missing.")
+		return
+	var packed_scene := load(BOOK_STACK_MODEL_PATH) as PackedScene
+	if packed_scene == null:
+		push_warning("Antique book stack could not be loaded; keeping the existing shelf books.")
+		return
+	var book_stack := packed_scene.instantiate() as Node3D
+	if book_stack == null:
+		push_warning("Antique book stack has no Node3D root; keeping the existing shelf books.")
+		return
+	var source_mesh := _find_imported_array_mesh(book_stack)
+	if source_mesh == null:
+		book_stack.free()
+		push_warning("Antique book stack has no triangle ArrayMesh; keeping the existing shelf books.")
+		return
+	book_stack.name = "ImportedBookStack"
+	book_stack.position = Vector3(0.0, -0.445, 0.02)
+	book_stack.scale = BOOK_STACK_MODEL_SCALE
+
+	# Its source uses metallicFactor=1 for worn leather and paper. In the room,
+	# remap that to a mostly dielectric book surface while retaining all textures.
+	var mesh_nodes := book_stack.find_children("*", "MeshInstance3D", true, false)
+	var material_count := 0
+	for mesh_node in mesh_nodes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+			if source_material == null:
+				continue
+			var book_material := source_material.duplicate() as StandardMaterial3D
+			if book_material == null:
+				continue
+			book_material.metallic = 0.0
+			book_material.roughness = maxf(book_material.roughness, 0.84)
+			mesh_instance.set_surface_override_material(surface_index, book_material)
+			material_count += 1
+	if material_count == 0:
+		book_stack.free()
+		push_warning("Antique book stack has no compatible PBR materials; keeping the existing shelf books.")
+		return
+
+	bookshelf.add_child(book_stack)
+	# Hide the lower-row block placeholders only; upper-shelf books and gold details remain.
+	for child in bookshelf.get_children():
+		if child is MeshInstance3D and str(child.name).begins_with("LowerBook"):
+			(child as MeshInstance3D).visible = false
+	print("Imported antique book stack fitted to the lower bookshelf board.")
+
 
 func _setup_imported_desk_chair_set_visual() -> void:
 	# The supplied GLB is a combined desk-and-chair assembly. Keep the existing
@@ -1254,6 +1314,17 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
 	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
 
+	# This clock came from a textured GLB; a gentle local fill makes its dial readable
+	# without restoring the bright ceiling-wide light that used to flatten the room.
+	var clock_accent_light := OmniLight3D.new()
+	clock_accent_light.name = "ClockAccentLight"
+	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
+	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
+	clock_accent_light.light_energy = 0.18
+	clock_accent_light.omni_range = 1.35
+	clock_accent_light.shadow_enabled = false
+	wall_clock.add_child(clock_accent_light)
+
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null:
 		legacy_face.visible = false
@@ -1485,7 +1556,9 @@ func _setup_imported_bedside_lamp_visual() -> void:
 	lamp_model.position = Vector3(-1.6625, 0.578, -0.3125)
 	lamp_model.scale = BEDSIDE_LAMP_MODEL_SCALE
 
-	# Preserve the imported PBR textures while adding switchable warm emission.
+	# Preserve the imported PBR texture and leather/metal response.
+	# The previous implementation made the entire single-material lamp emissive,
+	# which turned the shade and base into one blown-out white shape in mobile WebGL.
 	var mesh_nodes := lamp_model.find_children("*", "MeshInstance3D", true, false)
 	var material_count := 0
 	for mesh_node in mesh_nodes:
@@ -1499,16 +1572,34 @@ func _setup_imported_bedside_lamp_visual() -> void:
 			var lamp_material := source_material.duplicate() as BaseMaterial3D
 			if lamp_material == null:
 				continue
-			lamp_material.emission_enabled = true
-			lamp_material.emission = Color(1.0, 0.58, 0.32, 1.0)
-			lamp_material.emission_energy_multiplier = LAMP_GLOW_ON_ENERGY
+			lamp_material.emission_enabled = false
+			lamp_material.emission_energy_multiplier = 0.0
 			mesh_instance.set_surface_override_material(surface_index, lamp_material)
-			if imported_lamp_material == null:
-				imported_lamp_material = lamp_material
 			material_count += 1
 	if material_count == 0:
 		push_warning("Bedside lamp has no compatible PBR material; keeping the existing lamp.")
 		return
+
+	# A small separate bulb is the only emissive part. This keeps the shade's
+	# texture visible and gives the switch a clear, localized visual response.
+	var bulb_mesh := SphereMesh.new()
+	bulb_mesh.radius = 0.038
+	bulb_mesh.height = 0.076
+	bulb_mesh.radial_segments = 16
+	bulb_mesh.rings = 8
+	var bulb_material := StandardMaterial3D.new()
+	bulb_material.albedo_color = Color(1.0, 0.62, 0.34, 1.0)
+	bulb_material.emission_enabled = true
+	bulb_material.emission = Color(1.0, 0.48, 0.18, 1.0)
+	bulb_material.emission_energy_multiplier = LAMP_GLOW_ON_ENERGY
+	bulb_material.roughness = 0.42
+	imported_lamp_material = bulb_material
+	var bulb_glow := MeshInstance3D.new()
+	bulb_glow.name = "BedsideLampBulbGlow"
+	bulb_glow.mesh = bulb_mesh
+	bulb_glow.material_override = bulb_material
+	bulb_glow.position = Vector3(-1.33, 1.01, -0.25)
+	add_child(bulb_glow)
 
 	# Replace only the old visible lamp pieces. The original light and interaction area stay active.
 	for visual_name in ["LampBase", "LampStem", "LampShade"]:
@@ -1518,7 +1609,8 @@ func _setup_imported_bedside_lamp_visual() -> void:
 	furniture.add_child(lamp_model)
 	var lamp_light := get_node_or_null("BedsideLampLight") as OmniLight3D
 	if lamp_light != null:
-		lamp_light.position = Vector3(-1.33, 1.06, -0.25)
+		lamp_light.position = Vector3(-1.33, 1.01, -0.25)
+
 
 func _compute_visible_mesh_bounds_in_space(visual_roots: Array[Node3D], target_space: Node3D) -> AABB:
 	if target_space == null:
@@ -1689,6 +1781,7 @@ func _ready() -> void:
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
 	_setup_imported_bedside_lamp_visual()
+	_setup_imported_bookshelf_book_stack()
 	_setup_imported_desk_chair_set_visual()
 	_setup_imported_rear_door_visual()
 	_setup_wall_clock_visual()

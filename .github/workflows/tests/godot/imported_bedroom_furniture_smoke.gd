@@ -390,19 +390,29 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
-	if lamp_light.omni_range < 5.5 or lamp_light.position.y < 1.03 or lamp_light.shadow_enabled:
-		_fail("Bedside lamp light must sit clear of its shade, reach farther into the room, and avoid self-shadowing")
+	if lamp_light.omni_range < 4.0 or lamp_light.omni_range > 4.3 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
+		_fail("Bedside lamp light must illuminate nearby furniture without an over-wide range or self-shadowing")
 		return
 	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
 		_fail("Imported bedside lamp geometry/UV/material validation failed")
 		return
 	var imported_lamp_material := world.get("imported_lamp_material") as BaseMaterial3D
-	if imported_lamp_material == null or not imported_lamp_material.emission_enabled:
-		_fail("Imported bedside lamp PBR material is missing its switchable emission")
+	var lamp_bulb := world.get_node_or_null("BedsideLampBulbGlow") as MeshInstance3D
+	if imported_lamp_material == null or lamp_bulb == null or lamp_bulb.material_override != imported_lamp_material or not imported_lamp_material.emission_enabled:
+		_fail("Imported bedside lamp is missing its separate switchable bulb glow")
 		return
-	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.35):
-		_fail("Imported bedside lamp did not start with its warm emission enabled")
+	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.55):
+		_fail("Imported bedside lamp bulb did not start with the restrained warm emission")
 		return
+	for lamp_mesh_node in lamp_model.find_children("*", "MeshInstance3D", true, false):
+		var lamp_mesh := lamp_mesh_node as MeshInstance3D
+		if lamp_mesh == null or lamp_mesh.mesh == null:
+			continue
+		for surface_index in range(lamp_mesh.mesh.get_surface_count()):
+			var material := lamp_mesh.get_active_material(surface_index) as BaseMaterial3D
+			if material != null and material.emission_enabled:
+				_fail("Imported lamp casing or shade must not glow across its entire surface")
+				return
 	for legacy_name in ["LampBase", "LampStem", "LampShade"]:
 		var legacy_lamp_part := world.get_node_or_null("BedroomFurniture/" + legacy_name) as MeshInstance3D
 		if legacy_lamp_part != null and legacy_lamp_part.visible:
@@ -411,7 +421,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 3.8) or lamp_light.omni_range < 5.5:
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.7) or lamp_light.omni_range < 4.0:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
@@ -422,9 +432,29 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	world.call("_toggle_bedside_lamp")
 	await create_timer(0.30).timeout
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 3.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.35):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.7) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.55):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
+
+	# The uploaded antique-books GLB is optional until it is placed at
+	# res://assets/furniture/antique_book_stack.glb. When present it replaces
+	# only the lower-row book placeholders; shelf physics and interaction stay.
+	if ResourceLoader.exists("res://assets/furniture/antique_book_stack.glb"):
+		var book_stack := world.get_node_or_null("BedroomFurniture/Bookshelf/ImportedBookStack") as Node3D
+		var bookshelf := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
+		if book_stack == null or bookshelf == null or book_stack.get_parent() != bookshelf:
+			_fail("Imported antique book stack was not fitted to the original bookshelf")
+			return
+		if not _validate_imported_geometry(book_stack, "Antique book stack"):
+			_fail("Imported antique book stack geometry/UV/material validation failed")
+			return
+		for hidden_name in ["LowerBookA", "LowerBookB", "LowerBookC"]:
+			var old_book := bookshelf.get_node_or_null(hidden_name) as MeshInstance3D
+			if old_book != null and old_book.visible:
+				_fail("Procedural lower-row placeholder remains visible beside the imported book stack")
+				return
+	else:
+		print("Antique book stack asset is not yet in the project; keeping the existing bookshelf books.")
 
 	# Exact interaction bounds are now calculated from imported visible meshes at
 	# runtime and validated by furniture_interaction_bounds_smoke.gd.

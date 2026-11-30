@@ -294,8 +294,16 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_area == null or not clock_area.input_ray_pickable or not clock_area.is_in_group("clock_interaction"):
 		_fail("Original ClockInteraction area or interaction group was lost")
 		return
-	if not wall_clock.scale.is_equal_approx(Vector3(0.95, 0.95, 0.95)):
-		_fail("Wall clock visual scale regressed; the face should remain clearly readable on the rear wall")
+	if not wall_clock.scale.is_equal_approx(Vector3(0.72, 0.72, 0.72)) or absf(wall_clock.position.y - 2.05) > 0.001:
+		_fail("Wall clock must fit below the ceiling instead of appearing suspended through the roof")
+		return
+	var clock_top_y := wall_clock.position.y + 0.575 * wall_clock.scale.y
+	if clock_top_y > 2.55:
+		_fail("Imported clock protrudes into the ceiling: top Y=%.3f m" % clock_top_y)
+		return
+	var clock_accent := wall_clock.get_node_or_null("ClockAccentLight") as OmniLight3D
+	if clock_accent == null or clock_accent.light_energy > 0.2 or clock_accent.omni_range > 1.5:
+		_fail("Clock face accent light is missing or too bright")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
