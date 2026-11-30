@@ -2325,6 +2325,11 @@ func _interact() -> void:
 	var target := _get_look_target()
 	if target == null or _is_modal_open() or clock_event_active:
 		return
+	# The locked door remains unchanged in this public snapshot. Its inspection,
+	# like other non-mechanical interactions, receives a keyboard feedback tap.
+	var has_dedicated_audio := target.is_in_group("lamp_interaction")
+	if target.is_in_group("computer_interaction") and computer_transition_active:
+		return
 	if target.is_in_group("door_interaction"):
 		_show_interaction_text("房门", "门外是一条陌生的走廊。你试着转动门把手，门锁没有任何反应。暂时无法进入。")
 	elif target.is_in_group("lamp_interaction"):
@@ -2341,6 +2346,8 @@ func _interact() -> void:
 	elif target.is_in_group("clock_interaction"):
 		if _legacy_story_flag("dark_ruins_level3_complete") and not _legacy_story_flag("clock_ch3_event_seen"):
 			_start_clock_chapter_event()
+			if not has_dedicated_audio:
+				_play_keyboard_tap()
 			return
 		clock_checked_count += 1
 		var clock_text := "时钟的指针停在 11:10。你盯着它看了一会儿，秒针没有移动。"
@@ -2357,6 +2364,9 @@ func _interact() -> void:
 		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
 	elif target.is_in_group("bed_interaction"):
 		_show_interaction_text("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
+	if not has_dedicated_audio:
+		_play_keyboard_tap()
+
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
 	var direction := -view_camera.global_transform.basis.z
@@ -2537,14 +2547,14 @@ func _toggle_door() -> void:
 
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -14.0,
+		"ambient": -12.0,
 		"footstep_01": -10.0,
 		"footstep_02": -10.0,
-		"lamp": -16.0,
-		"door": -14.0,
-		"keyboard_01": -17.0,
-		"keyboard_02": -17.0,
-		"keyboard_03": -17.0
+		"lamp": -7.5,
+		"door": -5.5,
+		"keyboard_01": -8.0,
+		"keyboard_02": -8.0,
+		"keyboard_03": -8.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -2562,6 +2572,8 @@ func _init_room_audio() -> void:
 		player_audio.stream = stream
 		player_audio.volume_db = volume_by_name.get(audio_name, -18.0)
 		player_audio.bus = "Master"
+		player_audio.process_mode = Node.PROCESS_MODE_ALWAYS
+		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
 	if room_audio_players.has("ambient"):
@@ -2583,12 +2595,22 @@ func _play_keyboard_tap() -> void:
 	_play_room_sound("keyboard_%02d" % variant)
 
 func _play_room_sound(audio_name: String) -> void:
-	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
-	if audio_player == null:
+	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name) as AudioStreamPlayer
+	if audio_player == null or not is_instance_valid(audio_player):
+		push_warning("Room sound player is unavailable: " + audio_name)
 		return
+	if audio_player.stream == null:
+		push_warning("Room sound has no loaded stream: " + audio_name)
+		return
+	if not is_inside_tree():
+		push_warning("Room sound requested while the world is outside the SceneTree: " + audio_name)
+		return
+	audio_player.stream_paused = false
 	if audio_name != "ambient":
 		audio_player.stop()
 	audio_player.play()
+	if not audio_player.playing:
+		push_warning("Room sound did not start playback: " + audio_name)
 
 func _stop_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
@@ -3030,6 +3052,7 @@ func _open_computer_terminal() -> void:
 	tabs.name = "ComputerDesktopTabs"
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.tab_changed.connect(_on_computer_tab_changed)
 	tabs.add_theme_font_size_override("font_size", 12 if compact_layout else 14)
 	desktop.add_child(tabs)
 
@@ -3093,7 +3116,6 @@ func _open_computer_terminal() -> void:
 	open_library_button.text = "打开游戏库"
 	open_library_button.custom_minimum_size = Vector2(0, 42)
 	recent_content.add_child(open_library_button)
-	open_library_button.pressed.connect(_play_keyboard_tap)
 	open_library_button.pressed.connect(func() -> void:
 		tabs.current_tab = 1
 	)
@@ -3236,6 +3258,10 @@ func _open_computer_terminal() -> void:
 
 	tabs.current_tab = 0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+func _on_computer_tab_changed(_tab_index: int) -> void:
+	_play_keyboard_tap()
+
+
 func _legacy_story_flag(flag_name: String) -> bool:
 	if not OS.has_feature("web"):
 		return false
