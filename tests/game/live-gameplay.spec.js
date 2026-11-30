@@ -16,7 +16,7 @@ function touchPoint(id, x, y) {
   return { id, x, y, radiusX: 1, radiusY: 1, force: 1 };
 }
 
-test('live Godot Web build supports mobile movement, camera look and clock interaction', async ({ browser }, testInfo) => {
+test('live Godot Web build supports mobile movement, camera look and bottom-subtitle interaction', async ({ browser }, testInfo) => {
   test.setTimeout(180000);
 
   const context = await browser.newContext({
@@ -208,17 +208,37 @@ test('live Godot Web build supports mobile movement, camera look and clock inter
       touchPoint(30, interactionButton.x, interactionButton.y)
     ]);
     await dispatchTouch('touchEnd', []);
-    await expect.poll(async () => (await latestState(page))?.modal_open, {
+    await expect.poll(async () => (await latestState(page))?.interaction_text_visible, {
       timeout: 8000,
-      message: 'Tapping the contextual in-game button did not open the bed inspection'
+      message: 'Tapping the contextual in-game button did not show the bottom interaction subtitle'
     }).toBe(true);
-    await page.screenshot({ path: testInfo.outputPath('godot-bed-interaction.png') });
+    const afterBedInteraction = await latestState(page);
+    expect(afterBedInteraction.modal_open, 'An object description incorrectly opened a blocking modal').toBe(false);
+    expect(afterBedInteraction.interaction_text).toContain('床单');
+    await page.screenshot({ path: testInfo.outputPath('godot-bed-bottom-subtitle.png') });
 
-    await page.keyboard.press('Escape');
-    await expect.poll(async () => (await latestState(page))?.modal_open, {
-      timeout: 8000,
-      message: 'The bed inspection did not close with the Escape action'
-    }).toBe(false);
+    // A subtitle is informational only: movement remains available while it is visible.
+    const subtitleMoveStart = await latestState(page);
+    await dispatchTouch('touchStart', [
+      touchPoint(31, joystickCenter.x, joystickCenter.y)
+    ]);
+    await dispatchTouch('touchMove', [
+      touchPoint(31, joystickCenter.x, joystickCenter.y + 42 * scaleY)
+    ]);
+    await page.waitForTimeout(380);
+    await dispatchTouch('touchEnd', []);
+    await page.waitForTimeout(180);
+    const subtitleMoveEnd = await latestState(page);
+    const movementDuringSubtitle = Math.hypot(
+      subtitleMoveEnd.position.x - subtitleMoveStart.position.x,
+      subtitleMoveEnd.position.z - subtitleMoveStart.position.z
+    );
+    expect(
+      movementDuringSubtitle,
+      'The bottom interaction subtitle incorrectly blocked character movement'
+    ).toBeGreaterThan(0.12);
+    expect(Math.abs(subtitleMoveEnd.touch_move[0])).toBeLessThan(0.05);
+    expect(Math.abs(subtitleMoveEnd.touch_move[1])).toBeLessThan(0.05);
 
     // A look-only drag must rotate the view without moving the character.
     const beforeLook = await latestState(page);

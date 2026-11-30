@@ -73,7 +73,7 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(script).toContain('crosshair_label.anchor_left = 0.5');
   expect(script).toContain('crosshair_label.anchor_top = 0.5');
   expect(script).toContain('var target := _get_look_target()');
-  expect(script).toContain('if modal_open:');
+  expect(script).toContain('if modal_open or clock_event_active:');
   expect(script).toContain('if target == null:');
   expect(script).toContain('_set_interaction_hint("", "")');
   expect(script).toContain('_set_interaction_hint(str(target.get_instance_id()), hint_text)');
@@ -100,14 +100,14 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(script).toContain('func _interact() -> void:');
   const interactionHandler = script.slice(script.indexOf('func _interact() -> void:'), script.indexOf('func _get_look_target()'));
   expect(interactionHandler).toContain('var target := _get_look_target()');
-  expect(interactionHandler).toContain('if target == null or _is_modal_open():');
+  expect(interactionHandler).toContain('if target == null or _is_modal_open() or clock_event_active:');
 });
 test('Godot interaction action stays hidden and disabled until a visible reachable target is resolved', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const hint = script.slice(script.indexOf('func _set_interaction_hint('), script.indexOf('func _unhandled_input('));
 
   expect(hint).toContain('var has_target := not hint_key.is_empty()');
-  expect(hint).toContain('var should_show := has_target and not _is_modal_open()');
+  expect(hint).toContain('var should_show := has_target and not _is_modal_open() and not clock_event_active');
   expect(hint).toContain('prompt_label.visible = show_prompt_text');
   expect(hint).toContain('interaction_button.visible = should_show');
   expect(hint).toContain('interaction_button.disabled = not should_show');
@@ -489,34 +489,35 @@ test('Godot computer interaction animates the player into the existing desk chai
   expect(script).toContain('_sit_at_computer_chair()');
 });
 
-test('Godot interaction dialogs release the mouse and can be dismissed with Escape', async () => {
+test('Godot object inspection uses temporary bottom subtitles without modal dialogs', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
-  expect(script).toContain('func _close_inspection_panel()');
-  expect(script).toContain('event.keycode == KEY_ESCAPE and _is_modal_open()');
-  expect(script).toContain('Input.mouse_mode = Input.MOUSE_MODE_VISIBLE');
-  expect(script).toContain('Input.mouse_mode = Input.MOUSE_MODE_CAPTURED');
-});
-
-test('Godot inspection panel adapts to narrow viewports while the computer desktop remains full-screen', async () => {
+  expect(script).toContain('subtitle_panel.name = "InteractionSubtitle"');
+  expect(script).toContain('func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0)');
+  expect(script).toContain('func _hide_interaction_text()');
+  expect(script).toContain('subtitle_panel.visible = true');
+  expect(script).toContain('subtitle_time_remaining = duration if duration > 0.0');
+  expect(script).toContain('subtitle_tween.tween_property(subtitle_panel, "modulate:a", 1.0, 0.22)');
+  expect(script).not.toContain('inspection_panel');
+  expect(script).not.toContain('_show_inspection_panel');
+  expect(script).toContain('return computer_panel != null and computer_panel.visible');
+});test('Godot bottom subtitle stays above mobile controls while the computer desktop remains full-screen', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
-  expect(script).toContain('func _get_modal_panel_width()');
-  expect(script).toContain('viewport_width - 32.0');
-  expect(script).toContain('inspection_panel.offset_left = -panel_width * 0.5');
-  expect(script).toContain('inspection_panel.offset_right = panel_width * 0.5');
-  expect(script).toContain('maxf(160.0, panel_width - 48.0)');
+  expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
+  expect(script).toContain('viewport_size.x - 32.0');
+  expect(script).toContain('subtitle_panel.offset_top = -354.0');
+  expect(script).toContain('subtitle_panel.offset_bottom = -228.0');
+  expect(script).toContain('subtitle_panel.offset_top = -130.0');
+  expect(script).toContain('subtitle_panel.offset_bottom = -22.0');
   expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
   expect(script).toContain('computer_panel.offset_left = 18.0');
   expect(script).toContain('computer_panel.offset_right = -18.0');
   expect(script).toContain('computer_panel.offset_top = 18.0');
   expect(script).toContain('computer_panel.offset_bottom = -18.0');
-  expect(script).not.toContain('inspection_panel.offset_left = -220');
+  expect(script).not.toContain('_show_inspection_panel');
   expect(script).not.toContain('computer_panel.offset_right = 220');
-});
-
-
-test('Godot wall clock preserves its textured source body and animates three imported pointer meshes', async () => {
+});test('Godot wall clock preserves its textured source body and animates three imported pointer meshes', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
@@ -959,14 +960,19 @@ test('Godot door creak only plays when the door animation is toggled, not when t
   expect(doorToggle).toContain('_play_room_sound("door")');
 });
 
-test('Godot clock anomaly stops room ambience and restores it after the event', async () => {
+test('Godot clock anomaly uses timed bottom subtitles, stops ambience, and restores it after the event', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const sequence = script.slice(script.indexOf('func _play_clock_mechanism_sequence()'));
-  const eventAdvance = script.slice(script.indexOf('func _advance_clock_chapter_event()'), script.indexOf('func _set_legacy_clock_event_seen()'));
+  const event = script.slice(script.indexOf('func _start_clock_chapter_event()'), script.indexOf('func _set_legacy_clock_event_seen()'));
 
   expect(script).toContain('func _stop_room_sound(audio_name: String) -> void:');
   expect(sequence).toContain('_stop_room_sound("ambient")');
-  expect(eventAdvance).toContain('_play_room_sound("ambient")');
+  expect(event).toContain('_show_interaction_text("墙上时钟"');
+  expect(event).toContain('await _play_clock_mechanism_sequence()');
+  expect(event).toContain('await get_tree().create_timer(page_duration + 0.2).timeout');
+  expect(event).toContain('_play_room_sound("ambient")');
+  expect(event).not.toContain('inspection_panel');
+  expect(script).toContain('clock_event_active and clock_event_page == 0');
 });
 
 

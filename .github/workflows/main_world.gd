@@ -63,15 +63,17 @@ var clock_checked_count := 0
 var clock_event_active := false
 var clock_event_page := 0
 var clock_event_completed := false
-var clock_event_button: Button
-var clock_event_body: Label
 @onready var clock_hour_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/HourHandPivot
 @onready var clock_minute_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/MinuteHandPivot
 @onready var clock_second_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/SecondHandPivot
 @onready var clock_camera_light: OmniLight3D = $Room/CeilingAmbientLight
 var lamp_tween: Tween
 var imported_lamp_material: BaseMaterial3D
-var inspection_tween: Tween
+var subtitle_tween: Tween
+var subtitle_time_remaining: float = 0.0
+var subtitle_panel: PanelContainer
+var subtitle_heading: Label
+var subtitle_body: Label
 var interaction_hint_tween: Tween
 var current_hint_key := ""
 var prompt_label: Label
@@ -83,7 +85,6 @@ var computer_screen_tween: Tween
 var computer_screen_light_tween: Tween
 var computer_screen_shader_material: ShaderMaterial
 var computer_screen_is_on := false
-var inspection_panel: PanelContainer
 var touch_move := Vector2.ZERO
 var touch_look := Vector2.ZERO
 var computer_transition_active := false
@@ -1702,9 +1703,9 @@ func _ready() -> void:
 	head.rotation.x = pitch
 	safe_spawn_position = player.global_position
 	_ensure_input_actions()
+	mobile_controls_active = _should_build_mobile_controls()
 	_build_hud()
 	_init_room_audio()
-	mobile_controls_active = _should_build_mobile_controls()
 	if mobile_controls_active:
 		_build_mobile_controls()
 	computer_requested.connect(_open_computer_terminal)
@@ -1731,7 +1732,7 @@ func _exit_tree() -> void:
 	# Explicitly end tweens that can hold references to scene nodes or materials.
 	for tween_value in [
 		lamp_tween,
-		inspection_tween,
+		subtitle_tween,
 		interaction_hint_tween,
 		computer_screen_tween,
 		computer_screen_light_tween
@@ -1740,7 +1741,7 @@ func _exit_tree() -> void:
 		if active_tween != null and is_instance_valid(active_tween):
 			active_tween.kill()
 	lamp_tween = null
-	inspection_tween = null
+	subtitle_tween = null
 	interaction_hint_tween = null
 	computer_screen_tween = null
 	computer_screen_light_tween = null
@@ -1805,7 +1806,7 @@ func _physics_process(delta: float) -> void:
 		player.global_position = safe_spawn_position
 		player.velocity = Vector3.ZERO
 		player.reset_physics_interpolation()
-	if computer_transition_active or clock_event_active:
+	if computer_transition_active or (clock_event_active and clock_event_page == 0):
 		player.velocity = Vector3.ZERO
 		return
 	if player_is_seated_at_computer:
@@ -1838,20 +1839,24 @@ func _physics_process(delta: float) -> void:
 	player.move_and_slide()
 	_update_footstep_audio(delta)
 
-func _process(_delta: float) -> void:
+func _process(delta: float) -> void:
 	if clock_event_completed and not clock_event_active:
-		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + _delta * 6.0, 360.0)
+		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + delta * 6.0, 360.0)
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
+	if subtitle_panel != null and subtitle_panel.visible and subtitle_time_remaining > 0.0:
+		subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
+		if subtitle_time_remaining <= 0.0:
+			_hide_interaction_text()
 	var target := _get_look_target()
 	var modal_open := _is_modal_open()
 	if e2e_telemetry_enabled:
-		e2e_telemetry_elapsed += _delta
+		e2e_telemetry_elapsed += delta
 		if e2e_telemetry_elapsed >= 0.15:
 			e2e_telemetry_elapsed = 0.0
 			_emit_e2e_telemetry(target, modal_open)
 	if crosshair_label != null:
 		crosshair_label.visible = not modal_open
-	if modal_open:
+	if modal_open or clock_event_active:
 		_set_interaction_hint("", "")
 		return
 	if target == null:
@@ -1865,7 +1870,7 @@ func _process(_delta: float) -> void:
 	elif target.is_in_group("lamp_interaction"):
 		hint_text = "E / " + ("关闭床头灯" if bedside_lamp_is_on else "打开床头灯")
 	elif target.is_in_group("wardrobe_interaction"):
-		hint_text = "E / 调查衣柜"
+		hint_text = "E / " + ("关上衣柜" if wardrobe_is_open else "打开衣柜")
 	elif target.is_in_group("mirror_interaction"):
 		hint_text = "E / 查看镜子"
 	elif target.is_in_group("clock_interaction"):
@@ -1881,7 +1886,6 @@ func _process(_delta: float) -> void:
 	elif target.is_in_group("bed_interaction"):
 		hint_text = "E / 查看床"
 	_set_interaction_hint(str(target.get_instance_id()), hint_text)
-
 func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var target_name := str(target.name) if target != null and is_instance_valid(target) else ""
 	var world_position := player.global_position
@@ -1917,6 +1921,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"pitch": pitch,
 		"look_target": target_name,
 		"modal_open": modal_open,
+		"interaction_text_visible": subtitle_panel != null and is_instance_valid(subtitle_panel) and subtitle_panel.visible,
+		"interaction_text": subtitle_body.text if subtitle_body != null and is_instance_valid(subtitle_body) else "",
 		"mobile_controls": mobile_controls_active,
 		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
 		"touch_move": [touch_move.x, touch_move.y],
@@ -1935,8 +1941,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 	var has_target := not hint_key.is_empty()
 	# The action control is contextual: no reachable, visible target means no prompt and no tappable button.
-	var should_show := has_target and not _is_modal_open()
-	var show_prompt_text := should_show and interaction_button == null
+	var should_show := has_target and not _is_modal_open() and not clock_event_active
+	var subtitle_visible := subtitle_panel != null and subtitle_panel.visible
+	var show_prompt_text := should_show and interaction_button == null and not subtitle_visible
 	var display_text := hint_text if has_target else "对准物品后按 E 交互"
 	var button_text := hint_text.replace("E / ", "") if has_target else "交互"
 	if hint_key == current_hint_key and prompt_label != null and prompt_label.text == display_text and prompt_label.visible == show_prompt_text:
@@ -1968,7 +1975,6 @@ func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 	if interaction_button != null:
 		interaction_hint_tween.tween_property(interaction_button, "modulate:a", 0.9, 0.18)
 		interaction_hint_tween.tween_property(interaction_button, "scale", Vector2.ONE, 0.24)
-
 func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_clear_mobile_touch_state()
@@ -2004,8 +2010,6 @@ func _unhandled_input(event: InputEvent) -> void:
 		return
 
 	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and _is_modal_open():
-		if inspection_panel != null and inspection_panel.visible:
-			_close_inspection_panel()
 		if computer_panel != null and computer_panel.visible:
 			_close_computer_terminal()
 		if not OS.has_feature("mobile") and not mobile_controls_active:
@@ -2032,7 +2036,6 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
 		_handle_mobile_screen_drag(event)
 		return
-
 func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
 		if mobile_touch_roles.has(event.index):
@@ -2112,10 +2115,10 @@ func _rotate_view(delta: Vector2) -> void:
 
 func _interact() -> void:
 	var target := _get_look_target()
-	if target == null or _is_modal_open():
+	if target == null or _is_modal_open() or clock_event_active:
 		return
 	if target.is_in_group("door_interaction"):
-		_show_inspection_panel("房门", "门外是一条陌生的走廊。\n\n你试着转动门把手，门锁没有任何反应。暂时无法进入。")
+		_show_interaction_text("房门", "门外是一条陌生的走廊。你试着转动门把手，门锁没有任何反应。暂时无法进入。")
 	elif target.is_in_group("lamp_interaction"):
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
@@ -2124,10 +2127,12 @@ func _interact() -> void:
 	elif target.is_in_group("wardrobe_interaction"):
 		if not (_legacy_story_flag("dark_ruins_level2_complete") and not _legacy_story_flag("wardrobe_ch2_event_seen") and _call_legacy_story("startWardrobeChapterEvent")):
 			wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
+			wardrobe_is_open = not wardrobe_is_open
+			_set_legacy_wardrobe_state(wardrobe_is_open)
 			_show_wardrobe_panel()
 	elif target.is_in_group("mirror_interaction"):
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
-			_show_inspection_panel("镜子", "镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。")
+			_show_interaction_text("镜子", "镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。")
 	elif target.is_in_group("clock_interaction"):
 		if _legacy_story_flag("dark_ruins_level3_complete") and not _legacy_story_flag("clock_ch3_event_seen"):
 			_start_clock_chapter_event()
@@ -2136,18 +2141,17 @@ func _interact() -> void:
 		var clock_text := "时钟的指针停在 11:10。你盯着它看了一会儿，秒针没有移动。"
 		if clock_checked_count > 1:
 			clock_text = "秒针仍然停在 11:10。你开始怀疑，这个时间是否从一开始就没有变化。"
-		_show_inspection_panel("墙上时钟", clock_text)
+		_show_interaction_text("墙上时钟", clock_text)
 	elif target.is_in_group("bookshelf_interaction"):
-		_show_inspection_panel("书柜", "书柜里排列着许多旧书。大部分书脊没有标题，只有最右侧的一本书微微向外凸出。")
+		_show_interaction_text("书柜", "书柜里排列着许多旧书。大部分书脊没有标题，只有最右侧的一本书微微向外凸出。")
 	elif target.is_in_group("window_interaction"):
-		_show_inspection_panel("窗户", "窗外没有街道、建筑，也没有天空。只有一片没有尽头的黑暗。玻璃上没有你的倒影。")
+		_show_interaction_text("窗户", "窗外没有街道、建筑，也没有天空。只有一片没有尽头的黑暗。玻璃上没有你的倒影。")
 	elif target.is_in_group("nightstand_interaction"):
-		_show_inspection_panel("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
+		_show_interaction_text("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
 	elif target.is_in_group("desk_interaction"):
-		_show_inspection_panel("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
+		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
 	elif target.is_in_group("bed_interaction"):
-		_show_inspection_panel("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
-
+		_show_interaction_text("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
 	var direction := -view_camera.global_transform.basis.z
@@ -2416,7 +2420,7 @@ func _toggle_bedside_lamp() -> void:
 	lamp_tween.parallel().tween_property(lamp_shade_material, "emission_energy_multiplier", target_glow, 0.22)
 	if imported_lamp_material != null:
 		lamp_tween.parallel().tween_property(imported_lamp_material, "emission_energy_multiplier", target_glow, 0.22)
-
+	_show_interaction_text("床头灯", "你" + ("打开" if bedside_lamp_is_on else "关闭") + "了床头灯。")
 func _build_ui_theme() -> void:
 	var cjk_font := load(CJK_UI_FONT_PATH) as Font
 	if cjk_font == null:
@@ -2438,6 +2442,7 @@ func _build_hud() -> void:
 	var layer := CanvasLayer.new()
 	layer.name = "InteractionUI"
 	add_child(layer)
+
 	prompt_label = Label.new()
 	prompt_label.anchor_left = 0.5
 	prompt_label.anchor_right = 0.5
@@ -2456,8 +2461,50 @@ func _build_hud() -> void:
 	_apply_ui_theme(prompt_label)
 	layer.add_child(prompt_label)
 
+	# Object descriptions use a quiet subtitle strip instead of a blocking modal.
+	subtitle_panel = PanelContainer.new()
+	subtitle_panel.name = "InteractionSubtitle"
+	subtitle_panel.visible = false
+	subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(subtitle_panel)
+	var subtitle_style := StyleBoxFlat.new()
+	subtitle_style.bg_color = Color(0.018, 0.027, 0.032, 0.84)
+	subtitle_style.border_color = Color(0.48, 0.40, 0.29, 0.62)
+	subtitle_style.set_border_width_all(1)
+	subtitle_style.set_corner_radius_all(5)
+	subtitle_style.content_margin_left = 16.0
+	subtitle_style.content_margin_right = 16.0
+	subtitle_style.content_margin_top = 9.0
+	subtitle_style.content_margin_bottom = 9.0
+	subtitle_panel.add_theme_stylebox_override("panel", subtitle_style)
+	layer.add_child(subtitle_panel)
+
+	var subtitle_column := VBoxContainer.new()
+	subtitle_column.add_theme_constant_override("separation", 4)
+	subtitle_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_panel.add_child(subtitle_column)
+
+	subtitle_heading = Label.new()
+	subtitle_heading.add_theme_font_size_override("font_size", 13)
+	subtitle_heading.add_theme_color_override("font_color", Color(0.76, 0.68, 0.55, 0.96))
+	subtitle_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_column.add_child(subtitle_heading)
+
+	subtitle_body = Label.new()
+	subtitle_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
+	subtitle_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	subtitle_body.custom_minimum_size = Vector2(0.0, 54.0)
+	subtitle_body.add_theme_font_size_override("font_size", 17 if not mobile_controls_active else 16)
+	subtitle_body.add_theme_color_override("font_color", Color(0.93, 0.93, 0.89))
+	subtitle_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_column.add_child(subtitle_body)
+
+	_layout_interaction_text()
+	get_viewport().size_changed.connect(_layout_interaction_text)
+
 	# A small, persistent center reticle makes the raycast target direction explicit.
-	# Interaction text and the mobile action button remain hidden until this ray hits an interactable.
 	crosshair_label = Label.new()
 	crosshair_label.name = "CenterCrosshair"
 	crosshair_label.text = "＋"
@@ -2477,152 +2524,98 @@ func _build_hud() -> void:
 	_apply_ui_theme(crosshair_label)
 	layer.add_child(crosshair_label)
 
-func _show_wardrobe_panel() -> void:
-	var body_text := "衣柜门紧闭着。木头表面有几道新鲜的划痕，像是有人从里面用指甲抓出来的。"
-	if wardrobe_is_open:
-		body_text = "柜门已经打开。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。"
-	_show_inspection_panel("衣柜", body_text)
-	var column := inspection_panel.get_child(0) as VBoxContainer
-	var action_button := Button.new()
-	action_button.text = "关上柜门" if wardrobe_is_open else "拉开柜门"
-	action_button.custom_minimum_size = Vector2(0, 48)
-	column.add_child(action_button)
-	action_button.pressed.connect(_toggle_wardrobe_inspection)
-
-func _toggle_wardrobe_inspection() -> void:
-	wardrobe_is_open = not wardrobe_is_open
-	_set_legacy_wardrobe_state(wardrobe_is_open)
-	_show_wardrobe_panel()
-
-func _is_modal_open() -> bool:
-	return (computer_panel != null and computer_panel.visible) or (inspection_panel != null and inspection_panel.visible)
-
-func _get_modal_panel_width() -> float:
-	var viewport_width := get_viewport().get_visible_rect().size.x
-	return maxf(1.0, minf(440.0, viewport_width - 32.0))
-
-func _show_inspection_panel(heading_text: String, body_text: String) -> void:
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	var layer := get_node("InteractionUI") as CanvasLayer
-	var panel_width := _get_modal_panel_width()
-	if inspection_panel == null:
-		inspection_panel = PanelContainer.new()
-		inspection_panel.name = "InspectionPanel"
-		_apply_ui_theme(inspection_panel)
-		inspection_panel.anchor_left = 0.5
-		inspection_panel.anchor_top = 0.5
-		inspection_panel.anchor_right = 0.5
-		inspection_panel.anchor_bottom = 0.5
-		layer.add_child(inspection_panel)
-	inspection_panel.offset_left = -panel_width * 0.5
-	inspection_panel.offset_top = -145
-	inspection_panel.offset_right = panel_width * 0.5
-	inspection_panel.offset_bottom = 145
-	inspection_panel.visible = true
-	if inspection_tween != null and inspection_tween.is_running():
-		inspection_tween.kill()
-	inspection_panel.pivot_offset = Vector2(panel_width * 0.5, 145.0)
-	inspection_panel.modulate.a = 0.0
-	inspection_panel.scale = Vector2(0.965, 0.965)
-	inspection_tween = create_tween()
-	inspection_tween.set_parallel(true)
-	inspection_tween.set_trans(Tween.TRANS_CUBIC)
-	inspection_tween.set_ease(Tween.EASE_OUT)
-	inspection_tween.tween_property(inspection_panel, "modulate:a", 1.0, 0.20)
-	inspection_tween.tween_property(inspection_panel, "scale", Vector2.ONE, 0.24)
-	for child in inspection_panel.get_children():
-		inspection_panel.remove_child(child)
-		child.queue_free()
-	var column := VBoxContainer.new()
-	column.add_theme_constant_override("separation", 14)
-	inspection_panel.add_child(column)
-	var heading := Label.new()
-	heading.text = heading_text
-	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	heading.add_theme_font_size_override("font_size", 22)
-	column.add_child(heading)
-	var body := Label.new()
-	body.text = body_text
-	body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	body.custom_minimum_size = Vector2(maxf(160.0, panel_width - 48.0), 120)
-	body.add_theme_font_size_override("font_size", 17)
-	column.add_child(body)
-	var close_button := Button.new()
-	close_button.text = "关闭"
-	close_button.custom_minimum_size = Vector2(0, 50)
-	column.add_child(close_button)
-	close_button.pressed.connect(_close_inspection_panel)
-
-func _close_inspection_panel() -> void:
-	if inspection_panel == null or not inspection_panel.visible:
+func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0) -> void:
+	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
 		return
-	if inspection_tween != null and inspection_tween.is_running():
-		inspection_tween.kill()
-	inspection_tween = create_tween()
-	inspection_tween.set_parallel(true)
-	inspection_tween.set_trans(Tween.TRANS_CUBIC)
-	inspection_tween.set_ease(Tween.EASE_IN)
-	inspection_tween.tween_property(inspection_panel, "modulate:a", 0.0, 0.14)
-	inspection_tween.tween_property(inspection_panel, "scale", Vector2(0.98, 0.98), 0.14)
-	inspection_tween.finished.connect(func():
-		if is_instance_valid(inspection_panel):
-			inspection_panel.visible = false
-			inspection_panel.modulate.a = 1.0
-			inspection_panel.scale = Vector2.ONE
-		if not mobile_controls_active:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	subtitle_heading.text = heading_text
+	subtitle_body.text = body_text
+	subtitle_time_remaining = duration if duration > 0.0 else clampf(3.0 + float(body_text.length()) * 0.055, 4.0, 7.5)
+	if subtitle_tween != null and subtitle_tween.is_running():
+		subtitle_tween.kill()
+	subtitle_panel.visible = true
+	subtitle_panel.modulate.a = 0.0
+	subtitle_tween = create_tween()
+	subtitle_tween.set_trans(Tween.TRANS_CUBIC)
+	subtitle_tween.set_ease(Tween.EASE_OUT)
+	subtitle_tween.tween_property(subtitle_panel, "modulate:a", 1.0, 0.22)
+
+func _hide_interaction_text() -> void:
+	if subtitle_panel == null or not is_instance_valid(subtitle_panel) or not subtitle_panel.visible:
+		return
+	subtitle_time_remaining = 0.0
+	if subtitle_tween != null and subtitle_tween.is_running():
+		subtitle_tween.kill()
+	subtitle_tween = create_tween()
+	subtitle_tween.set_trans(Tween.TRANS_CUBIC)
+	subtitle_tween.set_ease(Tween.EASE_IN)
+	subtitle_tween.tween_property(subtitle_panel, "modulate:a", 0.0, 0.24)
+	subtitle_tween.finished.connect(func() -> void:
+		if is_instance_valid(subtitle_panel):
+			subtitle_panel.visible = false
+			subtitle_panel.modulate.a = 1.0
 	)
 
+func _layout_interaction_text() -> void:
+	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var panel_width := maxf(240.0, minf(760.0, viewport_size.x - 32.0))
+	subtitle_panel.anchor_left = 0.5
+	subtitle_panel.anchor_right = 0.5
+	subtitle_panel.anchor_top = 1.0
+	subtitle_panel.anchor_bottom = 1.0
+	subtitle_panel.offset_left = -panel_width * 0.5
+	subtitle_panel.offset_right = panel_width * 0.5
+	if mobile_controls_active:
+		# Keep the text above the joystick and interaction button hit areas.
+		subtitle_panel.offset_top = -354.0
+		subtitle_panel.offset_bottom = -228.0
+	else:
+		subtitle_panel.offset_top = -130.0
+		subtitle_panel.offset_bottom = -22.0
+func _show_wardrobe_panel() -> void:
+	if wardrobe_is_open:
+		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")
+	else:
+		_show_interaction_text("衣柜", "你把柜门合上了。木头表面留着几道新鲜的划痕，像是有人从里面用指甲抓出来的。")
+func _is_modal_open() -> bool:
+	# Only the dedicated computer desktop is modal. Object descriptions no longer block play.
+	return computer_panel != null and computer_panel.visible
 func _start_clock_chapter_event() -> void:
 	if clock_event_active:
 		return
 	clock_event_active = true
 	clock_event_page = 0
-	_show_inspection_panel("墙上时钟", "你走近墙上的时钟。它仍停在 11:10。你把耳朵凑近，听见里面传来极轻的滴答声。")
-	var column := inspection_panel.get_child(0) as VBoxContainer
-	clock_event_body = column.get_child(1) as Label
-	var close_button := column.get_child(2) as Button
-	close_button.queue_free()
-	clock_event_button = Button.new()
-	clock_event_button.text = "继续"
-	clock_event_button.custom_minimum_size = Vector2(0, 50)
-	column.add_child(clock_event_button)
-	clock_event_button.pressed.connect(_advance_clock_chapter_event)
+	_show_interaction_text("墙上时钟", "你走近墙上的时钟。它仍停在 11:10。你把耳朵凑近，听见里面传来极轻的滴答声。", 4.0)
+	await get_tree().create_timer(4.0).timeout
+	if not is_inside_tree():
+		return
 
-func _advance_clock_chapter_event() -> void:
-	if not clock_event_active or clock_event_button == null:
+	_show_interaction_text("墙上时钟", "秒针突然倒退。房间里的声音逐渐消失，钟面深处似乎有什么东西正在苏醒。", 5.2)
+	await _play_clock_mechanism_sequence()
+	if not is_inside_tree():
 		return
-	if clock_event_page == 0:
-		clock_event_button.disabled = true
-		clock_event_button.text = "时钟正在异常运转…"
-		await _play_clock_mechanism_sequence()
-		clock_event_page = 1
-		clock_event_body.text = "秒针动了。它没有向前，而是倒退了一格。紧接着，分针也轻轻颤了一下。房间里的环境声在那一瞬间全部消失。"
-		clock_event_button.disabled = false
-		clock_event_button.text = "继续"
-		return
-	clock_event_page += 1
+	clock_event_page = 1
+
 	var pages := [
-		"",
 		"秒针动了。它没有向前，而是倒退了一格。紧接着，分针也轻轻颤了一下。房间里的环境声在那一瞬间全部消失。",
 		"钟面玻璃上浮起一层薄雾。雾气从内侧扩散，像是有人站在钟壳里面呼吸。你伸手擦拭，雾气却没有消失。",
-		"雾气中慢慢显出一行字：\n\n“你记得自己是什么时候醒来的吗？”\n\n你还没来得及看清最后一个字，时钟突然响了一声。",
+		"雾气中慢慢显出一行字：“你记得自己是什么时候醒来的吗？”你还没来得及看清最后一个字，时钟突然响了一声。",
 		"声音很轻，却像是从房间每个角落同时传来。再看时，钟面恢复原样，时间仍是 11:10。只有秒针开始缓慢移动。"
 	]
-	if clock_event_page < pages.size():
-		clock_event_body.text = pages[clock_event_page]
-		return
+	for page_text in pages:
+		var page_duration := clampf(3.8 + float(page_text.length()) * 0.052, 4.8, 7.0)
+		_show_interaction_text("墙上时钟", page_text, page_duration)
+		await get_tree().create_timer(page_duration + 0.2).timeout
+		if not is_inside_tree():
+			return
+
+	clock_event_page = pages.size() + 1
 	clock_event_active = false
 	clock_event_completed = true
 	_set_legacy_clock_event_seen()
-	clock_event_body.text = "你退后一步。秒针仍在走动，时针却像被钉在 11:10。\n\n你忽然意识到，时间并没有停下，只是某个时刻一直没有过去。"
-	clock_event_button.text = "关闭"
-	clock_event_button.pressed.disconnect(_advance_clock_chapter_event)
-	clock_event_button.pressed.connect(_close_inspection_panel)
+	_show_interaction_text("墙上时钟", "你退后一步。秒针仍在走动，时针却像被钉在 11:10。你忽然意识到，时间并没有停下，只是某个时刻一直没有过去。", 7.0)
 	_play_room_sound("ambient")
-
 func _set_legacy_clock_event_seen() -> void:
 	if OS.has_feature("web"):
 		JavaScriptBridge.eval("(function(){try{var api=window.parent&&window.parent.NULLROOM_LEGACY_STORY;if(api&&api.setClockChapterEventSeen)api.setClockChapterEventSeen();}catch(e){}})()")
@@ -2739,6 +2732,7 @@ func _stand_from_computer_chair() -> void:
 	)
 
 func _open_computer_terminal() -> void:
+	_hide_interaction_text()
 	if computer_panel != null:
 		computer_panel.visible = true
 		_set_computer_screen_power(true)
@@ -2784,8 +2778,6 @@ func _open_computer_terminal() -> void:
 	desktop.add_theme_constant_override("separation", page_spacing)
 	computer_panel.add_child(desktop)
 
-	# Keep the title bar compact enough for narrow phones while retaining the
-	# same status information on desktop and tablet layouts.
 	var title_bar := HBoxContainer.new()
 	title_bar.add_theme_constant_override("separation", 8)
 	desktop.add_child(title_bar)
@@ -2811,8 +2803,6 @@ func _open_computer_terminal() -> void:
 
 	desktop.add_child(HSeparator.new())
 
-	# TabContainer replaces the old decorative, non-interactive sidebar.
-	# Its pages naturally use the available width, including portrait phones.
 	var tabs := TabContainer.new()
 	tabs.name = "ComputerDesktopTabs"
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -2820,7 +2810,6 @@ func _open_computer_terminal() -> void:
 	tabs.add_theme_font_size_override("font_size", 12 if compact_layout else 14)
 	desktop.add_child(tabs)
 
-	# HOME / DESKTOP
 	var home_page := VBoxContainer.new()
 	home_page.name = "HomeTab"
 	home_page.add_theme_constant_override("separation", page_spacing)
@@ -2886,7 +2875,6 @@ func _open_computer_terminal() -> void:
 		tabs.current_tab = 1
 	)
 
-	# GAME LIBRARY
 	var library_page := VBoxContainer.new()
 	library_page.name = "LibraryTab"
 	library_page.add_theme_constant_override("separation", page_spacing)
@@ -2959,7 +2947,6 @@ func _open_computer_terminal() -> void:
 	start_button.pressed.connect(_play_keyboard_tap)
 	start_button.pressed.connect(_start_legacy_game)
 
-	# SYSTEM SETTINGS
 	var settings_page := VBoxContainer.new()
 	settings_page.name = "SettingsTab"
 	settings_page.add_theme_constant_override("separation", page_spacing)
@@ -3026,7 +3013,6 @@ func _open_computer_terminal() -> void:
 
 	tabs.current_tab = 0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-
 func _legacy_story_flag(flag_name: String) -> bool:
 	if not OS.has_feature("web"):
 		return false
