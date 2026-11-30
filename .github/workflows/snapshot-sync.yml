@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: brighten switchable bedside lamp, darken its off baseline, remove ceiling puck and lower wall artwork; add lighting smoke coverage.
+# Refresh request: update bedside lamp runtime-position regression assertion and publish validated lighting fix.
 
 on:
   push:
