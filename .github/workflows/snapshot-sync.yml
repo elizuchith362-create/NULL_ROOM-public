@@ -174,3 +174,5 @@ jobs:
 # Follow-up: align bedroom smoke assertions with the reduced lamp output and readable clock fill.
 
 # Follow-up 2: ensure lamp re-enable assertion matches the revised 3.25 energy target.
+
+# Audio follow-up: reconnect the unused door creak path and smoke-test every non-footstep sound player.
