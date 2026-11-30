@@ -158,3 +158,5 @@ jobs:
 # Host bridge refresh: synchronize Godot and legacy room game-screen state.
 
 # Bedroom presentation pass: tune lamp contrast, mute hidden title audio, restore clock dial, and bottom-anchor subtitles.
+
+# Clock source stays textured: improve its own emission and local fill while leaving procedural placeholder face hidden.
