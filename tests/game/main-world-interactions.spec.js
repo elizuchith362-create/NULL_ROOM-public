@@ -596,7 +596,7 @@ test('Godot bedside table footprint clears the bed collision and remains inside 
   expect(scene).toContain('[node name="BedsideTable" type="MeshInstance3D" parent="BedroomFurniture"]\nposition = Vector3(-1.55, 0.42, -0.3125)');
   expect(scene).toContain('scale = Vector3(0.323, 0.85, 0.612)');
   expect(scene).toContain('[sub_resource type="BoxShape3D" id="NightstandUseShape"]\nsize = Vector3(1.05, 0.65, 1.2)');
-  expect(scene).toContain('[node name="BedsideLampLight" type="OmniLight3D" parent="."]\nposition = Vector3(-1.33, 1.06, -0.25)');
+  expect(scene).toContain('[node name="BedsideLampLight" type="OmniLight3D" parent="."]\nposition = Vector3(-1.33, 1.01, -0.25)');
   expect(scene).toContain('[node name="BedsideBook" type="MeshInstance3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-1.26, 0.52, -0.3125)');
 });
 
@@ -1065,12 +1065,17 @@ test('Godot fallback interaction cone covers close targets when the center ray i
 test('Godot bedroom expands its shell and scales down furniture assemblies and interaction volumes', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   expect(scene).toContain('[node name="Room" type="Node3D" parent="."]\nscale = Vector3(0.68, 1, 0.82)');
-  for (const name of ['Bed', 'Desk', 'Wardrobe', 'Bookshelf', 'DeskChair', 'BedsideTableCollision', 'WardrobeInteraction', 'MirrorInteraction', 'ClockInteraction', 'WindowInteraction', 'NightstandInteraction', 'DeskInteraction', 'BedInteraction', 'LampInteraction']) {
+  for (const name of ['Bed', 'Desk', 'Wardrobe', 'Bookshelf', 'DeskChair', 'BedsideTableCollision', 'WardrobeInteraction', 'MirrorInteraction', 'WindowInteraction', 'NightstandInteraction', 'DeskInteraction', 'BedInteraction', 'LampInteraction']) {
     const start = scene.indexOf('[node name="' + name + '"');
     const end = scene.indexOf('\n[node ', start + 1);
     const block = scene.slice(start, end < 0 ? scene.length : end);
     expect(block, name + ' receives reduced scale').toContain('scale = Vector3(0.85, 0.85, 0.85)');
   }
+
+  const clockInteractionStart = scene.indexOf('[node name="ClockInteraction"');
+  const clockInteractionEnd = scene.indexOf('\n[node ', clockInteractionStart + 1);
+  const clockInteraction = scene.slice(clockInteractionStart, clockInteractionEnd);
+  expect(clockInteraction, 'ClockInteraction is fitted to the wall clock bounds').toContain('scale = Vector3(0.72, 0.72, 0.72)');
 });
 
 test('Godot CRT power follows the computer lifecycle and preserves the desktop when returning from DARK RUINS', async () => {
