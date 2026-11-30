@@ -854,7 +854,7 @@ test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mir
   // not the imported frame/leaf mesh origin (which is offset inside the GLB).
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   expect(scene).toContain('[node name="DoorInteraction" type="Area3D" parent="BedroomFurniture/RearDoor"]');
-  expect(script).toContain('door_area.position.x = door_parent.to_local(door_header.global_position).x');
+  expect(script).toContain('door_center.x = door_parent.to_local(door_header.global_position).x');
 
   const bedRightEdge = bed[0] * 0.8 + 2.55 * 0.85 * 0.8 / 2;
   const rugLeftEdge = -0.04375 * 0.8 - 3.5 * 0.85 * 0.8 / 2;
