@@ -222,15 +222,31 @@ func _setup_imported_nightstand_visual() -> void:
 	if lamp_light != null:
 		lamp_light.position.y += 0.08
 
-func _setup_imported_bookshelf_book_stack() -> void:
-	# This optional asset is a stack of four antique books, not a replacement
-	# bookcase. The structural shelf, collision and interaction volume stay intact.
-	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
-		push_warning("Antique book stack model is not installed. Copy the optimized user GLB to res://assets/furniture/antique_book_stack.glb; the shelf is currently showing its procedural fallback.")
+func _hide_procedural_bookshelf_book_visuals(bookshelf: Node3D) -> void:
+	if bookshelf == null:
 		return
+	for mesh_node in bookshelf.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null:
+			continue
+		var mesh_name := str(mesh_instance.name)
+		if mesh_name.begins_with("Book") or mesh_name.begins_with("LowerBook") or mesh_name.begins_with("UpperBook"):
+			mesh_instance.visible = false
+	var standalone_decor_book := get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
+	if standalone_decor_book != null:
+		standalone_decor_book.visible = false
+
+
+func _setup_imported_bookshelf_book_stack() -> void:
+	# The bookcase remains attached to its existing collision/interaction body;
+	# all hand-built book placeholders are hidden so only the supplied GLB is shown.
 	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf == null:
-		push_warning("Antique book stack exists, but the original bookshelf body is missing.")
+		push_warning("Antique book stack cannot be fitted because the original bookshelf body is missing.")
+		return
+	_hide_procedural_bookshelf_book_visuals(bookshelf)
+	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
+		push_warning("Antique book stack model is not installed. Copy the optimized user GLB to res://assets/furniture/antique_book_stack.glb; the shelf will remain empty until it is installed.")
 		return
 	var packed_scene := load(BOOK_STACK_MODEL_PATH) as PackedScene
 	if packed_scene == null:
@@ -301,11 +317,9 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		return
 
 	bookshelf.add_child(book_stack)
-	# Hide the lower-row block placeholders only; upper-shelf books and gold details remain.
-	for child in bookshelf.get_children():
-		if child is MeshInstance3D and str(child.name).begins_with("LowerBook"):
-			(child as MeshInstance3D).visible = false
-	print("Imported antique book stack fitted to the lower bookshelf board.")
+	# Do not leave the old procedural upper/lower books visible behind the GLB.
+	_hide_procedural_bookshelf_book_visuals(bookshelf)
+	print("Imported antique book stack fitted to the original bookshelf body.")
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
