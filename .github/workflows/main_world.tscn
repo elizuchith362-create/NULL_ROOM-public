@@ -295,10 +295,6 @@ height = 2.95
 radial_segments = 16
 [sub_resource type="BoxMesh" id="CurtainTieMesh"]
 size = Vector3(0.42, 0.07, 0.07)
-[sub_resource type="BoxMesh" id="PictureFrameMesh"]
-size = Vector3(1.05, 0.72, 0.09)
-[sub_resource type="BoxMesh" id="PictureInsetMesh"]
-size = Vector3(0.88, 0.55, 0.025)
 [sub_resource type="StandardMaterial3D" id="AccentFabric"]
 albedo_color = Color(0.46, 0.32, 0.27, 1)
 roughness = 0.96
@@ -306,9 +302,6 @@ roughness = 0.96
 albedo_color = Color(0.48, 0.31, 0.13, 1)
 metallic = 0.62
 roughness = 0.34
-[sub_resource type="StandardMaterial3D" id="PictureArt"]
-albedo_color = Color(0.19, 0.25, 0.27, 1)
-roughness = 0.88
 
 
 [sub_resource type="BoxMesh" id="WardrobeDoorPanelMesh"]
@@ -406,16 +399,6 @@ size = Vector3(0.14, 0.12, 10.0)
 
 
 
-[sub_resource type="BoxMesh" id="PictureHorizonMesh"]
-size = Vector3(0.76, 0.105, 0.018)
-[sub_resource type="BoxMesh" id="PictureHillMesh"]
-size = Vector3(0.48, 0.16, 0.018)
-[sub_resource type="StandardMaterial3D" id="PictureHorizonMaterial"]
-albedo_color = Color(0.18, 0.27, 0.28, 1)
-roughness = 1.0
-[sub_resource type="StandardMaterial3D" id="PictureHillMaterial"]
-albedo_color = Color(0.29, 0.20, 0.17, 1)
-roughness = 1.0
 
 
 [sub_resource type="BoxMesh" id="WardrobePlinthMesh"]
