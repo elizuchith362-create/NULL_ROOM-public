@@ -162,6 +162,23 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not _has_valid_imported_geometry(curtains_model, "Window and curtains"):
 		_fail("Optimized window assembly geometry/UV/material validation failed")
 		return
+	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
+		var scenery_mesh := scenery_node as MeshInstance3D
+		if scenery_mesh != null and (
+			str(scenery_mesh.name).begins_with("Building")
+			or str(scenery_mesh.name).begins_with("WindowLit")
+		) and scenery_mesh.visible:
+			_fail("Legacy block-shaped window scenery must not protrude through the imported sill: " + str(scenery_mesh.name))
+			return
+	for mesh_node in curtains_model.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			if material != null and (material.metallic > 0.01 or material.roughness < 0.86 or material.specular > 0.20):
+				_fail("Imported window/curtain material still has a harsh metallic/specular response")
+				return
 	for legacy_path in [
 		"LeftCurtain",
 		"RightCurtain",
