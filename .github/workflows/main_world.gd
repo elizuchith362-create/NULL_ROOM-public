@@ -3410,9 +3410,16 @@ func _is_web_game_bridge_enabled() -> bool:
 func _start_legacy_game() -> void:
 	if not _is_web_game_bridge_enabled():
 		return
-	# The host swaps the visible iframe. Keep the desktop and seated state intact
-	# so returning from DARK RUINS resumes at the computer instead of a blank UI.
-	_notify_web_host("computer")
+	# Call the host API directly from the same-origin Godot iframe first. This
+	# avoids relying exclusively on a postMessage event being delivered while the
+	# parent page is also handling focus/input. Keep the versioned message as a
+	# compatibility fallback for older host shells.
+	var host_opened := bool(JavaScriptBridge.eval(
+		"(function(){try{var host=window.parent&&window.parent.NULLROOM_GODOT_HOST;return !!(host&&host.openLegacyGame&&host.openLegacyGame());}catch(e){return false;}})()",
+		true
+	))
+	if not host_opened:
+		_notify_web_host("computer")
 
 func _get_game_move_mode() -> String:
 	if OS.has_feature("web"):
