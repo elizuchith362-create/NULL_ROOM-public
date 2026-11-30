@@ -1692,14 +1692,7 @@ func _setup_wall_clock_visual() -> void:
 			legacy_hand.visible = false
 
 	# Restrained warm fill keeps the ivory dial legible without brightening the wall.
-	var clock_accent_light := OmniLight3D.new()
-	clock_accent_light.name = "ClockAccentLight"
-	clock_accent_light.position = Vector3(0.0, 0.20, 0.0)
-	clock_accent_light.light_color = Color(1.0, 0.80, 0.62, 1.0)
-	clock_accent_light.light_energy = 0.95
-	clock_accent_light.omni_range = 2.05
-	clock_accent_light.shadow_enabled = false
-	wall_clock.add_child(clock_accent_light)
+	# Clock illumination comes from its PBR material and room lighting only.
 
 	var casing_material := StandardMaterial3D.new()
 	casing_material.albedo_color = Color(0.025, 0.032, 0.040, 1.0)
