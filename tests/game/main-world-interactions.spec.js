@@ -375,12 +375,15 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).toContain('omni_range = 7.2');
   expect(scene).toContain('light_energy = 8.8');
   expect(scene).toContain('omni_range = 10.5');
+  expect(scene).toContain('omni_attenuation = 0.65');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
   expect(scene).not.toContain('CeilingLightDiffuser');
   expect(scene).not.toContain('[node name="WallPicture"');
   expect(scene).not.toContain('[node name="DeskPlantPot"');
   expect(scene).not.toContain('[node name="DeskPlantLeaves"');
+  expect(scene).toContain('position = Vector3(0.28, 0.42, 0.03)');
+  expect(scene).toContain('emission_energy_multiplier = 0.65');
   expect(script).toContain('const LAMP_ON_ENERGY: float = 8.8');
   expect(script).toContain('push_warning("Antique book stack model is not installed.');
   expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 1.5');
