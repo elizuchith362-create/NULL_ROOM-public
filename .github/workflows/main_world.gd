@@ -132,6 +132,48 @@ const ROOM_AUDIO_FILES := {
 	"keyboard_03": "res://keyboard_tap_03.wav"
 }
 
+func _lift_imported_material_visibility(
+	root: Node3D,
+	color_gain: float = 1.12,
+	additive_lift: float = 0.025,
+	metallic_cap: float = 0.62
+) -> int:
+	# Imported assets use very different PBR ranges. Lift only their diffuse
+	# response and tame excessive metallic values; emissive screens/glows are
+	# deliberately left untouched so their power controls remain deterministic.
+	if root == null:
+		return 0
+	var mesh_nodes: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		mesh_nodes.append(root as MeshInstance3D)
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null:
+			mesh_nodes.append(mesh_instance)
+	var updated_surface_count := 0
+	for mesh_instance in mesh_nodes:
+		if mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			if source_material == null or source_material.emission_enabled:
+				continue
+			var visible_material := source_material.duplicate() as BaseMaterial3D
+			if visible_material == null:
+				continue
+			var source_color := visible_material.albedo_color
+			visible_material.albedo_color = Color(
+				minf(source_color.r * color_gain + additive_lift, 1.30),
+				minf(source_color.g * color_gain + additive_lift, 1.30),
+				minf(source_color.b * color_gain + additive_lift, 1.30),
+				source_color.a
+			)
+			visible_material.metallic = minf(visible_material.metallic, metallic_cap)
+			mesh_instance.set_surface_override_material(surface_index, visible_material)
+			updated_surface_count += 1
+	return updated_surface_count
+
+
 func _setup_imported_bed_visual() -> void:
 	# Keep the current procedural bed as a safe fallback until bed.glb is present
 	# and successfully imported by Godot.
@@ -152,6 +194,7 @@ func _setup_imported_bed_visual() -> void:
 	imported_model.name = "OptimizedBedModel"
 	imported_model.position = Vector3.ZERO
 	imported_model.scale = BED_MODEL_SCALE
+	_lift_imported_material_visibility(imported_model, 1.10, 0.025, 0.35)
 	# Replace visible geometry only. The StaticBody3D, collision shape, and
 	# sibling BedInteraction Area3D remain untouched.
 	for child in bed.get_children():
@@ -182,6 +225,7 @@ func _setup_imported_nightstand_visual() -> void:
 	cabinet.name = "OptimizedNightstandModel"
 	cabinet.position = Vector3(-1.55, 0.0, -0.3125)
 	cabinet.scale = NIGHTSTAND_MODEL_SCALE
+	_lift_imported_material_visibility(cabinet, 1.14, 0.03, 0.58)
 	furniture.add_child(cabinet)
 
 	# Hide only the old decorative meshes. The StaticBody3D and Area3D remain active.
@@ -262,6 +306,13 @@ func _setup_imported_bookshelf_book_stack() -> void:
 			var book_material := source_material.duplicate() as StandardMaterial3D
 			if book_material == null:
 				continue
+			var book_color := book_material.albedo_color
+			book_material.albedo_color = Color(
+				minf(book_color.r * 1.12 + 0.025, 1.30),
+				minf(book_color.g * 1.12 + 0.025, 1.30),
+				minf(book_color.b * 1.12 + 0.025, 1.30),
+				book_color.a
+			)
 			book_material.metallic = 0.0
 			book_material.roughness = maxf(book_material.roughness, 0.84)
 			mesh_instance.set_surface_override_material(surface_index, book_material)
@@ -306,6 +357,7 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	imported_set.position = Vector3(0.0, 0.0, DESK_CHAIR_SET_TOP_ALIGNMENT_Z)
 	imported_set.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	imported_set.scale = DESK_CHAIR_SET_SCALE
+	_lift_imported_material_visibility(imported_set, 1.12, 0.025, 0.62)
 
 	# Re-center the hidden chair physics/seat marker on the chair contained in the set.
 	chair.position.x = desk.position.x - 0.13
@@ -487,7 +539,11 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		push_warning("Mirror surface material could not be duplicated; keeping the procedural mirror.")
 		return
 
-	# Fit by height without stretching the ornate frame. Center the source bounds
+	fitted_mirror_material.albedo_color = Color(0.42, 0.46, 0.50, 1.0)
+	fitted_mirror_material.metallic = 0.76
+	fitted_mirror_material.roughness = 0.18
+
+	# Fit by height without stretching the ornate frame
 	# while preserving its local +Z mirror-facing direction.
 	var uniform_scale := FULL_LENGTH_MIRROR_TARGET_HEIGHT / source_bounds.size.y
 	var source_center := source_bounds.position + source_bounds.size * 0.5
@@ -533,6 +589,7 @@ func _setup_imported_wardrobe_visual() -> void:
 		return
 	imported_wardrobe.name = "WardrobeOptimizedSource"
 
+	_lift_imported_material_visibility(imported_wardrobe, 1.12, 0.025, 0.62)
 	var fitted_wardrobe := _attach_fitted_imported_scene(
 		wardrobe,
 		imported_wardrobe,
@@ -578,6 +635,7 @@ func _setup_imported_curtains_visual() -> void:
 	# This GLB contains the wooden window frame as well as both curtain panels.
 	# Fit its complete bounds to the existing frame envelope; the original glass
 	# and distant night view stay behind the imported open panes.
+	_lift_imported_material_visibility(imported_curtains, 1.12, 0.025, 0.58)
 	var fitted_curtains := _attach_fitted_imported_scene(
 		curtains,
 		imported_curtains,
@@ -844,6 +902,7 @@ func _setup_imported_computer_set_visual() -> void:
 	computer_set.name = "ImportedVintageComputerSet"
 	computer_set.position = Vector3(0.0, COMPUTER_SET_TABLETOP_Y, COMPUTER_SET_DEPTH_ALIGNMENT_Z)
 	computer_set.scale = COMPUTER_SET_SCALE
+	_lift_imported_material_visibility(computer_set, 1.08, 0.018, 0.62)
 
 	# Hide only old monitor/keyboard meshes. Desk collision and ComputerInteraction stay active.
 	var legacy_monitor := desk.get_node_or_null("ComputerMonitor") as Node3D
@@ -1208,10 +1267,12 @@ func _setup_imported_rear_door_visual() -> void:
 	var frame_visual := MeshInstance3D.new()
 	frame_visual.name = "ImportedRearDoorFrame"
 	frame_visual.mesh = frame_mesh
+	_lift_imported_material_visibility(frame_visual, 1.10, 0.025, 0.62)
 	door_root.add_child(frame_visual)
 	var leaf_visual := MeshInstance3D.new()
 	leaf_visual.name = "ImportedRearDoorLeaf"
 	leaf_visual.mesh = leaf_mesh
+	_lift_imported_material_visibility(leaf_visual, 1.10, 0.025, 0.62)
 	hinge.add_child(leaf_visual)
 
 	# The old collider was centred 9 cm in front of the imported leaf. Preserve
@@ -1572,6 +1633,14 @@ func _setup_imported_bedside_lamp_visual() -> void:
 			var lamp_material := source_material.duplicate() as BaseMaterial3D
 			if lamp_material == null:
 				continue
+			var lamp_color := lamp_material.albedo_color
+			lamp_material.albedo_color = Color(
+				minf(lamp_color.r * 1.10 + 0.025, 1.30),
+				minf(lamp_color.g * 1.10 + 0.025, 1.30),
+				minf(lamp_color.b * 1.10 + 0.025, 1.30),
+				lamp_color.a
+			)
+			lamp_material.metallic = minf(lamp_material.metallic, 0.58)
 			lamp_material.emission_enabled = false
 			lamp_material.emission_energy_multiplier = 0.0
 			mesh_instance.set_surface_override_material(surface_index, lamp_material)
