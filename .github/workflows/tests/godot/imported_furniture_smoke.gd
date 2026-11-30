@@ -301,8 +301,8 @@ func _run_imported_furniture_smoke_test() -> void:
 	if wall_clock.find_child("ClockAccentLight", true, false) != null:
 		_fail("Clock must not have a separate local fill light; brightness belongs in its material")
 		return
-	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
-	if clock_material == null or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001:
+	var clock_pbr_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
+	if clock_pbr_material == null or clock_pbr_material.emission_enabled or clock_pbr_material.emission_energy_multiplier > 0.001:
 		_fail("Imported clock material must be non-emissive")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
