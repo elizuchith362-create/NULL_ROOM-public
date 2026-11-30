@@ -1630,7 +1630,7 @@ func _setup_imported_rear_door_visual() -> void:
 		door_body.position.x = -0.58115
 	var door_area := door_root.get_node_or_null("DoorInteraction") as Area3D
 	if door_area != null:
-		door_area.position.x = 0.0165
+		door_area.position.x = 0.525
 
 	# Only replace visible geometry. The DoorBody collider and DoorInteraction
 	# Area3D remain active under the original hinge/interaction hierarchy.
