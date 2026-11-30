@@ -4,7 +4,7 @@ This repository is a clean public snapshot of the active NULL_ROOM 3D developmen
 
 - Source repository: the private `NULL_ROOM` repository
 - Source branch: fix/lighting-input-resilience-2026-11-30
-- Source revision: 711cc535ec67e95d7efd8522b33e05ff385f193d
+- Source revision: 82a191b4a3022ee2805f32e2941cdb6b2f555a4d
 - Snapshot date: 2026-11-30
 - Project directory: `.github/workflows/`
 - Engine used by CI: Godot 4.7.2
