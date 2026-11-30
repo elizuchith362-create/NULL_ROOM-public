@@ -23,8 +23,11 @@ func _assert_layout(panel: PanelContainer, body: Label, viewport_size: Vector2, 
 	if not is_equal_approx(panel.offset_left, -panel.offset_right):
 		_fail("Interaction text panel width is not centred around the horizontal anchor")
 		return false
-	if not is_equal_approx(panel.offset_top, -panel.offset_bottom):
-		_fail("Interaction text panel height is not centred around its vertical anchor")
+	if not is_equal_approx(panel.anchor_top, 1.0) or not is_equal_approx(panel.anchor_bottom, 1.0):
+		_fail("Interaction text panel is not anchored to the bottom edge")
+		return false
+	if panel.offset_top >= panel.offset_bottom or not is_equal_approx(panel.offset_bottom, -30.0):
+		_fail("Interaction text panel does not preserve its bottom safe margin")
 		return false
 	if body == null or body.horizontal_alignment != HORIZONTAL_ALIGNMENT_CENTER:
 		_fail("Interaction text body is not horizontally centred")
