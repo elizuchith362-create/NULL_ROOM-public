@@ -1550,7 +1550,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
   await page.locator('#returnRoom').click();
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
-  await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display === 'none')).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.NULLROOM_LEGACY_ROOM?.getState?.().gameScreen === false)).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === true &&
       frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
