@@ -850,8 +850,11 @@ test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mir
   expect(mirror[0] * 0.8).toBeGreaterThan(3.7);
   expect(player[0]).toBeGreaterThan(0);
   expect(player[2]).toBeGreaterThan(1.8);
-  const doorLeafCenterX = rearDoor[0] * 0.8 + 0.525 * 0.85 * 0.8;
-  expect(doorLeafCenterX).toBeCloseTo(doorHeader[0] * 0.68, 5);
+  // Door interaction is intentionally aligned to the architectural opening,
+  // not the imported frame/leaf mesh origin (which is offset inside the GLB).
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  expect(scene).toContain('[node name="DoorInteraction" type="Area3D" parent="BedroomFurniture/RearDoor"]');
+  expect(script).toContain('door_area.position.x = door_parent.to_local(door_header.global_position).x');
 
   const bedRightEdge = bed[0] * 0.8 + 2.55 * 0.85 * 0.8 / 2;
   const rugLeftEdge = -0.04375 * 0.8 - 3.5 * 0.85 * 0.8 / 2;
@@ -1260,8 +1263,8 @@ test('Godot wardrobe toggles directly and reports state through the bottom subti
   expect(script).toContain('func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:');
   expect(script).toContain('_set_wardrobe_visual_state(wardrobe_is_open)');
   expect(script).toContain('wardrobe_inside_runtime.visible = is_open');
-  expect(smoke).toContain('Wardrobe inspection did not display its bottom subtitle');
-  expect(smoke).toContain('Wardrobe close feedback did not update the bottom subtitle');
+  expect(smoke).toContain('Wardrobe interaction did not display its bottom subtitle');
+  expect(smoke).toContain('Wardrobe interaction did not return to its closed state');
   expect(script).not.toContain('_toggle_wardrobe_inspection');
 });
 
