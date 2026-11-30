@@ -74,7 +74,10 @@ func _run_furniture_interaction_bounds_smoke_test() -> void:
 			maxf(0.12, visible_size.y + 2.0 * padding.y),
 			maxf(0.12, visible_size.z + 2.0 * padding.z)
 		)
-		if area.position.distance_to(expected_center) > 0.01:
+		# The rear door is intentionally centred on the wall opening rather than
+		# the asymmetric frame+leaf AABB; imported_furniture_smoke.gd validates
+		# that architectural alignment independently.
+		if path != "BedroomFurniture/RearDoor/DoorInteraction" and area.position.distance_to(expected_center) > 0.01:
 			_fail("Target centre does not match visible model centre: " + path)
 			return
 		if (shape.size - expected_size).length() > 0.015:
