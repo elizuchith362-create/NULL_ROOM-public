@@ -20,7 +20,7 @@ on:
       source_ref:
         description: Private source branch to snapshot
         required: true
-        default: feature/bedroom-visual-detail-pass
+        default: fix/lighting-input-resilience-2026-11-30
         type: string
 
 permissions:
@@ -45,13 +45,15 @@ jobs:
         uses: actions/checkout@v4
         with:
           repository: elizuchith362-create/NULL_ROOM
-          ref: ${{ inputs.source_ref || 'feature/bedroom-visual-detail-pass' }}
+          ref: ${{ inputs.source_ref || 'fix/lighting-input-resilience-2026-11-30' }}
           token: ${{ secrets.SOURCE_REPO_READ_TOKEN }}
           path: .private-source
           persist-credentials: false
 
       - name: Copy clean snapshot without private history or obsolete CI metadata
         shell: bash
+        env:
+          SOURCE_BRANCH: ${{ inputs.source_ref || 'fix/lighting-input-resilience-2026-11-30' }}
         run: |
           set -euo pipefail
           test -f .private-source/.github/workflows/game-tests.yml
@@ -59,6 +61,7 @@ jobs:
 
           source_sha="$(git -C .private-source rev-parse HEAD)"
           export SOURCE_REVISION="$source_sha"
+          export SNAPSHOT_DATE="$(date -u +%Y-%m-%d)"
           echo "Source revision: $source_sha"
 
           rsync -a --delete \
@@ -82,31 +85,39 @@ jobs:
           text = workflow.read_text(encoding="utf-8")
 
           old_comment = (
-              "# CircleCI remains the primary pipeline. This GitHub Actions workflow is an\n"
-              "# automatic safety net for the active 3D development branch and the 3D release PR.\n"
+              "# CircleCI remains the primary pipeline. This GitHub Actions workflow is an\\n"
+              "# automatic safety net for the active 3D development branch and the 3D release PR.\\n"
           )
-          new_comment = "# Public snapshot CI: run the 3D regression and web-export checks on main.\n"
-          if old_comment not in text:
-              raise SystemExit("Expected source workflow comment was not found; refusing an unsafe rewrite.")
-          text = text.replace(old_comment, new_comment, 1)
+          new_comment = "# Public snapshot CI: run the 3D regression and web-export checks on main.\\n"
+          if old_comment in text:
+              text = text.replace(old_comment, new_comment, 1)
+          elif new_comment not in text:
+              raise SystemExit("Source test workflow has an unknown CI header; refusing an unsafe rewrite.")
 
           old_push = "      - feature/bedroom-visual-detail-pass"
           old_pr = "      - release/3d-latest"
-          if text.count(old_push) != 1 or text.count(old_pr) != 1:
-              raise SystemExit("Expected source branch filters were not found exactly once.")
-          text = text.replace(old_push, "      - main", 1)
-          text = text.replace(old_pr, "      - main", 1)
+          if text.count(old_push) == 1 and text.count(old_pr) == 1:
+              text = text.replace(old_push, "      - main", 1)
+              text = text.replace(old_pr, "      - main", 1)
+          elif new_comment in text and text.count("      - main") >= 2:
+              pass
+          else:
+              raise SystemExit("Source test workflow branch filters are unexpected; refusing an unsafe rewrite.")
           workflow.write_text(text, encoding="utf-8")
 
           readme = Path("README.md")
           if readme.exists():
               lines = readme.read_text(encoding="utf-8").splitlines()
-              marker = "- Source revision: "
+              markers = {
+                  "- Source branch: ": os.environ["SOURCE_BRANCH"],
+                  "- Source revision: ": os.environ["SOURCE_REVISION"],
+                  "- Snapshot date: ": os.environ["SNAPSHOT_DATE"],
+              }
               for index, line in enumerate(lines):
-                  if line.startswith(marker):
-                      lines[index] = marker + os.environ["SOURCE_REVISION"]
-                      break
-              readme.write_text("\n".join(lines) + "\n", encoding="utf-8")
+                  for marker, value in markers.items():
+                      if line.startswith(marker):
+                          lines[index] = marker + value
+              readme.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
           PY
 
           git add -A
