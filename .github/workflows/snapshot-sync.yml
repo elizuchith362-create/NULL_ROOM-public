@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: update wardrobe smoke coverage for direct open/close feedback in the bottom interaction subtitle.
+# Refresh request: synchronize final wardrobe subtitle coverage and make mobile touch-release checks wait for zero input.
 
 on:
   push:
