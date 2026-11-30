@@ -862,7 +862,7 @@ func _setup_window_wall_opening() -> void:
 		{"name": "WindowWallLeft", "size": Vector3(wall_depth, 2.6, z_min + 5.0), "position": Vector3(wall_x, 1.3, (-5.0 + z_min) * 0.5)},
 		{"name": "WindowWallRight", "size": Vector3(wall_depth, 2.6, 5.0 - z_max), "position": Vector3(wall_x, 1.3, (z_max + 5.0) * 0.5)},
 		{"name": "WindowWallBelow", "size": Vector3(wall_depth, y_min, aperture_width), "position": Vector3(wall_x, y_min * 0.5, centre_z)},
-		{"name": "WindowWallAbove", "size":": "Vector3(wall_depth, 2.6 - y_max, aperture_width), "position": Vector3(wall_x, y_max + (2.6 - y_max) * 0.5, centre_z)}
+		{"name": "WindowWallAbove", "size": Vector3(wall_depth, 2.6 - y_max, aperture_width), "position": Vector3(wall_x, y_max + (2.6 - y_max) * 0.5, centre_z)}
 	]
 	for piece in pieces:
 		var body := StaticBody3D.new()
