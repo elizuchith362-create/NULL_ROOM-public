@@ -3,7 +3,6 @@ extends Node3D
 signal computer_requested
 
 @export var interaction_distance: float = 3.8
-@export var door_open_angle: float = -92.0
 @export var walk_speed: float = 3.2
 @export var mouse_sensitivity: float = 0.0025
 @export var touch_sensitivity: float = 0.004
@@ -11,7 +10,6 @@ signal computer_requested
 @onready var player: CharacterBody3D = $Player
 @onready var view_camera: Camera3D = $Player/Head/Camera3D
 @onready var head: Node3D = $Player/Head
-@onready var door_hinge: Node3D = $BedroomFurniture/RearDoor/Hinge
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
@@ -131,7 +129,7 @@ const ROOM_AUDIO_FILES := {
 	"footstep_01": "res://footstep_wood_01.wav",
 	"footstep_02": "res://footstep_wood_02.wav",
 	"lamp": "res://lamp_switch_soft.wav",
-	"door": "res://door_wood_creak.wav",
+	"wardrobe": "res://door_wood_creak.wav",
 	"keyboard_01": "res://keyboard_tap_01.wav",
 	"keyboard_02": "res://keyboard_tap_02.wav",
 	"keyboard_03": "res://keyboard_tap_03.wav"
@@ -1455,14 +1453,14 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 		var readable_material := source_material.duplicate() as BaseMaterial3D
 		if readable_material == null:
 			continue
-		# Fully metallic source surfaces render almost black on the mobile renderer.
-		# Keep all source textures, but use dielectric response and a warm readable lift.
+		# Brighten the source texture with its base-color multiplier. The clock
+		# remains a normally lit PBR object and must not produce light by itself.
 		readable_material.metallic = 0.0
-		readable_material.roughness = maxf(readable_material.roughness, 0.78)
-		readable_material.metallic_specular = 0.28
-		readable_material.emission_enabled = true
-		readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)
-		readable_material.emission_energy_multiplier = 0.78
+		readable_material.roughness = maxf(readable_material.roughness, 0.82)
+		readable_material.metallic_specular = 0.22
+		readable_material.albedo_color = readable_material.albedo_color * Color(1.18, 1.15, 1.08, 1.0)
+		readable_material.emission_enabled = false
+		readable_material.emission_energy_multiplier = 0.0
 		mesh.surface_set_material(surface_index, readable_material)
 
 
@@ -1530,17 +1528,6 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
 	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
 
-	# This clock came from a textured GLB; a gentle local fill makes its dial readable
-	# without restoring the bright ceiling-wide light that used to flatten the room.
-	var clock_accent_light := OmniLight3D.new()
-	clock_accent_light.name = "ClockAccentLight"
-	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
-	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.82
-	clock_accent_light.omni_range = 1.85
-	clock_accent_light.shadow_enabled = false
-	wall_clock.add_child(clock_accent_light)
-
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null:
 		legacy_face.visible = false
@@ -1581,16 +1568,6 @@ func _setup_wall_clock_visual() -> void:
 		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
 		if legacy_hand != null:
 			legacy_hand.visible = false
-
-	# Restrained warm fill keeps the ivory dial legible without brightening the wall.
-	var clock_accent_light := OmniLight3D.new()
-	clock_accent_light.name = "ClockAccentLight"
-	clock_accent_light.position = Vector3(0.0, 0.20, 0.0)
-	clock_accent_light.light_color = Color(1.0, 0.80, 0.62, 1.0)
-	clock_accent_light.light_energy = 0.95
-	clock_accent_light.omni_range = 2.05
-	clock_accent_light.shadow_enabled = false
-	wall_clock.add_child(clock_accent_light)
 
 	var casing_material := StandardMaterial3D.new()
 	casing_material.albedo_color = Color(0.025, 0.032, 0.040, 1.0)
@@ -2462,14 +2439,10 @@ func _interact() -> void:
 	var target := _get_look_target()
 	if target == null or _is_modal_open() or clock_event_active:
 		return
-	# Door and lamp keep their dedicated mechanical effects. Other successful
-	# interactions get one feedback tap after their action has been handled.
-	var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction")
 	if target.is_in_group("computer_interaction") and computer_transition_active:
 		return
 	if target.is_in_group("door_interaction"):
-		_toggle_door()
-		_show_interaction_text("房门", "门轴发出一声沉闷的吱呀声。门外仍是一条陌生的走廊。")
+		_show_interaction_text("房门", "门被锁住了。门把手纹丝不动，看来现在还无法离开这个房间。")
 	elif target.is_in_group("lamp_interaction"):
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
@@ -2484,8 +2457,6 @@ func _interact() -> void:
 	elif target.is_in_group("clock_interaction"):
 		if _legacy_story_flag("dark_ruins_level3_complete") and not _legacy_story_flag("clock_ch3_event_seen"):
 			_start_clock_chapter_event()
-			if not has_dedicated_audio:
-				_play_keyboard_tap()
 			return
 		clock_checked_count += 1
 		var clock_text := "时钟的指针停在 11:10。你盯着它看了一会儿，秒针没有移动。"
@@ -2502,8 +2473,8 @@ func _interact() -> void:
 		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
 	elif target.is_in_group("bed_interaction"):
 		_show_interaction_text("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
-	if not has_dedicated_audio:
-		_play_keyboard_tap()
+	# Room-object inspection is silent. Keyboard taps are reserved for actual
+	# computer-terminal controls and tab changes.
 
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
@@ -2674,25 +2645,16 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	return blocker_distance >= target_distance - 0.10
 
 
-func _toggle_door() -> void:
-	door_is_open = not door_is_open
-	_play_room_sound("door")
-	var target_angle := deg_to_rad(door_open_angle if door_is_open else 0.0)
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE)
-	tween.set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(door_hinge, "rotation:y", target_angle, 0.65)
-
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -12.0,
+		"ambient": -16.0,
 		"footstep_01": -10.0,
 		"footstep_02": -10.0,
-		"lamp": -7.5,
-		"door": -5.5,
-		"keyboard_01": -8.0,
-		"keyboard_02": -8.0,
-		"keyboard_03": -8.0
+		"lamp": -11.0,
+		"wardrobe": -10.0,
+		"keyboard_01": -12.0,
+		"keyboard_02": -12.0,
+		"keyboard_03": -12.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -2959,6 +2921,7 @@ func _toggle_wardrobe_interaction() -> void:
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
 	wardrobe_is_open = not wardrobe_is_open
 	_set_legacy_wardrobe_state(wardrobe_is_open)
+	_play_room_sound("wardrobe")
 	_show_wardrobe_panel()
 
 func _is_modal_open() -> bool:
