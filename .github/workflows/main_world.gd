@@ -1607,11 +1607,10 @@ func _setup_imported_rear_door_visual() -> void:
 	var leaf_visual := MeshInstance3D.new()
 	leaf_visual.name = "ImportedRearDoorLeaf"
 	leaf_visual.mesh = leaf_mesh
-	# The source GLB leaf partition is centred 0.474 m to the right of the
-	# original hinge-local panel centre. Compensate in hinge-local space so its
-	# centre aligns with DoorHeader and the retained collision box after the
-	# RearDoor root scale (0.85) is applied.
-	leaf_visual.position.x = -0.474
+	# The first measured correction left a +0.081 m world-space residual.
+	# Apply the remaining 0.081 / 0.85 m in hinge-local space so the imported
+	# leaf centre aligns with DoorHeader after the RearDoor root scale.
+	leaf_visual.position.x = -0.5693
 	hinge.add_child(leaf_visual)
 
 	# The old collider was centred 9 cm in front of the imported leaf. Preserve
