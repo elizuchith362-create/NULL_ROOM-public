@@ -39,7 +39,9 @@ func _assert_layout(panel: PanelContainer, body: Label, viewport_size: Vector2, 
 	var centre_ratio := panel_centre_y / viewport_size.y
 	var panel_bottom := viewport_size.y * panel.anchor_bottom + panel.offset_bottom
 	if mobile:
-		if centre_ratio < 0.80 or centre_ratio > 0.92:
+		# Touch layouts retain a 30 px bottom inset and 112 px panel height.
+		# Validate the rendered centre against that actual lower-screen band.
+		if centre_ratio < 0.90 or centre_ratio > 0.95:
 			_fail("Mobile interaction text is not in the bottom screen band: %.3f" % centre_ratio)
 			return false
 	else:
