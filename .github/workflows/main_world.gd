@@ -65,6 +65,12 @@ var clock_second_base_degrees: float = 0.0
 var door_is_open := false
 var bedside_lamp_is_on := true
 var wardrobe_is_open := false
+var wardrobe_imported_visual: Node3D
+var wardrobe_left_hinge_runtime: Node3D
+var wardrobe_right_hinge_runtime: Node3D
+var wardrobe_body_runtime: MeshInstance3D
+var wardrobe_inside_runtime: Node3D
+var wardrobe_door_tween: Tween
 var clock_checked_count := 0
 var clock_event_active := false
 var clock_event_page := 0
@@ -132,6 +138,7 @@ const ROOM_AUDIO_FILES := {
 	"footstep_02": "res://footstep_wood_02.wav",
 	"lamp": "res://lamp_switch_soft.wav",
 	"door": "res://door_wood_creak.wav",
+	"wardrobe": "res://door_wood_creak.wav",
 	"keyboard_01": "res://keyboard_tap_01.wav",
 	"keyboard_02": "res://keyboard_tap_02.wav",
 	"keyboard_03": "res://keyboard_tap_03.wav"
@@ -713,7 +720,94 @@ func _setup_imported_wardrobe_visual() -> void:
 
 	# Only visual meshes are hidden. The wardrobe StaticBody3D, solid collider,
 	# WardrobeInteraction Area3D and ray-pick group remain unchanged.
+	wardrobe_imported_visual = fitted_wardrobe
 	_set_mesh_visibility_recursive_except(wardrobe, false, fitted_wardrobe)
+
+
+func _setup_wardrobe_door_animation() -> void:
+	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
+	if wardrobe == null:
+		return
+	wardrobe_body_runtime = wardrobe.get_node_or_null("Body") as MeshInstance3D
+	var left_door := wardrobe.get_node_or_null("WardrobeDoorLeft") as MeshInstance3D
+	var right_door := wardrobe.get_node_or_null("WardrobeDoorRight") as MeshInstance3D
+	if left_door != null and wardrobe_left_hinge_runtime == null:
+		var original_position := left_door.position
+		wardrobe_left_hinge_runtime = Node3D.new()
+		wardrobe_left_hinge_runtime.name = "WardrobeLeftHingeRuntime"
+		wardrobe.add_child(wardrobe_left_hinge_runtime)
+		wardrobe_left_hinge_runtime.position = Vector3(original_position.x - 0.39, original_position.y, original_position.z)
+		left_door.reparent(wardrobe_left_hinge_runtime, false)
+		left_door.position = Vector3(0.39, 0.0, 0.0)
+		left_door.rotation = Vector3.ZERO
+	if right_door != null and wardrobe_right_hinge_runtime == null:
+		var original_position := right_door.position
+		wardrobe_right_hinge_runtime = Node3D.new()
+		wardrobe_right_hinge_runtime.name = "WardrobeRightHingeRuntime"
+		wardrobe.add_child(wardrobe_right_hinge_runtime)
+		wardrobe_right_hinge_runtime.position = Vector3(original_position.x + 0.39, original_position.y, original_position.z)
+		right_door.reparent(wardrobe_right_hinge_runtime, false)
+		right_door.position = Vector3(-0.39, 0.0, 0.0)
+		right_door.rotation = Vector3.ZERO
+	if wardrobe_inside_runtime == null:
+		wardrobe_inside_runtime = Node3D.new()
+		wardrobe_inside_runtime.name = "WardrobeInteriorRuntime"
+		wardrobe.add_child(wardrobe_inside_runtime)
+		var dark_wood := StandardMaterial3D.new()
+		dark_wood.albedo_color = Color(0.075, 0.052, 0.038, 1.0)
+		dark_wood.roughness = 0.95
+		var back_mesh := BoxMesh.new()
+		back_mesh.size = Vector3(1.42, 2.28, 0.035)
+		var back := MeshInstance3D.new()
+		back.name = "InteriorBack"
+		back.mesh = back_mesh
+		back.position = Vector3(0.0, 0.0, -0.315)
+		back.material_override = dark_wood
+		wardrobe_inside_runtime.add_child(back)
+		for shelf_index in range(3):
+			var shelf_mesh := BoxMesh.new()
+			shelf_mesh.size = Vector3(1.40, 0.035, 0.50)
+			var shelf := MeshInstance3D.new()
+			shelf.name = "InteriorShelf%d" % shelf_index
+			shelf.mesh = shelf_mesh
+			shelf.position = Vector3(0.0, -0.58 + float(shelf_index) * 0.70, -0.015)
+			shelf.material_override = dark_wood
+			wardrobe_inside_runtime.add_child(shelf)
+		wardrobe_inside_runtime.visible = false
+
+
+func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
+	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
+	if wardrobe == null:
+		return
+	if wardrobe_door_tween != null and wardrobe_door_tween.is_running():
+		wardrobe_door_tween.kill()
+	if wardrobe_imported_visual != null and is_instance_valid(wardrobe_imported_visual):
+		wardrobe_imported_visual.visible = not is_open
+	# Use the original separate door leaves only while open; the optimized
+	# closed GLB remains the normal visual when shut.
+	if wardrobe_imported_visual != null:
+		_set_mesh_visibility_recursive_except(wardrobe, is_open, wardrobe_imported_visual)
+	else:
+		_set_mesh_visibility_recursive_except(wardrobe, true, null)
+	if wardrobe_body_runtime != null and is_instance_valid(wardrobe_body_runtime):
+		wardrobe_body_runtime.visible = not is_open and wardrobe_imported_visual == null
+	if wardrobe_inside_runtime != null and is_instance_valid(wardrobe_inside_runtime):
+		wardrobe_inside_runtime.visible = is_open
+	if wardrobe_left_hinge_runtime == null or wardrobe_right_hinge_runtime == null:
+		return
+	wardrobe_left_hinge_runtime.visible = is_open
+	wardrobe_right_hinge_runtime.visible = is_open
+	var left_angle := deg_to_rad(-68.0) if is_open else 0.0
+	var right_angle := deg_to_rad(68.0) if is_open else 0.0
+	if not animate:
+		wardrobe_left_hinge_runtime.rotation.y = left_angle
+		wardrobe_right_hinge_runtime.rotation.y = right_angle
+		return
+	wardrobe_door_tween = create_tween().set_parallel(true)
+	wardrobe_door_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	wardrobe_door_tween.tween_property(wardrobe_left_hinge_runtime, "rotation:y", left_angle, 0.42)
+	wardrobe_door_tween.tween_property(wardrobe_right_hinge_runtime, "rotation:y", right_angle, 0.42)
 
 
 func _setup_imported_curtains_visual() -> void:
@@ -1460,9 +1554,12 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 		readable_material.metallic = 0.0
 		readable_material.roughness = maxf(readable_material.roughness, 0.78)
 		readable_material.metallic_specular = 0.28
-		readable_material.emission_enabled = true
-		readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)
-		readable_material.emission_energy_multiplier = 0.78
+		# Lift the source albedo for readability, but do not make the clock glow.
+		readable_material.albedo_color = readable_material.albedo_color * Color(1.52, 1.45, 1.34, 1.0)
+		readable_material.emission_enabled = false
+		readable_material.emission = Color.BLACK
+		readable_material.emission_texture = null
+		readable_material.emission_energy_multiplier = 0.0
 		mesh.surface_set_material(surface_index, readable_material)
 
 
@@ -2003,6 +2100,7 @@ func _ready() -> void:
 	_setup_imported_rear_door_visual()
 	_setup_wall_clock_visual()
 	_setup_imported_wardrobe_visual()
+	_setup_wardrobe_door_animation()
 	_setup_imported_curtains_visual()
 	_setup_imported_full_length_mirror_visual()
 	_setup_legacy_computer_screen()
@@ -2028,6 +2126,7 @@ func _ready() -> void:
 		))
 		JavaScriptBridge.eval("window.__NULLROOM_E2E_ENABLED = " + ("true" if e2e_telemetry_enabled else "false") + ";", true)
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
+	_set_wardrobe_visual_state(wardrobe_is_open, false)
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
@@ -2462,14 +2561,13 @@ func _interact() -> void:
 	var target := _get_look_target()
 	if target == null or _is_modal_open() or clock_event_active:
 		return
-	# Door and lamp keep their dedicated mechanical effects. Other successful
-	# interactions get one feedback tap after their action has been handled.
-	var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction")
 	if target.is_in_group("computer_interaction") and computer_transition_active:
 		return
 	if target.is_in_group("door_interaction"):
-		_toggle_door()
-		_show_interaction_text("房门", "门轴发出一声沉闷的吱呀声。门外仍是一条陌生的走廊。")
+		# The door is intentionally locked and must never animate open.
+		_keep_door_locked()
+		_play_room_sound("door")
+		_show_interaction_text("房门", "门被锁住了。门把手轻轻响了一下，门仍然纹丝不动。")
 	elif target.is_in_group("lamp_interaction"):
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
@@ -2484,8 +2582,6 @@ func _interact() -> void:
 	elif target.is_in_group("clock_interaction"):
 		if _legacy_story_flag("dark_ruins_level3_complete") and not _legacy_story_flag("clock_ch3_event_seen"):
 			_start_clock_chapter_event()
-			if not has_dedicated_audio:
-				_play_keyboard_tap()
 			return
 		clock_checked_count += 1
 		var clock_text := "时钟的指针停在 11:10。你盯着它看了一会儿，秒针没有移动。"
@@ -2502,8 +2598,7 @@ func _interact() -> void:
 		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
 	elif target.is_in_group("bed_interaction"):
 		_show_interaction_text("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
-	if not has_dedicated_audio:
-		_play_keyboard_tap()
+
 
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
@@ -2674,14 +2769,11 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	return blocker_distance >= target_distance - 0.10
 
 
-func _toggle_door() -> void:
-	door_is_open = not door_is_open
-	_play_room_sound("door")
-	var target_angle := deg_to_rad(door_open_angle if door_is_open else 0.0)
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE)
-	tween.set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(door_hinge, "rotation:y", target_angle, 0.65)
+func _keep_door_locked() -> void:
+	door_is_open = false
+	if door_hinge != null and is_instance_valid(door_hinge):
+		door_hinge.rotation.y = 0.0
+
 
 func _init_room_audio() -> void:
 	var volume_by_name := {
@@ -2690,6 +2782,7 @@ func _init_room_audio() -> void:
 		"footstep_02": -10.0,
 		"lamp": -7.5,
 		"door": -5.5,
+		"wardrobe": -5.5,
 		"keyboard_01": -8.0,
 		"keyboard_02": -8.0,
 		"keyboard_03": -8.0
@@ -2959,6 +3052,8 @@ func _toggle_wardrobe_interaction() -> void:
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
 	wardrobe_is_open = not wardrobe_is_open
 	_set_legacy_wardrobe_state(wardrobe_is_open)
+	_set_wardrobe_visual_state(wardrobe_is_open)
+	_play_room_sound("wardrobe")
 	_show_wardrobe_panel()
 
 func _is_modal_open() -> bool:
