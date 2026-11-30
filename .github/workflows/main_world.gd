@@ -2156,18 +2156,14 @@ func _fit_interaction_area_to_visuals(
 func _fit_furniture_interaction_bounds() -> void:
 	# Fit interaction-only Areas to visible models after all imported assets attach.
 	# Existing StaticBody3D collision and navigation remain separate and unchanged.
-	# Fit the interaction volume to the imported door dimensions, but do not use
-	# the visual-bounds X centre: the frame/leaf split has an asymmetric source
-	# origin. DoorHeader is the authoritative opening centre. Runtime root scale
-	# is 0.68, so local X=-0.08 aligns this Area3D with world X=2.332.
+	# Use the actual combined visible frame/leaf bounds. A hard-coded offset
+	# caused the ray-pick target to drift away from the rendered door after the
+	# imported model and parent transforms were updated.
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/RearDoor/DoorInteraction",
 		["BedroomFurniture/RearDoor"],
 		Vector3(0.06, 0.06, 0.08), 3.2
 	)
-	var rear_door_interaction := get_node_or_null("BedroomFurniture/RearDoor/DoorInteraction") as Area3D
-	if rear_door_interaction != null:
-		rear_door_interaction.position.x = -0.08
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/Desk/ComputerInteraction",
 		["BedroomFurniture/Desk/ImportedVintageComputerSet"],
