@@ -207,6 +207,10 @@ test('Godot bookshelf books have paired fine gold spine title rules', async () =
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
   expect(scene).toContain('[sub_resource type="BoxMesh" id="BookSpineRuleMesh"]');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  expect(script).toContain('func _hide_procedural_bookshelf_book_visuals(bookshelf: Node3D) -> void:');
+  expect(script).toContain('_hide_procedural_bookshelf_book_visuals(bookshelf)');
+  expect(script).toContain('ImportedBookStack');
   for (const tier of ['Upper', 'Lower']) {
     for (const book of ['A', 'B', 'C']) {
       expect(scene).toContain('name="' + tier + 'BookRule' + book + 'Upper"');
@@ -369,14 +373,16 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(smoke).toContain('Bed fabric albedo must remain distinct from dark wood');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
-  expect(scene).toContain('light_energy = 4.8');
-  expect(scene).toContain('omni_range = 5.4');
+  expect(scene).toContain('light_energy = 8.8');
+  expect(scene).toContain('omni_range = 10.5');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
   expect(scene).not.toContain('CeilingLightDiffuser');
-  expect(scene).toContain('position = Vector3(0.35, 2.0, -3.59)');
-  expect(scene).toContain('scale = Vector3(1, 1, 0.12)');
-  expect(script).toContain('const LAMP_ON_ENERGY: float = 4.8');
+  expect(scene).not.toContain('[node name="WallPicture"');
+  expect(scene).not.toContain('[node name="DeskPlantPot"');
+  expect(scene).not.toContain('[node name="DeskPlantLeaves"');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 8.8');
+  expect(script).toContain('push_warning("Antique book stack model is not installed.');
   expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 1.5');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
@@ -640,6 +646,11 @@ test('Godot bottom subtitle stays above mobile controls while the computer deskt
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
   expect(script).toContain('clock_accent_light.name = "ClockAccentLight"');
+  expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
+  expect(script).toContain('readable_material.metallic = 0.0');
+  expect(script).toContain('readable_material.emission_energy_multiplier = 0.28');
+  expect(script).toContain('clock_accent_light.light_energy = 0.78');
+  expect(script).toContain('clock_accent_light.omni_range = 1.85');
   expect(script).toContain('wall_clock.material_override = null');
   expect(script).toContain('func _generate_partition_smooth_normals(');
   expect(script).toContain('output_mesh.regen_normal_maps()');
