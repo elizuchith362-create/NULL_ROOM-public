@@ -732,23 +732,44 @@ func _setup_wardrobe_door_animation() -> void:
 	var left_door := wardrobe.get_node_or_null("WardrobeDoorLeft") as MeshInstance3D
 	var right_door := wardrobe.get_node_or_null("WardrobeDoorRight") as MeshInstance3D
 	if left_door != null and wardrobe_left_hinge_runtime == null:
-		var original_position := left_door.position
+		var left_original_position := left_door.position
 		wardrobe_left_hinge_runtime = Node3D.new()
 		wardrobe_left_hinge_runtime.name = "WardrobeLeftHingeRuntime"
 		wardrobe.add_child(wardrobe_left_hinge_runtime)
-		wardrobe_left_hinge_runtime.position = Vector3(original_position.x - 0.39, original_position.y, original_position.z)
+		wardrobe_left_hinge_runtime.position = Vector3(left_original_position.x - 0.39, left_original_position.y, left_original_position.z)
 		left_door.reparent(wardrobe_left_hinge_runtime, false)
 		left_door.position = Vector3(0.39, 0.0, 0.0)
 		left_door.rotation = Vector3.ZERO
 	if right_door != null and wardrobe_right_hinge_runtime == null:
-		var original_position := right_door.position
+		var right_original_position := right_door.position
 		wardrobe_right_hinge_runtime = Node3D.new()
 		wardrobe_right_hinge_runtime.name = "WardrobeRightHingeRuntime"
 		wardrobe.add_child(wardrobe_right_hinge_runtime)
-		wardrobe_right_hinge_runtime.position = Vector3(original_position.x + 0.39, original_position.y, original_position.z)
+		wardrobe_right_hinge_runtime.position = Vector3(right_original_position.x + 0.39, right_original_position.y, right_original_position.z)
 		right_door.reparent(wardrobe_right_hinge_runtime, false)
 		right_door.position = Vector3(-0.39, 0.0, 0.0)
 		right_door.rotation = Vector3.ZERO
+	# Keep handles, rails and decorative inlays attached to the corresponding
+	# leaf so they rotate with the hinged panels rather than floating in place.
+	for candidate in wardrobe.find_children("*", "MeshInstance3D", true, false):
+		var detail := candidate as MeshInstance3D
+		if detail == null or detail.get_parent() != wardrobe:
+			continue
+		var detail_name := str(detail.name).to_lower()
+		var belongs_to_door := detail_name.contains("wardrobehandle") or detail_name.contains("wardrobepanelrail") or detail_name.contains("wardrobedoorinlay")
+		if not belongs_to_door:
+			continue
+		var destination_hinge: Node3D = null
+		if detail_name.contains("left"):
+			destination_hinge = wardrobe_left_hinge_runtime
+		elif detail_name.contains("right"):
+			destination_hinge = wardrobe_right_hinge_runtime
+		if destination_hinge == null:
+			continue
+		var detail_position := detail.position
+		detail.reparent(destination_hinge, false)
+		detail.position = detail_position - destination_hinge.position
+
 	if wardrobe_inside_runtime == null:
 		wardrobe_inside_runtime = Node3D.new()
 		wardrobe_inside_runtime.name = "WardrobeInteriorRuntime"
