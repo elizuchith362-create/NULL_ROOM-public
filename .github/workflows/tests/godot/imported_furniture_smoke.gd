@@ -218,17 +218,11 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy door visual remains visible: " + legacy_path)
 			return
 
-	# Exercise the real door tween and verify it still rotates around the old hinge.
-	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	var open_angle := rad_to_deg(hinge.rotation.y)
-	if not bool(world.get("door_is_open")) or absf(open_angle - float(world.get("door_open_angle"))) > 1.5:
-		_fail("Imported door leaf did not follow the original open-door tween")
-		return
-	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	if absf(hinge.rotation.y) > 0.02:
-		_fail("Imported door leaf did not return to its closed position")
+	# The rear door is intentionally locked. Its old hinge hierarchy remains fixed.
+	world.call("_keep_door_locked")
+	await process_frame
+	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.02:
+		_fail("Rear door interaction must never animate the door open")
 		return
 
 	# The clock keeps its original textured case/dial and only separates the three
@@ -304,9 +298,12 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_top_y > 2.55:
 		_fail("Imported clock protrudes into the ceiling: top Y=%.3f m" % clock_top_y)
 		return
-	var clock_accent := wall_clock.get_node_or_null("ClockAccentLight") as OmniLight3D
-	if clock_accent == null or clock_accent.light_energy < 0.75 or clock_accent.omni_range < 1.8:
-		_fail("Clock face accent light is missing or too weak to reveal the imported clock materials")
+	if wall_clock.find_child("ClockAccentLight", true, false) != null:
+		_fail("Clock must not have a separate local fill light; brightness belongs in its material")
+		return
+	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
+	if clock_material == null or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001:
+		_fail("Imported clock material must be non-emissive")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
