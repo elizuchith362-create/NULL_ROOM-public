@@ -156,12 +156,17 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
 	var window_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	if night_view == null:
+		_fail("Original distant night view is missing")
+		return
+	print("Window/curtain smoke: wardrobe checks completed; imported window exists.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return
 	if not _has_valid_imported_geometry(curtains_model, "Window and curtains"):
 		_fail("Optimized window assembly geometry/UV/material validation failed")
 		return
+	print("Window/curtain smoke: imported window geometry and UVs passed.")
 	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
 		var scenery_mesh := scenery_node as MeshInstance3D
 		if scenery_mesh != null and (
@@ -179,6 +184,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			if material != null and (material.metallic > 0.01 or material.roughness < 0.86 or material.specular > 0.20):
 				_fail("Imported window/curtain material still has a harsh metallic/specular response")
 				return
+	print("Window/curtain smoke: old skyline hidden and imported materials checked.")
 	for legacy_path in [
 		"LeftCurtain",
 		"RightCurtain",
@@ -222,6 +228,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original window interaction collision shape is missing")
 		return
 
+	print("Window/curtain smoke: original interaction and glass checks passed; releasing world.")
 	world.queue_free()
 	await process_frame
 	print("Imported furniture smoke test passed: wardrobe collider/interaction plus complete window-and-curtain GLB, preserved glass/night scenery and original window interaction.")
