@@ -667,14 +667,15 @@ test('Godot interaction subtitle is bottom-centred rather than left-aligned', as
   expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
 });
 
-test('Godot bottom subtitle stays above mobile controls while the computer desktop remains full-screen', async () => {
+test('Godot interaction subtitle stays in the bottom screen band while the computer desktop remains full-screen', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
   expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
   expect(script).toContain('viewport_size.x - 32.0');
   expect(script).toContain('var panel_height := 112.0 if mobile_controls_active else 108.0');
-  expect(script).toContain('var interaction_button_top := viewport_size.y - 154.0');
-  expect(script).toContain('var subtitle_center_y := interaction_button_top - 12.0 - panel_height * 0.5');
+  expect(script).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
+  expect(script).toContain('subtitle_center_y = maxf(subtitle_center_y, viewport_size.y * 0.80)');
+  expect(script).toContain('subtitle_panel.anchor_top = 0.90');
   expect(script).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
   expect(script).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
   expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
@@ -1472,7 +1473,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state?.returnButtonVisible === true &&
       state?.hostAudioMuted === true;
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
-  await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display !== 'none')).toBe(true);
+  await expect.poll(() => gameFrame.evaluate(el => el.style.display === 'block')).toBe(true);
 
   await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
   await expect.poll(() => gameFrame.evaluate(el => {
