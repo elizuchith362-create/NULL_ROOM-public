@@ -85,10 +85,10 @@ jobs:
           text = workflow.read_text(encoding="utf-8")
 
           old_comment = (
-              "# CircleCI remains the primary pipeline. This GitHub Actions workflow is an\\n"
-              "# automatic safety net for the active 3D development branch and the 3D release PR.\\n"
+              "# CircleCI remains the primary pipeline. This GitHub Actions workflow is an\n"
+              "# automatic safety net for the active 3D development branch and the 3D release PR.\n"
           )
-          new_comment = "# Public snapshot CI: run the 3D regression and web-export checks on main.\\n"
+          new_comment = "# Public snapshot CI: run the 3D regression and web-export checks on main.\n"
           if old_comment in text:
               text = text.replace(old_comment, new_comment, 1)
           elif new_comment not in text:
@@ -117,7 +117,7 @@ jobs:
                   for marker, value in markers.items():
                       if line.startswith(marker):
                           lines[index] = marker + value
-              readme.write_text("\\n".join(lines) + "\\n", encoding="utf-8")
+              readme.write_text("\n".join(lines) + "\n", encoding="utf-8")
           PY
 
           git add -A
