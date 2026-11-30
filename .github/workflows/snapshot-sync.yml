@@ -170,3 +170,5 @@ jobs:
 # Browser checks now assert the bottom subtitle band and parent-owned iframe visibility state.
 
 # Imported-clock accent fill now meets the mobile readability threshold without raising room-wide light.
+
+# Follow-up: align bedroom smoke assertions with the reduced lamp output and readable clock fill.
