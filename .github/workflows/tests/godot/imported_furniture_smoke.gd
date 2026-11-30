@@ -130,6 +130,38 @@ func _run_imported_furniture_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
+	# Every shipped room sound must load and be routed at the original balanced mix.
+	var room_audio_players: Dictionary = world.get("room_audio_players")
+	var expected_audio_volumes := {
+		"ambient": -16.0,
+		"footstep_01": -10.0,
+		"footstep_02": -10.0,
+		"lamp": -11.0,
+		"wardrobe": -9.0,
+		"keyboard_01": -12.0,
+		"keyboard_02": -12.0,
+		"keyboard_03": -12.0
+	}
+	for audio_name in expected_audio_volumes:
+		var sound_player := room_audio_players.get(audio_name) as AudioStreamPlayer
+		if sound_player == null or sound_player.stream == null:
+			_fail("Required room sound is missing or has no stream: " + str(audio_name))
+			return
+		if absf(sound_player.volume_db - float(expected_audio_volumes[audio_name])) > 0.05:
+			_fail("Room sound has an unintended volume change: " + str(audio_name))
+			return
+		if sound_player.process_mode != Node.PROCESS_MODE_ALWAYS:
+			_fail("Room sound player is not resilient to scene focus changes: " + str(audio_name))
+			return
+		if not sound_player.playing:
+			world.call("_play_room_sound", audio_name)
+		if not sound_player.playing:
+			_fail("Room sound route did not enter playback: " + str(audio_name))
+			return
+	if room_audio_players.has("door"):
+		_fail("A locked room door must not use the wardrobe's opening creak")
+		return
+
 	# The door casing is fixed, while the separate leaf stays under the original hinge.
 	var door_root := world.get_node_or_null("BedroomFurniture/RearDoor") as Node3D
 	var hinge := world.get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D
@@ -218,8 +250,8 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy door visual remains visible: " + legacy_path)
 			return
 
-	# The rear door is intentionally locked. Its old hinge hierarchy remains fixed.
-	world.call("_keep_door_locked")
+	# Exercise the actual door interaction branch, not just its lock helper.
+	world.call("_interact_with_target", door_area)
 	await process_frame
 	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.02:
 		_fail("Rear door interaction must never animate the door open")
@@ -302,9 +334,21 @@ func _run_imported_furniture_smoke_test() -> void:
 	if wall_clock.find_child("ClockAccentLight", true, false) != null:
 		_fail("Clock must not have a separate local fill light; brightness belongs in its material")
 		return
-	var clock_pbr_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
-	if clock_pbr_material == null or clock_pbr_material.emission_enabled or clock_pbr_material.emission_energy_multiplier > 0.001:
-		_fail("Imported clock material must be non-emissive")
+	var clock_mesh := wall_clock.mesh as ArrayMesh
+	for surface_index in range(clock_mesh.get_surface_count()):
+		var surface_material := clock_mesh.surface_get_material(surface_index) as BaseMaterial3D
+		if surface_material == null:
+			_fail("An imported clock material surface is missing")
+			return
+		var surface_luminance := (surface_material.albedo_color.r + surface_material.albedo_color.g + surface_material.albedo_color.b) / 3.0
+		if surface_material.emission_enabled or surface_material.emission_energy_multiplier > 0.001:
+			_fail("Every imported clock surface must be non-emissive")
+			return
+		if surface_luminance < 0.48:
+			_fail("Every imported clock surface must use a brightened PBR base colour")
+			return
+	if not wall_clock.find_children("*", "Light3D", true, false).is_empty():
+		_fail("The wall clock must not contain a local light source")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
