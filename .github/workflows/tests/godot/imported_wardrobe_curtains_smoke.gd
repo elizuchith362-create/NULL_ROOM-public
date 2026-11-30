@@ -148,12 +148,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# not break the current wardrobe interaction flow.
 	world.set("wardrobe_is_open", false)
 	world.call("_interact_with_target", wardrobe_area)
-	await create_timer(0.50).timeout
 	var room_audio_players: Dictionary = world.get("room_audio_players")
 	var wardrobe_sound := room_audio_players.get("wardrobe") as AudioStreamPlayer
 	if wardrobe_sound == null or not wardrobe_sound.playing:
 		_fail("Opening the wardrobe did not play its dedicated wood creak")
 		return
+	await create_timer(0.50).timeout
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
 		return
