@@ -15,7 +15,7 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 4.8
+const LAMP_ON_ENERGY: float = 8.8
 const LAMP_GLOW_ON_ENERGY: float = 1.5
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
@@ -226,6 +226,7 @@ func _setup_imported_bookshelf_book_stack() -> void:
 	# This optional asset is a stack of four antique books, not a replacement
 	# bookcase. The structural shelf, collision and interaction volume stay intact.
 	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
+		push_warning("Antique book stack model is not installed. Copy the optimized user GLB to res://assets/furniture/antique_book_stack.glb; the shelf is currently showing its procedural fallback.")
 		return
 	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf == null:
@@ -615,6 +616,16 @@ func _setup_imported_curtains_visual() -> void:
 		push_warning("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
 		return
 
+	# The imported frame has a deeper sill. Hide old block-shaped city props that
+	# otherwise poke through its lower panes.
+	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
+		var scenery_mesh := scenery_node as MeshInstance3D
+		if scenery_mesh != null and (
+			str(scenery_mesh.name).begins_with("Building")
+			or str(scenery_mesh.name).begins_with("WindowLit")
+		):
+			scenery_mesh.visible = false
+
 	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
 	if curtains_scene == null:
 		push_warning("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
@@ -624,6 +635,23 @@ func _setup_imported_curtains_visual() -> void:
 		push_warning("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
 		return
 	imported_curtains.name = "WindowCurtainsOptimizedSource"
+	# Prevent harsh white mobile specular hotspots while retaining source textures.
+	for mesh_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			if source_material == null:
+				continue
+			var matte_material := source_material.duplicate() as BaseMaterial3D
+			if matte_material == null:
+				continue
+			matte_material.metallic = 0.0
+			matte_material.roughness = maxf(matte_material.roughness, 0.88)
+			matte_material.specular = 0.16
+			mesh_instance.set_surface_override_material(surface_index, matte_material)
+
 
 	# This GLB contains the wooden window frame as well as both curtain panels.
 	# Fit its complete bounds to the existing frame envelope; the original glass
@@ -1302,6 +1330,27 @@ func _generate_partition_smooth_normals(vertices: PackedVector3Array, indices: P
 	return normals
 
 
+func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
+	if mesh == null:
+		return
+	for surface_index in range(mesh.get_surface_count()):
+		var source_material := mesh.surface_get_material(surface_index) as BaseMaterial3D
+		if source_material == null:
+			continue
+		var readable_material := source_material.duplicate() as BaseMaterial3D
+		if readable_material == null:
+			continue
+		# Fully metallic source surfaces render almost black on the mobile renderer.
+		# Keep all source textures, but use dielectric response and a warm readable lift.
+		readable_material.metallic = 0.0
+		readable_material.roughness = maxf(readable_material.roughness, 0.78)
+		readable_material.specular = 0.28
+		readable_material.emission_enabled = true
+		readable_material.emission = Color(0.20, 0.14, 0.08, 1.0)
+		readable_material.emission_energy_multiplier = 0.28
+		mesh.surface_set_material(surface_index, readable_material)
+
+
 func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: Node3D) -> bool:
 	if not ResourceLoader.exists(WALL_CLOCK_MODEL_PATH):
 		return false
@@ -1329,6 +1378,8 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 			imported_root.free()
 			push_warning("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
 			return false
+	for part_mesh in part_meshes:
+		_tune_imported_clock_mesh_materials(part_mesh)
 	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
 		imported_root.free()
 		push_warning("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
@@ -1370,8 +1421,8 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.18
-	clock_accent_light.omni_range = 1.35
+	clock_accent_light.light_energy = 0.78
+	clock_accent_light.omni_range = 1.85
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
