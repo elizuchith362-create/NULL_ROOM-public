@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: lift dark wood, wall, floor and fabric albedo; soften color contrast and distant fog with regression checks.
+# Refresh request: align lamp and clock interaction test expectations with the current 3D scene transforms.
 
 on:
   push:
