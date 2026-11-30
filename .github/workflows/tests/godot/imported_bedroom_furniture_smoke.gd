@@ -465,13 +465,12 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Wall clock local fill is too weak to keep the dial and frame readable")
 		return
 	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
-	var clock_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
-	var clock_face_material := clock_face.material_override as BaseMaterial3D if clock_face != null else null
 	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled or clock_material.emission_energy_multiplier < 0.75:
 		_fail("Imported wall clock still uses near-black metallic-only material response")
 		return
-	if clock_face == null or not clock_face.visible or clock_face_material == null or clock_face_material.albedo_color.r < 0.70:
-		_fail("Imported wall clock must retain its light readable dial overlay")
+	var placeholder_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
+	if placeholder_face != null and placeholder_face.visible:
+		_fail("Procedural placeholder clock face must remain hidden when the textured source clock is active")
 		return
 
 	# Full-length mirror: the source asset may contain only its ornate frame.

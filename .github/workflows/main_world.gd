@@ -1543,7 +1543,7 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null:
-		legacy_face.visible = true
+		legacy_face.visible = false
 	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
 		if legacy_hand != null:

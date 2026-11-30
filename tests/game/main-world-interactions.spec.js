@@ -705,11 +705,11 @@ test('Godot bottom subtitle stays above mobile controls while the computer deskt
   expect(script).toContain('clock_accent_light.name = "ClockAccentLight"');
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
   expect(script).toContain('readable_material.metallic = 0.0');
-  expect(script).toContain('readable_material.emission_energy_multiplier = 0.28');
+  expect(script).toContain('readable_material.emission_energy_multiplier = 0.78');
   expect(script).toContain('readable_material.metallic_specular = 0.28');
   expect(script).toContain('matte_material.metallic_specular = 0.16');
-  expect(script).toContain('clock_accent_light.light_energy = 0.78');
-  expect(script).toContain('clock_accent_light.omni_range = 1.85');
+  expect(script).toContain('clock_accent_light.light_energy = 0.95');
+  expect(script).toContain('clock_accent_light.omni_range = 2.05');
   expect(script).toContain('wall_clock.material_override = null');
   expect(script).toContain('func _generate_partition_smooth_normals(');
   expect(script).toContain('output_mesh.regen_normal_maps()');
@@ -723,6 +723,8 @@ test('Godot bottom subtitle stays above mobile controls while the computer deskt
   expect(script).toContain('clock_hour_hand, "rotation_degrees:y"');
   expect(script).toContain('clock_event_completed = true');
   expect(script).not.toContain('_call_legacy_story("startClockChapterEvent")');
+  expect(script).toContain('readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)');
+  expect(script).toContain('legacy_face.visible = false');
 });
 
 test('Godot bedside table footprint clears the bed collision and remains inside the side-wall clearance', async () => {
