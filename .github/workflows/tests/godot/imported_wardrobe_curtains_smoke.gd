@@ -159,7 +159,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if night_view == null:
 		_fail("Original distant night view is missing")
 		return
-	print("Window/curtain smoke: wardrobe checks completed; imported window exists.")
+	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
+	if moon == null or moon.position.x < 0.15 or moon.position.x > 0.45 or moon.position.y < 0.35:
+		_fail("Window moon must remain inside the upper window pane and clear of the right curtain")
+		return
+	print("Window/curtain smoke: wardrobe checks completed; moon is inside the window pane.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return
