@@ -953,7 +953,10 @@ func _setup_imported_curtains_visual() -> void:
 	# Match the wall aperture, not the larger legacy frame envelope. The wall
 	# opening is explicitly scaled by the original window root (0.85), so fitting
 	# the imported frame to unscaled 2.62 x 1.87 m made it protrude past the hole.
-	var aperture_size := Vector3(2.62 * 0.85, 1.87 * 0.85, 0.18 * 0.85)
+	# Curtains is already parented under a root scaled to 0.85 (and BedroomFurniture
+	# supplies the room-wide scale). Fit in the parent's local space here; applying
+	# 0.85 again made the imported frame 15% too small against the original frame.
+	var aperture_size := Vector3(2.62, 1.87, 0.18)
 	var fitted_curtains := _attach_fitted_imported_scene(
 		curtains,
 		imported_curtains,
