@@ -1452,6 +1452,13 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     const status = window.NULLROOM_GODOT_HOST.getStatus();
     return status.visible === false && status.launchError === '';
   }), { timeout: 10000, message: 'Godot launch did not switch the host to the legacy game iframe' }).toBe(true);
+  await expect.poll(() => page.evaluate(() => {
+    const state = window.NULLROOM_LEGACY_ROOM?.getState?.();
+    return state?.gameScreen === true &&
+      state?.titleScreenVisible === false &&
+      state?.gameFrameVisible === true &&
+      state?.returnButtonVisible === true;
+  }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
   await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display !== 'none')).toBe(true);
 
   await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());

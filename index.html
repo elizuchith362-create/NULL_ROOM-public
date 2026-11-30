@@ -861,9 +861,16 @@ function switchScene(scene){
  // A Godot desktop launch must update the legacy room's own render state.
  // The draw loop owns gameFrame display, so toggling the iframe style alone is not sufficient.
  window.addEventListener('nullroom:godot-game-open', () => {
+  const legacyRoom = window.NULLROOM_LEGACY_ROOM;
+  if (legacyRoom && typeof legacyRoom.openGame === 'function') {
+   legacyRoom.openGame();
+   return;
+  }
   if (gameScreen) return;
   gameScreen = true;
   returnFromGame = true;
+  titleScreen.style.display = 'none';
+  settingsPanel.style.display = 'none';
   setRoomGameMode(true);
   postGameActive(true);
  });
@@ -1706,6 +1713,30 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
   this.raiseStoryPanel();
   startComputerChapter4Event();
   return true;
+ }
+});
+
+window.NULLROOM_LEGACY_ROOM = Object.freeze({
+ openGame() {
+  if (!gameFrameEl || !gameExitEl) return false;
+  titleScreen.style.display = 'none';
+  settingsPanel.style.display = 'none';
+  gameScreen = true;
+  returnFromGame = true;
+  setRoomGameMode(true);
+  postGameActive(true);
+  gameFrameEl.style.display = 'block';
+  gameExitEl.style.display = 'block';
+  mobileEl.style.display = 'none';
+  return true;
+ },
+ getState() {
+  return {
+   gameScreen,
+   titleScreenVisible: window.getComputedStyle(titleScreen).display !== 'none',
+   gameFrameVisible: window.getComputedStyle(gameFrameEl).display !== 'none',
+   returnButtonVisible: window.getComputedStyle(gameExitEl).display !== 'none'
+  };
  }
 });
 

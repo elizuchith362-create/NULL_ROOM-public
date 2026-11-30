@@ -130,13 +130,21 @@
       launchError = worldError || '3D world is not ready yet';
       return false;
     }
+    const legacyRoom = window.NULLROOM_LEGACY_ROOM;
+    if (legacyRoom && typeof legacyRoom.openGame === 'function') {
+      if (!legacyRoom.openGame()) {
+        launchError = 'Legacy game host rejected the launch request';
+        return false;
+      }
+    } else {
+      window.dispatchEvent(new CustomEvent('nullroom:godot-game-open'));
+    }
     worldFrame.style.display = 'none';
     legacyGame.style.display = 'block';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'block';
     worldVisible = false;
     launchError = '';
-    window.dispatchEvent(new CustomEvent('nullroom:godot-game-open'));
     return true;
   }
 
