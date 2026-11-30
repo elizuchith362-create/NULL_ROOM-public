@@ -311,7 +311,17 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_bedroom_furniture_smoke.gd'), 'utf8');
 
-  expect(scene).toContain('ambient_light_energy = 0.26');
+  expect(scene).toContain('albedo_color = Color(1.08, 1.05, 1.0, 1)');
+  expect(scene).toContain('albedo_color = Color(1.14, 1.10, 1.04, 1)');
+  expect(scene).toContain('albedo_color = Color(1.16, 1.10, 1.02, 1)');
+  expect(scene).toContain('albedo_color = Color(1.10, 1.08, 1.04, 1)');
+  expect(scene).toContain('ambient_light_energy = 0.30');
+  expect(scene).toContain('adjustment_brightness = 1.02');
+  expect(scene).toContain('adjustment_contrast = 1.04');
+  expect(scene).toContain('fog_density = 0.09');
+  expect(smoke).toContain('Plaster wall albedo must be lifted');
+  expect(smoke).toContain('Dark wood albedo must retain visible grain');
+  expect(smoke).toContain('Bed fabric albedo must remain distinct from dark wood');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
   expect(scene).toContain('light_energy = 1.7');
