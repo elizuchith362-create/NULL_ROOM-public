@@ -1582,9 +1582,46 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   expect(pageErrors).toEqual([]);
 });
 
-test('Godot window scene has no glowing moon-like white sphere', async () => {
+test('Godot window scene and runtime contain no moon-like white sphere', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   expect(scene).not.toContain('[node name="Moon"');
   expect(scene).not.toContain('WindowMoonMesh');
   expect(scene).not.toContain('WindowMoonMaterial');
+  expect(scene).not.toContain('PictureMoonMesh');
+  expect(scene).not.toContain('PictureMoonMaterial');
+  expect(script).toContain('func _remove_window_moon_geometry() -> void:');
+  expect(script).toContain('_remove_window_moon_geometry()');
+  expect(script).toContain('mesh_instance.mesh is SphereMesh');
+});
+
+test('Godot room audio remains object-specific, balanced and consistent with locked-door and wardrobe behaviour', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const interaction = script.slice(
+    script.indexOf('func _interact_with_target(target: Node) -> void:'),
+    script.indexOf('func _get_look_target()')
+  );
+
+  expect(script).toContain('"wardrobe": "res://door_wood_creak.wav"');
+  expect(script).not.toContain('"door": "res://door_wood_creak.wav"');
+  expect(script).toContain('"ambient": -16.0');
+  expect(script).toContain('"lamp": -11.0');
+  expect(script).toContain('"wardrobe": -9.0');
+  expect(script).toContain('"keyboard_01": -12.0');
+  expect(script).toContain('"keyboard_02": -12.0');
+  expect(script).toContain('"keyboard_03": -12.0');
+  expect(interaction).toContain('_keep_door_locked()');
+  expect(interaction).not.toContain('_play_room_sound("door")');
+  expect(interaction).toContain('_toggle_wardrobe_interaction()');
+  expect(script).toContain('func _interact() -> void:\n\t_interact_with_target(_get_look_target())');
+});
+
+test('Godot clock is brightened through non-emissive PBR material channels only', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  expect(script).toContain('source_color.r * 1.72');
+  expect(script).toContain('source_color.g * 1.60');
+  expect(script).toContain('source_color.b * 1.44');
+  expect(script).toContain('readable_material.emission_enabled = false');
+  expect(script).toContain('readable_material.emission_texture = null');
+  expect(script).toContain('readable_material.emission_energy_multiplier = 0.0');
 });
