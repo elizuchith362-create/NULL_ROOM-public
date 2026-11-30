@@ -3,7 +3,6 @@ extends Node3D
 signal computer_requested
 
 @export var interaction_distance: float = 3.8
-@export var door_open_angle: float = -92.0
 @export var walk_speed: float = 3.2
 @export var mouse_sensitivity: float = 0.0025
 @export var touch_sensitivity: float = 0.004
@@ -137,7 +136,6 @@ const ROOM_AUDIO_FILES := {
 	"footstep_01": "res://footstep_wood_01.wav",
 	"footstep_02": "res://footstep_wood_02.wav",
 	"lamp": "res://lamp_switch_soft.wav",
-	"door": "res://door_wood_creak.wav",
 	"wardrobe": "res://door_wood_creak.wav",
 	"keyboard_01": "res://keyboard_tap_01.wav",
 	"keyboard_02": "res://keyboard_tap_02.wav",
@@ -904,6 +902,40 @@ func _setup_imported_curtains_visual() -> void:
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
 
 
+func _remove_window_moon_geometry() -> void:
+	# The outside view should be a flat night backdrop, not a separate glowing
+	# ball. Remove moon/sphere props from both the scenery and the imported frame.
+	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
+	var curtains_root := get_node_or_null("BedroomFurniture/Curtains") as Node3D
+	var scan_roots: Array[Node] = []
+	if window_root != null:
+		scan_roots.append(window_root)
+	if curtains_root != null:
+		scan_roots.append(curtains_root)
+
+	var remove_nodes: Array[Node] = []
+	for scan_root in scan_roots:
+		for candidate in scan_root.find_children("*", "Node3D", true, false):
+			if str(candidate.name).to_lower().contains("moon") and not remove_nodes.has(candidate):
+				remove_nodes.append(candidate)
+		for mesh_node in scan_root.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := mesh_node as MeshInstance3D
+			if mesh_instance == null or mesh_instance.mesh == null:
+				continue
+			var mesh_name := str(mesh_instance.name).to_lower()
+			var is_moon_or_sphere := mesh_name.contains("moon") or mesh_name.contains("sphere") or mesh_instance.mesh is SphereMesh
+			if is_moon_or_sphere and not remove_nodes.has(mesh_instance):
+				remove_nodes.append(mesh_instance)
+		for sphere_node in scan_root.find_children("*", "CSGSphere3D", true, false):
+			if not remove_nodes.has(sphere_node):
+				remove_nodes.append(sphere_node)
+
+	for unwanted_node in remove_nodes:
+		if is_instance_valid(unwanted_node):
+			print("Removed moon-like window prop: " + str(unwanted_node.name))
+			unwanted_node.queue_free()
+
+
 func _setup_legacy_computer_screen() -> void:
 	# Keep a controllable fallback screen for scene variants without the imported GLB.
 	var legacy_screen := get_node_or_null("BedroomFurniture/Desk/ComputerMonitor/Screen") as MeshInstance3D
@@ -1575,8 +1607,15 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 		readable_material.metallic = 0.0
 		readable_material.roughness = maxf(readable_material.roughness, 0.78)
 		readable_material.metallic_specular = 0.28
-		# Lift the source albedo for readability, but do not make the clock glow.
-		readable_material.albedo_color = readable_material.albedo_color * Color(1.52, 1.45, 1.34, 1.0)
+		# Lift the actual PBR base colour, not emission. A minimum channel floor
+		# prevents very dark imported source tints from leaving the clock unreadable.
+		var source_color := readable_material.albedo_color
+		readable_material.albedo_color = Color(
+			minf(1.0, maxf(source_color.r * 1.72, 0.72)),
+			minf(1.0, maxf(source_color.g * 1.60, 0.66)),
+			minf(1.0, maxf(source_color.b * 1.44, 0.56)),
+			source_color.a
+		)
 		readable_material.emission_enabled = false
 		readable_material.emission = Color.BLACK
 		readable_material.emission_texture = null
@@ -2107,6 +2146,7 @@ func _ready() -> void:
 	_setup_imported_wardrobe_visual()
 	_setup_wardrobe_door_animation()
 	_setup_imported_curtains_visual()
+	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
@@ -2563,7 +2603,10 @@ func _rotate_view(delta: Vector2) -> void:
 	head.rotation.x = pitch
 
 func _interact() -> void:
-	var target := _get_look_target()
+	_interact_with_target(_get_look_target())
+
+
+func _interact_with_target(target: Node) -> void:
 	if target == null or _is_modal_open() or clock_event_active:
 		return
 	if target.is_in_group("computer_interaction") and computer_transition_active:
@@ -2571,8 +2614,7 @@ func _interact() -> void:
 	if target.is_in_group("door_interaction"):
 		# The door is intentionally locked and must never animate open.
 		_keep_door_locked()
-		_play_room_sound("door")
-		_show_interaction_text("房门", "门被锁住了。门把手轻轻响了一下，门仍然纹丝不动。")
+		_show_interaction_text("房门", "门锁住了。把手被卡住，门没有打开。")
 	elif target.is_in_group("lamp_interaction"):
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
@@ -2782,15 +2824,16 @@ func _keep_door_locked() -> void:
 
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -12.0,
+		# Keep the original, restrained mix. The ambience should sit behind
+		# movement and object sounds rather than overpowering them.
+		"ambient": -16.0,
 		"footstep_01": -10.0,
 		"footstep_02": -10.0,
-		"lamp": -7.5,
-		"door": -5.5,
-		"wardrobe": -5.5,
-		"keyboard_01": -8.0,
-		"keyboard_02": -8.0,
-		"keyboard_03": -8.0
+		"lamp": -11.0,
+		"wardrobe": -9.0,
+		"keyboard_01": -12.0,
+		"keyboard_02": -12.0,
+		"keyboard_03": -12.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
