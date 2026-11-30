@@ -158,6 +158,51 @@ test('Godot furniture interactions are blocked by intervening solid geometry', a
   expect(blockerCheck).toContain('BedroomFurniture/RearDoor/Hinge/DoorBody');
 });
 
+
+
+test('Godot antique book stack stays within the mobile mesh budget and retains PBR textures', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const assetPath = path.resolve(__dirname, '../../assets/furniture/antique_book_stack.glb');
+
+  expect(script).toContain('BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"');
+  expect(script).toContain('BOOK_STACK_MAX_TRIANGLES: int = 110000');
+  expect(script).toContain('book_stack_triangle_count > BOOK_STACK_MAX_TRIANGLES');
+
+  // The asset is user-supplied separately; keep this test compatible with a
+  // checkout where it has not yet been copied into the expected project path.
+  if (!fs.existsSync(assetPath)) return;
+
+  const glb = fs.readFileSync(assetPath);
+  expect(glb.subarray(0, 4).toString('ascii')).toBe('glTF');
+  expect(glb.length).toBeLessThan(5 * 1024 * 1024);
+  const jsonLength = glb.readUInt32LE(12);
+  const document = JSON.parse(glb.subarray(20, 20 + jsonLength).toString('utf8').trim());
+  const primitive = document.meshes.flatMap((mesh) => mesh.primitives || [])[0];
+  const indexAccessor = document.accessors[primitive.indices];
+  const positionAccessor = document.accessors[primitive.attributes.POSITION];
+
+  expect(indexAccessor.count % 3).toBe(0);
+  expect(indexAccessor.count / 3).toBeLessThanOrEqual(110000);
+  expect(positionAccessor.count).toBeLessThan(100000);
+  expect(document.images.length).toBeGreaterThanOrEqual(3);
+  expect(document.images.every((image) => image.mimeType === 'image/jpeg')).toBe(true);
+  expect(document.materials[0].normalTexture).toBeTruthy();
+  expect(document.materials[0].pbrMetallicRoughness.baseColorTexture).toBeTruthy();
+  expect(document.materials[0].pbrMetallicRoughness.metallicFactor).toBe(0);
+});
+
+
+
+test('Godot mirror smoke test accepts the generated glass pane for frame-only GLBs', async () => {
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_furniture_smoke.gd'), 'utf8');
+
+  expect(smoke).toContain('GeneratedMirrorGlassSurface');
+  expect(smoke).toContain('var generated_mirror_pane := mirror_glass.name == "GeneratedMirrorGlassSurface"');
+  expect(smoke).toContain('mirror_pane_triangles != 12');
+  expect(smoke).toContain('mirror_interaction == null');
+  expect(smoke).toContain('reflection_probe == null');
+});
+
 test('Godot bookshelf books have paired fine gold spine title rules', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
@@ -315,8 +360,8 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).toContain('albedo_color = Color(1.14, 1.10, 1.04, 1)');
   expect(scene).toContain('albedo_color = Color(1.16, 1.10, 1.02, 1)');
   expect(scene).toContain('albedo_color = Color(1.10, 1.08, 1.04, 1)');
-  expect(scene).toContain('ambient_light_energy = 0.30');
-  expect(scene).toContain('adjustment_brightness = 1.02');
+  expect(scene).toContain('ambient_light_energy = 0.13');
+  expect(scene).toContain('adjustment_brightness = 1.06');
   expect(scene).toContain('adjustment_contrast = 1.04');
   expect(scene).toContain('fog_density = 0.09');
   expect(smoke).toContain('Plaster wall albedo must be lifted');
@@ -324,15 +369,15 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(smoke).toContain('Bed fabric albedo must remain distinct from dark wood');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
-  expect(scene).toContain('light_energy = 1.7');
-  expect(scene).toContain('omni_range = 4.1');
+  expect(scene).toContain('light_energy = 4.8');
+  expect(scene).toContain('omni_range = 5.4');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
   expect(scene).not.toContain('CeilingLightDiffuser');
   expect(scene).toContain('position = Vector3(0.35, 2.0, -3.59)');
   expect(scene).toContain('scale = Vector3(1, 1, 0.12)');
-  expect(script).toContain('const LAMP_ON_ENERGY: float = 1.7');
-  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.55');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 4.8');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 1.5');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
 });
