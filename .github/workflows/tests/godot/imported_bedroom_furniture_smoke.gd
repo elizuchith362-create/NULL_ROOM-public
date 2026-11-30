@@ -609,7 +609,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 
 	# Validate every non-footstep sound independently; footsteps are the known-good
 	# control path and must not mask missing or disconnected one-shot players.
-	var audio_names := ["ambient", "lamp", "door", "keyboard_01", "keyboard_02", "keyboard_03"]
+	var audio_names := ["ambient", "lamp", "wardrobe", "keyboard_01", "keyboard_02", "keyboard_03"]
 	var audio_players: Dictionary = world.get("room_audio_players")
 	for audio_name in audio_names:
 		var audio_player := audio_players.get(audio_name) as AudioStreamPlayer
@@ -633,7 +633,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if not ambient_player.playing:
 			_fail("Room ambience did not enter playback")
 			return
-	print("Room audio smoke passed: ambience, lamp, door, and all keyboard variants.")
+	print("Room audio smoke passed: ambience, lamp, wardrobe creak, and all keyboard variants.")
 
 	# Exact interaction bounds are now calculated from imported visible meshes at
 	# runtime and validated by furniture_interaction_bounds_smoke.gd.
