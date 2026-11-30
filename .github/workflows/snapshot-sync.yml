@@ -166,3 +166,5 @@ jobs:
 # Subtitle regression now verifies the bottom safe area instead of the obsolete lower-middle band.
 
 # Real-device feedback pass: reduce lamp glare, pin HUD subtitles low, and suspend legacy title audio.
+
+# Browser checks now assert the bottom subtitle band and parent-owned iframe visibility state.
