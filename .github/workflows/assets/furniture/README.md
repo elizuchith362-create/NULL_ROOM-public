@@ -15,12 +15,15 @@ All eight furniture GLBs listed below are committed in this directory and load a
 
 ## Compatibility notes
 
+- The optimized four-book stack is currently available separately as `antique_book_stack_mobile_optimized.glb` (4,312,696 bytes; 99,110 triangles; three embedded 1024 x 1024 JPEG textures). It is not committed in this project directory yet. Runtime expects it at `res://assets/furniture/antique_book_stack.glb`, corresponding to `.github/workflows/assets/furniture/antique_book_stack.glb` in the repository. Upload the supplied file there under that exact name to activate it.
+- This book-stack asset is a visual stack of four books, not a bookshelf/case replacement. The case, boards, collision and interaction remain scene-authored because no standalone bookshelf GLB is currently present in the repository or supplied model set. Until the book-stack file is added, the book boards intentionally remain empty rather than showing procedural placeholders.
+
 - The nightstand is the small two-drawer bedside cabinet, not the room's full-size wardrobe.
 - The desk/chair GLB is a combined visual model, but the scene retains separate desk and chair collision bodies, the computer interaction Area3D, and the seated/standing transition.
 - The computer is scaled to fit inside the existing 1.70 x 0.61 m tabletop footprint. Its screen faces the player seat, and the original `computer_interaction` group remains active.
 - The computer GLB's source bounds are offset toward +Z relative to its origin. The runtime applies a `-0.065` desk-local Z alignment so the assembly is centered on the tabletop depth.
 - The dimensions above are calculated from the GLB position accessor bounds. The measured depth is approximately 0.617 m, slightly greater than the documented 0.61 m tabletop depth; verify the imported tabletop edge clearance in the rendered scene before treating the fit as visually confirmed.
-- Missing or invalid optional GLBs leave the original procedural visuals visible.
+- Missing or invalid optional furniture GLBs generally leave their procedural visuals visible. The bookshelf books are the exception: their hand-built placeholders are hidden so the wrong book model is never shown.
 - The rear door GLB is fitted to the existing 1.28 x 2.58 m frame. Its fixed casing and moving leaf are separated from the single source mesh; the original DoorBody and CollisionShape3D nodes remain, with the box extents and offset refitted to the imported leaf bounds. DoorInteraction stays in its original position.
 - The wall-clock GLB is centred on the existing WallClock node. Its three source pointers are separated from the dial mesh and attached to the original HourHandPivot, MinuteHandPivot and SecondHandPivot nodes, preserving the existing story animation and ticking logic.
 - The optimized wardrobe GLB is fitted per axis inside the existing 1.65 x 2.65 x 0.72 m visual envelope so its double doors and upper drawers fill the available wardrobe width and height without exceeding the original collider. The old procedural wardrobe meshes are hidden only after a valid model is attached; the original Wardrobe StaticBody3D, BoxShape3D collider and WardrobeInteraction Area3D/group remain unchanged. The layout smoke test verifies that the imported visual occupies at least 90% of each collider dimension.
