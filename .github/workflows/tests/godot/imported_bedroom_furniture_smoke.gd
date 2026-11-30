@@ -440,7 +440,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or lamp_light.omni_range < 4.0:
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or lamp_light.omni_range < 10.0:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
@@ -451,7 +451,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	world.call("_toggle_bedside_lamp")
 	await create_timer(0.30).timeout
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 4.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
 
