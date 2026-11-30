@@ -802,22 +802,34 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 		return
 	if wardrobe_door_tween != null and wardrobe_door_tween.is_running():
 		wardrobe_door_tween.kill()
+
+	# Never swap the optimized closed GLB for the old procedural wardrobe.
+	# That was the source of the visible shape/material change when opening.
+	# Until the imported GLB exposes separately addressable door-leaf meshes,
+	# preserve its complete appearance and keep legacy placeholder geometry hidden.
 	if wardrobe_imported_visual != null and is_instance_valid(wardrobe_imported_visual):
-		wardrobe_imported_visual.visible = not is_open
-	# Use the original separate door leaves only while open; the optimized
-	# closed GLB remains the normal visual when shut.
-	if wardrobe_imported_visual != null:
-		_set_mesh_visibility_recursive_except(wardrobe, is_open, wardrobe_imported_visual)
-	else:
-		_set_mesh_visibility_recursive_except(wardrobe, true, null)
+		wardrobe_imported_visual.visible = true
+		_set_mesh_visibility_recursive_except(wardrobe, false, wardrobe_imported_visual)
+		if wardrobe_body_runtime != null and is_instance_valid(wardrobe_body_runtime):
+			wardrobe_body_runtime.visible = false
+		if wardrobe_inside_runtime != null and is_instance_valid(wardrobe_inside_runtime):
+			wardrobe_inside_runtime.visible = false
+		if wardrobe_left_hinge_runtime != null and is_instance_valid(wardrobe_left_hinge_runtime):
+			wardrobe_left_hinge_runtime.visible = false
+		if wardrobe_right_hinge_runtime != null and is_instance_valid(wardrobe_right_hinge_runtime):
+			wardrobe_right_hinge_runtime.visible = false
+		if is_open:
+			push_warning("Wardrobe opening animation is deferred: the optimized GLB needs independently movable left/right door meshes. Keeping the imported model visually unchanged.")
+		return
+
+	# Procedural fallback remains fully animated only when no optimized GLB is installed.
+	_set_mesh_visibility_recursive_except(wardrobe, true, null)
 	if wardrobe_body_runtime != null and is_instance_valid(wardrobe_body_runtime):
-		wardrobe_body_runtime.visible = not is_open and wardrobe_imported_visual == null
+		wardrobe_body_runtime.visible = not is_open
 	if wardrobe_inside_runtime != null and is_instance_valid(wardrobe_inside_runtime):
 		wardrobe_inside_runtime.visible = is_open
 	if wardrobe_left_hinge_runtime == null or wardrobe_right_hinge_runtime == null:
 		return
-	wardrobe_left_hinge_runtime.visible = is_open
-	wardrobe_right_hinge_runtime.visible = is_open
 	var left_angle := deg_to_rad(-68.0) if is_open else 0.0
 	var right_angle := deg_to_rad(68.0) if is_open else 0.0
 	if not animate:
@@ -828,7 +840,6 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	wardrobe_door_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	wardrobe_door_tween.tween_property(wardrobe_left_hinge_runtime, "rotation:y", left_angle, 0.42)
 	wardrobe_door_tween.tween_property(wardrobe_right_hinge_runtime, "rotation:y", right_angle, 0.42)
-
 
 func _setup_window_wall_opening() -> void:
 	# The window sits in the left wall. Replace the old uninterrupted wall
