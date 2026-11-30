@@ -703,7 +703,10 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('clock_accent_light.name = "ClockAccentLight"');
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
   expect(script).toContain('readable_material.metallic = 0.0');
-  expect(script).toContain('readable_material.emission_energy_multiplier = 0.78');
+  expect(script).toContain('readable_material.emission_enabled = false');
+  expect(script).toContain('readable_material.emission_texture = null');
+  expect(script).toContain('readable_material.albedo_color * Color(1.52, 1.45, 1.34, 1.0)');
+  expect(script).not.toContain('ClockAccentLight');
   expect(script).toContain('readable_material.metallic_specular = 0.28');
   expect(script).toContain('matte_material.metallic_specular = 0.16');
   expect(script).toContain('clock_accent_light.light_energy = 0.95');
@@ -721,7 +724,7 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('clock_hour_hand, "rotation_degrees:y"');
   expect(script).toContain('clock_event_completed = true');
   expect(script).not.toContain('_call_legacy_story("startClockChapterEvent")');
-  expect(script).toContain('readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)');
+  expect(script).toContain('readable_material.emission = Color.BLACK');
   expect(script).toContain('legacy_face.visible = false');
 });
 
@@ -1132,20 +1135,23 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
   expect(script).toContain('"ambient": -12.0');
   expect(script).toContain('"lamp": -7.5');
   expect(script).toContain('"door": -5.5');
+  expect(script).toContain('"wardrobe": "res://door_wood_creak.wav"');
+  expect(script).toContain('"wardrobe": -5.5');
 });
 
 
-test('all non-footstep room interactions trigger feedback after successful actions', async () => {
+test('room interactions use their specific mechanical audio rather than a generic tap', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
+  const wardrobe = script.slice(script.indexOf('func _toggle_wardrobe_interaction()'), script.indexOf('func _is_modal_open()'));
 
-  expect(interaction).toContain('var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction")');
-  expect(interaction).toContain('_play_keyboard_tap()');
-  const clockEvent = interaction.indexOf('_start_clock_chapter_event()');
-  expect(interaction.indexOf('_play_keyboard_tap()', clockEvent)).toBeGreaterThan(clockEvent);
-  expect(interaction.lastIndexOf('_play_keyboard_tap()')).toBeGreaterThan(interaction.indexOf('elif target.is_in_group("bed_interaction")'));
+  expect(interaction).not.toContain('has_dedicated_audio');
+  expect(interaction).not.toContain('_play_keyboard_tap()');
+  expect(interaction).toContain('_keep_door_locked()');
+  expect(interaction).toContain('_play_room_sound("door")');
+  expect(interaction).not.toContain('_toggle_door()');
+  expect(wardrobe).toContain('_play_room_sound("wardrobe")');
   expect(interaction).toContain('if target.is_in_group("computer_interaction") and computer_transition_active:');
-  expect(interaction).toContain('_toggle_door()');
   expect(interaction).toContain('_toggle_bedside_lamp()');
 });
 
@@ -1195,14 +1201,16 @@ test('Godot footsteps alternate only while the player is grounded and moving', a
   expect(footsteps).toContain('footstep_timer = 0.43');
 });
 
-test('Godot door creak only plays when the door animation is toggled, not when the locked door is inspected', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+test('Godot rear door remains locked and its handle has a dedicated creak', async () =>  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
-  const doorToggle = script.slice(script.indexOf('func _toggle_door()'), script.indexOf('func _init_room_audio()'));
+  const locked = script.slice(script.indexOf('func _keep_door_locked()'), script.indexOf('func _init_room_audio()'));
 
   expect(interaction).toContain('target.is_in_group("door_interaction")');
-  expect(interaction).not.toContain('_play_room_sound("door")');
-  expect(doorToggle).toContain('_play_room_sound("door")');
+  expect(interaction).toContain('_keep_door_locked()');
+  expect(interaction).toContain('_play_room_sound("door")');
+  expect(interaction).not.toContain('_toggle_door()');
+  expect(locked).toContain('door_is_open = false');
+  expect(locked).toContain('door_hinge.rotation.y = 0.0');
 });
 
 test('Godot wardrobe toggles directly and reports state through the bottom subtitle', async () => {
@@ -1212,6 +1220,12 @@ test('Godot wardrobe toggles directly and reports state through the bottom subti
   expect(script).toContain('func _toggle_wardrobe_interaction() -> void:');
   expect(script).toContain('_toggle_wardrobe_interaction()');
   expect(script).toContain('_show_interaction_text("衣柜"');
+  expect(script).toContain('func _setup_wardrobe_door_animation() -> void:');
+  expect(script).toContain('WardrobeLeftHingeRuntime');
+  expect(script).toContain('WardrobeRightHingeRuntime');
+  expect(script).toContain('func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:');
+  expect(script).toContain('_set_wardrobe_visual_state(wardrobe_is_open)');
+  expect(script).toContain('wardrobe_inside_runtime.visible = is_open');
   expect(smoke).toContain('Wardrobe inspection did not display its bottom subtitle');
   expect(smoke).toContain('Wardrobe close feedback did not update the bottom subtitle');
   expect(script).not.toContain('_toggle_wardrobe_inspection');
@@ -1565,4 +1579,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000 }).toBe(true);
 
   expect(pageErrors).toEqual([]);
+});
+
+test('Godot window scene has no glowing moon-like white sphere', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  expect(scene).not.toContain('[node name="Moon"');
+  expect(scene).not.toContain('WindowMoonMesh');
+  expect(scene).not.toContain('WindowMoonMaterial');
 });
