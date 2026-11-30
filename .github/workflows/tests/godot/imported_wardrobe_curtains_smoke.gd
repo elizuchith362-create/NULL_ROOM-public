@@ -181,7 +181,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
 			var material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
-			if material != null and (material.metallic > 0.01 or material.roughness < 0.86 or material.specular > 0.20):
+			if material != null and (material.metallic > 0.01 or material.roughness < 0.86 or material.metallic_specular > 0.20):
 				_fail("Imported window/curtain material still has a harsh metallic/specular response")
 				return
 	print("Window/curtain smoke: old skyline hidden and imported materials checked.")
