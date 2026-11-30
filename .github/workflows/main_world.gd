@@ -15,8 +15,8 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 1.7
-const LAMP_GLOW_ON_ENERGY: float = 0.55
+const LAMP_ON_ENERGY: float = 3.2
+const LAMP_GLOW_ON_ENERGY: float = 0.75
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
 const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
