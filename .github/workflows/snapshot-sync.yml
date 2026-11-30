@@ -1,6 +1,6 @@
 name: Sync private NULL_ROOM snapshot
 
-# Refresh request: increase live WebGL test timeout and remove redundant success screenshots to stabilize gameplay regression.
+# Refresh request: brighten switchable bedside lamp, darken its off baseline, remove ceiling puck and lower wall artwork; add lighting smoke coverage.
 
 on:
   push:
