@@ -69,6 +69,7 @@ jobs:
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_bedroom_furniture_smoke.gd
 
       - name: Smoke-test optimized wardrobe and window curtains
+        timeout-minutes: 3
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_wardrobe_curtains_smoke.gd
       - name: Smoke-test bedroom furniture layout and approach clearances
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/bedroom_layout_smoke.gd
