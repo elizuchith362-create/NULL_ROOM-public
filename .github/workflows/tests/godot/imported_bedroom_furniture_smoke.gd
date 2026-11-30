@@ -290,10 +290,11 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if world.get_node_or_null("Room/CeilingLightHousing") != null or world.get_node_or_null("Room/CeilingLightDiffuser") != null:
 		_fail("Floating ceiling puck visuals must not be present")
 		return
-	var wall_picture := world.get_node_or_null("BedroomFurniture/WallPicture") as Node3D
-	var picture_moon := world.get_node_or_null("BedroomFurniture/WallPicture/PictureMoon") as MeshInstance3D
-	if wall_picture == null or wall_picture.position.y > 2.01 or picture_moon == null or picture_moon.scale.z > 0.15:
-		_fail("Wall picture moon is still protruding or the wall picture is too close to the ceiling")
+	if world.get_node_or_null("BedroomFurniture/WallPicture") != null:
+		_fail("Floating wall picture must be removed from the room")
+		return
+	if world.get_node_or_null("BedroomFurniture/DeskPlantPot") != null or world.get_node_or_null("BedroomFurniture/DeskPlantLeaves") != null:
+		_fail("Decorative cactus/plant must be removed from the room")
 		return
 
 	# Bed: imported linen/wood visuals replace the old meshes, never the player collider.
@@ -408,7 +409,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
-	if lamp_light.omni_range < 5.2 or lamp_light.omni_range > 5.6 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
+	if lamp_light.omni_range < 10.0 or lamp_light.omni_range > 11.0 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
 		_fail("Bedside lamp light must illuminate nearby furniture without an over-wide range or self-shadowing")
 		return
 	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
@@ -439,7 +440,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 4.8) or lamp_light.omni_range < 4.0:
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 8.8) or lamp_light.omni_range < 4.0:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
@@ -452,6 +453,20 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	await create_timer(0.30).timeout
 	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 4.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.5):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
+		return
+
+	# Wall clock: imported GLB materials must be dielectric/readable on mobile.
+	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
+	var clock_light := world.get_node_or_null("BedroomFurniture/WallClock/ClockAccentLight") as OmniLight3D
+	if wall_clock == null or wall_clock.mesh == null or clock_light == null:
+		_fail("Imported wall clock mesh or local readability light is missing")
+		return
+	if clock_light.light_energy < 0.75 or clock_light.omni_range < 1.8:
+		_fail("Wall clock local fill is too weak to keep the dial and frame readable")
+		return
+	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
+	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled:
+		_fail("Imported wall clock still uses near-black metallic-only material response")
 		return
 
 	# Full-length mirror: the source asset may contain only its ornate frame.
@@ -493,9 +508,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Bedroom reflection probe no longer captures the mirror's reflection layer")
 		return
 
-	# The uploaded antique-books GLB is optional until it is placed at
-	# res://assets/furniture/antique_book_stack.glb. When present it replaces
-	# only the lower-row book placeholders; shelf physics and interaction stay.
+	# When the optimized user book-stack GLB is installed, it must replace the
+	# lower procedural placeholders. The runtime warns when the Library copy
+	# has not yet been committed to the expected project asset path.
 	if ResourceLoader.exists("res://assets/furniture/antique_book_stack.glb"):
 		var book_stack := world.get_node_or_null("BedroomFurniture/Bookshelf/ImportedBookStack") as Node3D
 		var bookshelf := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
