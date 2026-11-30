@@ -557,6 +557,7 @@ func _setup_imported_full_length_mirror_visual() -> void:
 
 	# The imported pane is a standalone, front-facing surface. Its +Z normal
 	# points into the room after FullLengthMirror's existing -90 degree Y rotation.
+	_lift_imported_material_visibility(ornate_frame, 1.10, 0.025, 0.72)
 	mirror_surface.material_override = fitted_mirror_material
 	mirror_surface.layers = 2
 	mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -1349,6 +1350,7 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	# ornamentation. Only the three pointer corridors become separate meshes.
 	wall_clock.mesh = body_mesh
 	wall_clock.material_override = null
+	_lift_imported_material_visibility(wall_clock, 1.10, 0.025, 0.62)
 	hands_root.position = Vector3.ZERO
 	clock_hour_hand.position = Vector3.ZERO
 	clock_minute_hand.position = Vector3.ZERO
@@ -1364,6 +1366,7 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 		var pointer_visual := MeshInstance3D.new()
 		pointer_visual.name = pointer_names[pointer_index]
 		pointer_visual.mesh = pointer_meshes[pointer_index]
+		_lift_imported_material_visibility(pointer_visual, 1.12, 0.025, 0.62)
 		pivot_nodes[pointer_index].add_child(pointer_visual)
 
 	# The splitter rotates each pointer mesh back around its own hub, so these
