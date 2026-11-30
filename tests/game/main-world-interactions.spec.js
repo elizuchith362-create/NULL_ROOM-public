@@ -1201,7 +1201,8 @@ test('Godot footsteps alternate only while the player is grounded and moving', a
   expect(footsteps).toContain('footstep_timer = 0.43');
 });
 
-test('Godot rear door remains locked and its handle has a dedicated creak', async () =>  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+test('Godot rear door remains locked and its handle has a dedicated creak', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
   const locked = script.slice(script.indexOf('func _keep_door_locked()'), script.indexOf('func _init_room_audio()'));
 
