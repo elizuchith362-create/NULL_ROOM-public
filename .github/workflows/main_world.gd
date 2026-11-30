@@ -85,6 +85,7 @@ var current_hint_key := ""
 var prompt_label: Label
 var crosshair_label: Label
 var computer_panel: PanelContainer
+var computer_launch_button: Button
 var computer_screen_material: BaseMaterial3D
 var computer_screen_light: OmniLight3D
 var computer_screen_tween: Tween
@@ -2149,6 +2150,8 @@ func _physics_process(delta: float) -> void:
 	_update_footstep_audio(delta)
 
 func _process(delta: float) -> void:
+	if e2e_telemetry_enabled:
+		_process_e2e_commands()
 	if clock_event_completed and not clock_event_active:
 		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + delta * 6.0, 360.0)
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
@@ -2195,6 +2198,25 @@ func _process(delta: float) -> void:
 	elif target.is_in_group("bed_interaction"):
 		hint_text = "E / 查看床"
 	_set_interaction_hint(str(target.get_instance_id()), hint_text)
+func _process_e2e_commands() -> void:
+	var command := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND || ''"))
+	if command.is_empty():
+		return
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = '';")
+	match command:
+		"open-computer":
+			_sit_at_computer_chair()
+		"click-launch-button":
+			if computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled:
+				computer_launch_button.pressed.emit()
+			else:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Launch button is missing or disabled';")
+		"close-computer":
+			_close_computer_terminal()
+		_:
+			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';")
+
+
 func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var target_name := str(target.name) if target != null and is_instance_valid(target) else ""
 	var world_position := player.global_position
@@ -2241,10 +2263,13 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"wardrobe_open": wardrobe_is_open,
 		"player_seated": player_is_seated_at_computer,
 		"computer_screen_on": computer_screen_is_on,
+		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,
+		"computer_bridge_enabled": _is_web_game_bridge_enabled(),
+		"computer_launch_available": computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled,
 		"on_floor": player.is_on_floor()
 	}
 	var payload := JSON.stringify(state)
-	JavaScriptBridge.eval("window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));")
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_STATE = " + payload + "; window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));")
 
 
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
@@ -3262,7 +3287,7 @@ func _open_computer_terminal() -> void:
 	if bridge_enabled:
 		bridge_status.text = "连接状态：游戏窗口桥接已连接。"
 	elif OS.has_feature("web"):
-		bridge_status.text = "连接状态：当前网页尚未启用游戏窗口桥接。"
+		bridge_status.text = "连接状态：3D 房间尚未完成加载，请稍后重试。"
 	else:
 		bridge_status.text = "连接状态：当前运行环境不支持网页游戏窗口切换。"
 	bridge_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3276,6 +3301,7 @@ func _open_computer_terminal() -> void:
 	start_button.disabled = not bridge_enabled
 	start_button.custom_minimum_size = Vector2(0, 46)
 	game_info.add_child(start_button)
+	computer_launch_button = start_button
 	start_button.pressed.connect(_play_keyboard_tap)
 	start_button.pressed.connect(_start_legacy_game)
 
@@ -3368,7 +3394,7 @@ func _call_legacy_story(method_name: String) -> bool:
 func _is_web_game_bridge_enabled() -> bool:
 	if not OS.has_feature("web"):
 		return false
-	return bool(JavaScriptBridge.eval("!!(window.parent && window.parent.NULLROOM_GODOT_HOST && window.parent.NULLROOM_GODOT_HOST.enabled)"))
+	return bool(JavaScriptBridge.eval("!!(window.parent && window.parent.NULLROOM_GODOT_HOST && window.parent.NULLROOM_GODOT_HOST.enabled && window.parent.NULLROOM_GODOT_HOST.ready)"))
 
 func _start_legacy_game() -> void:
 	if not _is_web_game_bridge_enabled():

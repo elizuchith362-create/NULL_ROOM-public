@@ -644,8 +644,12 @@ test('Godot interaction subtitle is bottom-centred rather than left-aligned', as
   expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
   expect(layout).toContain('subtitle_panel.anchor_left = 0.5');
   expect(layout).toContain('subtitle_panel.anchor_right = 0.5');
-  expect(layout).toContain('subtitle_panel.anchor_top = 1.0');
-  expect(layout).toContain('subtitle_panel.anchor_bottom = 1.0');
+  expect(layout).toContain('subtitle_panel.anchor_top = 0.84');
+  expect(layout).toContain('subtitle_panel.anchor_bottom = subtitle_panel.anchor_top');
+  expect(layout).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
+  expect(layout).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
+  expect(layout).toContain('subtitle_center_y / viewport_size.y');
+  expect(layout).toContain('clampf(subtitle_center_y, viewport_size.y * 0.55, viewport_size.y * 0.82)');
   expect(layout).toContain('subtitle_panel.offset_left = -panel_width * 0.5');
   expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
 });
@@ -655,10 +659,11 @@ test('Godot bottom subtitle stays above mobile controls while the computer deskt
 
   expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
   expect(script).toContain('viewport_size.x - 32.0');
-  expect(script).toContain('subtitle_panel.offset_top = -354.0');
-  expect(script).toContain('subtitle_panel.offset_bottom = -228.0');
-  expect(script).toContain('subtitle_panel.offset_top = -130.0');
-  expect(script).toContain('subtitle_panel.offset_bottom = -22.0');
+  expect(script).toContain('var panel_height := 112.0 if mobile_controls_active else 108.0');
+  expect(script).toContain('var interaction_button_top := viewport_size.y - 154.0');
+  expect(script).toContain('var subtitle_center_y := interaction_button_top - 12.0 - panel_height * 0.5');
+  expect(script).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
+  expect(script).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
   expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
   expect(script).toContain('computer_panel.offset_left = 18.0');
   expect(script).toContain('computer_panel.offset_right = -18.0');
@@ -1261,6 +1266,9 @@ test('Godot computer launch synchronizes the legacy room game state before its n
   const gameOpenListener = rootHtml.slice(listenerStart, rootHtml.indexOf('});', listenerStart) + 3);
 
   expect(openLegacyGame).toContain("new CustomEvent('nullroom:godot-game-open')");
+  expect(host).toContain('enabled: true');
+  expect(host).toContain('get ready() { return worldReady && !worldError; }');
+  expect(host).toContain('if (!CONFIG.enabled || !worldReady || worldError || !worldFrame)');
   expect(openLegacyGame).not.toContain('syncLegacyGameActive(true)');
   expect(gameOpenListener).toContain('gameScreen = true');
   expect(gameOpenListener).toContain('returnFromGame = true');
@@ -1305,7 +1313,7 @@ test('Godot computer desktop has responsive interactive tabs and keeps game laun
   expect(open).toContain('tabs.set_tab_title(tabs.get_tab_count() - 1, "设置")');
   expect(open).toContain('tabs.current_tab = 1');
   expect(open).toContain('start_button.disabled = not bridge_enabled');
-  expect(open).toContain('bridge_status.text = "连接状态：当前网页尚未启用游戏窗口桥接。"');
+  expect(open).toContain('bridge_status.text = "连接状态：3D 房间尚未完成加载，请稍后重试。"');
   expect(open).toContain('_toggle_game_move_mode(move_mode_button)');
   expect(open).toContain('close_button.pressed.connect(_close_computer_terminal)');
   expect(open).not.toContain('for item_text in ["▣  桌面", "▤  游戏库", "⚙  设置"]');
@@ -1374,4 +1382,70 @@ test('Godot mobile touch input keeps joystick movement separate from camera look
   expect(smoke).toContain('Right-side look gesture did not rotate the camera');
   expect(smoke).toContain('Center reticle could not resolve the computer interaction target');
   expect(smoke).toContain('Tapping the contextual mobile button did not complete the seated transition');
+});
+
+
+
+test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
+  test.setTimeout(180000);
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+
+  await page.goto('http://127.0.0.1:4173/index.html?e2e=1');
+  const gameFrame = page.locator('#gameFrame');
+  await page.evaluate(() => {
+    document.querySelector('#gameFrame').src = 'dark_ruins_v4.html?autotest=1';
+  });
+  await expect.poll(() => gameFrame.evaluate(el => !!el.contentWindow.__NULLROOM_TEST__), {
+    timeout: 15000
+  }).toBe(true);
+
+  const worldFrame = page.locator('#godotWorldFrame');
+  await expect(worldFrame).toBeAttached();
+  await expect.poll(() => page.evaluate(() => {
+    return !!window.NULLROOM_GODOT_HOST &&
+      window.NULLROOM_GODOT_HOST.getStatus().ready;
+  }), { timeout: 120000, intervals: [500, 1000, 2000] }).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
+
+  await worldFrame.evaluate(frame => {
+    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'open-computer';
+  });
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
+  }), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.computer_panel_visible === true && state?.computer_launch_available === true &&
+      state?.computer_bridge_enabled === true;
+  }), { timeout: 15000 }).toBe(true);
+
+  await worldFrame.evaluate(frame => {
+    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'click-launch-button';
+  });
+  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(false);
+  await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display !== 'none')).toBe(true);
+
+  await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
+  await expect.poll(() => gameFrame.evaluate(el => {
+    return el.contentWindow.__NULLROOM_TEST__?.getFullState().state;
+  }), { timeout: 10000 }).toBe('play');
+
+  await page.locator('#returnRoom').click();
+  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
+  await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display === 'none')).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === true &&
+      frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
+  }), { timeout: 10000 }).toBe(true);
+
+  await worldFrame.evaluate(frame => {
+    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'close-computer';
+  });
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === false &&
+      frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
+  }), { timeout: 10000 }).toBe(true);
+
+  expect(pageErrors).toEqual([]);
 });

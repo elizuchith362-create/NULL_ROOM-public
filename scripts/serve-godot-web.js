@@ -4,7 +4,8 @@ const fs = require('node:fs');
 const http = require('node:http');
 const path = require('node:path');
 
-const ROOT = path.resolve(process.cwd(), 'build');
+const PROJECT_ROOT = path.resolve(process.cwd());
+const GODOT_EXPORT_ROOT = path.resolve(PROJECT_ROOT, 'build', 'godot');
 const HOST = '127.0.0.1';
 const PORT = 4173;
 
@@ -14,8 +15,20 @@ const CONTENT_TYPES = new Map([
   ['.wasm', 'application/wasm'],
   ['.pck', 'application/octet-stream'],
   ['.json', 'application/json; charset=utf-8'],
+  ['.css', 'text/css; charset=utf-8'],
   ['.png', 'image/png'],
-  ['.svg', 'image/svg+xml']
+  ['.jpg', 'image/jpeg'],
+  ['.jpeg', 'image/jpeg'],
+  ['.webp', 'image/webp'],
+  ['.gif', 'image/gif'],
+  ['.svg', 'image/svg+xml'],
+  ['.mp4', 'video/mp4'],
+  ['.wav', 'audio/wav'],
+  ['.ogg', 'audio/ogg'],
+  ['.ttf', 'font/ttf'],
+  ['.woff', 'font/woff'],
+  ['.woff2', 'font/woff2'],
+  ['.ico', 'image/x-icon']
 ]);
 
 function send(res, status, message) {
@@ -27,6 +40,22 @@ function send(res, status, message) {
   res.end(message);
 }
 
+function resolveRequestPath(pathname) {
+  // The parent room loads its bridge script from the repository, while
+  // generated Godot engine files must come from the fresh CI export.
+  if (pathname === '/godot/nullroom_godot_host.js') {
+    return path.resolve(PROJECT_ROOT, './godot/nullroom_godot_host.js');
+  }
+  if (pathname.startsWith('/godot/')) {
+    return path.resolve(GODOT_EXPORT_ROOT, '.' + pathname.slice('/godot'.length));
+  }
+  return path.resolve(PROJECT_ROOT, '.' + pathname);
+}
+
+function isWithin(base, candidate) {
+  return candidate === base || candidate.startsWith(base + path.sep);
+}
+
 const server = http.createServer((req, res) => {
   if (req.method !== 'GET' && req.method !== 'HEAD') {
     send(res, 405, 'Method not allowed');
@@ -35,14 +64,18 @@ const server = http.createServer((req, res) => {
 
   let pathname;
   try {
-    pathname = decodeURIComponent(new URL(req.url, `http://${HOST}:${PORT}`).pathname);
+    pathname = decodeURIComponent(new URL(req.url, 'http://' + HOST + ':' + PORT).pathname);
   } catch {
     send(res, 400, 'Invalid request path');
     return;
   }
 
-  const filePath = path.resolve(ROOT, `.${pathname}`);
-  if (filePath !== ROOT && !filePath.startsWith(ROOT + path.sep)) {
+  const filePath = resolveRequestPath(pathname);
+  const allowed =
+    (pathname === '/godot/nullroom_godot_host.js' && isWithin(PROJECT_ROOT, filePath)) ||
+    (pathname.startsWith('/godot/') && isWithin(GODOT_EXPORT_ROOT, filePath)) ||
+    (!pathname.startsWith('/godot/') && isWithin(PROJECT_ROOT, filePath));
+  if (!allowed) {
     send(res, 403, 'Forbidden');
     return;
   }
@@ -80,5 +113,5 @@ server.on('error', error => {
 });
 
 server.listen(PORT, HOST, () => {
-  console.log(`Serving build/ at http://${HOST}:${PORT}`);
+  console.log('Serving project + build/godot at http://' + HOST + ':' + PORT);
 });
