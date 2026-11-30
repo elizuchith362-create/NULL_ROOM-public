@@ -421,8 +421,8 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(smoke).toContain('Bed fabric albedo must remain distinct from dark wood');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
-  expect(scene).toContain('light_energy = 5.2');
-  expect(scene).toContain('omni_range = 7.8');
+  expect(scene).toContain('light_energy = 3.25');
+  expect(scene).toContain('omni_range = 8.2');
   expect(scene).toContain('omni_attenuation = 0.65');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
@@ -432,7 +432,7 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).not.toContain('[node name="DeskPlantLeaves"');
   expect(scene).toContain('position = Vector3(0.28, 0.42, 0.03)');
   expect(scene).toContain('emission_energy_multiplier = 0.65');
-  expect(script).toContain('const LAMP_ON_ENERGY: float = 5.2');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 3.25');
   expect(script).toContain('push_warning("Antique book stack model is not installed.');
   expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.85');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
@@ -656,13 +656,11 @@ test('Godot interaction subtitle is bottom-centred rather than left-aligned', as
   expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
   expect(layout).toContain('subtitle_panel.anchor_left = 0.5');
   expect(layout).toContain('subtitle_panel.anchor_right = 0.5');
-  expect(layout).toContain('subtitle_panel.anchor_top = 0.90');
-  expect(layout).toContain('subtitle_panel.anchor_bottom = subtitle_panel.anchor_top');
-  expect(layout).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
-  expect(layout).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
-  expect(layout).toContain('subtitle_center_y / viewport_size.y');
-  expect(layout).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
-  expect(layout).toContain('maxf(subtitle_center_y, viewport_size.y * 0.80)');
+  expect(layout).toContain('subtitle_panel.anchor_top = 1.0');
+  expect(layout).toContain('subtitle_panel.anchor_bottom = 1.0');
+  expect(layout).toContain('subtitle_panel.offset_top = -(panel_height + 30.0)');
+  expect(layout).toContain('subtitle_panel.offset_bottom = -30.0');
+  expect(layout).toContain('bottom safe band');
   expect(layout).toContain('subtitle_panel.offset_left = -panel_width * 0.5');
   expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
 });
@@ -673,11 +671,10 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
   expect(script).toContain('viewport_size.x - 32.0');
   expect(script).toContain('var panel_height := 112.0 if mobile_controls_active else 108.0');
-  expect(script).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
-  expect(script).toContain('subtitle_center_y = maxf(subtitle_center_y, viewport_size.y * 0.80)');
-  expect(script).toContain('subtitle_panel.anchor_top = 0.90');
-  expect(script).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
-  expect(script).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
+  expect(script).toContain('subtitle_panel.anchor_top = 1.0');
+  expect(script).toContain('subtitle_panel.anchor_bottom = 1.0');
+  expect(script).toContain('subtitle_panel.offset_top = -(panel_height + 30.0)');
+  expect(script).toContain('subtitle_panel.offset_bottom = -30.0');
   expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
   expect(script).toContain('computer_panel.offset_left = 18.0');
   expect(script).toContain('computer_panel.offset_right = -18.0');
@@ -1154,7 +1151,7 @@ test('all non-footstep room interactions trigger feedback after successful actio
 
 test('computer desktop tabs produce keyboard feedback without double-playing the open-library button', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const builder = script.slice(script.indexOf('func _build_computer_terminal()'), script.indexOf('func _on_computer_tab_changed('));
+  const builder = script.slice(script.indexOf('func _open_computer_terminal()'), script.indexOf('func _on_computer_tab_changed('));
   expect(builder).toContain('tabs.tab_changed.connect(_on_computer_tab_changed)');
   expect(builder).not.toContain('open_library_button.pressed.connect(_play_keyboard_tap)');
   const callback = script.slice(script.indexOf('func _on_computer_tab_changed('), script.indexOf('func _legacy_story_flag('));
@@ -1543,7 +1540,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state?.returnButtonVisible === true &&
       state?.hostAudioMuted === true;
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
-  await expect.poll(() => gameFrame.evaluate(el => el.style.display === 'block')).toBe(true);
+  await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display !== 'none')).toBe(true);
 
   await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
   await expect.poll(() => gameFrame.evaluate(el => {
