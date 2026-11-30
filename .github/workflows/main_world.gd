@@ -1536,8 +1536,8 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.42
-	clock_accent_light.omni_range = 1.75
+	clock_accent_light.light_energy = 0.82
+	clock_accent_light.omni_range = 1.85
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
