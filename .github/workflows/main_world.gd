@@ -2164,6 +2164,13 @@ func _fit_furniture_interaction_bounds() -> void:
 		["BedroomFurniture/RearDoor"],
 		Vector3(0.06, 0.06, 0.08), 3.2
 	)
+	var door_area := get_node_or_null("BedroomFurniture/RearDoor/DoorInteraction") as Area3D
+	var door_parent := get_node_or_null("BedroomFurniture/RearDoor") as Node3D
+	var door_opening := get_node_or_null("Room/DoorHeader") as Node3D
+	if door_area != null and door_parent != null and door_opening != null:
+		# The door opening is the authoritative alignment reference. Convert its
+		# world position into the scaled door root local space after fitting bounds.
+		door_area.position.x = door_parent.to_local(door_opening.global_position).x
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/Desk/ComputerInteraction",
 		["BedroomFurniture/Desk/ImportedVintageComputerSet"],
