@@ -15,8 +15,8 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 1.05
-const LAMP_GLOW_ON_ENERGY: float = 0.8
+const LAMP_ON_ENERGY: float = 3.8
+const LAMP_GLOW_ON_ENERGY: float = 1.35
 const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
@@ -1518,7 +1518,7 @@ func _setup_imported_bedside_lamp_visual() -> void:
 	furniture.add_child(lamp_model)
 	var lamp_light := get_node_or_null("BedsideLampLight") as OmniLight3D
 	if lamp_light != null:
-		lamp_light.position = Vector3(-1.33, 0.96, -0.25)
+		lamp_light.position = Vector3(-1.33, 1.06, -0.25)
 
 func _compute_visible_mesh_bounds_in_space(visual_roots: Array[Node3D], target_space: Node3D) -> AABB:
 	if target_space == null:

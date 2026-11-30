@@ -303,6 +303,27 @@ test('Godot imported bedside lamp replaces decorative geometry and keeps its ori
   expect(scene).toContain('shape = SubResource("LampUseShape")');
 });
 
+test('Godot bedside lighting has a clear on/off contrast and no floating ceiling or wall-picture objects', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_bedroom_furniture_smoke.gd'), 'utf8');
+
+  expect(scene).toContain('ambient_light_energy = 0.26');
+  expect(scene).toContain('light_energy = 0.06');
+  expect(scene).toContain('omni_range = 7.2');
+  expect(scene).toContain('light_energy = 3.8');
+  expect(scene).toContain('omni_range = 5.6');
+  expect(scene).toContain('shadow_enabled = false');
+  expect(scene).not.toContain('CeilingLightHousing');
+  expect(scene).not.toContain('CeilingLightDiffuser');
+  expect(scene).toContain('position = Vector3(0.35, 2.0, -3.59)');
+  expect(scene).toContain('scale = Vector3(1, 1, 0.12)');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 3.8');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 1.35');
+  expect(smoke).toContain('Floating ceiling puck visuals must not be present');
+  expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
+});
+
 test('Godot imported desk-chair set replaces visuals while preserving desk/chair physics and seated interaction', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -561,7 +582,7 @@ test('Godot bedside table footprint clears the bed collision and remains inside 
   expect(scene).toContain('[node name="BedsideTable" type="MeshInstance3D" parent="BedroomFurniture"]\nposition = Vector3(-1.55, 0.42, -0.3125)');
   expect(scene).toContain('scale = Vector3(0.323, 0.85, 0.612)');
   expect(scene).toContain('[sub_resource type="BoxShape3D" id="NightstandUseShape"]\nsize = Vector3(1.05, 0.65, 1.2)');
-  expect(scene).toContain('[node name="BedsideLampLight" type="OmniLight3D" parent="."]\nposition = Vector3(-1.33, 1.35, -0.25)');
+  expect(scene).toContain('[node name="BedsideLampLight" type="OmniLight3D" parent="."]\nposition = Vector3(-1.33, 1.06, -0.25)');
   expect(scene).toContain('[node name="BedsideBook" type="MeshInstance3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-1.26, 0.52, -0.3125)');
 });
 

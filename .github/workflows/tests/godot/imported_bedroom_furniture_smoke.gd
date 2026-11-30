@@ -258,6 +258,26 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
+	var room_environment := world.get_node_or_null("WorldEnvironment") as WorldEnvironment
+	if room_environment == null or room_environment.environment == null:
+		_fail("Room environment is missing for lighting validation")
+		return
+	if absf(room_environment.environment.ambient_light_energy - 0.26) > 0.001:
+		_fail("Room ambient fill no longer matches the dim baseline")
+		return
+	var ceiling_fill := world.get_node_or_null("Room/CeilingAmbientLight") as OmniLight3D
+	if ceiling_fill == null or absf(ceiling_fill.light_energy - 0.06) > 0.001 or ceiling_fill.omni_range < 7.0:
+		_fail("Hidden ceiling fill must remain faint enough for the bedside lamp to create a visible on/off contrast")
+		return
+	if world.get_node_or_null("Room/CeilingLightHousing") != null or world.get_node_or_null("Room/CeilingLightDiffuser") != null:
+		_fail("Floating ceiling puck visuals must not be present")
+		return
+	var wall_picture := world.get_node_or_null("BedroomFurniture/WallPicture") as Node3D
+	var picture_moon := world.get_node_or_null("BedroomFurniture/WallPicture/PictureMoon") as MeshInstance3D
+	if wall_picture == null or wall_picture.position.y > 2.01 or picture_moon == null or picture_moon.scale.z > 0.15:
+		_fail("Wall picture moon is still protruding or the wall picture is too close to the ceiling")
+		return
+
 	# Bed: imported linen/wood visuals replace the old meshes, never the player collider.
 	var bed := world.get_node_or_null("BedroomFurniture/Bed") as StaticBody3D
 	var bed_model := world.get_node_or_null("BedroomFurniture/Bed/OptimizedBedModel") as Node3D
@@ -370,6 +390,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
+	if lamp_light.omni_range < 5.5 or lamp_light.position.y < 1.03 or lamp_light.shadow_enabled:
+		_fail("Bedside lamp light must sit clear of its shade, reach farther into the room, and avoid self-shadowing")
+		return
 	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
 		_fail("Imported bedside lamp geometry/UV/material validation failed")
 		return
@@ -377,7 +400,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if imported_lamp_material == null or not imported_lamp_material.emission_enabled:
 		_fail("Imported bedside lamp PBR material is missing its switchable emission")
 		return
-	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.8):
+	if not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.35):
 		_fail("Imported bedside lamp did not start with its warm emission enabled")
 		return
 	for legacy_name in ["LampBase", "LampStem", "LampShade"]:
@@ -388,7 +411,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.05):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 3.8) or lamp_light.omni_range < 5.5:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
@@ -399,7 +422,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	world.call("_toggle_bedside_lamp")
 	await create_timer(0.30).timeout
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 1.05) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.8):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 3.8) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 1.35):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
 
