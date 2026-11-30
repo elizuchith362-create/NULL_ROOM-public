@@ -3,7 +3,6 @@ extends Node3D
 signal computer_requested
 
 @export var interaction_distance: float = 3.8
-@export var door_open_angle: float = -92.0
 @export var walk_speed: float = 3.2
 @export var mouse_sensitivity: float = 0.0025
 @export var touch_sensitivity: float = 0.004
@@ -11,7 +10,6 @@ signal computer_requested
 @onready var player: CharacterBody3D = $Player
 @onready var view_camera: Camera3D = $Player/Head/Camera3D
 @onready var head: Node3D = $Player/Head
-@onready var door_hinge: Node3D = $BedroomFurniture/RearDoor/Hinge
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
@@ -65,6 +63,9 @@ var clock_second_base_degrees: float = 0.0
 var door_is_open := false
 var bedside_lamp_is_on := true
 var wardrobe_is_open := false
+var wardrobe_left_door_pivot: Node3D
+var wardrobe_right_door_pivot: Node3D
+var wardrobe_door_tween: Tween
 var clock_checked_count := 0
 var clock_event_active := false
 var clock_event_page := 0
@@ -131,7 +132,7 @@ const ROOM_AUDIO_FILES := {
 	"footstep_01": "res://footstep_wood_01.wav",
 	"footstep_02": "res://footstep_wood_02.wav",
 	"lamp": "res://lamp_switch_soft.wav",
-	"door": "res://door_wood_creak.wav",
+	"wardrobe": "res://door_wood_creak.wav",
 	"keyboard_01": "res://keyboard_tap_01.wav",
 	"keyboard_02": "res://keyboard_tap_02.wav",
 	"keyboard_03": "res://keyboard_tap_03.wav"
@@ -711,9 +712,134 @@ func _setup_imported_wardrobe_visual() -> void:
 		push_warning("Optimized wardrobe has no valid mesh bounds; keeping the procedural wardrobe.")
 		return
 
-	# Only visual meshes are hidden. The wardrobe StaticBody3D, solid collider,
-	# WardrobeInteraction Area3D and ray-pick group remain unchanged.
+	# Partition the single-mesh GLB so only the two front door leaves move.
+	# The imported carcass and the original collision/interaction nodes remain fixed.
+	if not _setup_animated_wardrobe_parts(fitted_wardrobe):
+		push_warning("Optimized wardrobe door separation failed; imported wardrobe remains closed.")
+		return
+
+	# Only the obsolete procedural meshes are hidden; the original StaticBody3D,
+	# solid collider and WardrobeInteraction Area3D remain unchanged.
 	_set_mesh_visibility_recursive_except(wardrobe, false, fitted_wardrobe)
+
+
+func _setup_animated_wardrobe_parts(fitted_wardrobe: Node3D) -> bool:
+	var source_instance := _find_imported_array_mesh(fitted_wardrobe)
+	if source_instance == null:
+		return false
+	var source_mesh := source_instance.mesh as ArrayMesh
+	if source_mesh == null or source_mesh.get_surface_count() == 0:
+		return false
+	var mesh_parent := source_instance.get_parent() as Node3D
+	if mesh_parent == null:
+		return false
+
+	var body_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_body")
+	var left_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_left_door")
+	var right_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_right_door")
+	if body_mesh.get_surface_count() == 0 or left_door_mesh.get_surface_count() == 0 or right_door_mesh.get_surface_count() == 0:
+		push_warning("Wardrobe GLB partition is incomplete. body=%d left=%d right=%d" % [
+			body_mesh.get_surface_count(),
+			left_door_mesh.get_surface_count(),
+			right_door_mesh.get_surface_count()
+		])
+		return false
+
+	var source_transform := source_instance.transform
+	var static_shell := MeshInstance3D.new()
+	static_shell.name = "WardrobeStaticShell"
+	static_shell.mesh = body_mesh
+	static_shell.transform = source_transform
+	mesh_parent.add_child(static_shell)
+	_copy_imported_surface_materials(source_instance, static_shell)
+
+	var left_bounds := left_door_mesh.get_aabb()
+	var right_bounds := right_door_mesh.get_aabb()
+	var left_hinge := Vector3(
+		left_bounds.position.x,
+		(left_bounds.position.y + left_bounds.end.y) * 0.5,
+		(left_bounds.position.z + left_bounds.end.z) * 0.5
+	)
+	var right_hinge := Vector3(
+		right_bounds.end.x,
+		(right_bounds.position.y + right_bounds.end.y) * 0.5,
+		(right_bounds.position.z + right_bounds.end.z) * 0.5
+	)
+
+	wardrobe_left_door_pivot = _create_wardrobe_door_pivot(
+		mesh_parent, source_instance, left_door_mesh, left_hinge,
+		"WardrobeLeftDoorPivot", "WardrobeLeftDoorPanel"
+	)
+	wardrobe_right_door_pivot = _create_wardrobe_door_pivot(
+		mesh_parent, source_instance, right_door_mesh, right_hinge,
+		"WardrobeRightDoorPivot", "WardrobeRightDoorPanel"
+	)
+	source_instance.name = "WardrobeMergedSourceHidden"
+	source_instance.visible = false
+
+	print("Wardrobe door partition passed: shell=%d left=%d right=%d triangles" % [
+		_mesh_triangle_count(body_mesh),
+		_mesh_triangle_count(left_door_mesh),
+		_mesh_triangle_count(right_door_mesh)
+	])
+	return wardrobe_left_door_pivot != null and wardrobe_right_door_pivot != null
+
+
+func _create_wardrobe_door_pivot(
+	mesh_parent: Node3D,
+	source_instance: MeshInstance3D,
+	door_mesh: ArrayMesh,
+	hinge_point: Vector3,
+	pivot_name: String,
+	panel_name: String
+) -> Node3D:
+	var pivot := Node3D.new()
+	pivot.name = pivot_name
+	pivot.transform = source_instance.transform * Transform3D(Basis.IDENTITY, hinge_point)
+	mesh_parent.add_child(pivot)
+
+	var panel := MeshInstance3D.new()
+	panel.name = panel_name
+	panel.mesh = door_mesh
+	panel.position = -hinge_point
+	pivot.add_child(panel)
+	_copy_imported_surface_materials(source_instance, panel)
+	return pivot
+
+
+func _copy_imported_surface_materials(source_instance: MeshInstance3D, target_instance: MeshInstance3D) -> void:
+	if source_instance.mesh == null or target_instance.mesh == null:
+		return
+	var surface_count := mini(source_instance.mesh.get_surface_count(), target_instance.mesh.get_surface_count())
+	for surface_index in range(surface_count):
+		var active_material := source_instance.get_active_material(surface_index)
+		if active_material != null:
+			target_instance.set_surface_override_material(surface_index, active_material)
+
+
+func _mesh_triangle_count(mesh: ArrayMesh) -> int:
+	var triangle_count := 0
+	for surface_index in range(mesh.get_surface_count()):
+		triangle_count += mesh.surface_get_array_len(surface_index) / 3
+	return triangle_count
+
+
+func _animate_wardrobe_doors(is_open: bool, animate: bool = true) -> void:
+	if not is_instance_valid(wardrobe_left_door_pivot) or not is_instance_valid(wardrobe_right_door_pivot):
+		return
+	if wardrobe_door_tween != null and is_instance_valid(wardrobe_door_tween) and wardrobe_door_tween.is_running():
+		wardrobe_door_tween.kill()
+	var left_target := deg_to_rad(-78.0 if is_open else 0.0)
+	var right_target := deg_to_rad(78.0 if is_open else 0.0)
+	if not animate:
+		wardrobe_left_door_pivot.rotation.y = left_target
+		wardrobe_right_door_pivot.rotation.y = right_target
+		return
+	wardrobe_door_tween = create_tween()
+	wardrobe_door_tween.set_trans(Tween.TRANS_SINE)
+	wardrobe_door_tween.set_ease(Tween.EASE_IN_OUT)
+	wardrobe_door_tween.parallel().tween_property(wardrobe_left_door_pivot, "rotation:y", left_target, 0.58)
+	wardrobe_door_tween.parallel().tween_property(wardrobe_right_door_pivot, "rotation:y", right_target, 0.58)
 
 
 func _setup_imported_curtains_visual() -> void:
@@ -1214,6 +1340,11 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 	var output_mesh := ArrayMesh.new()
 	var hand_rest_angle := _clock_hand_rest_angle(partition) if partition.begins_with("clock_") and partition != "clock_body" else 0.0
 	var inverse_hand_basis := Basis(Vector3.UP, deg_to_rad(-hand_rest_angle))
+	var wardrobe_bounds := source_mesh.get_aabb()
+	var wardrobe_door_y_min := wardrobe_bounds.position.y + wardrobe_bounds.size.y * 0.035
+	var wardrobe_door_y_max := wardrobe_bounds.position.y + wardrobe_bounds.size.y * 0.75
+	var wardrobe_front_z_min := wardrobe_bounds.position.z + wardrobe_bounds.size.z * 0.62
+	var wardrobe_center_x := wardrobe_bounds.position.x + wardrobe_bounds.size.x * 0.5
 	for surface_index in range(source_mesh.get_surface_count()):
 		if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 			continue
@@ -1245,6 +1376,20 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 			if model_kind == "door":
 				var is_leaf := absf(triangle_center.x) < 0.195 and triangle_center.y > 0.06 and triangle_center.y < 1.03
 				selected = is_leaf if partition == "door_leaf" else not is_leaf
+			elif model_kind == "wardrobe":
+				# The optimized cabinet is a single merged GLB. Its paired door
+				# leaves occupy the front slab below the top drawer section.
+				var in_door_front_slab := (
+					triangle_center.y >= wardrobe_door_y_min and
+					triangle_center.y <= wardrobe_door_y_max and
+					triangle_center.z >= wardrobe_front_z_min
+				)
+				if partition == "wardrobe_left_door":
+					selected = in_door_front_slab and triangle_center.x < wardrobe_center_x
+				elif partition == "wardrobe_right_door":
+					selected = in_door_front_slab and triangle_center.x >= wardrobe_center_x
+				else:
+					selected = not in_door_front_slab
 			elif model_kind == "clock":
 				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
 				# Preserve the winding of very small bevel triangles too. A fixed
@@ -1292,6 +1437,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 					source_vertex.y * REAR_DOOR_MODEL_SCALE.y + REAR_DOOR_FRAME_CENTER_Y,
 					source_vertex.z * REAR_DOOR_MODEL_SCALE.z
 				)
+			elif model_kind == "wardrobe":
+				transformed_vertex = source_vertex
 			else:
 				transformed_vertex = Vector3(
 					source_vertex.x,
@@ -1317,6 +1464,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 							source_normal.y / REAR_DOOR_MODEL_SCALE.y,
 							source_normal.z / REAR_DOOR_MODEL_SCALE.z
 						).normalized()
+					elif model_kind == "wardrobe":
+						transformed_normal = source_normal
 					else:
 						transformed_normal = Vector3(
 							source_normal.x,
@@ -1343,6 +1492,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 							source_tangent.y * REAR_DOOR_MODEL_SCALE.y,
 							source_tangent.z * REAR_DOOR_MODEL_SCALE.z
 						).normalized()
+					elif model_kind == "wardrobe":
+						transformed_tangent = source_tangent
 					else:
 						transformed_tangent = Vector3(source_tangent.x, source_tangent.z * WALL_CLOCK_DEPTH_SCALE, -source_tangent.y).normalized()
 						if partition != "clock_body":
@@ -1455,14 +1606,14 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 		var readable_material := source_material.duplicate() as BaseMaterial3D
 		if readable_material == null:
 			continue
-		# Fully metallic source surfaces render almost black on the mobile renderer.
-		# Keep all source textures, but use dielectric response and a warm readable lift.
+		# Brighten the source texture with its base-color multiplier. The clock
+		# remains a normally lit PBR object and must not produce light by itself.
 		readable_material.metallic = 0.0
-		readable_material.roughness = maxf(readable_material.roughness, 0.78)
-		readable_material.metallic_specular = 0.28
-		readable_material.emission_enabled = true
-		readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)
-		readable_material.emission_energy_multiplier = 0.78
+		readable_material.roughness = maxf(readable_material.roughness, 0.82)
+		readable_material.metallic_specular = 0.22
+		readable_material.albedo_color = readable_material.albedo_color * Color(1.18, 1.15, 1.08, 1.0)
+		readable_material.emission_enabled = false
+		readable_material.emission_energy_multiplier = 0.0
 		mesh.surface_set_material(surface_index, readable_material)
 
 
@@ -1530,17 +1681,6 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
 	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
 
-	# This clock came from a textured GLB; a gentle local fill makes its dial readable
-	# without restoring the bright ceiling-wide light that used to flatten the room.
-	var clock_accent_light := OmniLight3D.new()
-	clock_accent_light.name = "ClockAccentLight"
-	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
-	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.82
-	clock_accent_light.omni_range = 1.85
-	clock_accent_light.shadow_enabled = false
-	wall_clock.add_child(clock_accent_light)
-
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null:
 		legacy_face.visible = false
@@ -1581,16 +1721,6 @@ func _setup_wall_clock_visual() -> void:
 		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
 		if legacy_hand != null:
 			legacy_hand.visible = false
-
-	# Restrained warm fill keeps the ivory dial legible without brightening the wall.
-	var clock_accent_light := OmniLight3D.new()
-	clock_accent_light.name = "ClockAccentLight"
-	clock_accent_light.position = Vector3(0.0, 0.20, 0.0)
-	clock_accent_light.light_color = Color(1.0, 0.80, 0.62, 1.0)
-	clock_accent_light.light_energy = 0.95
-	clock_accent_light.omni_range = 2.05
-	clock_accent_light.shadow_enabled = false
-	wall_clock.add_child(clock_accent_light)
 
 	var casing_material := StandardMaterial3D.new()
 	casing_material.albedo_color = Color(0.025, 0.032, 0.040, 1.0)
@@ -2028,6 +2158,7 @@ func _ready() -> void:
 		))
 		JavaScriptBridge.eval("window.__NULLROOM_E2E_ENABLED = " + ("true" if e2e_telemetry_enabled else "false") + ";", true)
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
+	_animate_wardrobe_doors(wardrobe_is_open, false)
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
@@ -2049,7 +2180,8 @@ func _exit_tree() -> void:
 		subtitle_tween,
 		interaction_hint_tween,
 		computer_screen_tween,
-		computer_screen_light_tween
+		computer_screen_light_tween,
+		wardrobe_door_tween
 	]:
 		var active_tween := tween_value as Tween
 		if active_tween != null and is_instance_valid(active_tween):
@@ -2059,6 +2191,7 @@ func _exit_tree() -> void:
 	interaction_hint_tween = null
 	computer_screen_tween = null
 	computer_screen_light_tween = null
+	wardrobe_door_tween = null
 
 
 func _register_interaction_groups() -> void:
@@ -2462,9 +2595,10 @@ func _interact() -> void:
 	var target := _get_look_target()
 	if target == null or _is_modal_open() or clock_event_active:
 		return
+	if target.is_in_group("computer_interaction") and computer_transition_active:
+		return
 	if target.is_in_group("door_interaction"):
-		_toggle_door()
-		_show_interaction_text("房门", "门轴发出一声沉闷的吱呀声。门外仍是一条陌生的走廊。")
+		_show_interaction_text("房门", "门被锁住了。门把手纹丝不动，看来现在还无法离开这个房间。")
 	elif target.is_in_group("lamp_interaction"):
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
@@ -2495,6 +2629,9 @@ func _interact() -> void:
 		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
 	elif target.is_in_group("bed_interaction"):
 		_show_interaction_text("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
+	# Room-object inspection is silent. Keyboard taps are reserved for actual
+	# computer-terminal controls and tab changes.
+
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
 	var direction := -view_camera.global_transform.basis.z
@@ -2664,25 +2801,16 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	return blocker_distance >= target_distance - 0.10
 
 
-func _toggle_door() -> void:
-	door_is_open = not door_is_open
-	_play_room_sound("door")
-	var target_angle := deg_to_rad(door_open_angle if door_is_open else 0.0)
-	var tween := create_tween()
-	tween.set_trans(Tween.TRANS_SINE)
-	tween.set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(door_hinge, "rotation:y", target_angle, 0.65)
-
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -16.0,
+		"ambient": -12.0,
 		"footstep_01": -10.0,
 		"footstep_02": -10.0,
-		"lamp": -11.0,
-		"door": -9.0,
-		"keyboard_01": -12.0,
-		"keyboard_02": -12.0,
-		"keyboard_03": -12.0
+		"lamp": -7.5,
+		"wardrobe": -7.5,
+		"keyboard_01": -8.0,
+		"keyboard_02": -8.0,
+		"keyboard_03": -8.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -2700,6 +2828,8 @@ func _init_room_audio() -> void:
 		player_audio.stream = stream
 		player_audio.volume_db = volume_by_name.get(audio_name, -18.0)
 		player_audio.bus = "Master"
+		player_audio.process_mode = Node.PROCESS_MODE_ALWAYS
+		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
 	if room_audio_players.has("ambient"):
@@ -2728,6 +2858,10 @@ func _play_room_sound(audio_name: String) -> void:
 	if audio_player.stream == null:
 		push_warning("Room sound has no loaded stream: " + audio_name)
 		return
+	if not is_inside_tree():
+		push_warning("Room sound requested while the world is outside the SceneTree: " + audio_name)
+		return
+	audio_player.stream_paused = false
 	if audio_name != "ambient":
 		audio_player.stop()
 	audio_player.play()
@@ -2943,6 +3077,8 @@ func _toggle_wardrobe_interaction() -> void:
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
 	wardrobe_is_open = not wardrobe_is_open
 	_set_legacy_wardrobe_state(wardrobe_is_open)
+	_animate_wardrobe_doors(wardrobe_is_open)
+	_play_room_sound("wardrobe")
 	_show_wardrobe_panel()
 
 func _is_modal_open() -> bool:
@@ -3174,6 +3310,7 @@ func _open_computer_terminal() -> void:
 	tabs.name = "ComputerDesktopTabs"
 	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	tabs.tab_changed.connect(_on_computer_tab_changed)
 	tabs.add_theme_font_size_override("font_size", 12 if compact_layout else 14)
 	desktop.add_child(tabs)
 
@@ -3237,7 +3374,6 @@ func _open_computer_terminal() -> void:
 	open_library_button.text = "打开游戏库"
 	open_library_button.custom_minimum_size = Vector2(0, 42)
 	recent_content.add_child(open_library_button)
-	open_library_button.pressed.connect(_play_keyboard_tap)
 	open_library_button.pressed.connect(func() -> void:
 		tabs.current_tab = 1
 	)
@@ -3381,6 +3517,10 @@ func _open_computer_terminal() -> void:
 
 	tabs.current_tab = 0
 	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+func _on_computer_tab_changed(_tab_index: int) -> void:
+	_play_keyboard_tap()
+
+
 func _legacy_story_flag(flag_name: String) -> bool:
 	if not OS.has_feature("web"):
 		return false

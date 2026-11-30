@@ -128,12 +128,37 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original wardrobe interaction collision shape is missing")
 		return
 
-	# Exercise the existing inspection toggle to ensure the model replacement did
-	# not break the current wardrobe interaction flow.
+	# The merged source GLB must be split into a static shell plus two separate door leaves.
+	var source_mesh_node := wardrobe_model.find_child("WardrobeMergedSourceHidden", true, false) as MeshInstance3D
+	var left_pivot := wardrobe_model.find_child("WardrobeLeftDoorPivot", true, false) as Node3D
+	var right_pivot := wardrobe_model.find_child("WardrobeRightDoorPivot", true, false) as Node3D
+	var static_shell := wardrobe_model.find_child("WardrobeStaticShell", true, false) as MeshInstance3D
+	var left_panel := wardrobe_model.find_child("WardrobeLeftDoorPanel", true, false) as MeshInstance3D
+	var right_panel := wardrobe_model.find_child("WardrobeRightDoorPanel", true, false) as MeshInstance3D
+	if source_mesh_node == null or source_mesh_node.visible:
+		_fail("Original merged wardrobe GLB must be hidden after splitting")
+		return
+	if left_pivot == null or right_pivot == null or static_shell == null or left_panel == null or right_panel == null:
+		_fail("Wardrobe must expose a static carcass and two independent door pivots")
+		return
+	if left_panel.mesh == null or right_panel.mesh == null:
+		_fail("Wardrobe door partitions are missing their mesh resources")
+		return
+	if left_panel.mesh.get_faces().size() < 3000 or right_panel.mesh.get_faces().size() < 3000:
+		_fail("Wardrobe door partitions are empty or too small to represent both front leaves")
+		return
+	var shell_transform_before := static_shell.transform
 	world.set("wardrobe_is_open", false)
 	world.call("_toggle_wardrobe_interaction")
+	await create_timer(0.68).timeout
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
+		return
+	if rad_to_deg(left_pivot.rotation.y) > -65.0 or rad_to_deg(right_pivot.rotation.y) < 65.0:
+		_fail("Both wardrobe doors must swing outward on separate hinges")
+		return
+	if not static_shell.transform.is_equal_approx(shell_transform_before):
+		_fail("Wardrobe carcass moved together with its animated door leaves")
 		return
 	var subtitle_panel := world.get("subtitle_panel") as PanelContainer
 	var subtitle_body := world.get("subtitle_body") as Label
@@ -141,8 +166,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Wardrobe inspection did not display its bottom subtitle")
 		return
 	world.call("_toggle_wardrobe_interaction")
+	await create_timer(0.68).timeout
 	if bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not return to its closed state")
+		return
+	if absf(left_pivot.rotation.y) > 0.01 or absf(right_pivot.rotation.y) > 0.01:
+		_fail("Both wardrobe doors must close back onto the carcass")
 		return
 	if not subtitle_body.text.contains("柜门"):
 		_fail("Wardrobe close feedback did not update the bottom subtitle")
@@ -160,10 +189,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original distant night view is missing")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
-	if moon == null or moon.position.x < 0.15 or moon.position.x > 0.45 or moon.position.y < 0.35:
-		_fail("Window moon must remain inside the upper window pane and clear of the right curtain")
+	if moon != null:
+		_fail("The moon-like white sphere must be removed from the distant night view")
 		return
-	print("Window/curtain smoke: wardrobe checks completed; moon is inside the window pane.")
+	print("Window/curtain smoke: wardrobe checks completed; moon sphere removed and night scenery retained.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return

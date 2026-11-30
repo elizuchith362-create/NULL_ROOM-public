@@ -372,11 +372,6 @@ emission_enabled = true
 emission = Color(0.62, 0.29, 0.10, 1)
 emission_energy_multiplier = 0.38
 roughness = 0.9
-[sub_resource type="SphereMesh" id="WindowMoonMesh"]
-radius = 0.13
-height = 0.26
-radial_segments = 16
-rings = 8
 [sub_resource type="BoxMesh" id="DuvetStitchMesh"]
 size = Vector3(2.08, 0.012, 0.018)
 [sub_resource type="StandardMaterial3D" id="WindowViewMaterial"]
@@ -388,12 +383,6 @@ roughness = 1.0
 [sub_resource type="StandardMaterial3D" id="WindowBuildingMaterial"]
 albedo_color = Color(0.055, 0.085, 0.12, 1)
 roughness = 1.0
-[sub_resource type="StandardMaterial3D" id="WindowMoonMaterial"]
-albedo_color = Color(0.68, 0.66, 0.52, 1)
-emission_enabled = true
-emission = Color(0.42, 0.38, 0.24, 1)
-emission_energy_multiplier = 0.6
-roughness = 0.9
 [sub_resource type="StandardMaterial3D" id="DuvetStitchMaterial"]
 albedo_color = Color(0.52, 0.47, 0.39, 1)
 roughness = 1.0
@@ -1516,11 +1505,6 @@ position = Vector3(0.55, -0.47, 0.03)
 mesh = SubResource("WindowBuildingMesh")
 material_override = SubResource("WindowBuildingMaterial")
 scale = Vector3(1.2, 1.35, 1)
-[node name="Moon" type="MeshInstance3D" parent="BedroomFurniture/Window/DistantNightView"]
-position = Vector3(0.28, 0.42, 0.03)
-mesh = SubResource("WindowMoonMesh")
-material_override = SubResource("WindowMoonMaterial")
-
 [node name="DuvetStitchFront" type="MeshInstance3D" parent="BedroomFurniture/Bed"]
 position = Vector3(0, 1.047, 1.30)
 mesh = SubResource("DuvetStitchMesh")

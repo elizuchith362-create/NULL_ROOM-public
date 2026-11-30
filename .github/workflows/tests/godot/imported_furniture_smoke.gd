@@ -218,17 +218,13 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy door visual remains visible: " + legacy_path)
 			return
 
-	# Exercise the real door tween and verify it still rotates around the old hinge.
-	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	var open_angle := rad_to_deg(hinge.rotation.y)
-	if not bool(world.get("door_is_open")) or absf(open_angle - float(world.get("door_open_angle"))) > 1.5:
-		_fail("Imported door leaf did not follow the original open-door tween")
+	# The rear door remains locked. Its leaf, hinge, collision and interaction stay
+	# in place, but no open/close action is exposed by the world script.
+	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.001:
+		_fail("Rear door must remain closed and must not expose an open-door state")
 		return
-	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	if absf(hinge.rotation.y) > 0.02:
-		_fail("Imported door leaf did not return to its closed position")
+	if world.has_method("_toggle_door"):
+		_fail("Locked rear door must not retain an open/close toggle")
 		return
 
 	# The clock keeps its original textured case/dial and only separates the three
@@ -275,8 +271,8 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_material == null or clock_material.albedo_texture == null or clock_material.normal_texture == null:
 		_fail("Clock body did not retain its embedded base-color and normal textures")
 		return
-	if clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled or clock_material.emission_energy_multiplier < 0.75:
-		_fail("Imported clock dial material is still too dark for mobile readability")
+	if clock_material.metallic > 0.01 or clock_material.roughness < 0.80 or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001 or clock_material.albedo_color.r < 1.10:
+		_fail("Imported clock must be brightened through albedo, without self-emission")
 		return
 	if wall_clock.material_override != null:
 		_fail("Legacy DarkWood material override is hiding the imported clock's own PBR surface")
@@ -304,9 +300,8 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_top_y > 2.55:
 		_fail("Imported clock protrudes into the ceiling: top Y=%.3f m" % clock_top_y)
 		return
-	var clock_accent := wall_clock.get_node_or_null("ClockAccentLight") as OmniLight3D
-	if clock_accent == null or clock_accent.light_energy < 0.75 or clock_accent.omni_range < 1.8:
-		_fail("Clock face accent light is missing or too weak to reveal the imported clock materials")
+	if wall_clock.get_node_or_null("ClockAccentLight") != null:
+		_fail("Clock brightness must come from its material, not an added local light")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
