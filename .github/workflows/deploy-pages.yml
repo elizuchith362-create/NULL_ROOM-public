@@ -70,6 +70,9 @@ jobs:
       - name: Smoke-test CRT and computer interactions
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/crt_screen_smoke.gd
 
+      - name: Smoke-test imported bedroom lighting, lamp switching and picture clearance
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_bedroom_furniture_smoke.gd
+
       - name: Install Godot Web export templates
         run: |
           set -euo pipefail
