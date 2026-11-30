@@ -129,7 +129,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 
 	# Inspect the merged GLB geometry before splitting its moving front panels.
-	var wardrobe_mesh_node := wardrobe_model.find_child("*", "MeshInstance3D", true, false) as MeshInstance3D
+	var wardrobe_mesh_node: MeshInstance3D = null
+	var wardrobe_mesh_candidates := wardrobe_model.find_children("*", "MeshInstance3D", true, false)
+	if not wardrobe_mesh_candidates.is_empty():
+		wardrobe_mesh_node = wardrobe_mesh_candidates[0] as MeshInstance3D
 	if wardrobe_mesh_node != null and wardrobe_mesh_node.mesh is ArrayMesh:
 		var source_mesh := wardrobe_mesh_node.mesh as ArrayMesh
 		var source_arrays: Array = source_mesh.surface_get_arrays(0)
