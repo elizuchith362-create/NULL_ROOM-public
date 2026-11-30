@@ -409,7 +409,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
-	if lamp_light.omni_range < 10.0 or lamp_light.omni_range > 11.0 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
+	if lamp_light.omni_range < 10.0 or lamp_light.omni_range > 11.0 or lamp_light.omni_attenuation > 0.70 or lamp_light.omni_attenuation < 0.60 or lamp_light.position.y < 0.99 or lamp_light.shadow_enabled:
 		_fail("Bedside lamp light must illuminate nearby furniture without an over-wide range or self-shadowing")
 		return
 	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
