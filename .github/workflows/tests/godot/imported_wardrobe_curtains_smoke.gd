@@ -132,8 +132,21 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# not break the current wardrobe interaction flow.
 	world.set("wardrobe_is_open", false)
 	world.call("_toggle_wardrobe_interaction")
+	await create_timer(0.50).timeout
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
+		return
+	var left_hinge := wardrobe.get_node_or_null("WardrobeLeftHingeRuntime") as Node3D
+	var right_hinge := wardrobe.get_node_or_null("WardrobeRightHingeRuntime") as Node3D
+	var wardrobe_inside := wardrobe.get_node_or_null("WardrobeInteriorRuntime") as Node3D
+	if left_hinge == null or right_hinge == null or wardrobe_inside == null:
+		_fail("Wardrobe did not create real door hinges and an interior")
+		return
+	if not left_hinge.visible or not right_hinge.visible or not wardrobe_inside.visible or wardrobe_model.visible:
+		_fail("Wardrobe open state did not reveal hinged leaves/interior and hide the closed GLB")
+		return
+	if absf(rad_to_deg(left_hinge.rotation.y) + 68.0) > 2.0 or absf(rad_to_deg(right_hinge.rotation.y) - 68.0) > 2.0:
+		_fail("Wardrobe doors did not swing outward to their open angles")
 		return
 	var subtitle_panel := world.get("subtitle_panel") as PanelContainer
 	var subtitle_body := world.get("subtitle_body") as Label
@@ -141,8 +154,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Wardrobe inspection did not display its bottom subtitle")
 		return
 	world.call("_toggle_wardrobe_interaction")
+	await create_timer(0.50).timeout
 	if bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not return to its closed state")
+		return
+	if not wardrobe_model.visible or left_hinge.visible or right_hinge.visible or wardrobe_inside.visible:
+		_fail("Wardrobe closed state did not restore the optimized GLB and hide the open interior")
 		return
 	if not subtitle_body.text.contains("柜门"):
 		_fail("Wardrobe close feedback did not update the bottom subtitle")
@@ -159,11 +176,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if night_view == null:
 		_fail("Original distant night view is missing")
 		return
-	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
-	if moon == null or moon.position.x < 0.15 or moon.position.x > 0.45 or moon.position.y < 0.35:
-		_fail("Window moon must remain inside the upper window pane and clear of the right curtain")
+	var moon := night_view.find_child("Moon", true, false)
+	if moon != null:
+		_fail("The glowing white moon-like sphere must be removed from the window scenery")
 		return
-	print("Window/curtain smoke: wardrobe checks completed; moon is inside the window pane.")
+	print("Window/curtain smoke: wardrobe hinges and interior passed; moon-like sphere is absent.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return
