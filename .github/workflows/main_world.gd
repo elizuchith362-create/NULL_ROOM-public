@@ -774,7 +774,7 @@ func _setup_wardrobe_door_animation() -> void:
 		wardrobe_inside_runtime.name = "WardrobeInteriorRuntime"
 		wardrobe.add_child(wardrobe_inside_runtime)
 		var dark_wood := StandardMaterial3D.new()
-		dark_wood.albedo_color = Color(0.075, 0.052, 0.038, 1.0)
+		dark_wood.albedo_color = Color(0.19, 0.125, 0.078, 1.0)
 		dark_wood.roughness = 0.95
 		var back_mesh := BoxMesh.new()
 		back_mesh.size = Vector3(1.42, 2.28, 0.035)
@@ -828,6 +828,60 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	wardrobe_door_tween.set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	wardrobe_door_tween.tween_property(wardrobe_left_hinge_runtime, "rotation:y", left_angle, 0.42)
 	wardrobe_door_tween.tween_property(wardrobe_right_hinge_runtime, "rotation:y", right_angle, 0.42)
+
+
+func _setup_window_wall_opening() -> void:
+	# The window sits in the left wall. Replace the old uninterrupted wall
+	# with four matching wall sections so the aperture follows the scaled frame.
+	var wall := get_node_or_null("Room/LeftWall") as StaticBody3D
+	if wall == null:
+		push_warning("Left wall is missing; cannot create the window aperture.")
+		return
+	var wall_mesh := wall.get_node_or_null("Mesh") as MeshInstance3D
+	var wall_collision := wall.get_node_or_null("Collision") as CollisionShape3D
+	if wall_mesh == null or wall_collision == null:
+		push_warning("Left wall mesh/collision is missing; cannot create the window aperture.")
+		return
+	wall_mesh.visible = false
+	wall_collision.disabled = true
+
+	var wall_material := wall_mesh.material_override
+	# The original wall spans 10 m along Z and 2.6 m vertically. The
+	# existing window root scale (0.85) makes its target aperture 2.227 x 1.590 m.
+	var aperture_width := 2.62 * 0.85
+	var aperture_height := 1.87 * 0.85
+	var centre_z := -1.0
+	var centre_y := 1.7
+	var wall_x := -5.875
+	var wall_depth := 0.428571
+	var z_min := centre_z - aperture_width * 0.5
+	var z_max := centre_z + aperture_width * 0.5
+	var y_min := centre_y - aperture_height * 0.5
+	var y_max := centre_y + aperture_height * 0.5
+	var pieces: Array[Dictionary] = [
+		{"name": "WindowWallLeft", "size": Vector3(wall_depth, 2.6, z_min + 5.0), "position": Vector3(wall_x, 1.3, (-5.0 + z_min) * 0.5)},
+		{"name": "WindowWallRight", "size": Vector3(wall_depth, 2.6, 5.0 - z_max), "position": Vector3(wall_x, 1.3, (z_max + 5.0) * 0.5)},
+		{"name": "WindowWallBelow", "size": Vector3(wall_depth, y_min, aperture_width), "position": Vector3(wall_x, y_min * 0.5, centre_z)},
+		{"name": "WindowWallAbove", "size":": "Vector3(wall_depth, 2.6 - y_max, aperture_width), "position": Vector3(wall_x, y_max + (2.6 - y_max) * 0.5, centre_z)}
+	]
+	for piece in pieces:
+		var body := StaticBody3D.new()
+		body.name = str(piece.name)
+		body.position = piece.position
+		var mesh := BoxMesh.new()
+		mesh.size = piece.size
+		var visual := MeshInstance3D.new()
+		visual.name = "Mesh"
+		visual.mesh = mesh
+		visual.material_override = wall_material
+		body.add_child(visual)
+		var shape := BoxShape3D.new()
+		shape.size = piece.size
+		var collision := CollisionShape3D.new()
+		collision.name = "Collision"
+		collision.shape = shape
+		body.add_child(collision)
+		get_node("Room").add_child(body)
 
 
 func _setup_imported_curtains_visual() -> void:
@@ -2146,6 +2200,7 @@ func _ready() -> void:
 	_setup_wall_clock_visual()
 	_setup_imported_wardrobe_visual()
 	_setup_wardrobe_door_animation()
+	_setup_window_wall_opening()
 	_setup_imported_curtains_visual()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
