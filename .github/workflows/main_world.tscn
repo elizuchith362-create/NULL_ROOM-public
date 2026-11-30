@@ -782,7 +782,7 @@ material_override = SubResource("BedFabric")
 
 [node name="RearDoor" type="Node3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(2.46875, 1.25, -4.75)
+position = Vector3(2.983, 1.25, -4.75)
 groups = ["door_interaction"]
 [node name="Frame" type="MeshInstance3D" parent="BedroomFurniture/RearDoor"]
 position = Vector3(0.525, 0, 0)
