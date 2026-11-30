@@ -160,3 +160,5 @@ jobs:
 # Bedroom presentation pass: tune lamp contrast, mute hidden title audio, restore clock dial, and bottom-anchor subtitles.
 
 # Clock source stays textured: improve its own emission and local fill while leaving procedural placeholder face hidden.
+
+# Lighting thresholds now assert readable dark-room materials without forcing overexposed albedo.
