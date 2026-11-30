@@ -176,3 +176,5 @@ jobs:
 # Follow-up 2: ensure lamp re-enable assertion matches the revised 3.25 energy target.
 
 # Audio follow-up: reconnect the unused door creak path and smoke-test every non-footstep sound player.
+
+# Follow-up: align interaction subtitle smoke expectations with the fixed bottom safe-area anchor.
