@@ -162,3 +162,5 @@ jobs:
 # Clock source stays textured: improve its own emission and local fill while leaving procedural placeholder face hidden.
 
 # Lighting thresholds now assert readable dark-room materials without forcing overexposed albedo.
+
+# Subtitle regression now verifies the bottom safe area instead of the obsolete lower-middle band.
