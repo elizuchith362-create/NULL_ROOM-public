@@ -168,3 +168,5 @@ jobs:
 # Real-device feedback pass: reduce lamp glare, pin HUD subtitles low, and suspend legacy title audio.
 
 # Browser checks now assert the bottom subtitle band and parent-owned iframe visibility state.
+
+# Imported-clock accent fill now meets the mobile readability threshold without raising room-wide light.
