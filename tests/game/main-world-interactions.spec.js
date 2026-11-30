@@ -1129,24 +1129,23 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
   expect(script).toContain('player_audio.stream_paused = false');
   expect(script).toContain('audio_player.stream_paused = false');
-  expect(script).toContain('"ambient": -12.0');
-  expect(script).toContain('"lamp": -7.5');
-  expect(script).toContain('"door": -5.5');
+  expect(script).toContain('"ambient": -16.0');
+  expect(script).toContain('"lamp": -11.0');
+  expect(script).toContain('"wardrobe": -10.0');
+  expect(script).toContain('"keyboard_01": -12.0');
 });
 
 
-test('all non-footstep room interactions trigger feedback after successful actions', async () => {
+test('room-object inspection stays quiet; keyboard feedback is reserved for computer controls', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
 
-  expect(interaction).toContain('var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction")');
-  expect(interaction).toContain('_play_keyboard_tap()');
-  const clockEvent = interaction.indexOf('_start_clock_chapter_event()');
-  expect(interaction.indexOf('_play_keyboard_tap()', clockEvent)).toBeGreaterThan(clockEvent);
-  expect(interaction.lastIndexOf('_play_keyboard_tap()')).toBeGreaterThan(interaction.indexOf('elif target.is_in_group("bed_interaction")'));
-  expect(interaction).toContain('if target.is_in_group("computer_interaction") and computer_transition_active:');
-  expect(interaction).toContain('_toggle_door()');
+  expect(interaction).not.toContain('_play_keyboard_tap()');
+  expect(interaction).not.toContain('_toggle_door()');
+  expect(interaction).toContain('门被锁住了');
+  expect(interaction).toContain('_toggle_wardrobe_interaction()');
   expect(interaction).toContain('_toggle_bedside_lamp()');
+  expect(interaction).toContain('if target.is_in_group("computer_interaction") and computer_transition_active:');
 });
 
 test('computer desktop tabs produce keyboard feedback without double-playing the open-library button', async () => {
@@ -1195,26 +1194,38 @@ test('Godot footsteps alternate only while the player is grounded and moving', a
   expect(footsteps).toContain('footstep_timer = 0.43');
 });
 
-test('Godot door creak only plays when the door animation is toggled, not when the locked door is inspected', async () => {
+test('Godot rear door stays locked; the wooden creak belongs to wardrobe movement', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
-  const doorToggle = script.slice(script.indexOf('func _toggle_door()'), script.indexOf('func _init_room_audio()'));
+  const wardrobeToggle = script.slice(script.indexOf('func _toggle_wardrobe_interaction()'), script.indexOf('func _is_modal_open()'));
 
   expect(interaction).toContain('target.is_in_group("door_interaction")');
-  expect(interaction).not.toContain('_play_room_sound("door")');
-  expect(doorToggle).toContain('_play_room_sound("door")');
+  expect(interaction).toContain('门被锁住了');
+  expect(interaction).not.toContain('_toggle_door()');
+  expect(script).not.toContain('func _toggle_door() -> void:');
+  expect(wardrobeToggle).toContain('_play_room_sound("wardrobe")');
+  expect(script).toContain('"wardrobe": "res://door_wood_creak.wav"');
 });
 
-test('Godot wardrobe toggles directly and reports state through the bottom subtitle', async () => {
+test('Godot wardrobe toggles with a dedicated creak and reports state through the bottom subtitle', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
 
   expect(script).toContain('func _toggle_wardrobe_interaction() -> void:');
   expect(script).toContain('_toggle_wardrobe_interaction()');
+  expect(script).toContain('_play_room_sound("wardrobe")');
   expect(script).toContain('_show_interaction_text("衣柜"');
   expect(smoke).toContain('Wardrobe inspection did not display its bottom subtitle');
   expect(smoke).toContain('Wardrobe close feedback did not update the bottom subtitle');
   expect(script).not.toContain('_toggle_wardrobe_inspection');
+});
+
+test('Godot clock brightness comes from non-emissive material rather than a glow light', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const tune = script.slice(script.indexOf('func _tune_imported_clock_mesh_materials('), script.indexOf('func _setup_imported_wall_clock_visual('));
+  expect(tune).toContain('readable_material.albedo_color = readable_material.albedo_color * Color(1.18, 1.15, 1.08, 1.0)');
+  expect(tune).toContain('readable_material.emission_enabled = false');
+  expect(script).not.toContain('ClockAccentLight');
 });
 
 test('Godot clock anomaly uses timed bottom subtitles, stops ambience, and restores it after the event', async () => {
