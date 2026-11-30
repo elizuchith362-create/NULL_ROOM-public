@@ -129,19 +129,22 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 
 	# The merged source GLB must be split into a static shell plus two separate door leaves.
-	var source_mesh_node := wardrobe_model.find_child("*", "MeshInstance3D", true, false) as MeshInstance3D
-	var left_pivot := wardrobe_model.find_child("WardrobeLeftDoorPivot", "Node3D", true, false) as Node3D
-	var right_pivot := wardrobe_model.find_child("WardrobeRightDoorPivot", "Node3D", true, false) as Node3D
-	var static_shell := wardrobe_model.find_child("WardrobeStaticShell", "MeshInstance3D", true, false) as MeshInstance3D
-	var left_panel := wardrobe_model.find_child("WardrobeLeftDoorPanel", "MeshInstance3D", true, false) as MeshInstance3D
-	var right_panel := wardrobe_model.find_child("WardrobeRightDoorPanel", "MeshInstance3D", true, false) as MeshInstance3D
+	var source_mesh_node := wardrobe_model.find_child("WardrobeMergedSourceHidden", true, false) as MeshInstance3D
+	var left_pivot := wardrobe_model.find_child("WardrobeLeftDoorPivot", true, false) as Node3D
+	var right_pivot := wardrobe_model.find_child("WardrobeRightDoorPivot", true, false) as Node3D
+	var static_shell := wardrobe_model.find_child("WardrobeStaticShell", true, false) as MeshInstance3D
+	var left_panel := wardrobe_model.find_child("WardrobeLeftDoorPanel", true, false) as MeshInstance3D
+	var right_panel := wardrobe_model.find_child("WardrobeRightDoorPanel", true, false) as MeshInstance3D
 	if source_mesh_node == null or source_mesh_node.visible:
 		_fail("Original merged wardrobe GLB must be hidden after splitting")
 		return
 	if left_pivot == null or right_pivot == null or static_shell == null or left_panel == null or right_panel == null:
 		_fail("Wardrobe must expose a static carcass and two independent door pivots")
 		return
-	if left_panel.mesh == null or right_panel.mesh == null or (left_panel.mesh as ArrayMesh).get_faces().size() < 3000 or (right_panel.mesh as ArrayMesh).get_faces().size() < 3000:
+	if left_panel.mesh == null or right_panel.mesh == null:
+		_fail("Wardrobe door partitions are missing their mesh resources")
+		return
+	if left_panel.mesh.get_faces().size() < 3000 or right_panel.mesh.get_faces().size() < 3000:
 		_fail("Wardrobe door partitions are empty or too small to represent both front leaves")
 		return
 	var shell_transform_before := static_shell.transform

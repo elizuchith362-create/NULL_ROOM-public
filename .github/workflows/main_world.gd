@@ -774,6 +774,7 @@ func _setup_animated_wardrobe_parts(fitted_wardrobe: Node3D) -> bool:
 		mesh_parent, source_instance, right_door_mesh, right_hinge,
 		"WardrobeRightDoorPivot", "WardrobeRightDoorPanel"
 	)
+	source_instance.name = "WardrobeMergedSourceHidden"
 	source_instance.visible = false
 
 	print("Wardrobe door partition passed: shell=%d left=%d right=%d triangles" % [
