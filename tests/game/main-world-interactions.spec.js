@@ -960,6 +960,18 @@ test('Godot door creak only plays when the door animation is toggled, not when t
   expect(doorToggle).toContain('_play_room_sound("door")');
 });
 
+test('Godot wardrobe toggles directly and reports state through the bottom subtitle', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
+
+  expect(script).toContain('func _toggle_wardrobe_interaction() -> void:');
+  expect(script).toContain('_toggle_wardrobe_interaction()');
+  expect(script).toContain('_show_interaction_text("衣柜"');
+  expect(smoke).toContain('Wardrobe inspection did not display its bottom subtitle');
+  expect(smoke).toContain('Wardrobe close feedback did not update the bottom subtitle');
+  expect(script).not.toContain('_toggle_wardrobe_inspection');
+});
+
 test('Godot clock anomaly uses timed bottom subtitles, stops ambience, and restores it after the event', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const sequence = script.slice(script.indexOf('func _play_clock_mechanism_sequence()'));

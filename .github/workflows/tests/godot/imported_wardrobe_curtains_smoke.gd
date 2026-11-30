@@ -131,13 +131,21 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# Exercise the existing inspection toggle to ensure the model replacement did
 	# not break the current wardrobe interaction flow.
 	world.set("wardrobe_is_open", false)
-	world.call("_toggle_wardrobe_inspection")
+	world.call("_toggle_wardrobe_interaction")
 	if not bool(world.get("wardrobe_is_open")):
-		_fail("Wardrobe interaction did not enter its open/inspected state")
+		_fail("Wardrobe interaction did not enter its open state")
 		return
-	world.call("_toggle_wardrobe_inspection")
+	var subtitle_panel := world.get("subtitle_panel") as PanelContainer
+	var subtitle_body := world.get("subtitle_body") as Label
+	if subtitle_panel == null or not subtitle_panel.visible or subtitle_body == null or not subtitle_body.text.contains("柜门打开了"):
+		_fail("Wardrobe inspection did not display its bottom subtitle")
+		return
+	world.call("_toggle_wardrobe_interaction")
 	if bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not return to its closed state")
+		return
+	if not subtitle_body.text.contains("柜门"):
+		_fail("Wardrobe close feedback did not update the bottom subtitle")
 		return
 
 	# The imported GLB contains a complete wooden window and its two curtains.

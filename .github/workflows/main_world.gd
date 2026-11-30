@@ -2126,10 +2126,7 @@ func _interact() -> void:
 			_sit_at_computer_chair()
 	elif target.is_in_group("wardrobe_interaction"):
 		if not (_legacy_story_flag("dark_ruins_level2_complete") and not _legacy_story_flag("wardrobe_ch2_event_seen") and _call_legacy_story("startWardrobeChapterEvent")):
-			wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
-			wardrobe_is_open = not wardrobe_is_open
-			_set_legacy_wardrobe_state(wardrobe_is_open)
-			_show_wardrobe_panel()
+			_toggle_wardrobe_interaction()
 	elif target.is_in_group("mirror_interaction"):
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
 			_show_interaction_text("镜子", "镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。")
@@ -2578,6 +2575,12 @@ func _show_wardrobe_panel() -> void:
 		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")
 	else:
 		_show_interaction_text("衣柜", "你把柜门合上了。木头表面留着几道新鲜的划痕，像是有人从里面用指甲抓出来的。")
+func _toggle_wardrobe_interaction() -> void:
+	wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
+	wardrobe_is_open = not wardrobe_is_open
+	_set_legacy_wardrobe_state(wardrobe_is_open)
+	_show_wardrobe_panel()
+
 func _is_modal_open() -> bool:
 	# Only the dedicated computer desktop is modal. Object descriptions no longer block play.
 	return computer_panel != null and computer_panel.visible
