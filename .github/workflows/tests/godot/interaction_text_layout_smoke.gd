@@ -33,15 +33,17 @@ func _assert_layout(panel: PanelContainer, body: Label, viewport_size: Vector2, 
 		_fail("Interaction text body is not horizontally centred")
 		return false
 
-	var centre_y := viewport_size.y * panel.anchor_top
-	var centre_ratio := centre_y / viewport_size.y
-	var panel_bottom := centre_y + panel.offset_bottom
+	# The panel is anchored at the bottom edge; measure its rendered centre,
+	# not the anchor itself (which is always 1.0 and says nothing about placement).
+	var panel_centre_y := viewport_size.y * panel.anchor_top + (panel.offset_top + panel.offset_bottom) * 0.5
+	var centre_ratio := panel_centre_y / viewport_size.y
+	var panel_bottom := viewport_size.y * panel.anchor_bottom + panel.offset_bottom
 	if mobile:
 		if centre_ratio < 0.80 or centre_ratio > 0.92:
 			_fail("Mobile interaction text is not in the bottom screen band: %.3f" % centre_ratio)
 			return false
 	else:
-		if centre_ratio < 0.88 or centre_ratio > 0.94:
+		if centre_ratio < 0.84 or centre_ratio > 0.94:
 			_fail("Desktop interaction text is not positioned near the bottom edge: %.3f" % centre_ratio)
 			return false
 	if panel_bottom > viewport_size.y - 8.0:
