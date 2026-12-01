@@ -1207,12 +1207,17 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(input).toContain('_unlock_room_audio_from_gesture(event)');
   expect(audioInit).toContain('if OS.has_feature("web"):');
   expect(audioInit).toContain('room_audio_unlocked = false');
-  expect(audioInit).toContain('if room_audio_players.has("ambient"):');
+  expect(audioInit).toContain('AudioServer.set_bus_mute(master_bus_index, false)');
+  expect(audioInit).toContain('"ambient": -10.0');
   expect(unlock).toContain('event is InputEventScreenTouch');
   expect(unlock).toContain('event is InputEventMouseButton');
   expect(unlock).toContain('event is InputEventKey');
   expect(unlock).toContain('key_event.pressed and not key_event.echo');
   expect(unlock).toContain('_start_room_ambience()');
+  const loopStart = script.slice(script.indexOf('func _start_room_ambience()'), script.indexOf('func _play_keyboard_tap()'));
+  expect(loopStart).toContain('for loop_name in ["ambient", "clock"]');
+  expect(loopStart).toContain('loop_player.play()');
+  expect(script).toContain('"master_bus_peak_left_db": master_bus_peak_left_db');
 });
 
 test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
@@ -1240,8 +1245,10 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   expect(script).toContain('"BedroomFurniture/WindowInteraction"');
   expect(script).toContain('Vector3.ZERO, 3.1');
   expect(script).not.toContain('fitted_window_area_shape');
-  expect(smoke).toContain('measured_opening_width - 2.501');
-  expect(smoke).toContain('measured_opening_height - 1.95');
+  expect(smoke).toContain('measured_opening_width - 2.066');
+  expect(smoke).toContain('measured_opening_height - 1.81');
+  expect(smoke).toContain('wall_inner_face_x + aperture_depth_world * 0.5 - 0.008');
+  expect(smoke).toContain('Window glass is hidden inside the wall');
   expect(smoke).toContain('window_area_box.size.z * absf(window_area_scale.z) - measured_opening_width');
 });
 
