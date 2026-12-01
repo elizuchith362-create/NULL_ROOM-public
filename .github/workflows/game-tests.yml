@@ -9,6 +9,15 @@ on:
     branches:
       - main
   workflow_dispatch:
+    inputs:
+      test_level:
+        description: "Quick checks for small changes, or full 3D/Web regression"
+        type: choice
+        required: true
+        default: quick
+        options:
+          - quick
+          - full
 
 permissions:
   contents: read
@@ -28,6 +37,7 @@ jobs:
         uses: actions/setup-node@v4
         with:
           node-version: 22
+          cache: npm
 
       - name: Install build dependencies
         run: |
@@ -39,19 +49,39 @@ jobs:
       - name: Prepare Python font tooling
         run: python3 -m pip --version || (sudo apt-get update && sudo apt-get install -y python3-pip)
 
+      - name: Cache Python font tooling
+        uses: actions/cache@v4
+        with:
+          path: build/font-tools
+          key: fonttools-${{ runner.os }}-4.63.0
+
       - name: Build embedded CJK UI font subset
         run: |
-          python3 -m pip install --target build/font-tools --disable-pip-version-check fonttools==4.63.0
+          if [ ! -d build/font-tools/fontTools ]; then
+            python3 -m pip install --target build/font-tools --disable-pip-version-check fonttools==4.63.0
+          fi
           PYTHONPATH=build/font-tools python3 scripts/build_cjk_font.py
+
+      - name: Cache Godot 4.7.2 runtime and Web export templates
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cache/null-room/godot-4.7.2
+            ~/.local/share/godot/export_templates/4.7.2.stable
+          key: godot-${{ runner.os }}-4.7.2-stable-web-templates-v1
 
       - name: Install Godot 4.7.2 headless runtime
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 5 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot-editor.zip
-          mkdir -p /tmp/godot-editor
-          unzip -q /tmp/godot-editor.zip -d /tmp/godot-editor
-          sudo install -m 0755 /tmp/godot-editor/Godot_v4.7.2-stable_linux.x86_64 /usr/local/bin/godot
-          godot --version
+          mkdir -p "$HOME/.cache/null-room/godot-4.7.2"
+          if [ ! -x "$HOME/.cache/null-room/godot-4.7.2/godot" ]; then
+            curl -fL --retry 3 --retry-delay 5 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip" -o /tmp/godot-editor.zip
+            unzip -oq /tmp/godot-editor.zip -d "$HOME/.cache/null-room/godot-4.7.2"
+            mv "$HOME/.cache/null-room/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64" "$HOME/.cache/null-room/godot-4.7.2/godot"
+            chmod +x "$HOME/.cache/null-room/godot-4.7.2/godot"
+          fi
+          echo "$HOME/.cache/null-room/godot-4.7.2" >> "$GITHUB_PATH"
+          "$HOME/.cache/null-room/godot-4.7.2/godot" --version
 
       - name: Import Godot project resources
         run: godot --headless --path .github/workflows --editor --import
@@ -88,11 +118,14 @@ jobs:
       - name: Install Godot Web export templates
         run: |
           set -euo pipefail
-          curl -fL --retry 3 --retry-delay 5 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/godot-templates.tpz
-          mkdir -p /tmp/godot-templates "$HOME/.local/share/godot/export_templates/4.7.2.stable"
-          unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
-          test -d /tmp/godot-templates/templates
-          cp -a /tmp/godot-templates/templates/. "$HOME/.local/share/godot/export_templates/4.7.2.stable/"
+          TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.7.2.stable"
+          if [ ! -f "$TEMPLATE_DIR/web_release.zip" ] && [ ! -f "$TEMPLATE_DIR/web_nothreads_release.zip" ]; then
+            curl -fL --retry 3 --retry-delay 5 "https://github.com/godotengine/godot/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz" -o /tmp/godot-templates.tpz
+            mkdir -p /tmp/godot-templates "$TEMPLATE_DIR"
+            unzip -q /tmp/godot-templates.tpz -d /tmp/godot-templates
+            test -d /tmp/godot-templates/templates
+            cp -a /tmp/godot-templates/templates/. "$TEMPLATE_DIR/"
+          fi
 
       - name: Export Godot Web build
         run: |
@@ -122,7 +155,7 @@ jobs:
             playwright-${{ runner.os }}-
 
       - name: Install Playwright Chromium
-        run: npx playwright install --with-deps chromium
+        run: npx playwright install chromium
 
       - name: Run game tests
         run: npm test
