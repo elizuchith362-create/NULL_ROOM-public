@@ -1664,10 +1664,10 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await page.locator('#returnRoom').click();
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
   await expect(gameFrame).toBeHidden({ timeout: 10000 });
-  await expect.poll(() => worldFrame.evaluate(frame => {
+  await expect.poll(() => worldFrame.evaluate((frame, previousHeartbeat) => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    return state?.timestamp_msec > heartbeatBeforeReturn;
-  }), { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot telemetry did not resume after returning from DARK RUINS' }).toBe(true);
+    return state?.timestamp_msec > previousHeartbeat;
+  }, heartbeatBeforeReturn), { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot telemetry did not resume after returning from DARK RUINS' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === true &&
       frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
