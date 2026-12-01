@@ -217,11 +217,6 @@ jobs:
         with:
           path: build/godot
 
-      - name: Publish NULL_ROOM browser build
-        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
-        id: deployment
-        uses: actions/deploy-pages@v4
-
       - name: Upload test and export reports
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.test_level == 'full')
         uses: actions/upload-artifact@v4
@@ -233,3 +228,18 @@ jobs:
             build/godot-export.log
           if-no-files-found: ignore
           retention-days: 14
+
+  deploy-pages:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    needs: game-tests
+    runs-on: ubuntu-24.04
+    permissions:
+      pages: write
+      id-token: write
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish NULL_ROOM browser build
+        id: deployment
+        uses: actions/deploy-pages@v4
