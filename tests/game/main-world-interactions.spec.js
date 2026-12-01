@@ -768,6 +768,9 @@ test('Godot window assembly is fitted to the measured wall opening rather than a
   expect(windowSetup).toContain('var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()');
   expect(windowSetup).toContain('var aperture_size_local := Vector3(');
   expect(windowSetup).toContain('window_root.global_position = opening_center_world');
+  expect(windowSetup).toContain('var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D');
+  expect(windowSetup).toContain('window_root.scale.x = opening_width');
+  expect(windowSetup).toContain('window_root.scale.y = opening_height');
   expect(windowSetup).toContain('window_area.global_position = opening_center_world');
   expect(windowSetup).not.toContain('Vector3(2.62, 1.87, 0.18)');
 });
