@@ -123,7 +123,7 @@ def validate_export() -> None:
             check=False,
         )
         assert decoded.returncode == 0, (
-            f"Original room MP3 failed full decode: {source}\\n{decoded.stderr}"
+            f"Original room MP3 failed full decode: {source}\n{decoded.stderr}"
         )
 
     pck_size = len(pck)
