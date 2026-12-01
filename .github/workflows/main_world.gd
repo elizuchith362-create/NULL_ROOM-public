@@ -982,13 +982,13 @@ func _setup_imported_curtains_visual() -> void:
 		imported_curtains.free()
 		push_warning("Window assembly parent is missing; keeping the original window assembly.")
 		return
-	# Keep the legacy glass/night backdrop, imported frame and ray target on
-	# the same world-space opening. Their old local transforms were authored
-	# beneath a different parent scale and therefore drifted apart.
-	window_root.global_position = opening_center_world
-	# Resize the preserved glass and night-sky backdrop to the same measured
-	# aperture too. Their original 2.62 x 1.87 frame was authored under a
-	# different parent scale and was slightly larger than the actual wall hole.
+	# The room shell is scaled to 0.68 on X, while furniture is scaled to
+	# 0.8. The wall's centre is therefore not the visible window plane. Put the
+	# glass at the inner wall face and move the frame/curtains into the room;
+	# centring the whole assembly inside the wall buries the frame in plaster.
+	var wall_thickness_world := rear_shape.size.x * absf(rear_world_scale.x)
+	var wall_inner_face_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
+	# Resize the preserved glass and night-sky backdrop to the measured opening.
 	var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
 	var window_root_parent := window_root.get_parent() as Node3D
 	if legacy_window_frame != null and legacy_window_frame.mesh != null and window_root_parent != null:
@@ -997,16 +997,26 @@ func _setup_imported_curtains_visual() -> void:
 		if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
 			window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
 			window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
-	# Fit the imported frame to the complete measured opening. The wall header
-	# is positioned so its lower edge meets the ceiling underside; this avoids
-	# shrinking the model and leaving a visible gap along the top of the window.
+	var glass_offset_world := 0.055 * absf(window_root.global_transform.basis.get_scale().z)
+	var glass_center_world := opening_center_world
+	glass_center_world.x = wall_inner_face_x - glass_offset_world
+	window_root.global_position = glass_center_world
+
+	# Fit the imported frame to the opening, but position its depth envelope on
+	# the room side of the wall instead of burying it at the wall centre.
 	var fitted_window_height := opening_height
+	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	var fitted_window_center := opening_center_world
+	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
-	window_area.global_position = fitted_window_center
+
+	# The ray target begins at the room-side wall face and extends inward.
+	var area_depth_world := 0.36 * absf(window_area.global_transform.basis.get_scale().z)
+	var window_area_center := opening_center_world
+	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5
+	window_area.global_position = window_area_center
 	window_area.global_rotation = window_root.global_rotation
-	var aperture_depth_world := minf(0.18, maxf(0.10, rear_shape.size.x * absf(rear_world_scale.x) * 0.42))
 	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
 	var aperture_size_local := Vector3(
 		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
