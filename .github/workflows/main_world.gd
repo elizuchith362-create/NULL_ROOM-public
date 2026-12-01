@@ -2584,8 +2584,28 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var clock_position := clock_target.global_position if clock_target != null else Vector3.ZERO
 	var bed_target := get_node_or_null("BedroomFurniture/BedInteraction") as Node3D
 	var bed_position := bed_target.global_position if bed_target != null else Vector3.ZERO
+	var master_bus_index := AudioServer.get_bus_index("Master")
+	var master_bus_peak_left_db := -120.0
+	var master_bus_muted := true
+	if master_bus_index >= 0:
+		master_bus_peak_left_db = AudioServer.get_bus_peak_volume_left_db(master_bus_index, 0)
+		master_bus_muted = AudioServer.is_bus_mute(master_bus_index)
+	var ambient_audio_player := room_audio_players.get("ambient") as AudioStreamPlayer
+	var clock_audio_player := room_audio_players.get("clock") as AudioStreamPlayer
+	var audio_context_state := "native"
+	if OS.has_feature("web"):
+		audio_context_state = str(JavaScriptBridge.eval(
+			"window.__NULLROOM_GODOT_AUDIO_CONTEXT ? window.__NULLROOM_GODOT_AUDIO_CONTEXT.state : 'missing'",
+			true
+		))
 	var state := {
 		"ready": true,
+		"room_audio_unlocked": room_audio_unlocked,
+		"ambient_playing": ambient_audio_player != null and is_instance_valid(ambient_audio_player) and ambient_audio_player.playing,
+		"clock_playing": clock_audio_player != null and is_instance_valid(clock_audio_player) and clock_audio_player.playing,
+		"master_bus_muted": master_bus_muted,
+		"master_bus_peak_left_db": master_bus_peak_left_db,
+		"audio_context_state": audio_context_state,
 		"position": {
 			"x": world_position.x,
 			"y": world_position.y,
@@ -3046,13 +3066,21 @@ func _toggle_door() -> void:
 	_keep_door_locked()
 
 func _init_room_audio() -> void:
+	# Keep the game's own master bus audible. Browser output still obeys the
+	# device's media volume, but a muted/attenuated Godot Master bus must not
+	# silently suppress every room sound.
+	var master_bus_index := AudioServer.get_bus_index("Master")
+	if master_bus_index >= 0:
+		AudioServer.set_bus_mute(master_bus_index, false)
+		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
+
 	var volume_by_name := {
-		"ambient": -18.0,
-		"footstep_01": -10.0,
-		"footstep_02": -10.0,
-		"wardrobe": -9.0,
-		"lamp_switch": -12.0,
-		"clock": -23.0
+		"ambient": -10.0,
+		"footstep_01": -6.0,
+		"footstep_02": -6.0,
+		"wardrobe": -6.0,
+		"lamp_switch": -8.0,
+		"clock": -18.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -3070,7 +3098,7 @@ func _init_room_audio() -> void:
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
-		player_audio.volume_db = volume_by_name.get(audio_name, -18.0)
+		player_audio.volume_db = volume_by_name.get(audio_name, -10.0)
 		player_audio.bus = "Master"
 		player_audio.process_mode = Node.PROCESS_MODE_ALWAYS
 		player_audio.stream_paused = false
@@ -3081,8 +3109,7 @@ func _init_room_audio() -> void:
 		room_audio_unlocked = false
 	else:
 		room_audio_unlocked = true
-		if room_audio_players.has("ambient"):
-			call_deferred("_start_room_ambience")
+		call_deferred("_start_room_ambience")
 
 func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 	if room_audio_unlocked:
@@ -3103,13 +3130,18 @@ func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 func _start_room_ambience() -> void:
 	if not is_inside_tree():
 		return
-	var ambient_player: AudioStreamPlayer = room_audio_players.get("ambient")
-	if ambient_player == null or not is_instance_valid(ambient_player) or ambient_player.stream == null:
-		push_warning("Room ambience could not start: audio player or stream is missing.")
-		return
-	ambient_player.play()
-	if not ambient_player.playing:
-		push_warning("Room ambience player did not enter the playing state.")
+	# Start both continuous room layers after the first trusted gesture:
+	# night ambience plus the quiet mechanical clock tick.
+	for loop_name in ["ambient", "clock"]:
+		var loop_player: AudioStreamPlayer = room_audio_players.get(loop_name)
+		if loop_player == null or not is_instance_valid(loop_player) or loop_player.stream == null:
+			push_warning("Room loop could not start (" + loop_name + "): player or stream is missing.")
+			continue
+		loop_player.stream_paused = false
+		if not loop_player.playing:
+			loop_player.play()
+		if not loop_player.playing:
+			push_warning("Room loop did not enter the playing state: " + loop_name)
 
 func _play_keyboard_tap() -> void:
 	# The original source set contains no keyboard-tap recording. Keep this
