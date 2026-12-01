@@ -126,6 +126,35 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not _has_valid_imported_geometry(wardrobe_model, "Wardrobe"):
 		_fail("Optimized wardrobe geometry/UV/material validation failed")
 		return
+
+	# Diagnostic only: map the combined GLB triangle distribution before
+	# attempting any procedural door separation. This avoids guessing which
+	# side/depth range contains the door leaves.
+	for mesh_node in _mesh_instances(wardrobe_model):
+		if mesh_node.mesh == null:
+			continue
+		for surface_index in range(mesh_node.mesh.get_surface_count()):
+			var arrays: Array = mesh_node.mesh.surface_get_arrays(surface_index)
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays.size() > Mesh.ARRAY_INDEX and typeof(arrays[Mesh.ARRAY_INDEX]) == TYPE_PACKED_INT32_ARRAY else PackedInt32Array()
+			var bounds := mesh_node.mesh.get_aabb()
+			print("WARDROBE_GEOMETRY_DIAGNOSTIC bounds=", bounds, " vertices=", vertices.size(), " indexed_triangles=", int(indices.size() / 3))
+			for axis_name in ["x", "y", "z"]:
+				var minimum := bounds.position.x if axis_name == "x" else bounds.position.y if axis_name == "y" else bounds.position.z
+				var extent := bounds.size.x if axis_name == "x" else bounds.size.y if axis_name == "y" else bounds.size.z
+				var histogram := PackedInt32Array()
+				histogram.resize(12)
+				histogram.fill(0)
+				var triangle_count := int(indices.size() / 3) if not indices.is_empty() else int(vertices.size() / 3)
+				for triangle_index in range(triangle_count):
+					var a_index := indices[triangle_index * 3] if not indices.is_empty() else triangle_index * 3
+					var b_index := indices[triangle_index * 3 + 1] if not indices.is_empty() else triangle_index * 3 + 1
+					var c_index := indices[triangle_index * 3 + 2] if not indices.is_empty() else triangle_index * 3 + 2
+					var centre := (vertices[a_index] + vertices[b_index] + vertices[c_index]) / 3.0
+					var value := centre.x if axis_name == "x" else centre.y if axis_name == "y" else centre.z
+					var bin_index := clampi(int(floor((value - minimum) / maxf(extent, 0.0001) * 12.0)), 0, 11)
+					histogram[bin_index] += 1
+				print("WARDROBE_GEOMETRY_DIAGNOSTIC axis=", axis_name, " triangle_histogram=", histogram)
 	if not _legacy_meshes_hidden_except(wardrobe, wardrobe_model):
 		_fail("One or more old procedural wardrobe meshes remain visible beside the imported model")
 		return
