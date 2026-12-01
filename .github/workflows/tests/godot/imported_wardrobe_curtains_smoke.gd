@@ -216,8 +216,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
 	var window_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
-	if night_view == null:
-		_fail("Original distant night view is missing")
+	if curtains == null or curtains_model == null or window_root == null or window_glass == null or night_view == null or window_area == null:
+		_fail("Window frame, glass, curtain root, night backdrop or interaction area is missing")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
 	if moon != null and moon.visible:
@@ -235,9 +235,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var sill_shape := (world.get_node("Room/LeftWallSill/Collision") as CollisionShape3D).shape as BoxShape3D
 	var header_shape := (world.get_node("Room/LeftWallHeader/Collision") as CollisionShape3D).shape as BoxShape3D
 	if (
-		absf(sill_shape.size.z - 3.05) > 0.01
-		or absf(header_shape.size.z - 3.05) > 0.01
-		or absf(sill_shape.size.y - 0.55) > 0.01
+		absf(sill_shape.size.z - 2.52) > 0.01
+		or absf(header_shape.size.z - 2.52) > 0.01
+		or absf(sill_shape.size.y - 0.69) > 0.01
 		or absf(header_shape.size.y - 0.09) > 0.01
 	):
 		_fail("Window aperture dimensions are not matched by the sill/header wall segments")
@@ -272,22 +272,31 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		(opening_bottom_y + opening_top_y) * 0.5,
 		(opening_near_z + opening_far_z) * 0.5
 	)
-	if (window_root.global_position - expected_center).length() > 0.01:
-		_fail("Window glass/night backdrop is not centred on the measured wall aperture")
-		return
-	if (curtains.global_position - expected_center).length() > 0.005:
-		_fail("Imported frame and curtains are not centred on the measured wall aperture")
-		return
-	if window_area == null or (window_area.global_position - expected_center).length() > 0.01:
-		_fail("Window interaction target is not aligned with the measured aperture")
-		return
 	var measured_opening_width := opening_far_z - opening_near_z
 	var measured_opening_height := opening_top_y - opening_bottom_y
-	if absf(measured_opening_width - 2.501) > 0.01 or absf(measured_opening_height - 1.95) > 0.01:
-		_fail("Window wall aperture must measure 2.501 x 1.950 m in world space; measured %.3f x %.3f m" % [
+	if absf(measured_opening_width - 2.066) > 0.01 or absf(measured_opening_height - 1.81) > 0.01:
+		_fail("Window wall aperture must measure 2.066 x 1.810 m in world space; measured %.3f x %.3f m" % [
 			measured_opening_width,
 			measured_opening_height
 		])
+		return
+	var wall_thickness_world := rear_shape.size.x * absf(rear_scale.x)
+	var wall_inner_face_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
+	var glass_offset_world := 0.055 * absf(window_root.global_transform.basis.get_scale().z)
+	var expected_glass_root := expected_center
+	expected_glass_root.x = wall_inner_face_x - glass_offset_world
+	if (window_root.global_position - expected_glass_root).length() > 0.01:
+		_fail("Window glass plane is not flush with the room-side wall surface")
+		return
+	var glass_plane_x := window_glass.global_position.x
+	if absf(glass_plane_x - wall_inner_face_x) > 0.01:
+		_fail("Window glass is hidden inside the wall instead of sitting at the inner wall face")
+		return
+	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
+	var expected_frame_center := expected_center
+	expected_frame_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
+	if (curtains.global_position - expected_frame_center).length() > 0.01:
+		_fail("Imported window frame is not positioned on the room side of the wall")
 		return
 	var window_area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	var window_area_box := window_area_collision.shape as BoxShape3D if window_area_collision != null else null
@@ -301,9 +310,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	):
 		_fail("Window interaction hitbox does not match the fitted wall aperture")
 		return
+	var area_depth_world := window_area_box.size.z * absf(window_area_scale.z)
+	var expected_area_center := expected_center
+	expected_area_center.x = wall_inner_face_x + area_depth_world * 0.5
+	if window_area == null or (window_area.global_position - expected_area_center).length() > 0.01:
+		_fail("Window interaction target is not aligned just inside the window frame")
+		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	if absf(imported_window_bounds.size.z - measured_opening_width) > 0.01 or absf(imported_window_bounds.size.y - measured_opening_height) > 0.01:
-		_fail("Imported window frame bounds do not match the scaled world-space wall opening")
+		_fail("Imported window frame bounds do not match the fitted wall opening")
+		return
+	if imported_window_bounds.position.x > wall_inner_face_x + 0.01 or imported_window_bounds.end.x < wall_inner_face_x + 0.08:
+		_fail("Imported window frame is buried in the wall or does not protrude into the room")
 		return
 	if not _has_valid_imported_geometry(curtains_model, "Window and curtains"):
 		_fail("Optimized window assembly geometry/UV/material validation failed")
