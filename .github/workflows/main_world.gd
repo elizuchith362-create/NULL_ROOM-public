@@ -1005,6 +1005,7 @@ func _setup_imported_curtains_visual() -> void:
 		"OptimizedWindowCurtainsModel",
 		false
 	)
+	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, opening_height, aperture_depth_world), aperture_size_local])
 	if fitted_curtains == null:
 		imported_curtains.free()
 		push_warning("Optimized window assembly has no valid mesh bounds; keeping the procedural window and curtains.")
@@ -1674,6 +1675,8 @@ func _setup_imported_rear_door_visual() -> void:
 	)
 	var fitted_scale := local_target_size / frame_bounds.size
 	var frame_center := frame_bounds.position + frame_bounds.size * 0.5
+	var leaf_bounds := leaf_mesh.get_aabb()
+	var leaf_center := leaf_bounds.position + leaf_bounds.size * 0.5
 	door_root.rotation = Vector3.ZERO
 	door_root.scale = fitted_scale
 	door_root.position = parent.to_local(target_center_world) - frame_center * fitted_scale
@@ -1687,7 +1690,10 @@ func _setup_imported_rear_door_visual() -> void:
 	leaf_visual.name = "ImportedRearDoorLeaf"
 	leaf_visual.mesh = leaf_mesh
 	leaf_visual.position = Vector3.ZERO
-	hinge.position = Vector3.ZERO
+	# The source leaf is offset from the casing centre. Keep the casing aligned
+	# to the wall opening, but counter-offset the locked leaf under its hinge so
+	# its visible centre and collision body sit exactly in the doorway.
+	hinge.position = frame_center - leaf_center
 	hinge.rotation = Vector3.ZERO
 	hinge.add_child(leaf_visual)
 
@@ -1695,16 +1701,16 @@ func _setup_imported_rear_door_visual() -> void:
 	# leaf geometry, but the hinge is never allowed to swing open.
 	var door_body := door_root.get_node_or_null("Hinge/DoorBody") as StaticBody3D
 	var door_collision := door_root.get_node_or_null("Hinge/DoorBody/CollisionShape3D") as CollisionShape3D
-	var leaf_bounds := leaf_mesh.get_aabb()
 	if door_body != null and door_collision != null and leaf_bounds.size.length_squared() > 0.000001:
 		var fitted_collision := BoxShape3D.new()
 		fitted_collision.size = leaf_bounds.size
 		door_collision.shape = fitted_collision
 		door_collision.position = Vector3.ZERO
-		door_body.position = leaf_bounds.position + leaf_bounds.size * 0.5
+		door_body.position = leaf_center
 	var door_area := door_root.get_node_or_null("DoorInteraction") as Area3D
 	if door_area != null:
 		door_area.position = frame_center
+	print("Rear door aperture fit: centre=%s size=%s; frame_centre=%s leaf_centre=%s" % [target_center_world, target_size_world, frame_center, leaf_center])
 
 	for node_path in ["Frame", "Hinge/Panel", "Hinge/Handle"]:
 		var legacy_visual := door_root.get_node_or_null(node_path) as MeshInstance3D
