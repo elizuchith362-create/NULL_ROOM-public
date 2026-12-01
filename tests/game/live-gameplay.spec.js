@@ -135,6 +135,24 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     await waitForTouchRelease(page, 'Initial joystick drag');
 
     const afterJoystick = await latestState(page);
+    await expect.poll(
+      async () => (await latestState(page))?.ambient_playing,
+      { timeout: 5000, message: 'Room ambience AudioStreamPlayer did not remain active after the first touch' }
+    ).toBe(true);
+    await expect.poll(
+      async () => (await latestState(page))?.clock_playing,
+      { timeout: 5000, message: 'Room clock loop did not start after the first touch' }
+    ).toBe(true);
+    await expect.poll(
+      async () => {
+        const state = await latestState(page);
+        return state && state.audio_context_state === 'running' &&
+          state.room_audio_unlocked === true &&
+          state.master_bus_muted === false &&
+          state.master_bus_peak_left_db > -55;
+      },
+      { timeout: 8000, intervals: [250, 500], message: 'Godot Master bus is not producing measurable audio after the mobile gesture' }
+    ).toBe(true);
     expect(
       initial.position.z - afterJoystick.position.z,
       'The running character did not move forward from the virtual joystick'
