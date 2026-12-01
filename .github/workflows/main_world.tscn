@@ -788,7 +788,7 @@ material_override = SubResource("Metal")
 [node name="Wardrobe" type="StaticBody3D" parent="BedroomFurniture"]
 rotation_degrees = Vector3(0, -90, 0)
 scale = Vector3(1, 0.96, 1)
-position = Vector3(5.20, 1.296, -3.25)
+position = Vector3(4.36, 1.296, -3.25)
 [node name="CollisionShape3D" type="CollisionShape3D" parent="BedroomFurniture/Wardrobe"]
 shape = SubResource("WardrobeCollisionShape")
 [node name="Body" type="MeshInstance3D" parent="BedroomFurniture/Wardrobe"]
@@ -978,7 +978,7 @@ material_override = SubResource("LampGlow")
 [node name="WardrobeInteraction" type="Area3D" parent="BedroomFurniture"]
 rotation_degrees = Vector3(0, -90, 0)
 scale = Vector3(1, 0.96, 1)
-position = Vector3(5.20, 1.296, -3.25)
+position = Vector3(4.36, 1.296, -3.25)
 collision_layer = 2
 collision_mask = 0
 input_ray_pickable = true
