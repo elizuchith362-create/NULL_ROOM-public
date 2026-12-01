@@ -998,15 +998,22 @@ func _setup_imported_curtains_visual() -> void:
 		if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
 			window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
 			window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
-	curtains.global_position = opening_center_world
+	# Leave a 20 mm vertical safety margin below the ceiling. The imported
+	# assembly includes a slightly proud upper moulding, so fitting it to the
+	# exact raw aperture caused a 10 mm ceiling intersection in world space.
+	# Shrink by 20 mm and lower the imported frame/interaction centre by 10 mm;
+	# the visual remains centred within the wall opening and the glass stays put.
+	var fitted_window_height := maxf(0.25, opening_height - 0.02)
+	var fitted_window_center := opening_center_world - Vector3(0.0, 0.01, 0.0)
+	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
-	window_area.global_position = opening_center_world
+	window_area.global_position = fitted_window_center
 	window_area.global_rotation = window_root.global_rotation
 	var aperture_depth_world := minf(0.18, maxf(0.10, rear_shape.size.x * absf(rear_world_scale.x) * 0.42))
 	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
 	var aperture_size_local := Vector3(
 		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
-		opening_height / maxf(absf(furniture_parent_scale.y), 0.0001),
+		fitted_window_height / maxf(absf(furniture_parent_scale.y), 0.0001),
 		aperture_depth_world / maxf(absf(furniture_parent_scale.z), 0.0001)
 	)
 	var fitted_curtains := _attach_fitted_imported_scene(
@@ -1016,7 +1023,7 @@ func _setup_imported_curtains_visual() -> void:
 		"OptimizedWindowCurtainsModel",
 		false
 	)
-	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, opening_height, aperture_depth_world), aperture_size_local])
+	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), aperture_size_local])
 	if fitted_curtains == null:
 		imported_curtains.free()
 		push_warning("Optimized window assembly has no valid mesh bounds; keeping the procedural window and curtains.")
