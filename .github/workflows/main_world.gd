@@ -2623,6 +2623,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"computer_bridge_enabled": _is_web_game_bridge_enabled(),
 		"computer_launch_available": computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled,
 		"e2e_enabled": e2e_telemetry_enabled,
+		# Monotonic heartbeat lets browser tests distinguish fresh telemetry from
+		# stale state retained while the Godot iframe is hidden behind DARK RUINS.
+		"timestamp_msec": Time.get_ticks_msec(),
 		"on_floor": player.is_on_floor()
 	}
 	var payload := JSON.stringify(state)

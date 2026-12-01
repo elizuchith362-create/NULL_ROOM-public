@@ -1655,9 +1655,25 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000 }).toBe('play');
 
   await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
+  // Capture the last live Godot heartbeat before switching back. The host
+  // makes the iframe visible synchronously, but WebGL/rAF may need a moment
+  // to resume after DARK RUINS has occupied the foreground.
+  const heartbeatBeforeReturn = await worldFrame.evaluate(frame =>
+    frame.contentWindow.__NULLROOM_E2E_STATE?.timestamp_msec || 0
+  );
+  // Store the baseline inside the iframe itself so Playwright's serialized
+  // polling callback never depends on a Node-side lexical variable.
+  await worldFrame.evaluate((frame, baseline) => {
+    frame.contentWindow.__NULLROOM_E2E_HEARTBEAT_BEFORE_RETURN = baseline;
+  }, heartbeatBeforeReturn);
   await page.locator('#returnRoom').click();
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
   await expect(gameFrame).toBeHidden({ timeout: 10000 });
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    const baseline = frame.contentWindow.__NULLROOM_E2E_HEARTBEAT_BEFORE_RETURN || 0;
+    return state?.timestamp_msec > baseline;
+  }), { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot telemetry did not resume after returning from DARK RUINS' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === true &&
       frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
