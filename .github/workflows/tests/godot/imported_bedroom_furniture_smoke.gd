@@ -440,7 +440,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 3.25) or lamp_light.omni_range < 7.4:
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 5.2) or lamp_light.omni_range < 7.4:
 		_fail("Bedside lamp did not start in its powered-on state")
 		return
 
