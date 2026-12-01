@@ -1,11 +1,8 @@
 name: Build and Deploy NULL ROOM Web
 
 on:
-  push:
-    branches:
-      - main
-    paths-ignore:
-      - ".github/workflows/snapshot-sync.yml"
+  # Publishing is an explicit action. Do not rebuild and redeploy the full
+  # Godot Web project on every source snapshot; game-tests.yml owns push CI.
   workflow_dispatch:
 
 permissions:
