@@ -434,7 +434,7 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).toContain('emission_energy_multiplier = 0.65');
   expect(script).toContain('const LAMP_ON_ENERGY: float = 5.2');
   expect(script).toContain('push_warning("Antique book stack model is not installed.');
-  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.85');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.32');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
 });
@@ -1636,7 +1636,10 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state?.returnButtonVisible === true &&
       state?.hostAudioMuted === true;
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
-  await expect.poll(() => gameFrame.evaluate(el => el.style.display === 'block')).toBe(true);
+  await expect.poll(() => gameFrame.evaluate(el => {
+    const rect = el.getBoundingClientRect();
+    return getComputedStyle(el).display !== 'none' && rect.width > 0 && rect.height > 0;
+  })).toBe(true);
 
   await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
   await expect.poll(() => gameFrame.evaluate(el => {
