@@ -1,0 +1,30 @@
+{
+  "name": "NULL_ROOM - Godot 4.7.2",
+  "build": {
+    "dockerfile": "Dockerfile",
+    "args": {
+      "GODOT_VERSION": "4.7.2"
+    }
+  },
+  "features": {
+    "ghcr.io/devcontainers/features/node:1": {
+      "version": "22"
+    }
+  },
+  "hostRequirements": {
+    "cpus": 2
+  },
+  "customizations": {
+    "vscode": {
+      "extensions": [
+        "geequlim.godot-tools"
+      ],
+      "settings": {
+        "godot_tools.editor_path": "/usr/local/bin/godot"
+      }
+    }
+  },
+  "postCreateCommand": "bash scripts/codespaces-bootstrap.sh",
+  "shutdownAction": "stopContainer",
+  "remoteUser": "vscode"
+}

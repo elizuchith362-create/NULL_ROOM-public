@@ -288,6 +288,29 @@ func _run_bedroom_layout_smoke_test() -> void:
 		_fail("Window interaction target is not vertically centred on the lowered window")
 		return
 
+	# The imported rear-door frame must fill the actual gap between the two
+	# back-wall segments, with its top tucked under the structural header.
+	var door_frame_bounds := _mesh_world_bounds("BedroomFurniture/RearDoor/ImportedRearDoorFrame")
+	var back_wall_left_bounds := _box_collision_bounds("Room/BackWallLeft/Collision")
+	var back_wall_right_bounds := _box_collision_bounds("Room/BackWallRight/Collision")
+	var door_header_bounds := _box_collision_bounds("Room/DoorHeader/Collision")
+	if door_frame_bounds.size.length_squared() <= 0.000001:
+		_fail("Imported rear door frame has no measurable geometry")
+		return
+	var opening_left_x := back_wall_left_bounds.position.x + back_wall_left_bounds.size.x
+	var opening_right_x := back_wall_right_bounds.position.x
+	var frame_left_x := door_frame_bounds.position.x
+	var frame_right_x := door_frame_bounds.position.x + door_frame_bounds.size.x
+	var frame_top_y := door_frame_bounds.position.y + door_frame_bounds.size.y
+	if absf(frame_left_x - opening_left_x) > 0.06 or absf(frame_right_x - opening_right_x) > 0.06:
+		_fail("Rear door frame does not match the wall opening: frame=[%.3f, %.3f], gap=[%.3f, %.3f]" % [
+			frame_left_x, frame_right_x, opening_left_x, opening_right_x
+		])
+		return
+	if frame_top_y > door_header_bounds.position.y + 0.04 or door_frame_bounds.position.y < -0.02:
+		_fail("Rear door frame height does not fit the opening below the header")
+		return
+
 	# Sample the hinged door's swept collision footprint from closed to fully
 	# open. Its rotation must not push the leaf through the adjacent furniture.
 	var hinge := _test_world.get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D

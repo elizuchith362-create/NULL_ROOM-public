@@ -166,11 +166,16 @@ func _run_imported_furniture_smoke_test() -> void:
 		_fail("DoorInteraction is no longer ray-pickable or in its interaction group")
 		return
 	var door_box := door_collision.shape as BoxShape3D
-	if door_box == null or absf(door_box.size.x - 1.05) > 0.001 or absf(door_box.size.y - 2.40) > 0.001 or absf(door_box.size.z - 0.16) > 0.001:
-		_fail("Door collision box was not refitted to the imported leaf bounds")
+	var leaf_local_bounds := leaf.get_aabb()
+	if door_box == null or not door_box.size.is_equal_approx(leaf_local_bounds.size):
+		_fail("Door collision box extents do not match the imported leaf geometry")
 		return
-	if absf(door_collision.position.x - 0.525) > 0.001 or absf(door_collision.position.y + 0.0227) > 0.001 or absf(door_collision.position.z - 0.005) > 0.001:
-		_fail("Door collision box offset does not match the imported leaf centre")
+	if door_collision.position.length() > 0.001:
+		_fail("Door collider child offset must stay zero; the owning body carries the measured leaf-centre offset")
+		return
+	var imported_leaf_world_bounds := _global_mesh_bounds(leaf)
+	if (door_body.global_position - imported_leaf_world_bounds.get_center()).length() > 0.025:
+		_fail("Door collision body is not centred on the imported leaf geometry")
 		return
 	# The rear wall header marks the centre of the actual door opening. The
 	# imported leaf and its collider must align with it after parent scaling.
@@ -200,6 +205,25 @@ func _run_imported_furniture_smoke_test() -> void:
 			header_bounds.size.x
 		])
 		return
+	# Validate all three axes of the fixed door frame against the measured
+	# aperture, not just its width. The wall header's lower edge is the opening
+	# top, and the rear wall's lower edge is the opening bottom.
+	var frame_bounds := _global_mesh_bounds(frame)
+	var opening_bottom_y := left_wall_bounds.position.y
+	var opening_top_y := header_bounds.position.y
+	var frame_center := frame_bounds.position + frame_bounds.size * 0.5
+	var expected_frame_center := Vector3(
+		door_header.global_position.x,
+		(opening_bottom_y + opening_top_y) * 0.5,
+		door_header.global_position.z
+	)
+	if absf(frame_bounds.position.y - opening_bottom_y) > 0.01 or absf(frame_bounds.position.y + frame_bounds.size.y - opening_top_y) > 0.01:
+		_fail("Imported door frame does not meet the wall opening floor/header edges")
+		return
+	if absf(frame_bounds.size.z - 0.16) > 0.01 or (frame_center - expected_frame_center).length() > 0.01:
+		_fail("Imported door frame is offset from the measured aperture centre or depth")
+		return
+
 	var opening_center_x := door_header.global_position.x
 	var imported_leaf_center_x := _global_bounds_center_x(leaf)
 	var collider_center_x := door_collision.global_position.x
@@ -218,18 +242,48 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy door visual remains visible: " + legacy_path)
 			return
 
-	# Exercise the real door tween and verify it still rotates around the old hinge.
-	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	var open_angle := rad_to_deg(hinge.rotation.y)
-	if not bool(world.get("door_is_open")) or absf(open_angle - float(world.get("door_open_angle"))) > 1.5:
-		_fail("Imported door leaf did not follow the original open-door tween")
+	# The rear door is a fixed architectural barrier. Pulling its handle should
+	# play the creak sound, but neither the door state nor its hinge may move.
+	var room_audio_players: Dictionary = world.get("room_audio_players")
+	var door_audio := room_audio_players.get("door_lock") as AudioStreamPlayer
+	if door_audio == null or door_audio.stream == null:
+		_fail("Locked-door creak audio player or stream is missing")
 		return
-	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	if absf(hinge.rotation.y) > 0.02:
-		_fail("Imported door leaf did not return to its closed position")
+	world.call("_interact_with_locked_door")
+	if not door_audio.playing:
+		_fail("Pulling the locked door did not trigger its creak sound")
 		return
+	await create_timer(0.10).timeout
+	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.02:
+		_fail("Rear door became openable; it must remain permanently locked")
+		return
+
+	# Exercise every registered room sound in the running SceneTree. File-level
+	# asset checks cannot catch a missing player, detached node, paused stream, or
+	# playback path that never calls AudioStreamPlayer.play().
+	var required_room_sounds := [
+		"ambient", "footsteps", "door_lock", "wardrobe", "mirror", "clock", "drawer", "keys"
+	]
+	for audio_name in required_room_sounds:
+		var audio_player := room_audio_players.get(audio_name) as AudioStreamPlayer
+		if audio_player == null or not is_instance_valid(audio_player):
+			_fail("Room sound player was not created: " + audio_name)
+			return
+		if audio_player.stream == null:
+			_fail("Room sound stream failed to load: " + audio_name)
+			return
+		if audio_player.bus != "Master" or audio_player.stream_paused:
+			_fail("Room sound player has an invalid bus or remains paused: " + audio_name)
+			return
+		if audio_name == "ambient":
+			world.call("_start_room_ambience")
+		else:
+			world.call("_play_room_sound", audio_name)
+		if not audio_player.playing:
+			_fail("Room sound did not enter playback in the running scene: " + audio_name)
+			return
+		audio_player.stop()
+	print("Room audio runtime smoke passed: all eight original-source players entered playback.")
 
 	# The clock keeps its original textured case/dial and only separates the three
 	# pointers into independently animated meshes.
@@ -275,6 +329,12 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_material == null or clock_material.albedo_texture == null or clock_material.normal_texture == null:
 		_fail("Clock body did not retain its embedded base-color and normal textures")
 		return
+	if clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001:
+		_fail("Imported clock must be readable through brightened PBR albedo, without any emission")
+		return
+	if clock_material.albedo_color.r < 0.90 or clock_material.albedo_color.g < 0.84 or clock_material.albedo_color.b < 0.74:
+		_fail("Imported clock material albedo was not lifted enough for mobile readability")
+		return
 	if wall_clock.material_override != null:
 		_fail("Legacy DarkWood material override is hiding the imported clock's own PBR surface")
 		return
@@ -301,9 +361,8 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_top_y > 2.55:
 		_fail("Imported clock protrudes into the ceiling: top Y=%.3f m" % clock_top_y)
 		return
-	var clock_accent := wall_clock.get_node_or_null("ClockAccentLight") as OmniLight3D
-	if clock_accent == null or clock_accent.light_energy > 0.2 or clock_accent.omni_range > 1.5:
-		_fail("Clock face accent light is missing or too bright")
+	if wall_clock.get_node_or_null("ClockAccentLight") != null:
+		_fail("Clock face must not use a local accent light to fake material brightness")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
@@ -332,6 +391,9 @@ func _run_imported_furniture_smoke_test() -> void:
 	if imported_mirror != null:
 		mirror_frame = imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
 		mirror_glass = imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
+		# Frame-only optimized GLBs receive a separate generated pane at runtime.
+		if mirror_glass == null:
+			mirror_glass = imported_mirror.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D
 	var reflection_probe := world.find_child("BedroomReflectionProbe", true, false) as ReflectionProbe
 	var mirror_interaction := world.find_child("MirrorInteraction", true, false) as Area3D
 	var missing_mirror_nodes: Array[String] = []
@@ -364,8 +426,13 @@ func _run_imported_furniture_smoke_test() -> void:
 	if mirror_frame_triangles < 150000 or mirror_frame_triangles > 200000:
 		_fail("Optimized ornate frame triangle count is outside the expected 150k–200k budget: %d" % mirror_frame_triangles)
 		return
-	if mirror_pane_triangles < 1000 or mirror_pane_triangles > 10000:
-		_fail("Independent mirror pane is missing or unexpectedly dense: %d triangles" % mirror_pane_triangles)
+	var generated_mirror_pane := mirror_glass.name == "GeneratedMirrorGlassSurface"
+	if generated_mirror_pane:
+		if mirror_pane_triangles != 12:
+			_fail("Generated mirror pane should use a simple 12-triangle box, got %d" % mirror_pane_triangles)
+			return
+	elif mirror_pane_triangles < 1000 or mirror_pane_triangles > 10000:
+		_fail("Imported mirror pane is missing or unexpectedly dense: %d triangles" % mirror_pane_triangles)
 		return
 	var mirror_material := mirror_glass.material_override as StandardMaterial3D
 	var frame_material := mirror_frame.get_active_material(0) as StandardMaterial3D

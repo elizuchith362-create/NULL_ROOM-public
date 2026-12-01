@@ -15,19 +15,19 @@
 
 [sub_resource type="StandardMaterial3D" id="FloorMaterial"]
 albedo_texture = ExtResource("1_floor")
-albedo_color = Color(1.08, 1.05, 1.0, 1)
+albedo_color = Color(0.98, 0.96, 0.92, 1)
 uv1_scale = Vector3(2, 2, 1)
 roughness = 0.85
 
 [sub_resource type="StandardMaterial3D" id="WallMaterial"]
 albedo_texture = ExtResource("wall_color")
-albedo_color = Color(1.14, 1.10, 1.04, 1)
+albedo_color = Color(0.98, 0.94, 0.88, 1)
 roughness_texture = ExtResource("wall_rough")
 roughness = 0.94
 
 [sub_resource type="StandardMaterial3D" id="DarkWood"]
 albedo_texture = ExtResource("wood_color")
-albedo_color = Color(1.16, 1.10, 1.02, 1)
+albedo_color = Color(1.04, 0.98, 0.90, 1)
 normal_enabled = true
 normal_texture = ExtResource("wood_normal")
 roughness_texture = ExtResource("wood_rough")
@@ -115,6 +115,22 @@ size = Vector3(1.930588, 2.6, 0.3125)
 size = Vector3(1.28, 0.55, 0.3125)
 [sub_resource type="BoxShape3D" id="DoorHeaderShape"]
 size = Vector3(1.28, 0.55, 0.3125)
+[sub_resource type="BoxMesh" id="LeftWallRearMesh"]
+size = Vector3(0.428571, 2.6, 2.74)
+[sub_resource type="BoxShape3D" id="LeftWallRearShape"]
+size = Vector3(0.428571, 2.6, 2.74)
+[sub_resource type="BoxMesh" id="LeftWallFrontMesh"]
+size = Vector3(0.428571, 2.6, 4.74)
+[sub_resource type="BoxShape3D" id="LeftWallFrontShape"]
+size = Vector3(0.428571, 2.6, 4.74)
+[sub_resource type="BoxMesh" id="LeftWallSillMesh"]
+size = Vector3(0.428571, 0.69, 2.52)
+[sub_resource type="BoxShape3D" id="LeftWallSillShape"]
+size = Vector3(0.428571, 0.69, 2.52)
+[sub_resource type="BoxMesh" id="LeftWallHeaderMesh"]
+size = Vector3(0.428571, 0.09, 2.52)
+[sub_resource type="BoxShape3D" id="LeftWallHeaderShape"]
+size = Vector3(0.428571, 0.09, 2.52)
 [sub_resource type="BoxMesh" id="SideWallMesh"]
 size = Vector3(0.428571, 2.6, 10)
 [sub_resource type="BoxShape3D" id="SideWallShape"]
@@ -166,9 +182,9 @@ size = Vector3(0.18, 0.42, 0.26)
 [sub_resource type="BoxMesh" id="CurtainMesh"]
 size = Vector3(0.32, 1.9, 0.18)
 [sub_resource type="BoxMesh" id="DoorMesh"]
-size = Vector3(1.05, 2.35, 0.12)
+size = Vector3(1.05, 2.05, 0.12)
 [sub_resource type="BoxMesh" id="DoorFrameMesh"]
-size = Vector3(1.28, 2.58, 0.16)
+size = Vector3(1.28, 2.05, 0.16)
 [sub_resource type="CylinderMesh" id="ClockMesh"]
 top_radius = 0.42
 bottom_radius = 0.42
@@ -208,7 +224,7 @@ size = Vector3(1.22, 2.55, 0.36)
 [sub_resource type="BoxShape3D" id="LampUseShape"]
 size = Vector3(0.55, 0.66, 0.55)
 [sub_resource type="BoxShape3D" id="DoorPanelCollision"]
-size = Vector3(1.05, 2.35, 0.12)
+size = Vector3(1.05, 2.05, 0.16)
 [sub_resource type="CapsuleShape3D" id="PlayerCapsule"]
 radius = 0.32
 height = 1.7
@@ -380,10 +396,10 @@ rings = 8
 [sub_resource type="BoxMesh" id="DuvetStitchMesh"]
 size = Vector3(2.08, 0.012, 0.018)
 [sub_resource type="StandardMaterial3D" id="WindowViewMaterial"]
-albedo_color = Color(0.035, 0.075, 0.12, 1)
+albedo_color = Color(0.045, 0.085, 0.14, 1)
 emission_enabled = true
-emission = Color(0.025, 0.065, 0.11, 1)
-emission_energy_multiplier = 0.45
+emission = Color(0.035, 0.075, 0.13, 1)
+emission_energy_multiplier = 0.65
 roughness = 1.0
 [sub_resource type="StandardMaterial3D" id="WindowBuildingMaterial"]
 albedo_color = Color(0.055, 0.085, 0.12, 1)
@@ -536,15 +552,15 @@ background_mode = 1
 background_color = Color(0.018, 0.016, 0.014, 1)
 ambient_light_source = 2
 ambient_light_color = Color(0.25, 0.22, 0.18, 1)
-ambient_light_energy = 0.30
+ambient_light_energy = 0.17
 tonemap_mode = 2
 adjustment_enabled = true
-adjustment_brightness = 1.02
-adjustment_contrast = 1.04
+adjustment_brightness = 1.00
+adjustment_contrast = 1.02
 adjustment_saturation = 0.86
 glow_enabled = true
-glow_intensity = 0.30
-glow_bloom = 0.045
+glow_intensity = 0.18
+glow_bloom = 0.025
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.105, 0.092, 0.082, 1)
@@ -611,12 +627,36 @@ material_override = SubResource("WallMaterial")
 shape = SubResource("DoorHeaderShape")
 
 [node name="LeftWall" type="StaticBody3D" parent="Room"]
-position = Vector3(-5.875, 1.3, 0)
+position = Vector3(-5.875, 1.3, -3.63)
 [node name="Mesh" type="MeshInstance3D" parent="Room/LeftWall"]
-mesh = SubResource("SideWallMesh")
+mesh = SubResource("LeftWallRearMesh")
 material_override = SubResource("WallMaterial")
 [node name="Collision" type="CollisionShape3D" parent="Room/LeftWall"]
-shape = SubResource("SideWallShape")
+shape = SubResource("LeftWallRearShape")
+
+[node name="LeftWallFront" type="StaticBody3D" parent="Room"]
+position = Vector3(-5.875, 1.3, 2.63)
+[node name="Mesh" type="MeshInstance3D" parent="Room/LeftWallFront"]
+mesh = SubResource("LeftWallFrontMesh")
+material_override = SubResource("WallMaterial")
+[node name="Collision" type="CollisionShape3D" parent="Room/LeftWallFront"]
+shape = SubResource("LeftWallFrontShape")
+
+[node name="LeftWallSill" type="StaticBody3D" parent="Room"]
+position = Vector3(-5.875, 0.345, -1.0)
+[node name="Mesh" type="MeshInstance3D" parent="Room/LeftWallSill"]
+mesh = SubResource("LeftWallSillMesh")
+material_override = SubResource("WallMaterial")
+[node name="Collision" type="CollisionShape3D" parent="Room/LeftWallSill"]
+shape = SubResource("LeftWallSillShape")
+
+[node name="LeftWallHeader" type="StaticBody3D" parent="Room"]
+position = Vector3(-5.875, 2.545, -1.0)
+[node name="Mesh" type="MeshInstance3D" parent="Room/LeftWallHeader"]
+mesh = SubResource("LeftWallHeaderMesh")
+material_override = SubResource("WallMaterial")
+[node name="Collision" type="CollisionShape3D" parent="Room/LeftWallHeader"]
+shape = SubResource("LeftWallHeaderShape")
 
 [node name="RightWall" type="StaticBody3D" parent="Room"]
 position = Vector3(5.875, 1.3, 0)
@@ -747,8 +787,8 @@ material_override = SubResource("Metal")
 
 [node name="Wardrobe" type="StaticBody3D" parent="BedroomFurniture"]
 rotation_degrees = Vector3(0, -90, 0)
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(4.4375, 1.35, -3.25)
+scale = Vector3(1, 0.96, 1)
+position = Vector3(4.36, 1.296, -3.25)
 [node name="CollisionShape3D" type="CollisionShape3D" parent="BedroomFurniture/Wardrobe"]
 shape = SubResource("WardrobeCollisionShape")
 [node name="Body" type="MeshInstance3D" parent="BedroomFurniture/Wardrobe"]
@@ -760,8 +800,8 @@ mesh = SubResource("WardrobeLineMesh")
 material_override = SubResource("Metal")
 
 [node name="Window" type="Node3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-4.75, 1.7, -1.0)
+scale = Vector3(1, 1, 1)
+position = Vector3(-5.875, 1.6, -1.0)
 rotation_degrees = Vector3(0, 90, 0)
 [node name="Frame" type="MeshInstance3D" parent="BedroomFurniture/Window"]
 mesh = SubResource("WindowFrameMesh")
@@ -808,8 +848,8 @@ material_override = SubResource("DarkWood")
 
 [node name="Curtains" type="Node3D" parent="BedroomFurniture"]
 rotation_degrees = Vector3(0, 90, 0)
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-4.75, 1.7, -1.0)
+scale = Vector3(1, 1, 1)
+position = Vector3(-5.875, 1.6, -1.0)
 [node name="LeftCurtain" type="MeshInstance3D" parent="BedroomFurniture/Curtains"]
 position = Vector3(-1.12, 0, 0)
 mesh = SubResource("CurtainMesh")
@@ -820,8 +860,8 @@ mesh = SubResource("CurtainMesh")
 material_override = SubResource("BedFabric")
 
 [node name="RearDoor" type="Node3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(2.46875, 1.25, -4.75)
+scale = Vector3(1, 1, 1)
+position = Vector3(2.904412, 1.025, -4.875)
 groups = ["door_interaction"]
 [node name="Frame" type="MeshInstance3D" parent="BedroomFurniture/RearDoor"]
 position = Vector3(0.525, 0, 0)
@@ -937,8 +977,8 @@ material_override = SubResource("LampGlow")
 
 [node name="WardrobeInteraction" type="Area3D" parent="BedroomFurniture"]
 rotation_degrees = Vector3(0, -90, 0)
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(4.4375, 1.35, -3.25)
+scale = Vector3(1, 0.96, 1)
+position = Vector3(4.36, 1.296, -3.25)
 collision_layer = 2
 collision_mask = 0
 input_ray_pickable = true
@@ -979,8 +1019,8 @@ groups = ["bookshelf_interaction"]
 shape = SubResource("BookshelfUseShape")
 
 [node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-4.66, 1.7, -1.0)
+scale = Vector3(1, 1, 1)
+position = Vector3(-5.875, 1.6, -1.0)
 rotation_degrees = Vector3(0, 90, 0)
 collision_layer = 2
 collision_mask = 0
@@ -1243,33 +1283,6 @@ position = Vector3(1.12, -0.22, 0.12)
 mesh = SubResource("CurtainTieMesh")
 material_override = SubResource("WarmBrass")
 
-[node name="WallPicture" type="Node3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(0.35, 2.0, -3.59)
-[node name="Frame" type="MeshInstance3D" parent="BedroomFurniture/WallPicture"]
-mesh = SubResource("PictureFrameMesh")
-material_override = SubResource("DarkWood")
-[node name="Artwork" type="MeshInstance3D" parent="BedroomFurniture/WallPicture"]
-position = Vector3(0, 0, 0.055)
-mesh = SubResource("PictureInsetMesh")
-material_override = SubResource("PictureArt")
-
-
-
-[node name="PictureMoon" type="MeshInstance3D" parent="BedroomFurniture/WallPicture"]
-position = Vector3(-0.22, 0.095, 0.078)
-scale = Vector3(1, 1, 0.12)
-mesh = SubResource("PictureMoonMesh")
-material_override = SubResource("PictureMoonMaterial")
-[node name="PictureHorizon" type="MeshInstance3D" parent="BedroomFurniture/WallPicture"]
-position = Vector3(0, -0.145, 0.078)
-mesh = SubResource("PictureHorizonMesh")
-material_override = SubResource("PictureHorizonMaterial")
-[node name="PictureHill" type="MeshInstance3D" parent="BedroomFurniture/WallPicture"]
-position = Vector3(0.12, -0.055, 0.09)
-mesh = SubResource("PictureHillMesh")
-material_override = SubResource("PictureHillMaterial")
-
 [node name="WardrobeDoorLeft" type="MeshInstance3D" parent="BedroomFurniture/Wardrobe"]
 position = Vector3(-0.415, 0, 0.385)
 mesh = SubResource("WardrobeDoorPanelMesh")
@@ -1279,7 +1292,7 @@ position = Vector3(0.415, 0, 0.385)
 mesh = SubResource("WardrobeDoorPanelMesh")
 material_override = SubResource("DarkWood")
 [node name="WardrobeTopTrim" type="MeshInstance3D" parent="BedroomFurniture/Wardrobe"]
-position = Vector3(0, 1.34, 0)
+position = Vector3(0, 1.30, 0)
 mesh = SubResource("WardrobeTopTrimMesh")
 material_override = SubResource("DarkWood")
 [node name="WardrobeHandleLeft" type="MeshInstance3D" parent="BedroomFurniture/Wardrobe"]
@@ -1352,16 +1365,6 @@ position = Vector3(-1.26, 0.52, -0.3125)
 rotation_degrees = Vector3(0, -12, 0)
 mesh = SubResource("DecorBookMesh")
 material_override = SubResource("AccentFabric")
-[node name="DeskPlantPot" type="MeshInstance3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(0.3125, 0.98, -3.4325)
-mesh = SubResource("PlantPotMesh")
-material_override = SubResource("CeramicMaterial")
-[node name="DeskPlantLeaves" type="MeshInstance3D" parent="BedroomFurniture"]
-scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(0.3125, 1.18, -3.4325)
-mesh = SubResource("PlantLeafMesh")
-material_override = SubResource("PlantGreen")
 [node name="BookshelfDecorBook" type="MeshInstance3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
 position = Vector3(-1.5625, 1.75, -4.25)
@@ -1554,7 +1557,7 @@ mesh = SubResource("WindowBuildingMesh")
 material_override = SubResource("WindowBuildingMaterial")
 scale = Vector3(1.2, 1.35, 1)
 [node name="Moon" type="MeshInstance3D" parent="BedroomFurniture/Window/DistantNightView"]
-position = Vector3(0.72, 0.48, 0.03)
+position = Vector3(0.28, 0.42, 0.03)
 mesh = SubResource("WindowMoonMesh")
 material_override = SubResource("WindowMoonMaterial")
 
@@ -1629,8 +1632,9 @@ shadow_enabled = false
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
 position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.58, 0.32, 1)
-light_energy = 1.7
-omni_range = 4.1
+light_energy = 3.25
+omni_range = 8.2
+omni_attenuation = 0.65
 shadow_enabled = false
 shadow_bias = 0.045
 shadow_normal_bias = 1.0

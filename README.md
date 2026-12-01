@@ -3,8 +3,8 @@
 This repository is a clean public snapshot of the active NULL_ROOM 3D development branch. It is separate from the private development repository and does not contain its branch history.
 
 - Source repository: the private `NULL_ROOM` repository
-- Source branch: feature/bedroom-visual-detail-pass
-- Source revision: 1af9ba3bbf0c6de5cfede49706c0b97572cd2e23
+- Source branch: fix/door-window-clock-wardrobe-geometry-2026-12-01
+- Source revision: ebb3a801036927b6a022c2a4f09da50edf6ab5a3
 - Snapshot date: 2026-12-01
 - Project directory: `.github/workflows/`
 - Engine used by CI: Godot 4.7.2
