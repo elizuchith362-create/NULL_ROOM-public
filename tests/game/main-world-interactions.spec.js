@@ -704,7 +704,7 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
-  expect(script).toContain('source_image.adjust_bcs(1.08, 1.32, 1.04)');
+  expect(script).toContain('source_image.adjust_bcs(1.32, 1.08, 1.04)');
   expect(script).toContain('readable_material.albedo_color = Color(');
   expect(script).toContain('readable_material.metallic = 0.0');
   expect(script).toContain('readable_material.emission_enabled = false');
