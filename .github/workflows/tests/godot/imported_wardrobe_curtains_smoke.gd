@@ -86,6 +86,26 @@ func _legacy_meshes_hidden_except(root: Node, preserved_subtree: Node) -> bool:
 	return true
 
 
+func _global_mesh_bounds(mesh_instance: MeshInstance3D) -> AABB:
+	var local_bounds := mesh_instance.get_aabb()
+	var first_point := mesh_instance.global_transform * local_bounds.get_endpoint(0)
+	var minimum := first_point
+	var maximum := first_point
+	for corner_index in range(1, 8):
+		var point := mesh_instance.global_transform * local_bounds.get_endpoint(corner_index)
+		minimum = Vector3(
+			minf(minimum.x, point.x),
+			minf(minimum.y, point.y),
+			minf(minimum.z, point.z)
+		)
+		maximum = Vector3(
+			maxf(maximum.x, point.x),
+			maxf(maximum.y, point.y),
+			maxf(maximum.z, point.z)
+		)
+	return AABB(minimum, maximum - minimum)
+
+
 func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var packed_scene := load("res://main_world.tscn") as PackedScene
 	if packed_scene == null:
@@ -198,9 +218,6 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
 		return
-	if (window_root.global_position - Vector3(-5.875, 1.6, -1.0)).length() > 0.01 or (curtains.global_position - window_root.global_position).length() > 0.01:
-		_fail("Window frame and curtain assembly are not centered on the actual left-wall aperture")
-		return
 	for wall_part_path in ["Room/LeftWall/Collision", "Room/LeftWallFront/Collision", "Room/LeftWallSill/Collision", "Room/LeftWallHeader/Collision"]:
 		var wall_part := world.get_node_or_null(wall_part_path) as CollisionShape3D
 		if wall_part == null or not (wall_part.shape is BoxShape3D):
@@ -210,6 +227,40 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var header_shape := (world.get_node("Room/LeftWallHeader/Collision") as CollisionShape3D).shape as BoxShape3D
 	if absf(sill_shape.size.z - 2.52) > 0.01 or absf(header_shape.size.z - 2.52) > 0.01:
 		_fail("Window aperture width is not matched by its sill/header wall segments")
+		return
+	var rear_wall_collision := world.get_node("Room/LeftWall/Collision") as CollisionShape3D
+	var front_wall_collision := world.get_node("Room/LeftWallFront/Collision") as CollisionShape3D
+	var sill_collision := world.get_node("Room/LeftWallSill/Collision") as CollisionShape3D
+	var header_collision := world.get_node("Room/LeftWallHeader/Collision") as CollisionShape3D
+	var rear_shape := rear_wall_collision.shape as BoxShape3D
+	var front_shape := front_wall_collision.shape as BoxShape3D
+	var rear_scale := rear_wall_collision.global_transform.basis.get_scale()
+	var front_scale := front_wall_collision.global_transform.basis.get_scale()
+	var sill_scale := sill_collision.global_transform.basis.get_scale()
+	var header_scale := header_collision.global_transform.basis.get_scale()
+	var opening_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_scale.z) * 0.5
+	var opening_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_scale.z) * 0.5
+	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_scale.y) * 0.5
+	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_scale.y) * 0.5
+	var expected_center := Vector3(
+		rear_wall_collision.global_position.x,
+		(opening_bottom_y + opening_top_y) * 0.5,
+		(opening_near_z + opening_far_z) * 0.5
+	)
+	if (window_root.global_position - expected_center).length() > 0.01:
+		_fail("Window glass/night backdrop is not centred on the measured wall aperture")
+		return
+	if (curtains.global_position - expected_center).length() > 0.01:
+		_fail("Imported frame and curtains are not centred on the measured wall aperture")
+		return
+	if window_area == null or (window_area.global_position - expected_center).length() > 0.05:
+		_fail("Window interaction target is not aligned with the measured aperture")
+		return
+	var imported_window_bounds := _global_mesh_bounds(curtains_model)
+	var measured_opening_width := opening_far_z - opening_near_z
+	var measured_opening_height := opening_top_y - opening_bottom_y
+	if absf(imported_window_bounds.size.z - measured_opening_width) > 0.05 or absf(imported_window_bounds.size.y - measured_opening_height) > 0.05:
+		_fail("Imported window frame bounds do not match the scaled world-space wall opening")
 		return
 	if not _has_valid_imported_geometry(curtains_model, "Window and curtains"):
 		_fail("Optimized window assembly geometry/UV/material validation failed")
