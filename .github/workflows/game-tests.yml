@@ -154,10 +154,6 @@ jobs:
           ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
           ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
 
-      - name: Install dependencies
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
-        run: npm install
-
       - name: Cache npm and Playwright downloads
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         uses: actions/cache@v4
@@ -166,6 +162,10 @@ jobs:
             ~/.npm
             ~/.cache/ms-playwright
           key: node-playwright-${{ runner.os }}-node22-pw1.56.0-v1
+
+      - name: Install dependencies
+        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
+        run: npm install
 
       - name: Install Playwright Chromium
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
@@ -176,8 +176,7 @@ jobs:
         run: npm test
 
       - name: Upload test and export reports
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
-        if: always()
+        if: always() && (github.event_name != 'workflow_dispatch' || inputs.test_level == 'full')
         uses: actions/upload-artifact@v4
         with:
           name: null-room-godot-ci-results
