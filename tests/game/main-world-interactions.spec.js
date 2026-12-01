@@ -1191,11 +1191,21 @@ test('Godot room audio uses short gameplay WAVs and isolates the ambience loop',
   expect(script).toContain('"lamp_switch": -12.0');
   expect(script).toContain('"clock": -23.0');
 });
-test('Web export validator checks all original room MP3 recordings', async () => {
+test('Web export validator checks short runtime clips and preserves original MP3 sources', async () => {
   const validator = fs.readFileSync(
     path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'),
     'utf8'
   );
+  for (const filename of [
+    'ambient_night_room_loop.wav',
+    'footstep_wood_01.wav',
+    'footstep_wood_02.wav',
+    'door_wood_creak.wav',
+    'lamp_switch_soft.wav',
+    'koiroylers-classic-clock-ticking-351986.mp3'
+  ]) {
+    expect(validator, filename + ' is required in the exported PCK').toContain(filename);
+  }
   for (const filename of [
     'freesound_community-room-tone-with-computer-noise-33598.mp3',
     'freesound_community-footsteps-on-wooden-floor-26822 (1).mp3',
@@ -1206,13 +1216,12 @@ test('Web export validator checks all original room MP3 recordings', async () =>
     'sfxmint-desk-drawer-slide-02.mp3',
     'sfxmint-keys-jingling-01.mp3'
   ]) {
-    expect(validator, filename + ' is required in the exported PCK').toContain(filename);
+    expect(validator, filename + ' source is retained and decoded').toContain(filename);
   }
   expect(validator).toContain('subprocess.run(');
   expect(validator).toContain('"ffmpeg"');
   expect(validator).toContain('failed full decode');
 });
-
 test('room interactions use only short, dedicated action clips', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
