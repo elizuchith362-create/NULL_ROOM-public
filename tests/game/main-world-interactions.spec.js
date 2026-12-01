@@ -1222,6 +1222,7 @@ test('GitHub Actions skips redundant apt refresh when build dependencies are pre
   expect(workflow).toContain('if (("${#missing_packages[@]}")); then');
   expect(workflow).toContain('sudo apt-get update');
   expect(workflow).toContain('skipping apt-get update');
+  expect(workflow.indexOf('if ! sudo apt-get install -y')).toBeLessThan(workflow.indexOf('sudo apt-get update'));
 });
 
 test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
