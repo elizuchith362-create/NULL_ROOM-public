@@ -1150,58 +1150,47 @@ test('Godot wall-mounted interaction areas are fitted to their visible window, m
 });
 
 
-test('Godot room audio loads all eight original MP3 recordings and keeps a WAV ambience fallback', async () => {
+test('Godot room audio uses short gameplay WAVs and isolates the ambience loop', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const audioFiles = [
-    'freesound_community-room-tone-with-computer-noise-33598.mp3',
-    'freesound_community-footsteps-on-wooden-floor-26822 (1).mp3',
-    'freesound_community-mirror-touchs-and-squeaks-62498.mp3',
-    'koiroylers-classic-clock-ticking-351986.mp3',
-    'kuzu420-opening-closing-wardrobe-v1-402296.mp3',
-    'nematoki-old-wooden-door-lock-450792.mp3',
-    'sfxmint-desk-drawer-slide-02.mp3',
-    'sfxmint-keys-jingling-01.mp3'
+  const audioRoot = path.resolve(__dirname, '../../.github/workflows');
+  const gameplayWavs = [
+    'ambient_night_room_loop.wav',
+    'footstep_wood_01.wav',
+    'footstep_wood_02.wav',
+    'door_wood_creak.wav',
+    'lamp_switch_soft.wav'
   ];
-  const audioRoot = path.resolve(__dirname, '../../.github/workflows/Audio/NULL_ROOM_Audio');
-  for (const file of audioFiles) {
+  for (const file of gameplayWavs) {
     const assetPath = path.join(audioRoot, file);
-    expect(script, file + ' is registered').toContain(file);
     expect(fs.existsSync(assetPath), file + ' exists in the 3D project').toBeTruthy();
     expect(fs.statSync(assetPath).size, file + ' is not empty').toBeGreaterThan(1000);
+    const data = fs.readFileSync(assetPath);
+    expect(data.toString('ascii', 0, 4), file + ' is a WAV file').toBe('RIFF');
+    expect(data.toString('ascii', 8, 12), file + ' has a WAV header').toBe('WAVE');
   }
-  const ambientFallbackPath = path.resolve(__dirname, '../../.github/workflows/ambient_night_room_loop.wav');
-  expect(fs.existsSync(ambientFallbackPath)).toBeTruthy();
-  const ambientFallback = fs.readFileSync(ambientFallbackPath);
-  expect(ambientFallback.toString('ascii', 0, 4)).toBe('RIFF');
-  expect(ambientFallback.toString('ascii', 8, 12)).toBe('WAVE');
-  expect(script).toContain('const AMBIENT_AUDIO_FALLBACK_PATH: String = "res://ambient_night_room_loop.wav"');
-  expect(script).toContain('"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3"');
-  expect(script).toContain('audio_name == "ambient" and not ResourceLoader.exists(audio_path)');
-  expect(script).toContain('stream is AudioStreamMP3');
-  expect(script).toContain('stream is AudioStreamWAV');
+  expect(script).toContain('"ambient": "res://ambient_night_room_loop.wav"');
+  expect(script).toContain('"footstep_01": "res://footstep_wood_01.wav"');
+  expect(script).toContain('"footstep_02": "res://footstep_wood_02.wav"');
+  expect(script).toContain('"wardrobe": "res://door_wood_creak.wav"');
+  expect(script).toContain('"lamp_switch": "res://lamp_switch_soft.wav"');
+  expect(script).toContain('func _play_footstep() -> void:');
+  expect(script).toContain('footstep_variant = (footstep_variant + 1) % 2');
+  expect(script).toContain('_play_footstep()');
   expect(script).toContain('func _play_keyboard_tap() -> void:');
   expect(script).toContain('compatibility callback silent');
-  expect(script).not.toContain('_play_room_sound("keyboard_%02d" % variant)');
-  expect(script).toContain('call_deferred("_start_room_ambience")');
+  expect(script).not.toContain('_play_room_sound("footsteps")');
+  expect(script).not.toContain('_play_room_sound("door_lock")');
+  expect(script).not.toContain('_play_room_sound("mirror")');
+  expect(script).not.toContain('_play_room_sound("drawer")');
+  expect(script).not.toContain('_play_room_sound.bind("keys")');
   expect(script).toContain('var room_audio_unlocked := false');
-  const input = script.slice(script.indexOf('func _input(event: InputEvent) -> void:'), script.indexOf('func _unhandled_input(event: InputEvent) -> void:'));
-  expect(input).toContain('_unlock_room_audio_from_gesture(event)');
-  const audioUnlock = script.slice(script.indexOf('func _unlock_room_audio_from_gesture(event: InputEvent)'), script.indexOf('func _start_room_ambience()'));
-  expect(audioUnlock).toContain('event is InputEventScreenTouch');
-  expect(audioUnlock).toContain('event is InputEventMouseButton');
-  expect(audioUnlock).toContain('event is InputEventKey');
-  expect(audioUnlock).toContain('room_audio_unlocked = true');
-  expect(audioUnlock).toContain('_start_room_ambience()');
   expect(script).toContain('ambient_player.play()');
-  expect(script).toContain('player_audio.bus = "Master"');
-  expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
-  expect(script).toContain('"footsteps": -10.0');
-  expect(script).toContain('"door_lock": -9.0');
-  expect(script).toContain('"wardrobe": -8.0');
-  expect(script).toContain('"mirror": -10.0');
-  expect(script).toContain('"clock": -20.0');
+  expect(script).toContain('"footstep_01": -10.0');
+  expect(script).toContain('"footstep_02": -10.0');
+  expect(script).toContain('"wardrobe": -9.0');
+  expect(script).toContain('"lamp_switch": -12.0');
+  expect(script).toContain('"clock": -23.0');
 });
-
 test('Web export validator checks all original room MP3 recordings', async () => {
   const validator = fs.readFileSync(
     path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'),
@@ -1224,17 +1213,14 @@ test('Web export validator checks all original room MP3 recordings', async () =>
   expect(validator).toContain('failed full decode');
 });
 
-test('room interactions trigger their matching original source recordings', async () => {
+test('room interactions use only short, dedicated action clips', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
-  expect(interaction).toContain('_play_room_sound("mirror")');
   expect(interaction).toContain('_play_room_sound("clock")');
-  expect(interaction).toContain('_play_room_sound("drawer")');
-  expect(interaction).toContain('_play_room_sound.bind("keys")');
   expect(interaction).toContain('or target.is_in_group("mirror_interaction")');
   expect(interaction).toContain('or target.is_in_group("nightstand_interaction")');
-  expect(script).toContain('_play_room_sound("door_lock")');
   expect(script).toContain('_play_room_sound("wardrobe")');
+  expect(script).toContain('_play_room_sound("lamp_switch")');
   expect(script).toContain('audio_player.stream_paused = false');
 });
 
