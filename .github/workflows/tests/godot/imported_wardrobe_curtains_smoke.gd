@@ -296,7 +296,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var window_area_scale := window_area_collision.global_transform.basis.get_scale()
 	if (
-		absf(window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width) > 0.01
+		absf(window_area_box.size.z * absf(window_area_scale.z) - measured_opening_width) > 0.01
 		or absf(window_area_box.size.y * absf(window_area_scale.y) - measured_opening_height) > 0.01
 	):
 		_fail("Window interaction hitbox does not match the fitted wall aperture")
