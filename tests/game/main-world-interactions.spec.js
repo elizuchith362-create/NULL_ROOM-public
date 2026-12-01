@@ -1237,9 +1237,9 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   expect(scene).toContain('size = Vector3(0.428571, 0.55, 3.05)');
   expect(scene).toContain('size = Vector3(0.428571, 0.09, 3.05)');
   expect(scene).toContain('position = Vector3(-5.875, 0.275, -1.0)');
-  expect(script).toContain('fitted_window_area_shape.size = aperture_size_local');
-  expect(script).toContain('window_area_collision.shape = fitted_window_area_shape');
+  expect(script).toContain('"BedroomFurniture/WindowInteraction"');
   expect(script).toContain('Vector3.ZERO, 3.1');
+  expect(script).not.toContain('fitted_window_area_shape');
   expect(smoke).toContain('measured_opening_width - 2.501');
   expect(smoke).toContain('measured_opening_height - 1.95');
   expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
