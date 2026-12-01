@@ -125,6 +125,7 @@ const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
+var room_audio_unlocked := false
 var footstep_timer := 0.0
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
@@ -2673,6 +2674,9 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Godot WebAudio may be blocked until a real browser gesture. Unlock before
+	# mobile UI routing so joystick, interaction-button, and desktop input all count.
+	_unlock_room_audio_from_gesture(event)
 	if not mobile_controls_active:
 		return
 	if event is InputEventScreenTouch:
@@ -3083,8 +3087,31 @@ func _init_room_audio() -> void:
 		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
-	if room_audio_players.has("ambient"):
-		call_deferred("_start_room_ambience")
+	if OS.has_feature("web"):
+		# Browsers reject autoplay before the player makes a gesture. Start the
+		# room loop synchronously from the first input event instead of silently
+		# consuming the autoplay attempt during scene startup.
+		room_audio_unlocked = false
+	else:
+		room_audio_unlocked = true
+		if room_audio_players.has("ambient"):
+			call_deferred("_start_room_ambience")
+
+func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
+	if room_audio_unlocked:
+		return
+	var is_user_gesture := false
+	if event is InputEventScreenTouch:
+		is_user_gesture = (event as InputEventScreenTouch).pressed
+	elif event is InputEventMouseButton:
+		is_user_gesture = (event as InputEventMouseButton).pressed
+	elif event is InputEventKey:
+		var key_event := event as InputEventKey
+		is_user_gesture = key_event.pressed and not key_event.echo
+	if not is_user_gesture:
+		return
+	room_audio_unlocked = true
+	_start_room_ambience()
 
 func _start_room_ambience() -> void:
 	if not is_inside_tree():
