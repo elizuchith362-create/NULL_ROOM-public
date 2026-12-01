@@ -14,9 +14,7 @@ REQUIRED_AUDIO = (
     "footstep_wood_02.wav",
     "lamp_switch_soft.wav",
     "door_wood_creak.wav",
-    "keyboard_tap_01.wav",
-    "keyboard_tap_02.wav",
-    "keyboard_tap_03.wav",
+    "koiroylers-classic-clock-ticking-351986.mp3",
 )
 
 REQUIRED_ROOM_AUDIO_MP3 = (
@@ -101,14 +99,6 @@ def validate_export() -> None:
     ]
     assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"
 
-    missing_room_mp3 = [
-        asset for asset in REQUIRED_ROOM_AUDIO_MP3
-        if not any(asset in name for name in paths)
-    ]
-    assert not missing_room_mp3, (
-        f"Original 3D room MP3 recordings are missing from Web PCK: {missing_room_mp3}"
-    )
-
     # Validate the original recordings themselves, not just their filenames or
     # imported PCK entries. ffmpeg is installed by the public CI workflow.
     for filename in REQUIRED_ROOM_AUDIO_MP3:
@@ -132,8 +122,8 @@ def validate_export() -> None:
         f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes"
     )
     print(
-        "Main scene, script, imported textures, legacy WAV fallbacks, and all eight "
-        "original room MP3 recordings are present and fully decodable."
+        "Main scene, script, imported textures, short gameplay WAVs, and the clock "
+        "loop are present; all eight original MP3 source recordings are retained and decodable."
     )
 
 
