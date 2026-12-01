@@ -439,7 +439,7 @@ function showHallwayUnlockEvent() {
  setTimeout(() => roomSfx('lock'), 720);
  showEventToast('房门锁已解除：走廊与厨房开放');
 }
-let roomAudio=null,roomMaster=null,roomAmbient=null,roomBgmGain=null,roomLowpass=null,roomAudioOn=true,legacyHostAudioMuted=true,roomTickTimer=null,roomBgmTimer=null,roomBgmStep=0,anomalySeen=false,mirrorInspectedAfterEvent=false,patchRead=false,patchReopenGate=false;
+let roomAudio=null,roomMaster=null,roomAmbient=null,roomBgmGain=null,roomLowpass=null,roomAudioOn=true,roomTickTimer=null,roomBgmTimer=null,roomBgmStep=0,anomalySeen=false,mirrorInspectedAfterEvent=false,patchRead=false,patchReopenGate=false;
 
 // ===== 存档统一管理 (SaveManager) =====
 const SaveManager = {
@@ -760,34 +760,12 @@ DARK RUINS / SESSION 05
  }
 }
 function activeZones(){return currentScene==='bedroom'?bedroomZones:(currentScene==='hallway'?hallwayZones:kitchenZones);}
-function isLegacyRoomAudioAllowed(){return roomAudioOn&&!gameScreen&&!legacyHostAudioMuted;}
-function syncLegacyRoomAudioGate(){
- if(!roomAudio)return;
- const now=roomAudio.currentTime;
- const audible=isLegacyRoomAudioAllowed();
- if(roomMaster)roomMaster.gain.setTargetAtTime(audible?1.5:0,now,.12);
- if(roomAmbient)roomAmbient.gain.setTargetAtTime(audible?(currentScene==='hallway'?.15:.12):0,now,.12);
-}
-function setLegacyHostAudioMuted(muted){
- legacyHostAudioMuted=!!muted;
- syncLegacyRoomAudioGate();
- if(roomAudio){
-  if(legacyHostAudioMuted && roomAudio.state==='running'){
-   roomAudio.suspend().catch(()=>{});
-  }else if(!legacyHostAudioMuted && roomAudio.state==='suspended'){
-   roomAudio.resume().catch(()=>{});
-  }
- }
- if(isLegacyRoomAudioAllowed())initRoomAudio();
- return true;
-}
 function syncRoomSceneMusic(){
  if(!roomAudio||!roomLowpass||!roomAmbient)return;
  const now=roomAudio.currentTime;
  const targetCutoff=currentScene==='kitchen'?340:(currentScene==='hallway'?240:180);
  roomLowpass.frequency.setTargetAtTime(targetCutoff,now,.35);
- roomAmbient.gain.setTargetAtTime(isLegacyRoomAudioAllowed()?(currentScene==='hallway'?.15:.12):0,now,.35);
- syncLegacyRoomAudioGate();
+ roomAmbient.gain.setTargetAtTime((roomAudioOn&&!gameScreen)?(currentScene==='hallway'?.15:.12):0,now,.35);
 }
 function switchScene(scene){
  if(scene!=='kitchen')fridgeViewActive=false;
@@ -799,7 +777,7 @@ function switchScene(scene){
  else showEventToast('卧室');
 }
  function playRoomBgmStep(){
-  if(!roomAudio||!isLegacyRoomAudioAllowed()||!roomBgmGain||roomAudio.state!=='running')return;
+  if(!roomAudio||!roomAudioOn||gameScreen||!roomBgmGain||roomAudio.state!=='running')return;
   const now=roomAudio.currentTime;
   const step=roomBgmStep++;
   // 32步长乐句（每步 0.72s，完整循环约 23 秒，悬疑 D Dorian / 停滞感）
@@ -844,11 +822,11 @@ function switchScene(scene){
   }
  }
  function initRoomAudio(){
-  try{if(!roomAudio){roomAudio=new (window.AudioContext||window.webkitAudioContext)();roomMaster=roomAudio.createGain();roomMaster.gain.value=isLegacyRoomAudioAllowed()?1.5:0;roomMaster.connect(roomAudio.destination);
+  try{if(!roomAudio){roomAudio=new (window.AudioContext||window.webkitAudioContext)();roomMaster=roomAudio.createGain();roomMaster.gain.value=1.5;roomMaster.connect(roomAudio.destination);
    roomBgmGain=roomAudio.createGain();roomBgmGain.gain.value=.85;roomBgmGain.connect(roomMaster);
    roomLowpass=roomAudio.createBiquadFilter();roomLowpass.type='lowpass';roomLowpass.frequency.value=220;roomLowpass.Q.value=1.4;roomLowpass.connect(roomBgmGain);
    const osc=roomAudio.createOscillator(),filter=roomAudio.createBiquadFilter();roomAmbient=roomAudio.createGain();
-   osc.type='sine';osc.frequency.value=47;filter.type='lowpass';filter.frequency.value=115;roomAmbient.gain.value=isLegacyRoomAudioAllowed()?.12:0;
+   osc.type='sine';osc.frequency.value=47;filter.type='lowpass';filter.frequency.value=115;roomAmbient.gain.value=.12;
    osc.connect(filter);filter.connect(roomAmbient);roomAmbient.connect(roomMaster);osc.start();
    const lfo=roomAudio.createOscillator(),lg=roomAudio.createGain();lfo.frequency.value=.07;lg.gain.value=.035;lfo.connect(lg);lg.connect(roomAmbient.gain);lfo.start();
    const padOsc=roomAudio.createOscillator(),padGain=roomAudio.createGain();
@@ -858,8 +836,8 @@ function switchScene(scene){
    roomBgmTimer=setInterval(playRoomBgmStep,720);}
   if(roomAudio.state==='suspended')roomAudio.resume();}catch(e){console.warn('Room audio unavailable',e);}
  }
- function roomTone(freq,duration,type='sine',vol=.08,slide=0){if(!roomAudio||!isLegacyRoomAudioAllowed())return;if(roomAudio.state==='suspended')roomAudio.resume();const now=roomAudio.currentTime,o=roomAudio.createOscillator(),g=roomAudio.createGain();o.type=type;o.frequency.setValueAtTime(freq,now);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(25,freq+slide),now+duration);g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(vol,now+.012);g.gain.exponentialRampToValueAtTime(.0001,now+duration);o.connect(g);g.connect(roomMaster);o.start(now);o.stop(now+duration+.03);}
- function roomSfx(name){if(!isLegacyRoomAudioAllowed())return;initRoomAudio();switch(name){
+ function roomTone(freq,duration,type='sine',vol=.08,slide=0){if(!roomAudio||!roomAudioOn||gameScreen)return;if(roomAudio.state==='suspended')roomAudio.resume();const now=roomAudio.currentTime,o=roomAudio.createOscillator(),g=roomAudio.createGain();o.type=type;o.frequency.setValueAtTime(freq,now);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(25,freq+slide),now+duration);g.gain.setValueAtTime(.0001,now);g.gain.exponentialRampToValueAtTime(vol,now+.012);g.gain.exponentialRampToValueAtTime(.0001,now+duration);o.connect(g);g.connect(roomMaster);o.start(now);o.stop(now+duration+.03);}
+ function roomSfx(name){if(!roomAudioOn||gameScreen)return;initRoomAudio();switch(name){
   case'click':roomTone(680,.055,'triangle',.045,-180);break;
   case'window':roomTone(480,.22,'sine',.055,-250);break;
   case'clock':roomTone(980,.04,'sine',.035,-80);break;
@@ -879,24 +857,17 @@ function switchScene(scene){
   case'knock':roomTone(92,.24,'triangle',.88,-28);roomTone(185,.18,'square',.52,-65);roomTone(48,.30,'sine',.72,-12);break;
   case'whisper':roomTone(330,.8,'sine',.045,-210);break;
  }}
- function setRoomGameMode(active){const audible=roomAudioOn&&!active&&!legacyHostAudioMuted;if(roomMaster&&roomAudio){roomMaster.gain.setTargetAtTime(audible?1.5:0,roomAudio.currentTime,.12);}if(audible)initRoomAudio();}
+ function setRoomGameMode(active){if(roomMaster&&roomAudio){roomMaster.gain.setTargetAtTime((roomAudioOn&&!active)?1.5:0,roomAudio.currentTime,.12);}if(!active&&roomAudioOn)initRoomAudio();}
  // A Godot desktop launch must update the legacy room's own render state.
  // The draw loop owns gameFrame display, so toggling the iframe style alone is not sufficient.
  window.addEventListener('nullroom:godot-game-open', () => {
-  const legacyRoom = window.NULLROOM_LEGACY_ROOM;
-  if (legacyRoom && typeof legacyRoom.openGame === 'function') {
-   legacyRoom.openGame();
-   return;
-  }
   if (gameScreen) return;
   gameScreen = true;
   returnFromGame = true;
-  titleScreen.style.display = 'none';
-  settingsPanel.style.display = 'none';
   setRoomGameMode(true);
   postGameActive(true);
  });
- document.querySelector('#audioRoom').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();};
+ document.querySelector('#audioRoom').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';if(roomAudio){roomAmbient.gain.setTargetAtTime(roomAudioOn&&!gameScreen?.12:0,roomAudio.currentTime,.15);roomMaster.gain.setTargetAtTime(roomAudioOn&&!gameScreen?1.5:0,roomAudio.currentTime,.15);}if(roomAudioOn)initRoomAudio();};
  const titleScreen=document.querySelector('#titleScreen'),settingsPanel=document.querySelector('#settingsPanel');
  const settingsAudio=document.querySelector('#settingsAudio');
  function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';}
@@ -982,14 +953,16 @@ function switchScene(scene){
   returnFromGame=false;pendingMirrorEvent=false;pendingWardrobeToast=false;pendingClockToast=false;wardrobeOpened=false;wardrobeEventBusy=false;clockEventBusy=false;computerChapter4Busy=false;
   anomalySeen=false;mirrorInspectedAfterEvent=false;patchRead=false;patchReopenGate=false;
   roomAudioOn=true;
-  syncLegacyRoomAudioGate();
-  if(isLegacyRoomAudioAllowed())initRoomAudio();
+  if(roomAudio&&roomMaster){
+   roomAmbient.gain.setTargetAtTime(.12,roomAudio.currentTime,.15);
+   roomMaster.gain.setTargetAtTime(1.5,roomAudio.currentTime,.15);
+  }
   settingsPanel.style.display='none';
   titleScreen.style.display='flex';
   syncAudioLabels();
   updateContinueButton();
  };
- settingsAudio.onclick=()=>{roomAudioOn=!roomAudioOn;syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels()};
+ settingsAudio.onclick=()=>{roomAudioOn=!roomAudioOn;if(roomAudio){roomAmbient.gain.setTargetAtTime(roomAudioOn&&!gameScreen?.12:0,roomAudio.currentTime,.15);roomMaster.gain.setTargetAtTime(roomAudioOn&&!gameScreen?1.5:0,roomAudio.currentTime,.15);}if(roomAudioOn)initRoomAudio();syncAudioLabels()};
  syncAudioLabels();updateContinueButton();
 function draw(){
  ctx.clearRect(0,0,W,H);
@@ -1733,35 +1706,6 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
   this.raiseStoryPanel();
   startComputerChapter4Event();
   return true;
- }
-});
-
-window.NULLROOM_LEGACY_ROOM = Object.freeze({
- openGame() {
-  if (!gameFrameEl || !gameExitEl) return false;
-  titleScreen.style.display = 'none';
-  settingsPanel.style.display = 'none';
-  setLegacyHostAudioMuted(true);
-  gameScreen = true;
-  returnFromGame = true;
-  setRoomGameMode(true);
-  postGameActive(true);
-  gameFrameEl.style.display = 'block';
-  gameExitEl.style.display = 'block';
-  mobileEl.style.display = 'none';
-  return true;
- },
- setHostAudioMuted(muted) {
-  return setLegacyHostAudioMuted(muted);
- },
- getState() {
-  return {
-   gameScreen,
-   hostAudioMuted: legacyHostAudioMuted,
-   titleScreenVisible: window.getComputedStyle(titleScreen).display !== 'none',
-   gameFrameVisible: window.getComputedStyle(gameFrameEl).display !== 'none',
-   returnButtonVisible: window.getComputedStyle(gameExitEl).display !== 'none'
-  };
  }
 });
 

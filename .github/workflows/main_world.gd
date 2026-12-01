@@ -15,14 +15,10 @@ signal computer_requested
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
-const LAMP_ON_ENERGY: float = 3.25
-const LAMP_GLOW_ON_ENERGY: float = 0.32
-const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"
+const LAMP_ON_ENERGY: float = 1.7
+const LAMP_GLOW_ON_ENERGY: float = 0.55
+const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
-const BOOK_STACK_MAX_TRIANGLES: int = 110000
-const BOOKSHELF_MODEL_PATH: String = "res://assets/furniture/bookshelf_optimized_mobile.glb"
-const BOOKSHELF_MAX_TRIANGLES: int = 170000
-const BOOKSHELF_TARGET_SIZE := Vector3(1.85, 1.22, 0.48)
 const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
@@ -85,7 +81,6 @@ var current_hint_key := ""
 var prompt_label: Label
 var crosshair_label: Label
 var computer_panel: PanelContainer
-var computer_launch_button: Button
 var computer_screen_material: BaseMaterial3D
 var computer_screen_light: OmniLight3D
 var computer_screen_tween: Tween
@@ -122,19 +117,18 @@ const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
 var footstep_timer := 0.0
-var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
 const FALL_RECOVERY_Y := -3.0
 
 const ROOM_AUDIO_FILES := {
-	"ambient": "res://ambient_night_room_loop.wav",
-	"footstep_01": "res://footstep_wood_01.wav",
-	"footstep_02": "res://footstep_wood_02.wav",
-	"lamp": "res://lamp_switch_soft.wav",
-	"door": "res://door_wood_creak.wav",
-	"keyboard_01": "res://keyboard_tap_01.wav",
-	"keyboard_02": "res://keyboard_tap_02.wav",
-	"keyboard_03": "res://keyboard_tap_03.wav"
+	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
+	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
+	"door_lock": "res://Audio/NULL_ROOM_Audio/nematoki-old-wooden-door-lock-450792.mp3",
+	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
+	"mirror": "res://Audio/NULL_ROOM_Audio/freesound_community-mirror-touchs-and-squeaks-62498.mp3",
+	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3",
+	"drawer": "res://Audio/NULL_ROOM_Audio/sfxmint-desk-drawer-slide-02.mp3",
+	"keys": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"
 }
 
 func _setup_imported_bed_visual() -> void:
@@ -226,127 +220,14 @@ func _setup_imported_nightstand_visual() -> void:
 	if lamp_light != null:
 		lamp_light.position.y += 0.08
 
-func _setup_imported_bookshelf_visual() -> void:
-	if not ResourceLoader.exists(BOOKSHELF_MODEL_PATH):
-		push_warning("Optimized bookshelf model is not installed. Copy the mobile GLB to res://assets/furniture/bookshelf_optimized_mobile.glb; the procedural shelf remains visible until then.")
-		return
-	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
-	if bookshelf == null:
-		push_warning("Optimized bookshelf model exists, but the original StaticBody3D/collider is missing.")
-		return
-	var bookshelf_scene := load(BOOKSHELF_MODEL_PATH) as PackedScene
-	if bookshelf_scene == null:
-		push_warning("Optimized bookshelf GLB could not be loaded; keeping the procedural bookshelf.")
-		return
-	var imported_bookshelf := bookshelf_scene.instantiate() as Node3D
-	if imported_bookshelf == null:
-		push_warning("Optimized bookshelf scene has no Node3D root; keeping the procedural bookshelf.")
-		return
-	imported_bookshelf.name = "BookshelfOptimizedSource"
-
-	var mesh_nodes: Array[Node] = []
-	if imported_bookshelf is MeshInstance3D:
-		mesh_nodes.append(imported_bookshelf)
-	mesh_nodes.append_array(imported_bookshelf.find_children("*", "MeshInstance3D", true, false))
-	var triangle_count := 0
-	for mesh_node in mesh_nodes:
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-			if arrays.size() <= Mesh.ARRAY_VERTEX:
-				continue
-			var indices = arrays[Mesh.ARRAY_INDEX]
-			if indices is PackedInt32Array and not indices.is_empty():
-				triangle_count += int(indices.size() / 3)
-			else:
-				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-				triangle_count += int(vertices.size() / 3)
-	if triangle_count <= 0 or triangle_count > BOOKSHELF_MAX_TRIANGLES:
-		imported_bookshelf.free()
-		push_warning("Optimized bookshelf exceeds the mobile geometry budget (%d / %d triangles); keeping the procedural shelf." % [
-			triangle_count, BOOKSHELF_MAX_TRIANGLES
-		])
-		return
-
-	var fitted_bookshelf := _attach_fitted_imported_scene(
-		bookshelf,
-		imported_bookshelf,
-		BOOKSHELF_TARGET_SIZE,
-		"OptimizedBookshelfModel",
-		false
-	)
-	if fitted_bookshelf == null:
-		imported_bookshelf.free()
-		push_warning("Optimized bookshelf has invalid mesh bounds; keeping the procedural shelf.")
-		return
-
-	var material_count := 0
-	for mesh_node in mesh_nodes:
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
-			if source_material == null:
-				continue
-			var warm_wood_material := source_material.duplicate() as BaseMaterial3D
-			if warm_wood_material == null:
-				continue
-			# Retain all PBR maps, but use a dielectric response for readable timber.
-			warm_wood_material.metallic = 0.0
-			warm_wood_material.roughness = maxf(warm_wood_material.roughness, 0.84)
-			warm_wood_material.metallic_specular = 0.18
-			warm_wood_material.albedo_color = warm_wood_material.albedo_color * Color(1.06, 1.03, 0.98, 1.0)
-			mesh_instance.set_surface_override_material(surface_index, warm_wood_material)
-			material_count += 1
-	if material_count == 0:
-		fitted_bookshelf.queue_free()
-		push_warning("Optimized bookshelf has no compatible PBR materials; keeping the procedural shelf.")
-		return
-
-	var shelf_collision := bookshelf.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if shelf_collision == null or not (shelf_collision.shape is BoxShape3D):
-		fitted_bookshelf.queue_free()
-		push_warning("Original bookshelf BoxShape3D collider is missing; keeping the procedural shelf.")
-		return
-	var fitted_collision := (shelf_collision.shape as BoxShape3D).duplicate() as BoxShape3D
-	fitted_collision.size = BOOKSHELF_TARGET_SIZE
-	shelf_collision.shape = fitted_collision
-
-	# Only hide the old visual meshes. StaticBody3D, resized collider and interaction stay.
-	_set_mesh_visibility_recursive_except(bookshelf, false, fitted_bookshelf)
-	print("Optimized bookshelf accepted: %d triangles, %d material surfaces." % [
-		triangle_count, material_count
-	])
-
-
-func _hide_procedural_bookshelf_book_visuals(bookshelf: Node3D) -> void:
-	if bookshelf == null:
-		return
-	for mesh_node in bookshelf.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null:
-			continue
-		var mesh_name := str(mesh_instance.name)
-		if mesh_name.begins_with("Book") or mesh_name.begins_with("LowerBook") or mesh_name.begins_with("UpperBook"):
-			mesh_instance.visible = false
-	var standalone_decor_book := get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
-	if standalone_decor_book != null:
-		standalone_decor_book.visible = false
-
-
 func _setup_imported_bookshelf_book_stack() -> void:
-	# The bookcase remains attached to its existing collision/interaction body;
-	# all hand-built book placeholders are hidden so only the supplied GLB is shown.
+	# This optional asset is a stack of four antique books, not a replacement
+	# bookcase. The structural shelf, collision and interaction volume stay intact.
+	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
+		return
 	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf == null:
-		push_warning("Antique book stack cannot be fitted because the original bookshelf body is missing.")
-		return
-	_hide_procedural_bookshelf_book_visuals(bookshelf)
-	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
-		push_warning("Antique book stack model is not installed. Copy the optimized user GLB to res://assets/furniture/antique_book_stack.glb; the shelf will remain empty until it is installed.")
+		push_warning("Antique book stack exists, but the original bookshelf body is missing.")
 		return
 	var packed_scene := load(BOOK_STACK_MODEL_PATH) as PackedScene
 	if packed_scene == null:
@@ -361,36 +242,8 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		book_stack.free()
 		push_warning("Antique book stack has no triangle ArrayMesh; keeping the existing shelf books.")
 		return
-
-	# Keep this small mobile prop within a predictable geometry budget. An
-	# unoptimized source export can exceed 400k triangles and is rejected safely.
-	var book_stack_triangle_count := 0
-	for mesh_node in book_stack.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-			if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
-				continue
-			var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
-			if surface_indices is PackedInt32Array and not surface_indices.is_empty():
-				book_stack_triangle_count += int(surface_indices.size() / 3)
-			else:
-				var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
-				book_stack_triangle_count += int(surface_vertices.size() / 3)
-	if book_stack_triangle_count <= 0 or book_stack_triangle_count > BOOK_STACK_MAX_TRIANGLES:
-		book_stack.free()
-		push_warning("Antique book stack exceeds the mobile geometry budget (%d / %d triangles); keeping the procedural books." % [
-			book_stack_triangle_count, BOOK_STACK_MAX_TRIANGLES
-		])
-		return
-	print("Antique book stack accepted: %d triangles (mobile budget %d)." % [
-		book_stack_triangle_count, BOOK_STACK_MAX_TRIANGLES
-	])
 	book_stack.name = "ImportedBookStack"
-	var has_imported_bookshelf := bookshelf.get_node_or_null("OptimizedBookshelfModel") != null
-	book_stack.position = Vector3(0.0, -0.06 if has_imported_bookshelf else -0.445, 0.02)
+	book_stack.position = Vector3(0.0, -0.445, 0.02)
 	book_stack.scale = BOOK_STACK_MODEL_SCALE
 
 	# Its source uses metallicFactor=1 for worn leather and paper. In the room,
@@ -418,9 +271,11 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		return
 
 	bookshelf.add_child(book_stack)
-	# Do not leave the old procedural upper/lower books visible behind the GLB.
-	_hide_procedural_bookshelf_book_visuals(bookshelf)
-	print("Imported antique book stack fitted to the original bookshelf body.")
+	# Hide the lower-row block placeholders only; upper-shelf books and gold details remain.
+	for child in bookshelf.get_children():
+		if child is MeshInstance3D and str(child.name).begins_with("LowerBook"):
+			(child as MeshInstance3D).visible = false
+	print("Imported antique book stack fitted to the lower bookshelf board.")
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
@@ -731,16 +586,6 @@ func _setup_imported_curtains_visual() -> void:
 		push_warning("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
 		return
 
-	# The imported frame has a deeper sill. Hide old block-shaped city props that
-	# otherwise poke through its lower panes.
-	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
-		var scenery_mesh := scenery_node as MeshInstance3D
-		if scenery_mesh != null and (
-			str(scenery_mesh.name).begins_with("Building")
-			or str(scenery_mesh.name).begins_with("WindowLit")
-		):
-			scenery_mesh.visible = false
-
 	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
 	if curtains_scene == null:
 		push_warning("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
@@ -750,23 +595,6 @@ func _setup_imported_curtains_visual() -> void:
 		push_warning("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
 		return
 	imported_curtains.name = "WindowCurtainsOptimizedSource"
-	# Prevent harsh white mobile specular hotspots while retaining source textures.
-	for mesh_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
-			if source_material == null:
-				continue
-			var matte_material := source_material.duplicate() as BaseMaterial3D
-			if matte_material == null:
-				continue
-			matte_material.metallic = 0.0
-			matte_material.roughness = maxf(matte_material.roughness, 0.88)
-			matte_material.metallic_specular = 0.16
-			mesh_instance.set_surface_override_material(surface_index, matte_material)
-
 
 	# This GLB contains the wooden window frame as well as both curtain panels.
 	# Fit its complete bounds to the existing frame envelope; the original glass
@@ -1445,27 +1273,6 @@ func _generate_partition_smooth_normals(vertices: PackedVector3Array, indices: P
 	return normals
 
 
-func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
-	if mesh == null:
-		return
-	for surface_index in range(mesh.get_surface_count()):
-		var source_material := mesh.surface_get_material(surface_index) as BaseMaterial3D
-		if source_material == null:
-			continue
-		var readable_material := source_material.duplicate() as BaseMaterial3D
-		if readable_material == null:
-			continue
-		# Fully metallic source surfaces render almost black on the mobile renderer.
-		# Keep all source textures, but use dielectric response and a warm readable lift.
-		readable_material.metallic = 0.0
-		readable_material.roughness = maxf(readable_material.roughness, 0.78)
-		readable_material.metallic_specular = 0.28
-		readable_material.emission_enabled = true
-		readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)
-		readable_material.emission_energy_multiplier = 0.78
-		mesh.surface_set_material(surface_index, readable_material)
-
-
 func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: Node3D) -> bool:
 	if not ResourceLoader.exists(WALL_CLOCK_MODEL_PATH):
 		return false
@@ -1493,8 +1300,6 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 			imported_root.free()
 			push_warning("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
 			return false
-	for part_mesh in part_meshes:
-		_tune_imported_clock_mesh_materials(part_mesh)
 	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
 		imported_root.free()
 		push_warning("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
@@ -1536,8 +1341,8 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.18, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.82, 0.66, 1.0)
-	clock_accent_light.light_energy = 0.82
-	clock_accent_light.omni_range = 1.85
+	clock_accent_light.light_energy = 0.18
+	clock_accent_light.omni_range = 1.35
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
@@ -1587,8 +1392,8 @@ func _setup_wall_clock_visual() -> void:
 	clock_accent_light.name = "ClockAccentLight"
 	clock_accent_light.position = Vector3(0.0, 0.20, 0.0)
 	clock_accent_light.light_color = Color(1.0, 0.80, 0.62, 1.0)
-	clock_accent_light.light_energy = 0.95
-	clock_accent_light.omni_range = 2.05
+	clock_accent_light.light_energy = 0.38
+	clock_accent_light.omni_range = 1.35
 	clock_accent_light.shadow_enabled = false
 	wall_clock.add_child(clock_accent_light)
 
@@ -1997,7 +1802,6 @@ func _ready() -> void:
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
 	_setup_imported_bedside_lamp_visual()
-	_setup_imported_bookshelf_visual()
 	_setup_imported_bookshelf_book_stack()
 	_setup_imported_desk_chair_set_visual()
 	_setup_imported_rear_door_visual()
@@ -2022,11 +1826,7 @@ func _ready() -> void:
 	# Runtime telemetry is opt-in and only exposed to the automated browser test.
 	# Normal players never enable this channel unless they explicitly add ?e2e=1.
 	if OS.has_feature("web"):
-		e2e_telemetry_enabled = bool(JavaScriptBridge.eval(
-			"(function(){try{return new URLSearchParams(window.location.search).get('e2e') === '1' || (window.parent && new URLSearchParams(window.parent.location.search).get('e2e') === '1');}catch(e){return false;}})()",
-			true
-		))
-		JavaScriptBridge.eval("window.__NULLROOM_E2E_ENABLED = " + ("true" if e2e_telemetry_enabled else "false") + ";", true)
+		e2e_telemetry_enabled = bool(JavaScriptBridge.eval("new URLSearchParams(window.location.search).get('e2e') === '1'"))
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened")
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
@@ -2154,8 +1954,6 @@ func _physics_process(delta: float) -> void:
 	_update_footstep_audio(delta)
 
 func _process(delta: float) -> void:
-	if e2e_telemetry_enabled:
-		_process_e2e_commands()
 	if clock_event_completed and not clock_event_active:
 		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + delta * 6.0, 360.0)
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
@@ -2202,31 +2000,6 @@ func _process(delta: float) -> void:
 	elif target.is_in_group("bed_interaction"):
 		hint_text = "E / 查看床"
 	_set_interaction_hint(str(target.get_instance_id()), hint_text)
-func _process_e2e_commands() -> void:
-	# Evaluate against the actual iframe window global. The default eval context
-	# is a temporary runtime function scope, which is not suitable for this
-	# cross-frame E2E command mailbox.
-	var command := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND || ''", true))
-	if command.is_empty():
-		return
-	JavaScriptBridge.eval(
-		"window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = ''; window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + ";",
-		true
-	)
-	match command:
-		"open-computer":
-			_sit_at_computer_chair()
-		"click-launch-button":
-			if computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled:
-				computer_launch_button.pressed.emit()
-			else:
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Launch button is missing or disabled';", true)
-		"close-computer":
-			_close_computer_terminal()
-		_:
-			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';", true)
-
-
 func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var target_name := str(target.name) if target != null and is_instance_valid(target) else ""
 	var world_position := player.global_position
@@ -2273,14 +2046,10 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"wardrobe_open": wardrobe_is_open,
 		"player_seated": player_is_seated_at_computer,
 		"computer_screen_on": computer_screen_is_on,
-		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,
-		"computer_bridge_enabled": _is_web_game_bridge_enabled(),
-		"computer_launch_available": computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled,
-		"e2e_enabled": e2e_telemetry_enabled,
 		"on_floor": player.is_on_floor()
 	}
 	var payload := JSON.stringify(state)
-	JavaScriptBridge.eval("window.__NULLROOM_E2E_STATE = " + payload + "; window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));", true)
+	JavaScriptBridge.eval("window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));")
 
 
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
@@ -2463,8 +2232,8 @@ func _interact() -> void:
 	if target == null or _is_modal_open() or clock_event_active:
 		return
 	if target.is_in_group("door_interaction"):
-		_toggle_door()
-		_show_interaction_text("房门", "门轴发出一声沉闷的吱呀声。门外仍是一条陌生的走廊。")
+		_play_room_sound("door_lock")
+		_show_interaction_text("房门", "门外是一条陌生的走廊。你试着转动门把手，门锁没有任何反应。暂时无法进入。")
 	elif target.is_in_group("lamp_interaction"):
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
@@ -2475,8 +2244,10 @@ func _interact() -> void:
 			_toggle_wardrobe_interaction()
 	elif target.is_in_group("mirror_interaction"):
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
+			_play_room_sound("mirror")
 			_show_interaction_text("镜子", "镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。")
 	elif target.is_in_group("clock_interaction"):
+		_play_room_sound("clock")
 		if _legacy_story_flag("dark_ruins_level3_complete") and not _legacy_story_flag("clock_ch3_event_seen"):
 			_start_clock_chapter_event()
 			return
@@ -2490,6 +2261,8 @@ func _interact() -> void:
 	elif target.is_in_group("window_interaction"):
 		_show_interaction_text("窗户", "窗外没有街道、建筑，也没有天空。只有一片没有尽头的黑暗。玻璃上没有你的倒影。")
 	elif target.is_in_group("nightstand_interaction"):
+		_play_room_sound("drawer")
+		get_tree().create_timer(0.22).timeout.connect(_play_room_sound.bind("keys"), CONNECT_ONE_SHOT)
 		_show_interaction_text("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
 	elif target.is_in_group("desk_interaction"):
 		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
@@ -2666,7 +2439,6 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 
 func _toggle_door() -> void:
 	door_is_open = not door_is_open
-	_play_room_sound("door")
 	var target_angle := deg_to_rad(door_open_angle if door_is_open else 0.0)
 	var tween := create_tween()
 	tween.set_trans(Tween.TRANS_SINE)
@@ -2675,14 +2447,14 @@ func _toggle_door() -> void:
 
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -16.0,
-		"footstep_01": -10.0,
-		"footstep_02": -10.0,
-		"lamp": -11.0,
-		"door": -9.0,
-		"keyboard_01": -12.0,
-		"keyboard_02": -12.0,
-		"keyboard_03": -12.0
+		"ambient": -20.0,
+		"footsteps": -10.0,
+		"door_lock": -9.0,
+		"wardrobe": -8.0,
+		"mirror": -10.0,
+		"clock": -20.0,
+		"drawer": -9.0,
+		"keys": -11.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -2693,8 +2465,8 @@ func _init_room_audio() -> void:
 		if stream == null:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
-		if audio_name == "ambient" and stream is AudioStreamWAV:
-			(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		if audio_name in ["ambient", "clock"] and stream is AudioStreamMP3:
+			(stream as AudioStreamMP3).loop = true
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
@@ -2717,22 +2489,17 @@ func _start_room_ambience() -> void:
 		push_warning("Room ambience player did not enter the playing state.")
 
 func _play_keyboard_tap() -> void:
-	var variant := randi_range(1, 3)
-	_play_room_sound("keyboard_%02d" % variant)
+	# No original keyboard recording exists in the recovered source set.
+	# Keep this compatibility callback silent instead of substituting altered audio.
+	pass
 
 func _play_room_sound(audio_name: String) -> void:
-	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name) as AudioStreamPlayer
-	if audio_player == null or not is_instance_valid(audio_player):
-		push_warning("Room sound player is unavailable: " + audio_name)
-		return
-	if audio_player.stream == null:
-		push_warning("Room sound has no loaded stream: " + audio_name)
+	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
+	if audio_player == null:
 		return
 	if audio_name != "ambient":
 		audio_player.stop()
 	audio_player.play()
-	if not audio_player.playing:
-		push_warning("Room sound did not start playback: " + audio_name)
 
 func _stop_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
@@ -2750,13 +2517,10 @@ func _update_footstep_audio(delta: float) -> void:
 		return
 	footstep_timer -= delta
 	if footstep_timer <= 0.0:
-		var sound_name := "footstep_01" if footstep_variant == 0 else "footstep_02"
-		_play_room_sound(sound_name)
-		footstep_variant = 1 - footstep_variant
+		_play_room_sound("footsteps")
 		footstep_timer = 0.43
 
 func _toggle_bedside_lamp() -> void:
-	_play_room_sound("lamp")
 	bedside_lamp_is_on = not bedside_lamp_is_on
 	if lamp_tween != null and lamp_tween.is_running():
 		lamp_tween.kill()
@@ -2831,14 +2595,11 @@ func _build_hud() -> void:
 
 	var subtitle_column := VBoxContainer.new()
 	subtitle_column.add_theme_constant_override("separation", 4)
-	subtitle_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	subtitle_panel.add_child(subtitle_column)
 
 	subtitle_heading = Label.new()
 	subtitle_heading.add_theme_font_size_override("font_size", 13)
-	subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_heading.add_theme_color_override("font_color", Color(0.84, 0.75, 0.61, 1.0))
 	subtitle_heading.add_theme_color_override("font_outline_color", Color(0.008, 0.012, 0.017, 0.98))
 	subtitle_heading.add_theme_constant_override("outline_size", 3)
@@ -2847,9 +2608,8 @@ func _build_hud() -> void:
 
 	subtitle_body = Label.new()
 	subtitle_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	subtitle_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	subtitle_body.custom_minimum_size = Vector2(0.0, 54.0)
 	subtitle_body.add_theme_font_size_override("font_size", 17 if not mobile_controls_active else 16)
@@ -2920,26 +2680,27 @@ func _layout_interaction_text() -> void:
 	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
 		return
 	var viewport_size := get_viewport().get_visible_rect().size
-	if viewport_size.y <= 0.0:
-		return
 	var panel_width := maxf(240.0, minf(760.0, viewport_size.x - 32.0))
-	var panel_height := 112.0 if mobile_controls_active else 108.0
 	subtitle_panel.anchor_left = 0.5
 	subtitle_panel.anchor_right = 0.5
-	subtitle_panel.offset_left = -panel_width * 0.5
-	subtitle_panel.offset_right = panel_width * 0.5
-	# Pin interaction text to the bottom safe band on both desktop and touch.
-	# A fixed bottom anchor avoids the panel drifting toward the reticle on tall/mobile viewports.
 	subtitle_panel.anchor_top = 1.0
 	subtitle_panel.anchor_bottom = 1.0
-	subtitle_panel.offset_top = -(panel_height + 30.0)
-	subtitle_panel.offset_bottom = -30.0
+	subtitle_panel.offset_left = -panel_width * 0.5
+	subtitle_panel.offset_right = panel_width * 0.5
+	if mobile_controls_active:
+		# Keep the text above the joystick and interaction button hit areas.
+		subtitle_panel.offset_top = -354.0
+		subtitle_panel.offset_bottom = -228.0
+	else:
+		subtitle_panel.offset_top = -130.0
+		subtitle_panel.offset_bottom = -22.0
 func _show_wardrobe_panel() -> void:
 	if wardrobe_is_open:
 		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")
 	else:
 		_show_interaction_text("衣柜", "你把柜门合上了。木头表面留着几道新鲜的划痕，像是有人从里面用指甲抓出来的。")
 func _toggle_wardrobe_interaction() -> void:
+	_play_room_sound("wardrobe")
 	wardrobe_is_open = _legacy_story_flag("wardrobe_opened") or wardrobe_is_open
 	wardrobe_is_open = not wardrobe_is_open
 	_set_legacy_wardrobe_state(wardrobe_is_open)
@@ -3297,7 +3058,7 @@ func _open_computer_terminal() -> void:
 	if bridge_enabled:
 		bridge_status.text = "连接状态：游戏窗口桥接已连接。"
 	elif OS.has_feature("web"):
-		bridge_status.text = "连接状态：3D 房间尚未完成加载，请稍后重试。"
+		bridge_status.text = "连接状态：当前网页尚未启用游戏窗口桥接。"
 	else:
 		bridge_status.text = "连接状态：当前运行环境不支持网页游戏窗口切换。"
 	bridge_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
@@ -3311,7 +3072,6 @@ func _open_computer_terminal() -> void:
 	start_button.disabled = not bridge_enabled
 	start_button.custom_minimum_size = Vector2(0, 46)
 	game_info.add_child(start_button)
-	computer_launch_button = start_button
 	start_button.pressed.connect(_play_keyboard_tap)
 	start_button.pressed.connect(_start_legacy_game)
 
@@ -3404,21 +3164,14 @@ func _call_legacy_story(method_name: String) -> bool:
 func _is_web_game_bridge_enabled() -> bool:
 	if not OS.has_feature("web"):
 		return false
-	return bool(JavaScriptBridge.eval("!!(window.parent && window.parent.NULLROOM_GODOT_HOST && window.parent.NULLROOM_GODOT_HOST.enabled && window.parent.NULLROOM_GODOT_HOST.ready)"))
+	return bool(JavaScriptBridge.eval("!!(window.parent && window.parent.NULLROOM_GODOT_HOST && window.parent.NULLROOM_GODOT_HOST.enabled)"))
 
 func _start_legacy_game() -> void:
 	if not _is_web_game_bridge_enabled():
 		return
-	# Call the host API directly from the same-origin Godot iframe first. This
-	# avoids relying exclusively on a postMessage event being delivered while the
-	# parent page is also handling focus/input. Keep the versioned message as a
-	# compatibility fallback for older host shells.
-	var host_opened := bool(JavaScriptBridge.eval(
-		"(function(){try{var host=window.parent&&window.parent.NULLROOM_GODOT_HOST;return !!(host&&host.openLegacyGame&&host.openLegacyGame());}catch(e){return false;}})()",
-		true
-	))
-	if not host_opened:
-		_notify_web_host("computer")
+	# The host swaps the visible iframe. Keep the desktop and seated state intact
+	# so returning from DARK RUINS resumes at the computer instead of a blank UI.
+	_notify_web_host("computer")
 
 func _get_game_move_mode() -> String:
 	if OS.has_feature("web"):

@@ -1,52 +1,41 @@
-/* NULL ROOM: Godot Web <-> legacy room host bridge. */
+/* NULL ROOM: Godot Web <-> legacy room host bridge.
+ * Enable only after a real Godot Web export is deployed to /godot/index.html.
+ */
 (() => {
   'use strict';
-
   const CONFIG = Object.freeze({
-    enabled: true,
-    exportUrl: 'godot/index.html',
-    startupTimeoutMs: 90000
+    enabled: false,
+    exportUrl: 'godot/index.html'
   });
-  const E2E_MODE = new URLSearchParams(window.location.search).get('e2e') === '1';
   const stage = document.getElementById('stage');
   const legacyGame = document.getElementById('gameFrame');
   if (!stage || !legacyGame) return;
 
   let worldFrame = null;
-  let worldFrameLoaded = false;
   let worldReady = false;
   let worldVisible = false;
-  let worldError = '';
-  let launchError = '';
-  let readyTimeout = 0;
-  let e2eState = null;
 
-  function reportWorldFailure(message) {
-    worldError = String(message || 'Godot Web could not start').slice(0, 500);
-    worldReady = false;
-    worldVisible = false;
-    if (readyTimeout) {
-      window.clearTimeout(readyTimeout);
-      readyTimeout = 0;
-    }
-    if (worldFrame) worldFrame.style.display = 'none';
-    const exit = document.getElementById('gameExit');
-    if (exit) exit.style.display = 'none';
-    console.error('[NULL ROOM] 3D world failed:', worldError);
-  }
-
-  function inspectWorldStartup() {
-    if (!worldFrame || worldReady || worldError) return;
-    try {
-      const notice = worldFrame.contentWindow.document.getElementById('status-notice');
-      if (notice && notice.textContent.trim() && window.getComputedStyle(notice).display !== 'none') {
-        reportWorldFailure(notice.textContent.trim());
-        return;
-      }
-    } catch (error) {
-      // Cross-origin access is not expected for the same-origin Pages deployment.
-    }
-    window.setTimeout(inspectWorldStartup, 1000);
+  function ensureWorldFrame() {
+    if (worldFrame) return worldFrame;
+    worldFrame = document.createElement('iframe');
+    worldFrame.id = 'godotWorldFrame';
+    worldFrame.title = 'NULL ROOM 3D 卧室';
+    worldFrame.src = CONFIG.exportUrl;
+    worldFrame.allow = 'fullscreen; autoplay';
+    worldFrame.setAttribute('allowfullscreen', '');
+    Object.assign(worldFrame.style, {
+      display: 'none', position: 'absolute', inset: '0',
+      width: '100%', height: '100%', border: '0',
+      background: '#050609', zIndex: '3', pointerEvents: 'auto'
+    });
+    worldFrame.addEventListener('load', () => {
+      worldReady = true;
+      worldFrame.contentWindow.postMessage({
+        type: 'nullroom-host-ready', version: 1
+      }, '*');
+    });
+    stage.appendChild(worldFrame);
+    return worldFrame;
   }
 
   function syncLegacyGameActive(active) {
@@ -56,7 +45,7 @@
     const send = () => {
       try {
         if (legacyGame && legacyGame.contentWindow) {
-          legacyGame.contentWindow.postMessage(payload, window.location.origin);
+          legacyGame.contentWindow.postMessage(payload, '*');
         }
       } catch (error) {}
     };
@@ -67,119 +56,39 @@
     }
   }
 
-  function ensureWorldFrame() {
-    if (worldFrame) return worldFrame;
-    worldFrame = document.createElement('iframe');
-    worldFrame.id = 'godotWorldFrame';
-    worldFrame.title = 'NULL ROOM 3D 卧室';
-    const worldUrl = new URL(CONFIG.exportUrl, window.location.href);
-    if (E2E_MODE) worldUrl.searchParams.set('e2e', '1');
-    worldFrame.src = worldUrl.toString();
-    worldFrame.allow = 'fullscreen; autoplay; gamepad';
-    worldFrame.setAttribute('allowfullscreen', '');
-    Object.assign(worldFrame.style, {
-      display: 'none', position: 'absolute', inset: '0',
-      width: '100%', height: '100%', border: '0',
-      background: '#050609', zIndex: '3', pointerEvents: 'auto'
-    });
-    worldFrame.addEventListener('load', () => {
-      worldFrameLoaded = true;
-      if (worldFrame.contentWindow) {
-        worldFrame.contentWindow.postMessage({
-          type: 'nullroom-host-ready', version: 1
-        }, window.location.origin);
-      }
-      inspectWorldStartup();
-      if (worldReady && worldVisible) {
-        worldFrame.contentWindow.postMessage({
-          type: 'nullroom-show-world', version: 1
-        }, window.location.origin);
-      }
-    });
-    worldFrame.addEventListener('error', () => {
-      reportWorldFailure('Unable to load ' + worldUrl.pathname);
-    });
-    stage.appendChild(worldFrame);
-    readyTimeout = window.setTimeout(() => {
-      if (!worldReady && !worldError) {
-        reportWorldFailure('3D 房间启动超时，请检查 WebAssembly / WebGL 支持或网络连接。');
-      }
-    }, CONFIG.startupTimeoutMs);
-    return worldFrame;
-  }
-
   function showWorld() {
-    if (!CONFIG.enabled || worldError) return false;
+    if (!CONFIG.enabled) return;
     const frame = ensureWorldFrame();
     frame.style.display = 'block';
     legacyGame.style.display = 'none';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
     worldVisible = true;
-    const legacyRoom = window.NULLROOM_LEGACY_ROOM;
-    if (legacyRoom && typeof legacyRoom.setHostAudioMuted === 'function') {
-      legacyRoom.setHostAudioMuted(true);
-    }
     syncLegacyGameActive(false);
-    if (worldReady && frame.contentWindow) {
-      frame.contentWindow.postMessage({
-        type: 'nullroom-show-world', version: 1
-      }, window.location.origin);
-    }
-    return true;
+    if (worldReady) frame.contentWindow.postMessage({
+      type: 'nullroom-show-world', version: 1
+    }, '*');
   }
 
   function openLegacyGame() {
-    if (!CONFIG.enabled || !worldReady || worldError || !worldFrame) {
-      launchError = worldError || '3D world is not ready yet';
-      return false;
-    }
-    const legacyRoom = window.NULLROOM_LEGACY_ROOM;
-    if (legacyRoom && typeof legacyRoom.openGame === 'function') {
-      if (!legacyRoom.openGame()) {
-        launchError = 'Legacy game host rejected the launch request';
-        return false;
-      }
-    } else {
-      window.dispatchEvent(new CustomEvent('nullroom:godot-game-open'));
-    }
-    worldFrame.style.display = 'none';
+    if (!CONFIG.enabled) return;
+    if (worldFrame) worldFrame.style.display = 'none';
     legacyGame.style.display = 'block';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'block';
     worldVisible = false;
-    launchError = '';
-    return true;
+    // The root room listener updates gameScreen, audio state and the game iframe.
+    window.dispatchEvent(new CustomEvent('nullroom:godot-game-open'));
   }
 
   window.addEventListener('message', event => {
-    if (event.origin !== window.location.origin) return;
     const data = event.data;
-    if (!data || data.version !== 1 || !worldFrame || event.source !== worldFrame.contentWindow) return;
-
-    if (data.type === 'nullroom-e2e-state' && E2E_MODE) {
-      e2eState = data.detail || null;
-      return;
-    }
-    if (data.type !== 'nullroom-godot') return;
-
+    if (!data || data.type !== 'nullroom-godot' || data.version !== 1) return;
+    if (worldFrame && event.source !== worldFrame.contentWindow) return;
+    if (data.action === 'computer') openLegacyGame();
     if (data.action === 'world-ready') {
       worldReady = true;
-      worldError = '';
-      if (readyTimeout) {
-        window.clearTimeout(readyTimeout);
-        readyTimeout = 0;
-      }
-      if (worldFrameLoaded && worldFrame.contentWindow) {
-        worldFrame.contentWindow.postMessage({
-          type: 'nullroom-show-world', version: 1
-        }, window.location.origin);
-      }
       if (!worldVisible) showWorld();
-    } else if (data.action === 'world-error') {
-      reportWorldFailure(data.detail || 'Godot Web reported a startup error');
-    } else if (data.action === 'computer') {
-      openLegacyGame();
     }
   });
 
@@ -188,21 +97,13 @@
   });
 
   window.NULLROOM_GODOT_HOST = Object.freeze({
-    get enabled() { return CONFIG.enabled; },
-    get ready() { return worldReady && !worldError; },
+    enabled: CONFIG.enabled,
     showWorld,
     openLegacyGame,
-    getWorldFrame: () => worldFrame,
-    getStatus: () => ({
-      enabled: CONFIG.enabled,
-      frameLoaded: worldFrameLoaded,
-      ready: worldReady && !worldError,
-      visible: worldVisible,
-      worldError,
-      launchError,
-      e2eState
-    })
+    getWorldFrame: () => worldFrame
   });
 
+  // Deliberately opt-in: the existing 2D room remains untouched until the
+  // Web export exists and has been tested on Android browsers.
   if (CONFIG.enabled) showWorld();
 })();
