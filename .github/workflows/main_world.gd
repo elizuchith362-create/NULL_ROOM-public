@@ -2301,10 +2301,13 @@ func _fit_furniture_interaction_bounds() -> void:
 		["BedroomFurniture/Bookshelf"],
 		Vector3(0.06, 0.06, 0.08), 3.0
 	)
+	# Register the window's visual envelope with zero padding. The imported
+	# frame is already fitted to the measured wall aperture, so this keeps the
+	# interaction ray target exact while preserving the shared bounds diagnostics.
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/WindowInteraction",
 		["BedroomFurniture/Curtains"],
-		Vector3(0.06, 0.08, 0.10), 3.1
+		Vector3.ZERO, 3.1
 	)
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/NightstandInteraction",

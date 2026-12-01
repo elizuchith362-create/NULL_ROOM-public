@@ -1215,6 +1215,36 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(unlock).toContain('_start_room_ambience()');
 });
 
+test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
+  const patcher = fs.readFileSync(path.resolve(__dirname, '../../scripts/harden_godot_web_touch.py'), 'utf8');
+  const validator = fs.readFileSync(path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'), 'utf8');
+
+  expect(patcher).toContain('GodotAudio.ctx=ctx;');
+  expect(patcher).toContain('globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;');
+  expect(patcher).toContain('NULL_ROOM: resume Godot WebAudio on a trusted gesture');
+  expect(patcher).toContain("['pointerdown', 'touchstart', 'mousedown', 'keydown']");
+  expect(patcher).toContain('resumeResult = context.resume()');
+  expect(patcher).toContain('document.addEventListener(eventName, unlockGodotAudio, { capture: true, passive: true })');
+  expect(validator).toContain('Web export is missing the trusted-gesture audio unlock listener');
+  expect(validator).toContain('Godot Web runtime does not expose its actual AudioContext');
+});
+
+test('window wall aperture, imported frame and interaction hitbox use one enlarged measured size', async () => {
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
+
+  expect(scene).toContain('size = Vector3(0.428571, 0.55, 3.05)');
+  expect(scene).toContain('size = Vector3(0.428571, 0.09, 3.05)');
+  expect(scene).toContain('position = Vector3(-5.875, 0.275, -1.0)');
+  expect(script).toContain('"BedroomFurniture/WindowInteraction"');
+  expect(script).toContain('Vector3.ZERO, 3.1');
+  expect(script).not.toContain('fitted_window_area_shape');
+  expect(smoke).toContain('measured_opening_width - 2.501');
+  expect(smoke).toContain('measured_opening_height - 1.95');
+  expect(smoke).toContain('window_area_box.size.z * absf(window_area_scale.z) - measured_opening_width');
+});
+
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const tabFeedback = script.slice(script.indexOf('func _on_computer_tab_changed('), script.indexOf('func _legacy_story_flag('));

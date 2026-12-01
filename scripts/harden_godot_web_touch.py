@@ -1,10 +1,13 @@
 #!/usr/bin/env python3
-"""Disable browser-level gestures on the Godot Web canvas."""
+"""Harden Godot Web touch input and resume its real AudioContext on trusted gestures."""
 
 from pathlib import Path
 
 HTML_PATH = Path("build/godot/index.html")
-MARKER = "NULL_ROOM: keep multi-touch gestures inside the game canvas"
+JS_PATH = Path("build/godot/index.js")
+TOUCH_MARKER = "NULL_ROOM: keep multi-touch gestures inside the game canvas"
+AUDIO_CONTEXT_MARKER = "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;"
+AUDIO_HTML_MARKER = "NULL_ROOM: resume Godot WebAudio on a trusted gesture"
 RULES = """\n\t\t/* NULL_ROOM: keep multi-touch gestures inside the game canvas */
 \t\thtml, body, #canvas {
 \t\t\ttouch-action: none;
@@ -15,21 +18,88 @@ RULES = """\n\t\t/* NULL_ROOM: keep multi-touch gestures inside the game canvas 
 \t\t\tuser-select: none;
 \t\t}
 """
+AUDIO_UNLOCK = """\n<script>
+/* NULL_ROOM: resume Godot WebAudio on a trusted gesture */
+(() => {
+  let resumePending = false;
+  const unlockGodotAudio = () => {
+    const context = window.__NULLROOM_GODOT_AUDIO_CONTEXT;
+    if (!context) return;
+    window.__NULLROOM_GODOT_AUDIO_STATE = context.state;
+    if (context.state === 'running' || resumePending) return;
+    resumePending = true;
+    let resumeResult;
+    try {
+      // This listener runs synchronously in the browser's trusted input event.
+      // Calling resume from GDScript on the next engine frame is too late for
+      // browsers that require transient user activation.
+      resumeResult = context.resume();
+    } catch (error) {
+      window.__NULLROOM_GODOT_AUDIO_UNLOCK_ERROR = String(error);
+      resumePending = false;
+      return;
+    }
+    Promise.resolve(resumeResult).then(() => {
+      window.__NULLROOM_GODOT_AUDIO_STATE = context.state;
+    }).catch(error => {
+      window.__NULLROOM_GODOT_AUDIO_UNLOCK_ERROR = String(error);
+    }).finally(() => {
+      resumePending = false;
+    });
+  };
+  ['pointerdown', 'touchstart', 'mousedown', 'keydown'].forEach(eventName => {
+    document.addEventListener(eventName, unlockGodotAudio, { capture: true, passive: true });
+  });
+})();
+</script>
+"""
 
 
 def harden_canvas() -> None:
     if not HTML_PATH.is_file():
         raise FileNotFoundError(f"Godot Web export is missing: {HTML_PATH}")
     html = HTML_PATH.read_text(encoding="utf-8")
-    if MARKER not in html:
+    if TOUCH_MARKER not in html:
         if "</style>" not in html:
             raise RuntimeError("Godot Web export does not contain an inline style block")
         html = html.replace("</style>", RULES + "\t\t</style>", 1)
-    if MARKER not in html or "touch-action: none" not in html or "overscroll-behavior: none" not in html:
+    if TOUCH_MARKER not in html or "touch-action: none" not in html or "overscroll-behavior: none" not in html:
         raise RuntimeError("Failed to apply browser gesture restrictions to the Web canvas")
     HTML_PATH.write_text(html, encoding="utf-8")
     print("Godot Web canvas hardened: touch, overscroll and text-selection gestures disabled.")
 
 
+def expose_godot_audio_context() -> None:
+    if not JS_PATH.is_file():
+        raise FileNotFoundError(f"Godot Web JavaScript runtime is missing: {JS_PATH}")
+    runtime = JS_PATH.read_text(encoding="utf-8")
+    if AUDIO_CONTEXT_MARKER not in runtime:
+        needle = "GodotAudio.ctx=ctx;"
+        if runtime.count(needle) != 1:
+            raise RuntimeError(
+                "Godot Web runtime audio initialisation changed; cannot safely expose its AudioContext"
+            )
+        runtime = runtime.replace(
+            needle,
+            needle + AUDIO_CONTEXT_MARKER
+            + "ctx.addEventListener('statechange',()=>{globalThis.__NULLROOM_GODOT_AUDIO_STATE=ctx.state;});",
+            1,
+        )
+    if AUDIO_CONTEXT_MARKER not in runtime:
+        raise RuntimeError("Failed to expose the Godot Web AudioContext")
+    JS_PATH.write_text(runtime, encoding="utf-8")
+
+    html = HTML_PATH.read_text(encoding="utf-8")
+    if AUDIO_HTML_MARKER not in html:
+        if "</body>" not in html:
+            raise RuntimeError("Godot Web export does not contain a closing body tag")
+        html = html.replace("</body>", AUDIO_UNLOCK + "\n</body>", 1)
+    if AUDIO_HTML_MARKER not in html or "context.resume()" not in html:
+        raise RuntimeError("Failed to install trusted-gesture Godot audio unlock")
+    HTML_PATH.write_text(html, encoding="utf-8")
+    print("Godot Web audio hardened: the actual engine AudioContext resumes on trusted touch/click/key input.")
+
+
 if __name__ == "__main__":
     harden_canvas()
+    expose_godot_audio_context()

@@ -41,6 +41,16 @@ def validate_export() -> None:
     assert "NULL_ROOM: keep multi-touch gestures inside the game canvas" in html, (
         "Web export is missing browser multitouch hardening"
     )
+    assert "NULL_ROOM: resume Godot WebAudio on a trusted gesture" in html, (
+        "Web export is missing the trusted-gesture audio unlock listener"
+    )
+    assert "context.resume()" in html, (
+        "Web export does not resume the Godot AudioContext from a browser gesture"
+    )
+    engine_js = (ROOT / "index.js").read_text(encoding="utf-8")
+    assert "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;" in engine_js, (
+        "Godot Web runtime does not expose its actual AudioContext to the gesture unlock listener"
+    )
     assert "touch-action: none" in html and "overscroll-behavior: none" in html, (
         "Web canvas still allows browser-level touch or scroll gestures"
     )
