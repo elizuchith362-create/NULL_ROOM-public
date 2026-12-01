@@ -610,22 +610,22 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Committed optimized book stack failed to instantiate")
 		return
 
-	# Validate only the short runtime clips that are intentionally enabled.
-	# Long source recordings for noisy interactions remain archived, not playable.
+	# Validate every currently registered original room sound independently.
+	# The dedicated imported-furniture smoke also checks the same player set.
 	var audio_names := ["ambient", "footstep_01", "footstep_02", "wardrobe", "lamp_switch", "clock"]
 	var audio_players: Dictionary = world.get("room_audio_players")
 	for audio_name in audio_names:
 		var audio_player := audio_players.get(audio_name) as AudioStreamPlayer
 		if audio_player == null or not is_instance_valid(audio_player):
-			_fail("Gameplay room audio player was not created: " + audio_name)
+			_fail("Short room audio player was not created: " + audio_name)
 			return
 		if audio_player.stream == null:
-			_fail("Gameplay room audio stream failed to load: " + audio_name)
+			_fail("Short room audio stream failed to load: " + audio_name)
 			return
 		if audio_name != "ambient":
 			world.call("_play_room_sound", audio_name)
 			if not audio_player.playing:
-				_fail("Original room sound did not enter playback: " + audio_name)
+				_fail("Short room sound did not enter playback: " + audio_name)
 				return
 	var ambient_player := audio_players.get("ambient") as AudioStreamPlayer
 	if ambient_player == null or ambient_player.stream == null:
@@ -636,7 +636,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if not ambient_player.playing:
 			_fail("Room ambience did not enter playback")
 			return
-	print("Room audio smoke passed: short gameplay clips and isolated ambience entered playback.")
+	print("Room audio smoke passed: all six matching runtime players entered playback.")
 
 	# Exact interaction bounds are now calculated from imported visible meshes at
 	# runtime and validated by furniture_interaction_bounds_smoke.gd.
