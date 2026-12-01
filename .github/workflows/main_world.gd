@@ -987,6 +987,17 @@ func _setup_imported_curtains_visual() -> void:
 	# the same world-space opening. Their old local transforms were authored
 	# beneath a different parent scale and therefore drifted apart.
 	window_root.global_position = opening_center_world
+	# Resize the preserved glass and night-sky backdrop to the same measured
+	# aperture too. Their original 2.62 x 1.87 frame was authored under a
+	# different parent scale and was slightly larger than the actual wall hole.
+	var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
+	var window_root_parent := window_root.get_parent() as Node3D
+	if legacy_window_frame != null and legacy_window_frame.mesh != null and window_root_parent != null:
+		var legacy_frame_bounds := legacy_window_frame.get_aabb()
+		var window_parent_scale := window_root_parent.global_transform.basis.get_scale()
+		if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
+			window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
+			window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
 	curtains.global_position = opening_center_world
 	curtains.global_rotation = window_root.global_rotation
 	window_area.global_position = opening_center_world
