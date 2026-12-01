@@ -1732,7 +1732,7 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 			if source_image != null and not source_image.is_empty():
 				if source_image.is_compressed():
 					source_image.decompress()
-				source_image.adjust_bcs(1.08, 1.32, 1.04)
+				source_image.adjust_bcs(1.32, 1.08, 1.04)
 				readable_material.albedo_texture = ImageTexture.create_from_image(source_image)
 		readable_material.metallic = 0.0
 		readable_material.roughness = maxf(readable_material.roughness, 0.86)
