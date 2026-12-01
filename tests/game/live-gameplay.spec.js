@@ -97,6 +97,25 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
       touchPoints: points
     });
 
+    // Re-suspend the actual Godot WebAudio context to simulate the mobile
+    // browser autoplay restriction, then require a trusted touch to resume it.
+    const audioContextState = await page.evaluate(async () => {
+      const audioContext = window.__NULLROOM_GODOT_AUDIO_CONTEXT;
+      if (!audioContext) return 'missing';
+      if (audioContext.state !== 'suspended') await audioContext.suspend();
+      return audioContext.state;
+    });
+    expect(audioContextState, 'Godot WebAudio context was not exposed by the export hardening step').toBe('suspended');
+    await dispatchTouch('touchStart', [
+      touchPoint(91, canvasBox.x + canvasBox.width * 0.5, canvasBox.y + canvasBox.height * 0.16)
+    ]);
+    await dispatchTouch('touchEnd', []);
+    await expect.poll(
+      () => page.evaluate(() => window.__NULLROOM_GODOT_AUDIO_CONTEXT?.state || 'missing'),
+      { timeout: 5000, message: 'A trusted mobile touch did not resume the Godot WebAudio context' }
+    ).toBe('running');
+    expect(await page.evaluate(() => window.__NULLROOM_GODOT_AUDIO_UNLOCK_ERROR || '')).toBe('');
+
     const initial = await latestState(page);
     expect(initial).toBeTruthy();
     expect(initial.on_floor).toBe(true);
