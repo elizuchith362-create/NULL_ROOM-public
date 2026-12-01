@@ -1013,15 +1013,6 @@ func _setup_imported_curtains_visual() -> void:
 		fitted_window_height / maxf(absf(furniture_parent_scale.y), 0.0001),
 		aperture_depth_world / maxf(absf(furniture_parent_scale.z), 0.0001)
 	)
-	# The interaction box uses the same local axes and parent transform as the
-	# window assembly (local X is the visible width after the 90-degree turn).
-	# Resize it from the measured wall aperture instead of leaving the old,
-	# narrower hand-authored hitbox behind when the opening changes.
-	var window_area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if window_area_collision != null and window_area_collision.shape is BoxShape3D:
-		var fitted_window_area_shape := (window_area_collision.shape as BoxShape3D).duplicate() as BoxShape3D
-		fitted_window_area_shape.size = aperture_size_local
-		window_area_collision.shape = fitted_window_area_shape
 	var fitted_curtains := _attach_fitted_imported_scene(
 		curtains,
 		imported_curtains,
