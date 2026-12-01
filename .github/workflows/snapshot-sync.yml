@@ -3,6 +3,7 @@ name: Sync private NULL_ROOM snapshot
 # Refresh request: exercise the real Continue flow before verifying game return.
 # Audio smoke refresh: sync the original room-tone MP3 and the corrected eight-player runtime checks.
 # 3D regression refresh: include the brighter bedside lamp and current measured-layout assertions.
+# Runtime smoke refresh: validate the brighter lamp's powered-on startup value.
 
 on:
   push:
