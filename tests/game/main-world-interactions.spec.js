@@ -1239,9 +1239,9 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
 
-  expect(scene).toContain('size = Vector3(0.428571, 0.55, 3.05)');
-  expect(scene).toContain('size = Vector3(0.428571, 0.09, 3.05)');
-  expect(scene).toContain('position = Vector3(-5.875, 0.275, -1.0)');
+  expect(scene).toContain('size = Vector3(0.428571, 0.69, 2.52)');
+  expect(scene).toContain('size = Vector3(0.428571, 0.09, 2.52)');
+  expect(scene).toContain('position = Vector3(-5.875, 0.345, -1.0)');
   expect(script).toContain('"BedroomFurniture/WindowInteraction"');
   expect(script).toContain('Vector3.ZERO, 3.1');
   expect(script).not.toContain('fitted_window_area_shape');
