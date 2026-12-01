@@ -1667,9 +1667,16 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'close-computer';
   });
   await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === false &&
-      frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
-  }), { timeout: 10000 }).toBe(true);
+    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
+      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'close-computer' &&
+      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+  }), { timeout: 10000, message: 'Godot did not consume the close-computer command' }).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
+  }), { timeout: 10000, message: 'Godot did not hide the computer panel after closing' }).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === false;
+  }), { timeout: 15000, message: 'Player did not finish standing up after returning from DARK RUINS' }).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });
