@@ -166,11 +166,16 @@ func _run_imported_furniture_smoke_test() -> void:
 		_fail("DoorInteraction is no longer ray-pickable or in its interaction group")
 		return
 	var door_box := door_collision.shape as BoxShape3D
-	if door_box == null or absf(door_box.size.x - 1.05) > 0.001 or absf(door_box.size.y - 2.40) > 0.001 or absf(door_box.size.z - 0.16) > 0.001:
-		_fail("Door collision box was not refitted to the imported leaf bounds")
+	var leaf_local_bounds := leaf.get_aabb()
+	if door_box == null or not door_box.size.is_equal_approx(leaf_local_bounds.size):
+		_fail("Door collision box extents do not match the imported leaf geometry")
 		return
-	if absf(door_collision.position.x - 0.525) > 0.001 or absf(door_collision.position.y + 0.0227) > 0.001 or absf(door_collision.position.z - 0.005) > 0.001:
-		_fail("Door collision box offset does not match the imported leaf centre")
+	if door_collision.position.length() > 0.001:
+		_fail("Door collider child offset must stay zero; the owning body carries the measured leaf-centre offset")
+		return
+	var imported_leaf_world_bounds := _global_mesh_bounds(leaf)
+	if (door_body.global_position - imported_leaf_world_bounds.get_center()).length() > 0.025:
+		_fail("Door collision body is not centred on the imported leaf geometry")
 		return
 	# The rear wall header marks the centre of the actual door opening. The
 	# imported leaf and its collider must align with it after parent scaling.
@@ -218,17 +223,11 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy door visual remains visible: " + legacy_path)
 			return
 
-	# Exercise the real door tween and verify it still rotates around the old hinge.
+	# The rear door is a fixed architectural barrier: interaction must never open it.
 	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	var open_angle := rad_to_deg(hinge.rotation.y)
-	if not bool(world.get("door_is_open")) or absf(open_angle - float(world.get("door_open_angle"))) > 1.5:
-		_fail("Imported door leaf did not follow the original open-door tween")
-		return
-	world.call("_toggle_door")
-	await create_timer(0.78).timeout
-	if absf(hinge.rotation.y) > 0.02:
-		_fail("Imported door leaf did not return to its closed position")
+	await create_timer(0.10).timeout
+	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.02:
+		_fail("Rear door became openable; it must remain permanently locked")
 		return
 
 	# The clock keeps its original textured case/dial and only separates the three
@@ -275,8 +274,11 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_material == null or clock_material.albedo_texture == null or clock_material.normal_texture == null:
 		_fail("Clock body did not retain its embedded base-color and normal textures")
 		return
-	if clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled or clock_material.emission_energy_multiplier < 0.75:
-		_fail("Imported clock dial material is still too dark for mobile readability")
+	if clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001:
+		_fail("Imported clock must be readable through brightened PBR albedo, without any emission")
+		return
+	if clock_material.albedo_color.r < 0.90 or clock_material.albedo_color.g < 0.84 or clock_material.albedo_color.b < 0.74:
+		_fail("Imported clock material albedo was not lifted enough for mobile readability")
 		return
 	if wall_clock.material_override != null:
 		_fail("Legacy DarkWood material override is hiding the imported clock's own PBR surface")
@@ -304,9 +306,8 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_top_y > 2.55:
 		_fail("Imported clock protrudes into the ceiling: top Y=%.3f m" % clock_top_y)
 		return
-	var clock_accent := wall_clock.get_node_or_null("ClockAccentLight") as OmniLight3D
-	if clock_accent == null or clock_accent.light_energy < 0.75 or clock_accent.omni_range < 1.8:
-		_fail("Clock face accent light is missing or too weak to reveal the imported clock materials")
+	if wall_clock.get_node_or_null("ClockAccentLight") != null:
+		_fail("Clock face must not use a local accent light to fake material brightness")
 		return
 	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
 		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D

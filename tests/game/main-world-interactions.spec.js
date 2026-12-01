@@ -685,7 +685,7 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('computer_panel.offset_bottom = -18.0');
   expect(script).not.toContain('_show_inspection_panel');
   expect(script).not.toContain('computer_panel.offset_right = 220');
-});test('Godot wall clock preserves its textured source body and animates three imported pointer meshes', async () => {
+});test('Godot wall clock preserves its textured source body and brightens it without emission', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
@@ -703,14 +703,15 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_minute")');
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
-  expect(script).toContain('clock_accent_light.name = "ClockAccentLight"');
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
+  expect(script).toContain('source_image.adjust_bcs(1.32, 1.08, 1.04)');
+  expect(script).toContain('readable_material.albedo_color = Color(');
   expect(script).toContain('readable_material.metallic = 0.0');
-  expect(script).toContain('readable_material.emission_energy_multiplier = 0.78');
-  expect(script).toContain('readable_material.metallic_specular = 0.28');
-  expect(script).toContain('matte_material.metallic_specular = 0.16');
-  expect(script).toContain('clock_accent_light.light_energy = 0.95');
-  expect(script).toContain('clock_accent_light.omni_range = 2.05');
+  expect(script).toContain('readable_material.emission_enabled = false');
+  expect(script).toContain('readable_material.emission = Color.BLACK');
+  expect(script).toContain('readable_material.emission_energy_multiplier = 0.0');
+  expect(script).not.toContain('clock_accent_light');
+  expect(script).not.toContain('readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)');
   expect(script).toContain('wall_clock.material_override = null');
   expect(script).toContain('func _generate_partition_smooth_normals(');
   expect(script).toContain('output_mesh.regen_normal_maps()');
@@ -724,8 +725,78 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('clock_hour_hand, "rotation_degrees:y"');
   expect(script).toContain('clock_event_completed = true');
   expect(script).not.toContain('_call_legacy_story("startClockChapterEvent")');
-  expect(script).toContain('readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)');
   expect(script).toContain('legacy_face.visible = false');
+});
+
+test('Godot rear door frame is aligned from the actual back-wall doorway gap', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const doorSetup = script.slice(script.indexOf('func _setup_imported_rear_door_visual()'), script.indexOf('func _generate_partition_smooth_normals('));
+
+  for (const nodePath of [
+    'Room/BackWallLeft/Collision',
+    'Room/BackWallRight/Collision',
+    'Room/DoorHeader/Collision'
+  ]) {
+    expect(doorSetup).toContain('get_node_or_null("' + nodePath + '")');
+  }
+  expect(doorSetup).toContain('var opening_left :=');
+  expect(doorSetup).toContain('var opening_right :=');
+  expect(doorSetup).toContain('var opening_top :=');
+  expect(doorSetup).toContain('var target_center_world :=');
+  expect(doorSetup).toContain('parent.to_local(target_center_world)');
+  expect(doorSetup).not.toContain('REAR_DOOR_MODEL_SCALE');
+  expect(doorSetup).toContain('_keep_door_locked()');
+});
+
+test('Godot window assembly is fitted to the measured wall opening rather than a guessed constant', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const windowSetup = script.slice(script.indexOf('func _setup_imported_curtains_visual()'), script.indexOf('func _setup_legacy_computer_screen()'));
+
+  for (const nodePath of [
+    'Room/LeftWall/Collision',
+    'Room/LeftWallFront/Collision',
+    'Room/LeftWallSill/Collision',
+    'Room/LeftWallHeader/Collision'
+  ]) {
+    expect(windowSetup).toContain('get_node_or_null("' + nodePath + '")');
+  }
+  expect(windowSetup).toContain('var opening_near_z :=');
+  expect(windowSetup).toContain('var opening_far_z :=');
+  expect(windowSetup).toContain('var opening_bottom_y :=');
+  expect(windowSetup).toContain('var opening_top_y :=');
+  expect(windowSetup).toContain('var fitted_window_height := maxf(0.25, opening_height - 0.02)');
+  expect(windowSetup).toContain('var fitted_window_center := opening_center_world - Vector3(0.0, 0.01, 0.0)');
+  expect(windowSetup).toContain('curtains.global_position = fitted_window_center');
+  expect(windowSetup).toContain('var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()');
+  expect(windowSetup).toContain('var aperture_size_local := Vector3(');
+  expect(windowSetup).toContain('window_root.global_position = opening_center_world');
+  expect(windowSetup).toContain('var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D');
+  expect(windowSetup).toContain('window_root.scale.x = opening_width');
+  expect(windowSetup).toContain('window_root.scale.y = opening_height');
+  expect(windowSetup).toContain('window_area.global_position = fitted_window_center');
+  expect(windowSetup).not.toContain('Vector3(2.62, 1.87, 0.18)');
+});
+
+test('Godot wardrobe has two visible hinged doors with a full opening tween', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const setup = script.slice(script.indexOf('func _setup_animated_wardrobe_cabinet('), script.indexOf('func _set_wardrobe_visual_state('));
+  const animation = script.slice(script.indexOf('func _set_wardrobe_visual_state('), script.indexOf('func _remove_window_moon_geometry('));
+
+  for (const part of ['WardrobeDoorLeft', 'WardrobeDoorRight', 'WardrobeHandleLeft', 'WardrobeHandleRight']) {
+    expect(scene).toContain('[node name="' + part + '"');
+    expect(setup).toContain('"' + part + '"');
+  }
+  expect(setup).toContain('WardrobeLeftDoorPivot');
+  expect(setup).toContain('WardrobeRightDoorPivot');
+  expect(setup).toContain('FrontFrameLeftStile');
+  expect(setup).toContain('FrontFrameRightStile');
+  expect(animation).toContain('var left_target := -118.0 if is_open else 0.0');
+  expect(animation).toContain('var right_target := 118.0 if is_open else 0.0');
+  expect(animation).toContain('wardrobe_left_door_pivot.visible = true');
+  expect(animation).toContain('wardrobe_right_door_pivot.visible = true');
+  expect(animation).toContain('wardrobe_tween.tween_property(wardrobe_left_door_pivot, "rotation_degrees:y", left_target, 0.92)');
+  expect(animation).toContain('wardrobe_tween.tween_property(wardrobe_right_door_pivot, "rotation_degrees:y", right_target, 0.92)');
 });
 
 test('Godot bedside table footprint clears the bed collision and remains inside the side-wall clearance', async () => {
@@ -1101,6 +1172,29 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
     expect(script, file + ' is registered').toContain(file);
     expect(fs.existsSync(assetPath), file + ' exists in the 3D project').toBeTruthy();
     expect(fs.statSync(assetPath).size, file + ' is not empty').toBeGreaterThan(0);
+
+    // Existence alone is insufficient: verify each WAV is valid PCM with
+    // non-silent sample data, which catches empty/corrupt exports.
+    const wav = fs.readFileSync(assetPath);
+    expect(wav.toString('ascii', 0, 4), file + ' RIFF header').toBe('RIFF');
+    expect(wav.toString('ascii', 8, 12), file + ' WAVE header').toBe('WAVE');
+    const formatTag = wav.readUInt16LE(20);
+    const channels = wav.readUInt16LE(22);
+    const sampleRate = wav.readUInt32LE(24);
+    const bitsPerSample = wav.readUInt16LE(34);
+    const dataOffset = wav.indexOf('data', 12);
+    expect(formatTag, file + ' uses PCM').toBe(1);
+    expect(channels, file + ' has at least one channel').toBeGreaterThan(0);
+    expect(sampleRate, file + ' has a valid sample rate').toBeGreaterThanOrEqual(22050);
+    expect(bitsPerSample, file + ' uses 16-bit samples').toBe(16);
+    expect(dataOffset, file + ' has a data chunk').toBeGreaterThanOrEqual(12);
+    const dataStart = dataOffset + 8;
+    const dataEnd = Math.min(wav.length, dataStart + wav.readUInt32LE(dataOffset + 4));
+    let peak = 0;
+    for (let offset = dataStart; offset + 1 < dataEnd; offset += 2) {
+      peak = Math.max(peak, Math.abs(wav.readInt16LE(offset)));
+    }
+    expect(peak, file + ' contains audible non-zero samples').toBeGreaterThan(128);
   }
   expect(script).toContain('func _play_keyboard_tap() -> void:');
   expect(script).toContain('_play_room_sound("keyboard_%02d" % variant)');
@@ -1111,7 +1205,64 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
   expect(script).toContain('call_deferred("_start_room_ambience")');
   expect(script).toContain('ambient_player.play()');
   expect(script).toContain('player_audio.bus = "Master"');
-  expect(script).toContain('"ambient": -14.0');
+  expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
+  expect(script).toContain('player_audio.stream_paused = false');
+  expect(script).toContain('"ambient": -12.0');
+  expect(script).toContain('"lamp": -7.5');
+  expect(script).toContain('"door": -5.5');
+});
+
+test('all non-footstep room interactions trigger audible feedback without replacing dedicated door and lamp effects', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
+
+  expect(interaction).toContain('var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction")');
+  expect(interaction.indexOf('_play_keyboard_tap()')).toBeGreaterThan(interaction.indexOf('elif target.is_in_group("clock_interaction")'));
+  expect(interaction).toContain('_play_keyboard_tap()');
+  const clockEvent = interaction.indexOf('_start_clock_chapter_event()');
+  const clockFeedback = interaction.indexOf('_play_keyboard_tap()', clockEvent);
+  expect(clockFeedback).toBeGreaterThan(clockEvent);
+  expect(interaction.lastIndexOf('_play_keyboard_tap()')).toBeGreaterThan(interaction.indexOf('elif target.is_in_group("bed_interaction")'));
+  expect(interaction).toContain('if computer_transition_active:');
+  expect(interaction).toContain('_toggle_door()');
+  expect(interaction).toContain('_toggle_bedside_lamp()');
+  expect(script).toContain('audio_player.stream_paused = false');
+});
+
+test('computer desktop tabs produce keyboard feedback without double-playing the open-library button', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const builder = script.slice(script.indexOf('func _build_computer_terminal()'), script.indexOf('func _on_computer_tab_changed('));
+  expect(builder).toContain('tabs.tab_changed.connect(_on_computer_tab_changed)');
+  expect(builder).not.toContain('open_library_button.pressed.connect(_play_keyboard_tap)');
+  const tabFeedback = script.slice(script.indexOf('func _on_computer_tab_changed('), script.indexOf('func _legacy_story_flag('));
+  expect(tabFeedback).toContain('_play_keyboard_tap()');
+  const ready = script.slice(script.indexOf('func _ready()'), script.indexOf('func _exit_tree()'));
+  expect(ready).toContain('_init_room_audio()');
+});
+
+
+test('legacy iframe audio resumes after a real user gesture and queues effects until AudioContext is running', async () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
+  expect(html).toContain('audioResumePromise=null');
+  expect(html).toContain('function ensureAudioRunning()');
+  expect(html).toContain("audioCtx.resume().then(()=>audioCtx.state==='running')");
+  expect(html).toContain("['pointerdown','touchstart','keydown'].forEach(eventName=>window.addEventListener(eventName,unlockAudioFromGesture");
+  expect(html).toContain('function playSfxNow(name)');
+  expect(html).toContain("if(audioCtx.state!=='running'){ensureAudioRunning().then(running=>{if(running&&audioEnabled)tone(freq,duration,type,volume,slide);});return;}");
+  expect(html).toContain('ensureAudioRunning().then(running=>{if(running&&audioEnabled)playSfxNow(name);});');
+  expect(html).toContain("if(gameActive&&audioEnabled&&audioCtx.state!=='running')ensureAudioRunning()");
+});
+
+
+test('legacy game maps every statically requested sound effect to a playback case', async () => {
+  const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
+  const requested = [...html.matchAll(/playSfx\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]);
+  const playbackCases = new Set([...html.matchAll(/case\s*['"]([^'"]+)['"]\s*:/g)].map(match => match[1]));
+  expect(requested.length).toBeGreaterThan(0);
+  expect([...new Set(requested)].filter(name => !playbackCases.has(name))).toEqual([]);
+  // The two melee variants are selected dynamically rather than by a literal call.
+  expect(playbackCases.has('slash')).toBeTruthy();
+  expect(playbackCases.has('downSlash')).toBeTruthy();
 });
 
 

@@ -86,6 +86,23 @@ func _legacy_meshes_hidden_except(root: Node, preserved_subtree: Node) -> bool:
 	return true
 
 
+func _global_root_mesh_bounds(root: Node3D) -> AABB:
+	var has_bounds := false
+	var combined := AABB()
+	for mesh_instance in _mesh_instances(root):
+		if mesh_instance.mesh == null:
+			continue
+		var local_bounds := mesh_instance.get_aabb()
+		for corner_index in range(8):
+			var point := mesh_instance.global_transform * local_bounds.get_endpoint(corner_index)
+			if not has_bounds:
+				combined = AABB(point, Vector3.ZERO)
+				has_bounds = true
+			else:
+				combined = combined.expand(point)
+	return combined if has_bounds else AABB()
+
+
 func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var packed_scene := load("res://main_world.tscn") as PackedScene
 	if packed_scene == null:
@@ -99,19 +116,33 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
-	# Wardrobe: the imported visual must replace only the old meshes.
+	# Wardrobe: retain the supplied GLB as a source asset, but render a hollow
+	# two-leaf cabinet because the merged source has no independently movable doors.
 	var wardrobe := world.get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	var wardrobe_model := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
 	var wardrobe_collision := world.get_node_or_null("BedroomFurniture/Wardrobe/CollisionShape3D") as CollisionShape3D
 	var wardrobe_area := world.get_node_or_null("BedroomFurniture/WardrobeInteraction") as Area3D
+	var wardrobe_body := world.get_node_or_null("BedroomFurniture/Wardrobe/Body") as MeshInstance3D
+	var wardrobe_interior := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeAnimatedInterior") as Node3D
+	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeLeftDoorPivot") as Node3D
+	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeRightDoorPivot") as Node3D
 	if wardrobe == null or wardrobe_model == null:
-		_fail("Optimized wardrobe was not instantiated under the original StaticBody3D")
+		_fail("Wardrobe source model was not instantiated under the original StaticBody3D")
 		return
 	if not _has_valid_imported_geometry(wardrobe_model, "Wardrobe"):
-		_fail("Optimized wardrobe geometry/UV/material validation failed")
+		_fail("Wardrobe source GLB geometry/UV/material validation failed")
 		return
-	if not _legacy_meshes_hidden_except(wardrobe, wardrobe_model):
-		_fail("One or more old procedural wardrobe meshes remain visible beside the imported model")
+	if wardrobe_model.visible:
+		_fail("Merged closed wardrobe GLB must not cover the animated cabinet")
+		return
+	if wardrobe_body == null or wardrobe_body.visible or wardrobe_interior == null:
+		_fail("Hollow wardrobe carcass/interior was not constructed")
+		return
+	if left_pivot == null or right_pivot == null:
+		_fail("Independent left/right wardrobe hinge pivots are missing")
+		return
+	if left_pivot.get_node_or_null("WardrobeDoorLeft") == null or right_pivot.get_node_or_null("WardrobeDoorRight") == null:
+		_fail("Wardrobe leaves were not attached to their independent hinges")
 		return
 	if wardrobe_collision == null or wardrobe_collision.shape == null or not (wardrobe_collision.shape is BoxShape3D):
 		_fail("Original wardrobe collision shape is missing")
@@ -128,12 +159,16 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original wardrobe interaction collision shape is missing")
 		return
 
-	# Exercise the existing inspection toggle to ensure the model replacement did
-	# not break the current wardrobe interaction flow.
+	# The interaction must drive actual two-leaf hinge motion, not only update text.
 	world.set("wardrobe_is_open", false)
+	world.call("_set_wardrobe_visual_state", false, false)
 	world.call("_toggle_wardrobe_interaction")
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
+		return
+	await create_timer(1.02).timeout
+	if absf(left_pivot.rotation_degrees.y + 118.0) > 1.0 or absf(right_pivot.rotation_degrees.y - 118.0) > 1.0:
+		_fail("Wardrobe leaves did not complete their opposing hinge animations")
 		return
 	var subtitle_panel := world.get("subtitle_panel") as PanelContainer
 	var subtitle_body := world.get("subtitle_body") as Label
@@ -141,11 +176,24 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Wardrobe inspection did not display its bottom subtitle")
 		return
 	world.call("_toggle_wardrobe_interaction")
-	if bool(world.get("wardrobe_is_open")):
-		_fail("Wardrobe interaction did not return to its closed state")
+	await create_timer(1.02).timeout
+	if bool(world.get("wardrobe_is_open")) or absf(left_pivot.rotation_degrees.y) > 1.0 or absf(right_pivot.rotation_degrees.y) > 1.0:
+		_fail("Wardrobe did not close both hinged leaves")
 		return
 	if not subtitle_body.text.contains("柜门"):
 		_fail("Wardrobe close feedback did not update the bottom subtitle")
+		return
+
+	# The rear door is a fixed architectural barrier, not an openable prop.
+	var rear_door := world.get_node_or_null("BedroomFurniture/RearDoor") as Node3D
+	var door_hinge := world.get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D
+	var door_frame := world.get_node_or_null("BedroomFurniture/RearDoor/ImportedRearDoorFrame") as MeshInstance3D
+	if rear_door == null or door_hinge == null or door_frame == null or door_frame.mesh == null:
+		_fail("Imported rear door frame or locked hinge is missing")
+		return
+	world.call("_toggle_door")
+	if bool(world.get("door_is_open")) or door_hinge.rotation.length() > 0.001:
+		_fail("Rear door must remain locked and must not animate open")
 		return
 
 	# The imported GLB contains a complete wooden window and its two curtains.
@@ -160,12 +208,56 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original distant night view is missing")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
-	if moon == null or moon.position.x < 0.15 or moon.position.x > 0.45 or moon.position.y < 0.35:
-		_fail("Window moon must remain inside the upper window pane and clear of the right curtain")
+	if moon != null and moon.visible:
+		_fail("The obsolete bright moon sphere must be hidden; the night sky is supplied by the window background")
 		return
-	print("Window/curtain smoke: wardrobe checks completed; moon is inside the window pane.")
+	print("Window/curtain smoke: wardrobe animation passed and obsolete moon sphere is hidden.")
 	if curtains == null or curtains_model == null or window_root == null:
 		_fail("Optimized window assembly was not instantiated under the existing window/curtain nodes")
+		return
+	for wall_part_path in ["Room/LeftWall/Collision", "Room/LeftWallFront/Collision", "Room/LeftWallSill/Collision", "Room/LeftWallHeader/Collision"]:
+		var wall_part := world.get_node_or_null(wall_part_path) as CollisionShape3D
+		if wall_part == null or not (wall_part.shape is BoxShape3D):
+			_fail("Window wall opening is missing a structural wall/collision segment: " + wall_part_path)
+			return
+	var sill_shape := (world.get_node("Room/LeftWallSill/Collision") as CollisionShape3D).shape as BoxShape3D
+	var header_shape := (world.get_node("Room/LeftWallHeader/Collision") as CollisionShape3D).shape as BoxShape3D
+	if absf(sill_shape.size.z - 2.52) > 0.01 or absf(header_shape.size.z - 2.52) > 0.01:
+		_fail("Window aperture width is not matched by its sill/header wall segments")
+		return
+	var rear_wall_collision := world.get_node("Room/LeftWall/Collision") as CollisionShape3D
+	var front_wall_collision := world.get_node("Room/LeftWallFront/Collision") as CollisionShape3D
+	var sill_collision := world.get_node("Room/LeftWallSill/Collision") as CollisionShape3D
+	var header_collision := world.get_node("Room/LeftWallHeader/Collision") as CollisionShape3D
+	var rear_shape := rear_wall_collision.shape as BoxShape3D
+	var front_shape := front_wall_collision.shape as BoxShape3D
+	var rear_scale := rear_wall_collision.global_transform.basis.get_scale()
+	var front_scale := front_wall_collision.global_transform.basis.get_scale()
+	var sill_scale := sill_collision.global_transform.basis.get_scale()
+	var header_scale := header_collision.global_transform.basis.get_scale()
+	var opening_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_scale.z) * 0.5
+	var opening_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_scale.z) * 0.5
+	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_scale.y) * 0.5
+	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_scale.y) * 0.5
+	var expected_center := Vector3(
+		rear_wall_collision.global_position.x,
+		(opening_bottom_y + opening_top_y) * 0.5,
+		(opening_near_z + opening_far_z) * 0.5
+	)
+	if (window_root.global_position - expected_center).length() > 0.01:
+		_fail("Window glass/night backdrop is not centred on the measured wall aperture")
+		return
+	if (curtains.global_position - expected_center).length() > 0.01:
+		_fail("Imported frame and curtains are not centred on the measured wall aperture")
+		return
+	if window_area == null or (window_area.global_position - expected_center).length() > 0.05:
+		_fail("Window interaction target is not aligned with the measured aperture")
+		return
+	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
+	var measured_opening_width := opening_far_z - opening_near_z
+	var measured_opening_height := opening_top_y - opening_bottom_y
+	if absf(imported_window_bounds.size.z - measured_opening_width) > 0.05 or absf(imported_window_bounds.size.y - measured_opening_height) > 0.05:
+		_fail("Imported window frame bounds do not match the scaled world-space wall opening")
 		return
 	if not _has_valid_imported_geometry(curtains_model, "Window and curtains"):
 		_fail("Optimized window assembly geometry/UV/material validation failed")

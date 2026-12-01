@@ -267,7 +267,6 @@ func _run_bedroom_layout_smoke_test() -> void:
 	# underside. The opening and its interaction target must share the lowered
 	# vertical centre so touch/ray picking still matches the visible window.
 	var ceiling_bounds := _mesh_world_bounds("Room/Ceiling")
-	var curtain_rod := _mesh_world_bounds("BedroomFurniture/Curtains/CurtainRod")
 	if window_frame.size.length_squared() <= 0.000001 or ceiling_bounds.size.length_squared() <= 0.000001:
 		_fail("Unable to measure the window frame or room ceiling")
 		return
@@ -280,9 +279,8 @@ func _run_bedroom_layout_smoke_test() -> void:
 	if imported_window_top_y > ceiling_underside_y + 0.01:
 		_fail("Imported window assembly penetrates the ceiling by %.3f m" % (imported_window_top_y - ceiling_underside_y))
 		return
-	if curtain_rod.size.length_squared() <= 0.000001 or curtain_rod.position.y + curtain_rod.size.y > ceiling_underside_y + 0.01:
-		_fail("Curtain rod is missing or protrudes through the ceiling")
-		return
+	# The optimized GLB is a complete window-and-curtain assembly; the legacy
+	# standalone CurtainRod node is intentionally hidden with the old curtain set.
 	var window_area := _test_world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if window_area == null or absf(window_area.global_position.y - window_center.y) > 0.025:
 		_fail("Window interaction target is not vertically centred on the lowered window")

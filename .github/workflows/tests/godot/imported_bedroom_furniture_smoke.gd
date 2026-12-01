@@ -457,16 +457,15 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 
 	# Wall clock: imported GLB materials must be dielectric/readable on mobile.
 	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
-	var clock_light := world.get_node_or_null("BedroomFurniture/WallClock/ClockAccentLight") as OmniLight3D
-	if wall_clock == null or wall_clock.mesh == null or clock_light == null:
-		_fail("Imported wall clock mesh or local readability light is missing")
+	if wall_clock == null or wall_clock.mesh == null:
+		_fail("Imported wall clock mesh is missing")
 		return
-	if clock_light.light_energy < 0.75 or clock_light.omni_range < 1.8:
-		_fail("Wall clock local fill is too weak to keep the dial and frame readable")
+	if wall_clock.find_child("ClockAccentLight", true, false) != null:
+		_fail("Clock must not have a dedicated emissive/readability light")
 		return
 	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
-	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or not clock_material.emission_enabled or clock_material.emission_energy_multiplier < 0.75:
-		_fail("Imported wall clock still uses near-black metallic-only material response")
+	if clock_material == null or clock_material.metallic > 0.01 or clock_material.roughness < 0.75 or clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.001:
+		_fail("Imported wall clock must use a brighter non-emissive PBR material")
 		return
 	var placeholder_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if placeholder_face != null and placeholder_face.visible:
@@ -610,7 +609,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 
 	# Validate every non-footstep sound independently; footsteps are the known-good
 	# control path and must not mask missing or disconnected one-shot players.
-	var audio_names := ["ambient", "lamp", "door", "keyboard_01", "keyboard_02", "keyboard_03"]
+	var audio_names := ["ambient", "lamp", "wardrobe", "keyboard_01", "keyboard_02", "keyboard_03"]
 	var audio_players: Dictionary = world.get("room_audio_players")
 	for audio_name in audio_names:
 		var audio_player := audio_players.get(audio_name) as AudioStreamPlayer
@@ -634,7 +633,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if not ambient_player.playing:
 			_fail("Room ambience did not enter playback")
 			return
-	print("Room audio smoke passed: ambience, lamp, door, and all keyboard variants.")
+	print("Room audio smoke passed: ambience, lamp, wardrobe creak, and all keyboard variants.")
 
 	# Exact interaction bounds are now calculated from imported visible meshes at
 	# runtime and validated by furniture_interaction_bounds_smoke.gd.
