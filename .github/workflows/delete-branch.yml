@@ -1,0 +1,52 @@
+name: Delete Branch
+
+on:
+  workflow_dispatch:
+    inputs:
+      branch:
+        description: "Exact branch name to delete (main is protected)"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: delete-branch-${{ inputs.branch }}
+  cancel-in-progress: false
+
+jobs:
+  delete:
+    name: Delete selected non-default branch
+    runs-on: ubuntu-latest
+    steps:
+      - name: Validate branch and delete ref
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BRANCH: ${{ inputs.branch }}
+          REPO: ${{ github.repository }}
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          DEFAULT_BRANCH="$(gh api "repos/$REPO" --jq '.default_branch')"
+
+          if [[ -z "$BRANCH" ]]; then
+            echo "::error::Branch name is required."
+            exit 1
+          fi
+
+          if [[ "$BRANCH" == "$DEFAULT_BRANCH" || "$BRANCH" == "main" || "$BRANCH" == "master" ]]; then
+            echo "::error::Refusing to delete a protected default branch."
+            exit 1
+          fi
+
+          if ! git check-ref-format "refs/heads/$BRANCH"; then
+            echo "::error::Invalid branch name."
+            exit 1
+          fi
+
+          ENCODED_BRANCH="$(jq -rn --arg value "$BRANCH" '$value | @uri')"
+          gh api --method DELETE "repos/$REPO/git/refs/heads/$ENCODED_BRANCH"
+
+          echo "Deleted branch: $BRANCH"
