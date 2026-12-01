@@ -216,8 +216,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
 	var window_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
-	if night_view == null:
-		_fail("Original distant night view is missing")
+	if curtains == null or curtains_model == null or window_root == null or window_glass == null or night_view == null or window_area == null:
+		_fail("Window frame, glass, curtain root, night backdrop or interaction area is missing")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
 	if moon != null and moon.visible:
