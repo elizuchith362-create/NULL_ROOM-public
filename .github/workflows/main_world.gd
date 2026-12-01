@@ -2314,11 +2314,9 @@ func _fit_furniture_interaction_bounds() -> void:
 	# Register the window's visual envelope with zero padding. The imported
 	# frame is already fitted to the measured wall aperture, so this keeps the
 	# interaction ray target exact while preserving the shared bounds diagnostics.
-	_fit_interaction_area_to_visuals(
-		"BedroomFurniture/WindowInteraction",
-		["BedroomFurniture/Curtains"],
-		Vector3.ZERO, 3.1
-	)
+	# WindowInteraction is positioned explicitly on the room side of the wall in
+	# _setup_imported_curtains_visual(). Do not refit it from the visual bounds:
+	# that helper recentres the ray volume at the wall centre and buries it again.
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/NightstandInteraction",
 		["BedroomFurniture/OptimizedNightstandModel"],
