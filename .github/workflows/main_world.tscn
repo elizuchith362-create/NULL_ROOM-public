@@ -1632,7 +1632,7 @@ shadow_enabled = false
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
 position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.58, 0.32, 1)
-light_energy = 3.25
+light_energy = 5.2
 omni_range = 8.2
 omni_attenuation = 0.65
 shadow_enabled = false

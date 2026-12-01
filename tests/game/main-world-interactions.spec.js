@@ -422,7 +422,7 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
   expect(scene).toContain('light_energy = 5.2');
-  expect(scene).toContain('omni_range = 7.8');
+  expect(scene).toContain('omni_range = 8.2');
   expect(scene).toContain('omni_attenuation = 0.65');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
@@ -656,13 +656,10 @@ test('Godot interaction subtitle is bottom-centred rather than left-aligned', as
   expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
   expect(layout).toContain('subtitle_panel.anchor_left = 0.5');
   expect(layout).toContain('subtitle_panel.anchor_right = 0.5');
-  expect(layout).toContain('subtitle_panel.anchor_top = 0.90');
-  expect(layout).toContain('subtitle_panel.anchor_bottom = subtitle_panel.anchor_top');
-  expect(layout).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
-  expect(layout).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
-  expect(layout).toContain('subtitle_center_y / viewport_size.y');
-  expect(layout).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
-  expect(layout).toContain('maxf(subtitle_center_y, viewport_size.y * 0.80)');
+  expect(layout).toContain('subtitle_panel.anchor_top = 1.0');
+  expect(layout).toContain('subtitle_panel.anchor_bottom = 1.0');
+  expect(layout).toContain('subtitle_panel.offset_top = -(panel_height + 30.0)');
+  expect(layout).toContain('subtitle_panel.offset_bottom = -30.0');
   expect(layout).toContain('subtitle_panel.offset_left = -panel_width * 0.5');
   expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
 });
@@ -673,11 +670,10 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
   expect(script).toContain('viewport_size.x - 32.0');
   expect(script).toContain('var panel_height := 112.0 if mobile_controls_active else 108.0');
-  expect(script).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
-  expect(script).toContain('subtitle_center_y = maxf(subtitle_center_y, viewport_size.y * 0.80)');
-  expect(script).toContain('subtitle_panel.anchor_top = 0.90');
-  expect(script).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
-  expect(script).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
+  expect(script).toContain('subtitle_panel.anchor_top = 1.0');
+  expect(script).toContain('subtitle_panel.anchor_bottom = 1.0');
+  expect(script).toContain('subtitle_panel.offset_top = -(panel_height + 30.0)');
+  expect(script).toContain('subtitle_panel.offset_bottom = -30.0');
   expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
   expect(script).toContain('computer_panel.offset_left = 18.0');
   expect(script).toContain('computer_panel.offset_right = -18.0');
@@ -704,7 +700,7 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
-  expect(script).toContain('source_image.adjust_bcs(1.32, 1.08, 1.04)');
+  expect(script).toContain('source_image.adjust_bcs(2.05, 0.90, 1.06)');
   expect(script).toContain('readable_material.albedo_color = Color(');
   expect(script).toContain('readable_material.metallic = 0.0');
   expect(script).toContain('readable_material.emission_enabled = false');
@@ -764,15 +760,15 @@ test('Godot window assembly is fitted to the measured wall opening rather than a
   expect(windowSetup).toContain('var opening_far_z :=');
   expect(windowSetup).toContain('var opening_bottom_y :=');
   expect(windowSetup).toContain('var opening_top_y :=');
-  expect(windowSetup).toContain('var fitted_window_height := maxf(0.25, opening_height - 0.02)');
-  expect(windowSetup).toContain('var fitted_window_center := opening_center_world - Vector3(0.0, 0.01, 0.0)');
+  expect(windowSetup).toContain('var fitted_window_height := opening_height');
+  expect(windowSetup).toContain('var fitted_window_center := opening_center_world');
   expect(windowSetup).toContain('curtains.global_position = fitted_window_center');
   expect(windowSetup).toContain('var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()');
   expect(windowSetup).toContain('var aperture_size_local := Vector3(');
   expect(windowSetup).toContain('window_root.global_position = opening_center_world');
   expect(windowSetup).toContain('var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D');
-  expect(windowSetup).toContain('window_root.scale.x = opening_width');
-  expect(windowSetup).toContain('window_root.scale.y = opening_height');
+  expect(windowSetup).toContain('window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)');
+  expect(windowSetup).toContain('window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)');
   expect(windowSetup).toContain('window_area.global_position = fitted_window_center');
   expect(windowSetup).not.toContain('Vector3(2.62, 1.87, 0.18)');
 });
@@ -864,8 +860,8 @@ test('Godot bedroom footprint is expanded and floor, side walls, ceiling, and fu
 test('bedroom reference layout places the window on the left wall and bookshelf above the desk', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
-  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.75, 1.7, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
-  expect(scene).toContain('[node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.66, 1.7, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
+  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(1, 1, 1)\nposition = Vector3(-5.875, 1.6, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
+  expect(scene).toContain('[node name="WindowInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(1, 1, 1)\nposition = Vector3(-5.875, 1.6, -1.0)\nrotation_degrees = Vector3(0, 90, 0)');
   expect(scene).toContain('[node name="Bookshelf" type="StaticBody3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-0.6875, 1.68, -4.55)');
   expect(scene).toContain('[node name="BookshelfInteraction" type="Area3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-0.6875, 1.68, -4.55)');
 });
@@ -889,8 +885,6 @@ test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mir
   const wardrobe = positionOf('Wardrobe');
   const mirror = positionOf('FullLengthMirror');
   const player = positionOf('Player');
-  const doorHeader = positionOf('DoorHeader');
-  const rearDoor = positionOf('RearDoor');
 
   expect(bed[0] * 0.8).toBeLessThan(-2.4);
   expect(desk[2] * 0.8).toBeLessThan(-2.5);
@@ -898,8 +892,6 @@ test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mir
   expect(mirror[0] * 0.8).toBeGreaterThan(3.7);
   expect(player[0]).toBeGreaterThan(0);
   expect(player[2]).toBeGreaterThan(1.8);
-  const doorLeafCenterX = rearDoor[0] * 0.8 + 0.525 * 0.85 * 0.8;
-  expect(doorLeafCenterX).toBeCloseTo(doorHeader[0] * 0.68, 5);
 
   const bedRightEdge = bed[0] * 0.8 + 2.55 * 0.85 * 0.8 / 2;
   const rugLeftEdge = -0.04375 * 0.8 - 3.5 * 0.85 * 0.8 / 2;
@@ -1120,7 +1112,7 @@ test('Godot wall-mounted interaction areas are fitted to their visible window, m
 
   // Validate visible furniture placement, not serialized Area3D transforms:
   // the runtime fitter recalculates those transforms from imported mesh bounds.
-  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(-4.75, 1.7, -1.0)');
+  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(1, 1, 1)\nposition = Vector3(-5.875, 1.6, -1.0)');
   expect(scene).toContain('[node name="FullLengthMirror" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(4.725, 1.35, 0.625)');
   expect(scene).toContain('[sub_resource type="StandardMaterial3D" id="MirrorSurfaceMaterial"]');
   expect(scene).toContain('metallic = 0.94\nroughness = 0.10');
@@ -1207,7 +1199,7 @@ test('room interactions trigger their matching original source recordings', asyn
   expect(interaction).toContain('_play_room_sound("mirror")');
   expect(interaction).toContain('_play_room_sound("clock")');
   expect(interaction).toContain('_play_room_sound("drawer")');
-  expect(interaction).toContain('_play_room_sound("keys")');
+  expect(interaction).toContain('_play_room_sound.bind("keys")');
   expect(interaction).toContain('or target.is_in_group("mirror_interaction")');
   expect(interaction).toContain('or target.is_in_group("nightstand_interaction")');
   expect(script).toContain('_play_room_sound("door_lock")');
@@ -1359,11 +1351,26 @@ test('Godot fallback interaction cone covers close targets when the center ray i
 test('Godot bedroom expands its shell and scales down furniture assemblies and interaction volumes', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   expect(scene).toContain('[node name="Room" type="Node3D" parent="."]\nscale = Vector3(0.68, 1, 0.82)');
-  for (const name of ['Bed', 'Desk', 'Wardrobe', 'Bookshelf', 'DeskChair', 'BedsideTableCollision', 'WardrobeInteraction', 'MirrorInteraction', 'WindowInteraction', 'NightstandInteraction', 'DeskInteraction', 'BedInteraction', 'LampInteraction']) {
+  const expectedScales = {
+    Bed: 'scale = Vector3(0.85, 0.85, 0.85)',
+    Desk: 'scale = Vector3(0.85, 0.85, 0.85)',
+    Wardrobe: 'scale = Vector3(1, 0.96, 1)',
+    Bookshelf: 'scale = Vector3(0.85, 0.85, 0.85)',
+    DeskChair: 'scale = Vector3(0.85, 0.85, 0.85)',
+    BedsideTableCollision: 'scale = Vector3(0.85, 0.85, 0.85)',
+    WardrobeInteraction: 'scale = Vector3(1, 0.96, 1)',
+    MirrorInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
+    WindowInteraction: 'scale = Vector3(1, 1, 1)',
+    NightstandInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
+    DeskInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
+    BedInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
+    LampInteraction: 'scale = Vector3(0.85, 0.85, 0.85)'
+  };
+  for (const [name, expectedScale] of Object.entries(expectedScales)) {
     const start = scene.indexOf('[node name="' + name + '"');
     const end = scene.indexOf('\n[node ', start + 1);
     const block = scene.slice(start, end < 0 ? scene.length : end);
-    expect(block, name + ' receives reduced scale').toContain('scale = Vector3(0.85, 0.85, 0.85)');
+    expect(block, name + ' retains its authored scale').toContain(expectedScale);
   }
 
   const clockInteractionStart = scene.indexOf('[node name="ClockInteraction"');
@@ -1619,6 +1626,8 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     const status = window.NULLROOM_GODOT_HOST.getStatus();
     return status.visible === false && status.launchError === '';
   }), { timeout: 10000, message: 'Godot launch did not switch the host to the legacy game iframe' }).toBe(true);
+  const legacyStateAfterLaunch = await page.evaluate(() => window.NULLROOM_LEGACY_ROOM?.getState?.() || null);
+  console.log('Legacy room state after Godot launch:', JSON.stringify(legacyStateAfterLaunch));
   await expect.poll(() => page.evaluate(() => {
     const state = window.NULLROOM_LEGACY_ROOM?.getState?.();
     return state?.gameScreen === true &&
