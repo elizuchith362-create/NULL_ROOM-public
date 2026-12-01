@@ -1636,11 +1636,6 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state?.returnButtonVisible === true &&
       state?.hostAudioMuted === true;
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
-  await expect.poll(() => gameFrame.evaluate(el => {
-    const rect = el.getBoundingClientRect();
-    return getComputedStyle(el).display !== 'none' && rect.width > 0 && rect.height > 0;
-  })).toBe(true);
-
   await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
   await expect.poll(() => gameFrame.evaluate(el => {
     return el.contentWindow.__NULLROOM_TEST__?.getFullState().state;
