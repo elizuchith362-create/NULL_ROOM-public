@@ -1252,11 +1252,13 @@ test('Godot runtime smoke exercises every registered room audio player', async (
     'utf8'
   );
   expect(smoke).toContain('var required_room_sounds := [');
+  expect(smoke).toContain('var required_room_sounds := [');
   for (const audioName of [
-    'ambient', 'footsteps', 'door_lock', 'wardrobe', 'mirror', 'clock', 'drawer', 'keys'
+    'ambient', 'footstep_01', 'footstep_02', 'wardrobe', 'lamp_switch', 'clock'
   ]) {
     expect(smoke).toContain(`"${audioName}"`);
   }
+  expect(smoke).toContain('Noisy full-length door-lock source must not be registered');
   expect(smoke).toContain('world.call("_start_room_ambience")');
   expect(smoke).toContain('world.call("_play_room_sound", audio_name)');
   expect(smoke).toContain('if not audio_player.playing:');
@@ -1296,17 +1298,23 @@ test('Godot footsteps alternate only while the player is grounded and moving', a
   expect(footsteps).toContain('horizontal_speed < 0.35');
   expect(footsteps).toContain('_is_modal_open()');
   expect(footsteps).toContain('player_is_seated_at_computer');
-  expect(footsteps).toContain('_play_room_sound("footsteps")');
+  expect(footsteps).toContain('_play_footstep()');
   expect(footsteps).toContain('footstep_timer = 0.43');
+  const playback = script.slice(script.indexOf('func _play_footstep()'), script.indexOf('func _play_room_sound('));
+  expect(playback).toContain('"footstep_%02d" % (footstep_variant + 1)');
+  expect(playback).toContain('(footstep_variant + 1) % 2');
+  expect(playback).toContain('_play_room_sound(clip_name)');
 });
 
-test('Godot locked-door sound uses the original door-lock recording only on inspection', async () => {
+test('Godot rear door stays locked without replaying the long door-lock recording', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
   const lockedDoor = script.slice(script.indexOf('func _interact_with_locked_door()'), script.indexOf('func _toggle_door()'));
 
   expect(interaction).toContain('target.is_in_group("door_interaction")');
-  expect(lockedDoor).toContain('_play_room_sound("door_lock")');
+  expect(lockedDoor).toContain('_keep_door_locked()');
+  expect(lockedDoor).not.toContain('_play_room_sound(');
+  expect(script).not.toContain('_play_room_sound("door_lock")');
   expect(script).not.toContain('_play_room_sound("door")');
 });
 
