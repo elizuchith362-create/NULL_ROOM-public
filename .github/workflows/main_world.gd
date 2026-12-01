@@ -982,13 +982,13 @@ func _setup_imported_curtains_visual() -> void:
 		imported_curtains.free()
 		push_warning("Window assembly parent is missing; keeping the original window assembly.")
 		return
-	# Keep the legacy glass/night backdrop, imported frame and ray target on
-	# the same world-space opening. Their old local transforms were authored
-	# beneath a different parent scale and therefore drifted apart.
-	window_root.global_position = opening_center_world
-	# Resize the preserved glass and night-sky backdrop to the same measured
-	# aperture too. Their original 2.62 x 1.87 frame was authored under a
-	# different parent scale and was slightly larger than the actual wall hole.
+	# The room shell is scaled to 0.68 on X, while furniture is scaled to
+	# 0.8. The wall's centre is therefore not the visible window plane. Put the
+	# glass at the inner wall face and move the frame/curtains into the room;
+	# centring the whole assembly inside the wall buries the frame in plaster.
+	var wall_thickness_world := rear_shape.size.x * absf(rear_world_scale.x)
+	var wall_inner_face_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
+	# Resize the preserved glass and night-sky backdrop to the measured opening.
 	var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
 	var window_root_parent := window_root.get_parent() as Node3D
 	if legacy_window_frame != null and legacy_window_frame.mesh != null and window_root_parent != null:
@@ -997,16 +997,26 @@ func _setup_imported_curtains_visual() -> void:
 		if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
 			window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
 			window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
-	# Fit the imported frame to the complete measured opening. The wall header
-	# is positioned so its lower edge meets the ceiling underside; this avoids
-	# shrinking the model and leaving a visible gap along the top of the window.
+	var glass_offset_world := 0.055 * absf(window_root.global_transform.basis.get_scale().z)
+	var glass_center_world := opening_center_world
+	glass_center_world.x = wall_inner_face_x - glass_offset_world
+	window_root.global_position = glass_center_world
+
+	# Fit the imported frame to the opening, but position its depth envelope on
+	# the room side of the wall instead of burying it at the wall centre.
 	var fitted_window_height := opening_height
+	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	var fitted_window_center := opening_center_world
+	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
-	window_area.global_position = fitted_window_center
+
+	# The ray target begins at the room-side wall face and extends inward.
+	var area_depth_world := 0.36 * absf(window_area.global_transform.basis.get_scale().z)
+	var window_area_center := opening_center_world
+	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5
+	window_area.global_position = window_area_center
 	window_area.global_rotation = window_root.global_rotation
-	var aperture_depth_world := minf(0.18, maxf(0.10, rear_shape.size.x * absf(rear_world_scale.x) * 0.42))
 	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
 	var aperture_size_local := Vector3(
 		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
@@ -2304,11 +2314,9 @@ func _fit_furniture_interaction_bounds() -> void:
 	# Register the window's visual envelope with zero padding. The imported
 	# frame is already fitted to the measured wall aperture, so this keeps the
 	# interaction ray target exact while preserving the shared bounds diagnostics.
-	_fit_interaction_area_to_visuals(
-		"BedroomFurniture/WindowInteraction",
-		["BedroomFurniture/Curtains"],
-		Vector3.ZERO, 3.1
-	)
+	# WindowInteraction is positioned explicitly on the room side of the wall in
+	# _setup_imported_curtains_visual(). Do not refit it from the visual bounds:
+	# that helper recentres the ray volume at the wall centre and buries it again.
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/NightstandInteraction",
 		["BedroomFurniture/OptimizedNightstandModel"],
@@ -2584,8 +2592,28 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var clock_position := clock_target.global_position if clock_target != null else Vector3.ZERO
 	var bed_target := get_node_or_null("BedroomFurniture/BedInteraction") as Node3D
 	var bed_position := bed_target.global_position if bed_target != null else Vector3.ZERO
+	var master_bus_index := AudioServer.get_bus_index("Master")
+	var master_bus_peak_left_db := -120.0
+	var master_bus_muted := true
+	if master_bus_index >= 0:
+		master_bus_peak_left_db = AudioServer.get_bus_peak_volume_left_db(master_bus_index, 0)
+		master_bus_muted = AudioServer.is_bus_mute(master_bus_index)
+	var ambient_audio_player := room_audio_players.get("ambient") as AudioStreamPlayer
+	var clock_audio_player := room_audio_players.get("clock") as AudioStreamPlayer
+	var audio_context_state := "native"
+	if OS.has_feature("web"):
+		audio_context_state = str(JavaScriptBridge.eval(
+			"window.__NULLROOM_GODOT_AUDIO_CONTEXT ? window.__NULLROOM_GODOT_AUDIO_CONTEXT.state : 'missing'",
+			true
+		))
 	var state := {
 		"ready": true,
+		"room_audio_unlocked": room_audio_unlocked,
+		"ambient_playing": ambient_audio_player != null and is_instance_valid(ambient_audio_player) and ambient_audio_player.playing,
+		"clock_playing": clock_audio_player != null and is_instance_valid(clock_audio_player) and clock_audio_player.playing,
+		"master_bus_muted": master_bus_muted,
+		"master_bus_peak_left_db": master_bus_peak_left_db,
+		"audio_context_state": audio_context_state,
 		"position": {
 			"x": world_position.x,
 			"y": world_position.y,
@@ -3046,13 +3074,21 @@ func _toggle_door() -> void:
 	_keep_door_locked()
 
 func _init_room_audio() -> void:
+	# Keep the game's own master bus audible. Browser output still obeys the
+	# device's media volume, but a muted/attenuated Godot Master bus must not
+	# silently suppress every room sound.
+	var master_bus_index := AudioServer.get_bus_index("Master")
+	if master_bus_index >= 0:
+		AudioServer.set_bus_mute(master_bus_index, false)
+		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
+
 	var volume_by_name := {
-		"ambient": -18.0,
-		"footstep_01": -10.0,
-		"footstep_02": -10.0,
-		"wardrobe": -9.0,
-		"lamp_switch": -12.0,
-		"clock": -23.0
+		"ambient": -10.0,
+		"footstep_01": -6.0,
+		"footstep_02": -6.0,
+		"wardrobe": -6.0,
+		"lamp_switch": -8.0,
+		"clock": -18.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -3070,7 +3106,7 @@ func _init_room_audio() -> void:
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
-		player_audio.volume_db = volume_by_name.get(audio_name, -18.0)
+		player_audio.volume_db = volume_by_name.get(audio_name, -10.0)
 		player_audio.bus = "Master"
 		player_audio.process_mode = Node.PROCESS_MODE_ALWAYS
 		player_audio.stream_paused = false
@@ -3081,8 +3117,7 @@ func _init_room_audio() -> void:
 		room_audio_unlocked = false
 	else:
 		room_audio_unlocked = true
-		if room_audio_players.has("ambient"):
-			call_deferred("_start_room_ambience")
+		call_deferred("_start_room_ambience")
 
 func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 	if room_audio_unlocked:
@@ -3103,13 +3138,18 @@ func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 func _start_room_ambience() -> void:
 	if not is_inside_tree():
 		return
-	var ambient_player: AudioStreamPlayer = room_audio_players.get("ambient")
-	if ambient_player == null or not is_instance_valid(ambient_player) or ambient_player.stream == null:
-		push_warning("Room ambience could not start: audio player or stream is missing.")
-		return
-	ambient_player.play()
-	if not ambient_player.playing:
-		push_warning("Room ambience player did not enter the playing state.")
+	# Start both continuous room layers after the first trusted gesture:
+	# night ambience plus the quiet mechanical clock tick.
+	for loop_name in ["ambient", "clock"]:
+		var loop_player: AudioStreamPlayer = room_audio_players.get(loop_name)
+		if loop_player == null or not is_instance_valid(loop_player) or loop_player.stream == null:
+			push_warning("Room loop could not start (" + loop_name + "): player or stream is missing.")
+			continue
+		loop_player.stream_paused = false
+		if not loop_player.playing:
+			loop_player.play()
+		if not loop_player.playing:
+			push_warning("Room loop did not enter the playing state: " + loop_name)
 
 func _play_keyboard_tap() -> void:
 	# The original source set contains no keyboard-tap recording. Keep this
