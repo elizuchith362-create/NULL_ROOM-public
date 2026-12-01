@@ -1612,9 +1612,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'close-computer';
   });
   await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === false &&
-      frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
-  }), { timeout: 10000 }).toBe(true);
+    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
+      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'close-computer' &&
+      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+  }), { timeout: 10000, message: 'Godot did not consume the close-computer command' }).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.player_seated === false && state?.computer_panel_visible === false;
+  }), { timeout: 15000, intervals: [250, 500, 1000], message: 'Godot consumed close-computer but did not finish standing up and hiding the terminal' }).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });
