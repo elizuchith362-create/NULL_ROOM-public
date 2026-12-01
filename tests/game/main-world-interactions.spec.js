@@ -1202,6 +1202,28 @@ test('Godot room audio loads all eight original MP3 recordings and keeps a WAV a
   expect(script).toContain('"clock": -20.0');
 });
 
+test('Web export validator checks all original room MP3 recordings', async () => {
+  const validator = fs.readFileSync(
+    path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'),
+    'utf8'
+  );
+  for (const filename of [
+    'freesound_community-room-tone-with-computer-noise-33598.mp3',
+    'freesound_community-footsteps-on-wooden-floor-26822 (1).mp3',
+    'freesound_community-mirror-touchs-and-squeaks-62498.mp3',
+    'koiroylers-classic-clock-ticking-351986.mp3',
+    'kuzu420-opening-closing-wardrobe-v1-402296.mp3',
+    'nematoki-old-wooden-door-lock-450792.mp3',
+    'sfxmint-desk-drawer-slide-02.mp3',
+    'sfxmint-keys-jingling-01.mp3'
+  ]) {
+    expect(validator, filename + ' is required in the exported PCK').toContain(filename);
+  }
+  expect(validator).toContain('subprocess.run(');
+  expect(validator).toContain('"ffmpeg"');
+  expect(validator).toContain('failed full decode');
+});
+
 test('room interactions trigger their matching original source recordings', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
