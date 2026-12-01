@@ -6,6 +6,7 @@ name: Sync private NULL_ROOM snapshot
 # Runtime smoke refresh: validate the brighter lamp's powered-on startup value.
 # Runtime smoke follow-up: validate the brighter lamp after toggling it back on.
 # Latest source refresh: sync the corrected audio, geometry and browser regression assertions.
+# Browser follow-up: rely on the legacy room's own computed visibility state before continuing the return-flow test.
 
 on:
   push:
