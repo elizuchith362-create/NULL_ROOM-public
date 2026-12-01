@@ -112,6 +112,8 @@
     if (!CONFIG.enabled || worldError) return false;
     const frame = ensureWorldFrame();
     frame.style.display = 'block';
+    frame.style.visibility = 'visible';
+    frame.style.pointerEvents = 'auto';
     legacyGame.style.display = 'none';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
@@ -143,7 +145,12 @@
     } else {
       window.dispatchEvent(new CustomEvent('nullroom:godot-game-open'));
     }
-    worldFrame.style.display = 'none';
+    // Keep the Godot document alive while DARK RUINS is in front. Removing it
+    // from layout with display:none can suspend WebGL/rAF on mobile browsers,
+    // leaving the computer desktop stale when the player returns.
+    worldFrame.style.display = 'block';
+    worldFrame.style.visibility = 'hidden';
+    worldFrame.style.pointerEvents = 'none';
     legacyGame.style.display = 'block';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'block';

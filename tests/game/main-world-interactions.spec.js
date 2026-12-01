@@ -1427,7 +1427,8 @@ test('Godot CRT power follows the computer lifecycle and preserves the desktop w
   expect(host).toContain("window.addEventListener('nullroom:room-return'");
   expect(host).toContain('if (CONFIG.enabled) showWorld();');
   expect(host).toContain("legacyGame.style.display = 'block';");
-  expect(host).toContain("worldFrame.style.display = 'none';");
+  expect(host).toContain("worldFrame.style.visibility = 'hidden';");
+  expect(host).toContain("worldFrame.style.pointerEvents = 'none';");
 });
 
 test('Godot computer launch synchronizes the legacy room game state before its next draw', async () => {
