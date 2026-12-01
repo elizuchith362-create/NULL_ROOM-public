@@ -125,22 +125,21 @@ const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
+var room_audio_unlocked := false
 var footstep_timer := 0.0
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
 const FALL_RECOVERY_Y := -3.0
 
-const AMBIENT_AUDIO_FALLBACK_PATH: String = "res://ambient_night_room_loop.wav"
-
+# Runtime effects use short clips matched to their interactions. The original
+# long MP3 recordings remain in the project as source material, not one-shot SFX.
 const ROOM_AUDIO_FILES := {
-	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
-	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
-	"door_lock": "res://Audio/NULL_ROOM_Audio/nematoki-old-wooden-door-lock-450792.mp3",
-	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
-	"mirror": "res://Audio/NULL_ROOM_Audio/freesound_community-mirror-touchs-and-squeaks-62498.mp3",
-	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3",
-	"drawer": "res://Audio/NULL_ROOM_Audio/sfxmint-desk-drawer-slide-02.mp3",
-	"keys": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"
+	"ambient": "res://ambient_night_room_loop.wav",
+	"footstep_01": "res://footstep_wood_01.wav",
+	"footstep_02": "res://footstep_wood_02.wav",
+	"wardrobe": "res://door_wood_creak.wav",
+	"lamp_switch": "res://lamp_switch_soft.wav",
+	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"
 }
 
 func _setup_imported_bed_visual() -> void:
@@ -2673,6 +2672,9 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Browsers may block WebAudio autoplay until a real user gesture.
+	# Unlock before routing touch controls so joystick and interaction taps count.
+	_unlock_room_audio_from_gesture(event)
 	if not mobile_controls_active:
 		return
 	if event is InputEventScreenTouch:
@@ -2809,9 +2811,9 @@ func _interact() -> void:
 	var target := _get_look_target()
 	if target == null or _is_modal_open() or clock_event_active:
 		return
-	# Door and lamp have dedicated mechanical effects. Other interactions get
-	# one feedback tap after their action has actually been handled.
-	var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction") or target.is_in_group("wardrobe_interaction") or target.is_in_group("mirror_interaction") or target.is_in_group("clock_interaction") or target.is_in_group("nightstand_interaction")
+	# Lamp and wardrobe have dedicated short mechanical effects. Other
+	# interactions remain silent until a matching short clip is available.
+	var has_dedicated_audio := target.is_in_group("lamp_interaction") or target.is_in_group("wardrobe_interaction") or target.is_in_group("clock_interaction")
 	if target.is_in_group("door_interaction"):
 		_interact_with_locked_door()
 	elif target.is_in_group("lamp_interaction"):
@@ -2825,7 +2827,6 @@ func _interact() -> void:
 		if not (_legacy_story_flag("dark_ruins_level2_complete") and not _legacy_story_flag("wardrobe_ch2_event_seen") and _call_legacy_story("startWardrobeChapterEvent")):
 			_toggle_wardrobe_interaction()
 	elif target.is_in_group("mirror_interaction"):
-		_play_room_sound("mirror")
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
 			_show_interaction_text("镜子", "镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。")
 	elif target.is_in_group("clock_interaction"):
@@ -2845,8 +2846,6 @@ func _interact() -> void:
 	elif target.is_in_group("window_interaction"):
 		_show_interaction_text("窗户", "窗外没有街道、建筑，也没有天空。只有一片没有尽头的黑暗。玻璃上没有你的倒影。")
 	elif target.is_in_group("nightstand_interaction"):
-		_play_room_sound("drawer")
-		get_tree().create_timer(0.22).timeout.connect(_play_room_sound.bind("keys"), CONNECT_ONE_SHOT)
 		_show_interaction_text("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
 	elif target.is_in_group("desk_interaction"):
 		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
@@ -3030,9 +3029,8 @@ func _keep_door_locked() -> void:
 		door_hinge.rotation = Vector3.ZERO
 
 func _interact_with_locked_door() -> void:
-	# Pulling the handle plays a short wooden creak, but the door remains
-	# permanently locked and the hinge never moves.
-	_play_room_sound("door_lock")
+	# The rear door is permanently locked. Do not replay the long original
+	# door-lock recording as a one-shot effect; keep the interaction silent.
 	_keep_door_locked()
 	_show_interaction_text("房门", "门锁住了。把手被卡住，门没有打开。")
 
@@ -3043,35 +3041,24 @@ func _toggle_door() -> void:
 
 func _init_room_audio() -> void:
 	var volume_by_name := {
-		"ambient": -12.0,
-		"footsteps": -10.0,
-		"door_lock": -9.0,
-		"wardrobe": -8.0,
-		"mirror": -10.0,
-		"clock": -20.0,
-		"drawer": -9.0,
-		"keys": -11.0
+		"ambient": -18.0,
+		"footstep_01": -10.0,
+		"footstep_02": -10.0,
+		"wardrobe": -9.0,
+		"lamp_switch": -12.0,
+		"clock": -23.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
-		if audio_name == "ambient" and not ResourceLoader.exists(audio_path):
-			audio_path = AMBIENT_AUDIO_FALLBACK_PATH
 		if not ResourceLoader.exists(audio_path):
 			push_warning("Room audio asset is not imported yet: " + audio_path)
 			continue
 		var stream := load(audio_path) as AudioStream
-		if stream == null and audio_name == "ambient" and audio_path != AMBIENT_AUDIO_FALLBACK_PATH:
-			audio_path = AMBIENT_AUDIO_FALLBACK_PATH
-			if ResourceLoader.exists(audio_path):
-				stream = load(audio_path) as AudioStream
 		if stream == null:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
-		if audio_name == "ambient":
-			if stream is AudioStreamMP3:
-				(stream as AudioStreamMP3).loop = true
-			elif stream is AudioStreamWAV:
-				(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
+		if audio_name == "ambient" and stream is AudioStreamWAV:
+			(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
 		elif audio_name == "clock" and stream is AudioStreamMP3:
 			(stream as AudioStreamMP3).loop = true
 		var player_audio := AudioStreamPlayer.new()
@@ -3083,8 +3070,29 @@ func _init_room_audio() -> void:
 		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
-	if room_audio_players.has("ambient"):
-		call_deferred("_start_room_ambience")
+	if OS.has_feature("web"):
+		# Do not consume the browser's autoplay attempt during scene startup.
+		room_audio_unlocked = false
+	else:
+		room_audio_unlocked = true
+		if room_audio_players.has("ambient"):
+			call_deferred("_start_room_ambience")
+
+func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
+	if room_audio_unlocked:
+		return
+	var is_user_gesture := false
+	if event is InputEventScreenTouch:
+		is_user_gesture = (event as InputEventScreenTouch).pressed
+	elif event is InputEventMouseButton:
+		is_user_gesture = (event as InputEventMouseButton).pressed
+	elif event is InputEventKey:
+		var key_event := event as InputEventKey
+		is_user_gesture = key_event.pressed and not key_event.echo
+	if not is_user_gesture:
+		return
+	room_audio_unlocked = true
+	_start_room_ambience()
 
 func _start_room_ambience() -> void:
 	if not is_inside_tree():
@@ -3126,6 +3134,11 @@ func _stop_room_sound(audio_name: String) -> void:
 		return
 	audio_player.stop()
 
+func _play_footstep() -> void:
+	var clip_name := "footstep_%02d" % (footstep_variant + 1)
+	footstep_variant = (footstep_variant + 1) % 2
+	_play_room_sound(clip_name)
+
 func _update_footstep_audio(delta: float) -> void:
 	if not player.is_on_floor():
 		footstep_timer = 0.0
@@ -3136,11 +3149,12 @@ func _update_footstep_audio(delta: float) -> void:
 		return
 	footstep_timer -= delta
 	if footstep_timer <= 0.0:
-		_play_room_sound("footsteps")
+		_play_footstep()
 		footstep_timer = 0.43
 
 func _toggle_bedside_lamp() -> void:
 	bedside_lamp_is_on = not bedside_lamp_is_on
+	_play_room_sound("lamp_switch")
 	if lamp_tween != null and lamp_tween.is_running():
 		lamp_tween.kill()
 	lamp_tween = create_tween()

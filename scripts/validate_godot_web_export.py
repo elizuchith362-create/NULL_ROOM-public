@@ -3,6 +3,7 @@
 
 from pathlib import Path
 import struct
+import subprocess
 
 
 ROOT = Path("build/godot")
@@ -13,10 +14,20 @@ REQUIRED_AUDIO = (
     "footstep_wood_02.wav",
     "lamp_switch_soft.wav",
     "door_wood_creak.wav",
-    "keyboard_tap_01.wav",
-    "keyboard_tap_02.wav",
-    "keyboard_tap_03.wav",
+    "koiroylers-classic-clock-ticking-351986.mp3",
 )
+
+REQUIRED_ROOM_AUDIO_MP3 = (
+    "freesound_community-room-tone-with-computer-noise-33598.mp3",
+    "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
+    "freesound_community-mirror-touchs-and-squeaks-62498.mp3",
+    "koiroylers-classic-clock-ticking-351986.mp3",
+    "kuzu420-opening-closing-wardrobe-v1-402296.mp3",
+    "nematoki-old-wooden-door-lock-450792.mp3",
+    "sfxmint-desk-drawer-slide-02.mp3",
+    "sfxmint-keys-jingling-01.mp3",
+)
+ROOM_AUDIO_SOURCE = Path(".github/workflows/Audio/NULL_ROOM_Audio")
 
 
 def validate_export() -> None:
@@ -88,14 +99,31 @@ def validate_export() -> None:
     ]
     assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"
 
+    # Validate the original recordings themselves, not just their filenames or
+    # imported PCK entries. ffmpeg is installed by the public CI workflow.
+    for filename in REQUIRED_ROOM_AUDIO_MP3:
+        source = ROOM_AUDIO_SOURCE / filename
+        assert source.is_file() and source.stat().st_size > 1000, (
+            f"Original room MP3 is missing or empty: {source}"
+        )
+        decoded = subprocess.run(
+            ["ffmpeg", "-v", "error", "-i", str(source), "-f", "null", "-"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
+        assert decoded.returncode == 0, (
+            f"Original room MP3 failed full decode: {source}\n{decoded.stderr}"
+        )
+
     pck_size = len(pck)
     print(
         f"Godot Web export verified: {file_count} PCK entries; "
         f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes"
     )
     print(
-        "Main scene, script, imported textures and all eight current room WAV "
-        "assets are present."
+        "Main scene, script, imported textures, short gameplay WAVs, and the clock "
+        "loop are present; all eight original MP3 source recordings are retained and decodable."
     )
 
 
