@@ -1261,7 +1261,7 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   expect(smoke).toContain('measured_opening_height - 1.81');
   expect(smoke).toContain('wall_inner_face_x + aperture_depth_world * 0.5 - 0.008');
   expect(smoke).toContain('Window glass is hidden inside the wall');
-  expect(smoke).toContain('window_area_box.size.z * absf(window_area_scale.z) - measured_opening_width');
+  expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
 });
 
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
