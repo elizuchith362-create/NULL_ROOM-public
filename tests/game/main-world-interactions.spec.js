@@ -764,14 +764,16 @@ test('Godot window assembly is fitted to the measured wall opening rather than a
   expect(windowSetup).toContain('var opening_far_z :=');
   expect(windowSetup).toContain('var opening_bottom_y :=');
   expect(windowSetup).toContain('var opening_top_y :=');
-  expect(windowSetup).toContain('curtains.global_position = opening_center_world');
+  expect(windowSetup).toContain('var fitted_window_height := maxf(0.25, opening_height - 0.02)');
+  expect(windowSetup).toContain('var fitted_window_center := opening_center_world - Vector3(0.0, 0.01, 0.0)');
+  expect(windowSetup).toContain('curtains.global_position = fitted_window_center');
   expect(windowSetup).toContain('var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()');
   expect(windowSetup).toContain('var aperture_size_local := Vector3(');
   expect(windowSetup).toContain('window_root.global_position = opening_center_world');
   expect(windowSetup).toContain('var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D');
   expect(windowSetup).toContain('window_root.scale.x = opening_width');
   expect(windowSetup).toContain('window_root.scale.y = opening_height');
-  expect(windowSetup).toContain('window_area.global_position = opening_center_world');
+  expect(windowSetup).toContain('window_area.global_position = fitted_window_center');
   expect(windowSetup).not.toContain('Vector3(2.62, 1.87, 0.18)');
 });
 
