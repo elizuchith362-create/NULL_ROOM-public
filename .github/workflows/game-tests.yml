@@ -25,6 +25,8 @@ concurrency:
 
 permissions:
   contents: read
+  pages: write
+  id-token: write
 
 jobs:
   game-tests:
@@ -198,6 +200,27 @@ jobs:
       - name: Run game tests
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: npm test
+
+      - name: Prepare GitHub Pages deployment
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/configure-pages@v5
+        with:
+          enablement: true
+
+      - name: Add Pages static-hosting marker
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        run: touch build/godot/.nojekyll
+
+      - name: Upload browser-playable Godot Web build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: build/godot
+
+      - name: Publish NULL_ROOM browser build
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+        id: deployment
+        uses: actions/deploy-pages@v4
 
       - name: Upload test and export reports
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.test_level == 'full')
