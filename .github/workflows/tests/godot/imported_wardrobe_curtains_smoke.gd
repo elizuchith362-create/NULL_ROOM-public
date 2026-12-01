@@ -86,24 +86,21 @@ func _legacy_meshes_hidden_except(root: Node, preserved_subtree: Node) -> bool:
 	return true
 
 
-func _global_mesh_bounds(mesh_instance: MeshInstance3D) -> AABB:
-	var local_bounds := mesh_instance.get_aabb()
-	var first_point := mesh_instance.global_transform * local_bounds.get_endpoint(0)
-	var minimum := first_point
-	var maximum := first_point
-	for corner_index in range(1, 8):
-		var point := mesh_instance.global_transform * local_bounds.get_endpoint(corner_index)
-		minimum = Vector3(
-			minf(minimum.x, point.x),
-			minf(minimum.y, point.y),
-			minf(minimum.z, point.z)
-		)
-		maximum = Vector3(
-			maxf(maximum.x, point.x),
-			maxf(maximum.y, point.y),
-			maxf(maximum.z, point.z)
-		)
-	return AABB(minimum, maximum - minimum)
+func _global_root_mesh_bounds(root: Node3D) -> AABB:
+	var has_bounds := false
+	var combined := AABB()
+	for mesh_instance in _mesh_instances(root):
+		if mesh_instance.mesh == null:
+			continue
+		var local_bounds := mesh_instance.get_aabb()
+		for corner_index in range(8):
+			var point := mesh_instance.global_transform * local_bounds.get_endpoint(corner_index)
+			if not has_bounds:
+				combined = AABB(point, Vector3.ZERO)
+				has_bounds = true
+			else:
+				combined = combined.expand(point)
+	return combined if has_bounds else AABB()
 
 
 func _run_imported_wardrobe_curtains_smoke_test() -> void:
@@ -256,7 +253,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if window_area == null or (window_area.global_position - expected_center).length() > 0.05:
 		_fail("Window interaction target is not aligned with the measured aperture")
 		return
-	var imported_window_bounds := _global_mesh_bounds(curtains_model)
+	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	var measured_opening_width := opening_far_z - opening_near_z
 	var measured_opening_height := opening_top_y - opening_bottom_y
 	if absf(imported_window_bounds.size.z - measured_opening_width) > 0.05 or absf(imported_window_bounds.size.y - measured_opening_height) > 0.05:
