@@ -956,10 +956,17 @@ func _setup_imported_curtains_visual() -> void:
 		imported_curtains.free()
 		push_warning("Window aperture collision solids are not BoxShape3D; keeping the original window assembly.")
 		return
-	var opening_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * 0.5
-	var opening_far_z := front_wall_collision.global_position.z - front_shape.size.z * 0.5
-	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * 0.5
-	var opening_top_y := header_collision.global_position.y - header_shape.size.y * 0.5
+	# The room shell and furniture intentionally use different parent scales.
+	# Transform every collision half-extent into world space before measuring the
+	# opening; using raw BoxShape3D.size made the imported window far too narrow.
+	var rear_world_scale := rear_wall_collision.global_transform.basis.get_scale()
+	var front_world_scale := front_wall_collision.global_transform.basis.get_scale()
+	var sill_world_scale := sill_collision.global_transform.basis.get_scale()
+	var header_world_scale := header_collision.global_transform.basis.get_scale()
+	var opening_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_world_scale.z) * 0.5
+	var opening_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_world_scale.z) * 0.5
+	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_world_scale.y) * 0.5
+	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_world_scale.y) * 0.5
 	var opening_width := opening_far_z - opening_near_z
 	var opening_height := opening_top_y - opening_bottom_y
 	if opening_width <= 0.25 or opening_height <= 0.25:
@@ -976,13 +983,25 @@ func _setup_imported_curtains_visual() -> void:
 		imported_curtains.free()
 		push_warning("Window assembly parent is missing; keeping the original window assembly.")
 		return
+	# Keep the legacy glass/night backdrop, imported frame and ray target on
+	# the same world-space opening. Their old local transforms were authored
+	# beneath a different parent scale and therefore drifted apart.
+	window_root.global_position = opening_center_world
 	curtains.global_position = opening_center_world
 	curtains.global_rotation = window_root.global_rotation
-	var aperture_depth := minf(0.18, maxf(0.10, rear_shape.size.x * 0.42))
+	window_area.global_position = opening_center_world
+	window_area.global_rotation = window_root.global_rotation
+	var aperture_depth_world := minf(0.18, maxf(0.10, rear_shape.size.x * absf(rear_world_scale.x) * 0.42))
+	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
+	var aperture_size_local := Vector3(
+		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
+		opening_height / maxf(absf(furniture_parent_scale.y), 0.0001),
+		aperture_depth_world / maxf(absf(furniture_parent_scale.z), 0.0001)
+	)
 	var fitted_curtains := _attach_fitted_imported_scene(
 		curtains,
 		imported_curtains,
-		Vector3(opening_width, opening_height, aperture_depth),
+		aperture_size_local,
 		"OptimizedWindowCurtainsModel",
 		false
 	)
@@ -1626,9 +1645,16 @@ func _setup_imported_rear_door_visual() -> void:
 	if left_shape == null or right_shape == null or header_shape == null:
 		push_warning("Door aperture collision shapes are invalid; using the scene fallback transform.")
 		return
-	var opening_left := left_wall_collision.global_position.x + left_shape.size.x * 0.5
-	var opening_right := right_wall_collision.global_position.x - right_shape.size.x * 0.5
-	var opening_top := header_collision.global_position.y - header_shape.size.y * 0.5
+	# Collision dimensions are local to Room, which is intentionally scaled
+	# differently from BedroomFurniture. Convert each half-extent to world units
+	# before deriving the aperture; omitting this was the source of the door/frame
+	# mismatch (the back wall is scaled 0.68 on X).
+	var left_wall_world_scale := left_wall_collision.global_transform.basis.get_scale()
+	var right_wall_world_scale := right_wall_collision.global_transform.basis.get_scale()
+	var header_world_scale := header_collision.global_transform.basis.get_scale()
+	var opening_left := left_wall_collision.global_position.x + left_shape.size.x * absf(left_wall_world_scale.x) * 0.5
+	var opening_right := right_wall_collision.global_position.x - right_shape.size.x * absf(right_wall_world_scale.x) * 0.5
+	var opening_top := header_collision.global_position.y - header_shape.size.y * absf(header_world_scale.y) * 0.5
 	var opening_center_z := (left_wall_collision.global_position.z + right_wall_collision.global_position.z) * 0.5
 	var target_size_world := Vector3(opening_right - opening_left, opening_top, 0.16)
 	var target_center_world := Vector3((opening_left + opening_right) * 0.5, opening_top * 0.5, opening_center_z)
