@@ -139,13 +139,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX] if arrays.size() > Mesh.ARRAY_INDEX and typeof(arrays[Mesh.ARRAY_INDEX]) == TYPE_PACKED_INT32_ARRAY else PackedInt32Array()
 			var bounds := mesh_node.mesh.get_aabb()
 			print("WARDROBE_GEOMETRY_DIAGNOSTIC bounds=", bounds, " vertices=", vertices.size(), " indexed_triangles=", int(indices.size() / 3))
+			var triangle_count := int(indices.size() / 3) if not indices.is_empty() else int(vertices.size() / 3)
 			for axis_name in ["x", "y", "z"]:
 				var minimum := bounds.position.x if axis_name == "x" else bounds.position.y if axis_name == "y" else bounds.position.z
 				var extent := bounds.size.x if axis_name == "x" else bounds.size.y if axis_name == "y" else bounds.size.z
 				var histogram := PackedInt32Array()
 				histogram.resize(12)
 				histogram.fill(0)
-				var triangle_count := int(indices.size() / 3) if not indices.is_empty() else int(vertices.size() / 3)
 				for triangle_index in range(triangle_count):
 					var a_index := indices[triangle_index * 3] if not indices.is_empty() else triangle_index * 3
 					var b_index := indices[triangle_index * 3 + 1] if not indices.is_empty() else triangle_index * 3 + 1
