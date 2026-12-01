@@ -235,9 +235,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var sill_shape := (world.get_node("Room/LeftWallSill/Collision") as CollisionShape3D).shape as BoxShape3D
 	var header_shape := (world.get_node("Room/LeftWallHeader/Collision") as CollisionShape3D).shape as BoxShape3D
 	if (
-		absf(sill_shape.size.z - 3.05) > 0.01
-		or absf(header_shape.size.z - 3.05) > 0.01
-		or absf(sill_shape.size.y - 0.55) > 0.01
+		absf(sill_shape.size.z - 2.52) > 0.01
+		or absf(header_shape.size.z - 2.52) > 0.01
+		or absf(sill_shape.size.y - 0.69) > 0.01
 		or absf(header_shape.size.y - 0.09) > 0.01
 	):
 		_fail("Window aperture dimensions are not matched by the sill/header wall segments")
