@@ -2310,11 +2310,9 @@ func _fit_furniture_interaction_bounds() -> void:
 		["BedroomFurniture/Bookshelf"],
 		Vector3(0.06, 0.06, 0.08), 3.0
 	)
-	_fit_interaction_area_to_visuals(
-		"BedroomFurniture/WindowInteraction",
-		["BedroomFurniture/Curtains"],
-		Vector3(0.06, 0.08, 0.10), 3.1
-	)
+	# WindowInteraction is fitted directly to the measured wall aperture in
+	# _setup_imported_curtains_visual. Do not add visual padding here: it would
+	# make the ray target wider than the actual opening/frame.
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/NightstandInteraction",
 		["BedroomFurniture/OptimizedNightstandModel"],
