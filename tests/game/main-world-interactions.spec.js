@@ -1220,6 +1220,17 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(script).toContain('"master_bus_peak_left_db": master_bus_peak_left_db');
 });
 
+test('GitHub Actions skips redundant apt refresh when build dependencies are preinstalled', async () => {
+  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/game-tests.yml'), 'utf8');
+  expect(workflow).toContain('required_packages=(');
+  expect(workflow).toContain("dpkg-query -W -f='${Status}'");
+  expect(workflow).toContain('if (("${#missing_packages[@]}")); then');
+  expect(workflow).toContain('sudo apt-get update');
+  expect(workflow).toContain('skipping apt-get update');
+  expect(workflow.indexOf('if ! sudo apt-get install -y')).toBeLessThan(workflow.indexOf('sudo apt-get update'));
+});
+
+
 test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
   const patcher = fs.readFileSync(path.resolve(__dirname, '../../scripts/harden_godot_web_touch.py'), 'utf8');
   const validator = fs.readFileSync(path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'), 'utf8');
