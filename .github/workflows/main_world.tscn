@@ -116,21 +116,21 @@ size = Vector3(1.28, 0.55, 0.3125)
 [sub_resource type="BoxShape3D" id="DoorHeaderShape"]
 size = Vector3(1.28, 0.55, 0.3125)
 [sub_resource type="BoxMesh" id="LeftWallRearMesh"]
-size = Vector3(0.428571, 2.6, 2.74)
+size = Vector3(0.428571, 2.6, 2.475)
 [sub_resource type="BoxShape3D" id="LeftWallRearShape"]
-size = Vector3(0.428571, 2.6, 2.74)
+size = Vector3(0.428571, 2.6, 2.475)
 [sub_resource type="BoxMesh" id="LeftWallFrontMesh"]
-size = Vector3(0.428571, 2.6, 4.74)
+size = Vector3(0.428571, 2.6, 4.475)
 [sub_resource type="BoxShape3D" id="LeftWallFrontShape"]
-size = Vector3(0.428571, 2.6, 4.74)
+size = Vector3(0.428571, 2.6, 4.475)
 [sub_resource type="BoxMesh" id="LeftWallSillMesh"]
-size = Vector3(0.428571, 0.69, 2.52)
+size = Vector3(0.428571, 0.55, 3.05)
 [sub_resource type="BoxShape3D" id="LeftWallSillShape"]
-size = Vector3(0.428571, 0.69, 2.52)
+size = Vector3(0.428571, 0.55, 3.05)
 [sub_resource type="BoxMesh" id="LeftWallHeaderMesh"]
-size = Vector3(0.428571, 0.09, 2.52)
+size = Vector3(0.428571, 0.09, 3.05)
 [sub_resource type="BoxShape3D" id="LeftWallHeaderShape"]
-size = Vector3(0.428571, 0.09, 2.52)
+size = Vector3(0.428571, 0.09, 3.05)
 [sub_resource type="BoxMesh" id="SideWallMesh"]
 size = Vector3(0.428571, 2.6, 10)
 [sub_resource type="BoxShape3D" id="SideWallShape"]
@@ -246,7 +246,7 @@ size = Vector3(1.15, 0.28, 0.9)
 [sub_resource type="BoxShape3D" id="BookshelfUseShape"]
 size = Vector3(1.95, 2.4, 0.58)
 [sub_resource type="BoxShape3D" id="WindowUseShape"]
-size = Vector3(2.72, 1.9, 0.3)
+size = Vector3(3.125, 1.95, 0.36)
 [sub_resource type="BoxShape3D" id="NightstandUseShape"]
 size = Vector3(1.05, 0.65, 1.2)
 [sub_resource type="BoxShape3D" id="ChairSeatCollisionShape"]
@@ -627,7 +627,7 @@ material_override = SubResource("WallMaterial")
 shape = SubResource("DoorHeaderShape")
 
 [node name="LeftWall" type="StaticBody3D" parent="Room"]
-position = Vector3(-5.875, 1.3, -3.63)
+position = Vector3(-5.875, 1.3, -3.7625)
 [node name="Mesh" type="MeshInstance3D" parent="Room/LeftWall"]
 mesh = SubResource("LeftWallRearMesh")
 material_override = SubResource("WallMaterial")
@@ -635,7 +635,7 @@ material_override = SubResource("WallMaterial")
 shape = SubResource("LeftWallRearShape")
 
 [node name="LeftWallFront" type="StaticBody3D" parent="Room"]
-position = Vector3(-5.875, 1.3, 2.63)
+position = Vector3(-5.875, 1.3, 2.7625)
 [node name="Mesh" type="MeshInstance3D" parent="Room/LeftWallFront"]
 mesh = SubResource("LeftWallFrontMesh")
 material_override = SubResource("WallMaterial")
@@ -643,7 +643,7 @@ material_override = SubResource("WallMaterial")
 shape = SubResource("LeftWallFrontShape")
 
 [node name="LeftWallSill" type="StaticBody3D" parent="Room"]
-position = Vector3(-5.875, 0.345, -1.0)
+position = Vector3(-5.875, 0.275, -1.0)
 [node name="Mesh" type="MeshInstance3D" parent="Room/LeftWallSill"]
 mesh = SubResource("LeftWallSillMesh")
 material_override = SubResource("WallMaterial")
