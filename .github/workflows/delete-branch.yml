@@ -32,18 +32,21 @@ jobs:
           DEFAULT_BRANCH="$(gh api "repos/$REPO" --jq '.default_branch')"
           echo "Default branch: $DEFAULT_BRANCH"
 
+          # Fail closed: if PR enumeration fails, do not delete anything.
+          PR_JSON="$(gh api --paginate "repos/$REPO/pulls?state=open&per_page=100")"
           mapfile -t PROTECTED_PR_BRANCHES < <(
-            gh api --paginate "repos/$REPO/pulls?state=open&per_page=100" \
-              --jq --arg repo "$REPO" '.[] | select(.head.repo.full_name == $repo) | .head.ref' \
-              | sort -u
+            jq -r --arg repo "$REPO" '.[] | select(.head.repo.full_name == $repo) | .head.ref' <<< "$PR_JSON" | sort -u
           )
 
           echo "Branches retained for open PRs:"
-          printf '  %s\n' "${PROTECTED_PR_BRANCHES[@]:-}"
+          if (("${#PROTECTED_PR_BRANCHES[@]}" > 0)); then
+            printf '  %s\n' "${PROTECTED_PR_BRANCHES[@]}"
+          else
+            echo "  (none)"
+          fi
 
-          mapfile -t ALL_BRANCHES < <(
-            gh api --paginate "repos/$REPO/branches?per_page=100" --jq '.[].name'
-          )
+          BRANCH_JSON="$(gh api --paginate "repos/$REPO/branches?per_page=100")"
+          mapfile -t ALL_BRANCHES < <(jq -r '.[].name' <<< "$BRANCH_JSON")
 
           deleted=0
           kept=0
@@ -55,7 +58,7 @@ jobs:
               continue
             fi
 
-            if printf '%s\n' "${PROTECTED_PR_BRANCHES[@]}" | grep -Fqx -- "$branch"; then
+            if (("${#PROTECTED_PR_BRANCHES[@]}" > 0)) && printf '%s\n' "${PROTECTED_PR_BRANCHES[@]}" | grep -Fqx -- "$branch"; then
               echo "KEEP branch used by an open PR: $branch"
               ((kept+=1))
               continue
