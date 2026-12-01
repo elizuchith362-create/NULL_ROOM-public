@@ -1183,6 +1183,15 @@ test('Godot room audio loads all eight original MP3 recordings and keeps a WAV a
   expect(script).toContain('compatibility callback silent');
   expect(script).not.toContain('_play_room_sound("keyboard_%02d" % variant)');
   expect(script).toContain('call_deferred("_start_room_ambience")');
+  expect(script).toContain('var room_audio_unlocked := false');
+  const input = script.slice(script.indexOf('func _input(event: InputEvent) -> void:'), script.indexOf('func _unhandled_input(event: InputEvent) -> void:'));
+  expect(input).toContain('_unlock_room_audio_from_gesture(event)');
+  const audioUnlock = script.slice(script.indexOf('func _unlock_room_audio_from_gesture(event: InputEvent)'), script.indexOf('func _start_room_ambience()'));
+  expect(audioUnlock).toContain('event is InputEventScreenTouch');
+  expect(audioUnlock).toContain('event is InputEventMouseButton');
+  expect(audioUnlock).toContain('event is InputEventKey');
+  expect(audioUnlock).toContain('room_audio_unlocked = true');
+  expect(audioUnlock).toContain('_start_room_ambience()');
   expect(script).toContain('ambient_player.play()');
   expect(script).toContain('player_audio.bus = "Master"');
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
