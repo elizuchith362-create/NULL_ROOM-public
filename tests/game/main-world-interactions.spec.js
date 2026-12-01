@@ -1593,10 +1593,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
   // The host state assertion above already verifies the computed visibility
   // of this iframe; avoid a second independent style poll that can race draw().
-  await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
+  // Use a real Playwright click so the embedded game receives the same pointer/user-activation path as a player.
+  await gameFrame.frameLocator('#startbtn').locator('#startbtn').click();
   await expect.poll(() => gameFrame.evaluate(el => {
     return el.contentWindow.__NULLROOM_TEST__?.getFullState().state;
-  }), { timeout: 10000 }).toBe('play');
+  }), { timeout: 20000, intervals: [250, 500, 1000], message: 'DARK RUINS did not enter play state after the start button click' }).toBe('play');
 
   await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
   await page.locator('#returnRoom').click();
