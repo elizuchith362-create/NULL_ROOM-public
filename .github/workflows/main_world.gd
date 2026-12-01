@@ -1782,7 +1782,16 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 			if source_image != null and not source_image.is_empty():
 				if source_image.is_compressed():
 					source_image.decompress()
-				source_image.adjust_bcs(1.32, 1.08, 1.04)
+				# Lift the source texture itself, not just its material tint. The previous
+				# mild correction left dark baked pixels almost black on Adreno/Forward Mobile.
+				source_image.adjust_bcs(2.05, 0.90, 1.06)
+				for pixel_y in range(source_image.get_height()):
+					for pixel_x in range(source_image.get_width()):
+						var texel := source_image.get_pixel(pixel_x, pixel_y)
+						texel.r = clampf(texel.r * 1.75 + 0.035, 0.0, 1.0)
+						texel.g = clampf(texel.g * 1.75 + 0.030, 0.0, 1.0)
+						texel.b = clampf(texel.b * 1.65 + 0.025, 0.0, 1.0)
+						source_image.set_pixel(pixel_x, pixel_y, texel)
 				readable_material.albedo_texture = ImageTexture.create_from_image(source_image)
 		readable_material.metallic = 0.0
 		readable_material.roughness = maxf(readable_material.roughness, 0.86)
