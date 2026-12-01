@@ -451,7 +451,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	world.call("_toggle_bedside_lamp")
 	await create_timer(0.30).timeout
-	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 3.25) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.32):
+	if not bool(world.get("bedside_lamp_is_on")) or not is_equal_approx(lamp_light.light_energy, 5.2) or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.32):
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
 
