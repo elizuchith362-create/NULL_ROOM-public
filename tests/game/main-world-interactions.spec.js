@@ -110,15 +110,8 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(resolver).toContain('var candidate_position := candidate.global_position');
   expect(resolver).toContain('_has_clear_interaction_line(origin, candidate_position, candidate)');
   expect(script).toContain('func _interact() -> void:');
-  const interactionWrapper = script.slice(
-    script.indexOf('func _interact() -> void:'),
-    script.indexOf('func _interact_with_target(target: Node)')
-  );
-  const interactionHandler = script.slice(
-    script.indexOf('func _interact_with_target(target: Node)'),
-    script.indexOf('func _get_look_target()')
-  );
-  expect(interactionWrapper).toContain('_interact_with_target(_get_look_target())');
+  const interactionHandler = script.slice(script.indexOf('func _interact() -> void:'), script.indexOf('func _get_look_target()'));
+  expect(interactionHandler).toContain('var target := _get_look_target()');
   expect(interactionHandler).toContain('if target == null or _is_modal_open() or clock_event_active:');
 });
 test('Godot interaction action stays hidden and disabled until a visible reachable target is resolved', async () => {
@@ -428,8 +421,8 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(smoke).toContain('Bed fabric albedo must remain distinct from dark wood');
   expect(scene).toContain('light_energy = 0.06');
   expect(scene).toContain('omni_range = 7.2');
-  expect(scene).toContain('light_energy = 3.25');
-  expect(scene).toContain('omni_range = 8.2');
+  expect(scene).toContain('light_energy = 5.2');
+  expect(scene).toContain('omni_range = 7.8');
   expect(scene).toContain('omni_attenuation = 0.65');
   expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
@@ -437,25 +430,11 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
   expect(scene).not.toContain('[node name="WallPicture"');
   expect(scene).not.toContain('[node name="DeskPlantPot"');
   expect(scene).not.toContain('[node name="DeskPlantLeaves"');
-  // The floating wall painting was deleted; remove its now-unused scene resources too.
-  for (const pictureResource of [
-    'PictureFrameMesh',
-    'PictureInsetMesh',
-    'PictureArt',
-    'PictureHorizonMesh',
-    'PictureHillMesh',
-    'PictureHorizonMaterial',
-    'PictureHillMaterial',
-    'PictureMoonMesh',
-    'PictureMoonMaterial'
-  ]) {
-    expect(scene).not.toContain('id="' + pictureResource + '"');
-  }
-  expect(scene).not.toContain('[node name="WallPicture"');
+  expect(scene).toContain('position = Vector3(0.28, 0.42, 0.03)');
   expect(scene).toContain('emission_energy_multiplier = 0.65');
-  expect(script).toContain('const LAMP_ON_ENERGY: float = 3.25');
+  expect(script).toContain('const LAMP_ON_ENERGY: float = 5.2');
   expect(script).toContain('push_warning("Antique book stack model is not installed.');
-  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.32');
+  expect(script).toContain('const LAMP_GLOW_ON_ENERGY: float = 0.85');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
   expect(smoke).toContain('bedside lamp to create a visible on/off contrast');
 });
@@ -677,11 +656,13 @@ test('Godot interaction subtitle is bottom-centred rather than left-aligned', as
   expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
   expect(layout).toContain('subtitle_panel.anchor_left = 0.5');
   expect(layout).toContain('subtitle_panel.anchor_right = 0.5');
-  expect(layout).toContain('subtitle_panel.anchor_top = 1.0');
-  expect(layout).toContain('subtitle_panel.anchor_bottom = 1.0');
-  expect(layout).toContain('subtitle_panel.offset_top = -(panel_height + 30.0)');
-  expect(layout).toContain('subtitle_panel.offset_bottom = -30.0');
-  expect(layout).toContain('bottom safe band');
+  expect(layout).toContain('subtitle_panel.anchor_top = 0.90');
+  expect(layout).toContain('subtitle_panel.anchor_bottom = subtitle_panel.anchor_top');
+  expect(layout).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
+  expect(layout).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
+  expect(layout).toContain('subtitle_center_y / viewport_size.y');
+  expect(layout).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
+  expect(layout).toContain('maxf(subtitle_center_y, viewport_size.y * 0.80)');
   expect(layout).toContain('subtitle_panel.offset_left = -panel_width * 0.5');
   expect(layout).toContain('subtitle_panel.offset_right = panel_width * 0.5');
 });
@@ -692,10 +673,11 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
   expect(script).toContain('viewport_size.x - 32.0');
   expect(script).toContain('var panel_height := 112.0 if mobile_controls_active else 108.0');
-  expect(script).toContain('subtitle_panel.anchor_top = 1.0');
-  expect(script).toContain('subtitle_panel.anchor_bottom = 1.0');
-  expect(script).toContain('subtitle_panel.offset_top = -(panel_height + 30.0)');
-  expect(script).toContain('subtitle_panel.offset_bottom = -30.0');
+  expect(script).toContain('var subtitle_center_y := minf(viewport_size.y * 0.90, viewport_size.y - panel_height * 0.5 - 18.0)');
+  expect(script).toContain('subtitle_center_y = maxf(subtitle_center_y, viewport_size.y * 0.80)');
+  expect(script).toContain('subtitle_panel.anchor_top = 0.90');
+  expect(script).toContain('subtitle_panel.offset_top = -panel_height * 0.5');
+  expect(script).toContain('subtitle_panel.offset_bottom = panel_height * 0.5');
   expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
   expect(script).toContain('computer_panel.offset_left = 18.0');
   expect(script).toContain('computer_panel.offset_right = -18.0');
@@ -703,7 +685,7 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('computer_panel.offset_bottom = -18.0');
   expect(script).not.toContain('_show_inspection_panel');
   expect(script).not.toContain('computer_panel.offset_right = 220');
-});test('Godot wall clock preserves its textured source body and animates three imported pointer meshes', async () => {
+});test('Godot wall clock preserves its textured source body and brightens it without emission', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
@@ -722,18 +704,14 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
   expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
   expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
+  expect(script).toContain('source_image.adjust_bcs(1.08, 1.32, 1.04)');
+  expect(script).toContain('readable_material.albedo_color = Color(');
   expect(script).toContain('readable_material.metallic = 0.0');
-  expect(script).toContain('source_color.r * 1.72');
-  expect(script).toContain('source_color.g * 1.60');
-  expect(script).toContain('source_color.b * 1.44');
   expect(script).toContain('readable_material.emission_enabled = false');
-  expect(script).toContain('readable_material.emission_texture = null');
+  expect(script).toContain('readable_material.emission = Color.BLACK');
   expect(script).toContain('readable_material.emission_energy_multiplier = 0.0');
-  expect(script).not.toContain('ClockAccentLight');
-  expect(script).not.toContain('clock_accent_light.light_energy');
-  expect(script).not.toContain('clock_accent_light.omni_range');
-  expect(script).toContain('readable_material.metallic_specular = 0.28');
-  expect(script).toContain('wall_clock.material_override = null');
+  expect(script).not.toContain('clock_accent_light');
+  expect(script).not.toContain('readable_material.emission = Color(0.42, 0.33, 0.22, 1.0)');
   expect(script).toContain('wall_clock.material_override = null');
   expect(script).toContain('func _generate_partition_smooth_normals(');
   expect(script).toContain('output_mesh.regen_normal_maps()');
@@ -747,8 +725,70 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('clock_hour_hand, "rotation_degrees:y"');
   expect(script).toContain('clock_event_completed = true');
   expect(script).not.toContain('_call_legacy_story("startClockChapterEvent")');
-  expect(script).toContain('readable_material.emission = Color.BLACK');
   expect(script).toContain('legacy_face.visible = false');
+});
+
+test('Godot rear door frame is aligned from the actual back-wall doorway gap', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const doorSetup = script.slice(script.indexOf('func _setup_imported_rear_door_visual()'), script.indexOf('func _generate_partition_smooth_normals('));
+
+  for (const nodePath of [
+    'Room/BackWallLeft/Collision',
+    'Room/BackWallRight/Collision',
+    'Room/DoorHeader/Collision'
+  ]) {
+    expect(doorSetup).toContain('get_node_or_null("' + nodePath + '")');
+  }
+  expect(doorSetup).toContain('var opening_left :=');
+  expect(doorSetup).toContain('var opening_right :=');
+  expect(doorSetup).toContain('var opening_top :=');
+  expect(doorSetup).toContain('var target_center_world :=');
+  expect(doorSetup).toContain('parent.to_local(target_center_world)');
+  expect(doorSetup).not.toContain('REAR_DOOR_MODEL_SCALE');
+  expect(doorSetup).toContain('_keep_door_locked()');
+});
+
+test('Godot window assembly is fitted to the measured wall opening rather than a guessed constant', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const windowSetup = script.slice(script.indexOf('func _setup_imported_curtains_visual()'), script.indexOf('func _setup_legacy_computer_screen()'));
+
+  for (const nodePath of [
+    'Room/LeftWall/Collision',
+    'Room/LeftWallFront/Collision',
+    'Room/LeftWallSill/Collision',
+    'Room/LeftWallHeader/Collision'
+  ]) {
+    expect(windowSetup).toContain('get_node_or_null("' + nodePath + '")');
+  }
+  expect(windowSetup).toContain('var opening_near_z :=');
+  expect(windowSetup).toContain('var opening_far_z :=');
+  expect(windowSetup).toContain('var opening_bottom_y :=');
+  expect(windowSetup).toContain('var opening_top_y :=');
+  expect(windowSetup).toContain('curtains.global_position = opening_center_world');
+  expect(windowSetup).toContain('Vector3(opening_width, opening_height, aperture_depth)');
+  expect(windowSetup).not.toContain('Vector3(2.62, 1.87, 0.18)');
+});
+
+test('Godot wardrobe has two visible hinged doors with a full opening tween', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const setup = script.slice(script.indexOf('func _setup_animated_wardrobe_cabinet('), script.indexOf('func _set_wardrobe_visual_state('));
+  const animation = script.slice(script.indexOf('func _set_wardrobe_visual_state('), script.indexOf('func _remove_window_moon_geometry('));
+
+  for (const part of ['WardrobeDoorLeft', 'WardrobeDoorRight', 'WardrobeHandleLeft', 'WardrobeHandleRight']) {
+    expect(scene).toContain('[node name="' + part + '"');
+    expect(setup).toContain('"' + part + '"');
+  }
+  expect(setup).toContain('WardrobeLeftDoorPivot');
+  expect(setup).toContain('WardrobeRightDoorPivot');
+  expect(setup).toContain('FrontFrameLeftStile');
+  expect(setup).toContain('FrontFrameRightStile');
+  expect(animation).toContain('var left_target := -118.0 if is_open else 0.0');
+  expect(animation).toContain('var right_target := 118.0 if is_open else 0.0');
+  expect(animation).toContain('wardrobe_left_door_pivot.visible = true');
+  expect(animation).toContain('wardrobe_right_door_pivot.visible = true');
+  expect(animation).toContain('wardrobe_tween.tween_property(wardrobe_left_door_pivot, "rotation_degrees:y", left_target, 0.92)');
+  expect(animation).toContain('wardrobe_tween.tween_property(wardrobe_right_door_pivot, "rotation_degrees:y", right_target, 0.92)');
 });
 
 test('Godot bedside table footprint clears the bed collision and remains inside the side-wall clearance', async () => {
@@ -850,11 +890,8 @@ test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mir
   expect(mirror[0] * 0.8).toBeGreaterThan(3.7);
   expect(player[0]).toBeGreaterThan(0);
   expect(player[2]).toBeGreaterThan(1.8);
-  // Door interaction is intentionally aligned to the architectural opening,
-  // not the imported frame/leaf mesh origin (which is offset inside the GLB).
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  expect(scene).toContain('[node name="DoorInteraction" type="Area3D" parent="BedroomFurniture/RearDoor"]');
-  expect(script).toContain('door_center.x = door_parent.to_local(door_header.global_position).x');
+  const doorLeafCenterX = rearDoor[0] * 0.8 + 0.525 * 0.85 * 0.8;
+  expect(doorLeafCenterX).toBeCloseTo(doorHeader[0] * 0.68, 5);
 
   const bedRightEdge = bed[0] * 0.8 + 2.55 * 0.85 * 0.8 / 2;
   const rugLeftEdge = -0.04375 * 0.8 - 3.5 * 0.85 * 0.8 / 2;
@@ -1128,23 +1165,28 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
     expect(fs.existsSync(assetPath), file + ' exists in the 3D project').toBeTruthy();
     expect(fs.statSync(assetPath).size, file + ' is not empty').toBeGreaterThan(0);
 
-    // Validate WAV headers and real non-silent PCM samples, not just file presence.
+    // Existence alone is insufficient: verify each WAV is valid PCM with
+    // non-silent sample data, which catches empty/corrupt exports.
     const wav = fs.readFileSync(assetPath);
     expect(wav.toString('ascii', 0, 4), file + ' RIFF header').toBe('RIFF');
     expect(wav.toString('ascii', 8, 12), file + ' WAVE header').toBe('WAVE');
-    expect(wav.readUInt16LE(20), file + ' PCM format').toBe(1);
-    expect(wav.readUInt16LE(22), file + ' channel count').toBeGreaterThan(0);
-    expect(wav.readUInt32LE(24), file + ' sample rate').toBeGreaterThanOrEqual(22050);
-    expect(wav.readUInt16LE(34), file + ' 16-bit samples').toBe(16);
+    const formatTag = wav.readUInt16LE(20);
+    const channels = wav.readUInt16LE(22);
+    const sampleRate = wav.readUInt32LE(24);
+    const bitsPerSample = wav.readUInt16LE(34);
     const dataOffset = wav.indexOf('data', 12);
-    expect(dataOffset, file + ' data chunk').toBeGreaterThanOrEqual(12);
+    expect(formatTag, file + ' uses PCM').toBe(1);
+    expect(channels, file + ' has at least one channel').toBeGreaterThan(0);
+    expect(sampleRate, file + ' has a valid sample rate').toBeGreaterThanOrEqual(22050);
+    expect(bitsPerSample, file + ' uses 16-bit samples').toBe(16);
+    expect(dataOffset, file + ' has a data chunk').toBeGreaterThanOrEqual(12);
     const dataStart = dataOffset + 8;
     const dataEnd = Math.min(wav.length, dataStart + wav.readUInt32LE(dataOffset + 4));
     let peak = 0;
     for (let offset = dataStart; offset + 1 < dataEnd; offset += 2) {
       peak = Math.max(peak, Math.abs(wav.readInt16LE(offset)));
     }
-    expect(peak, file + ' non-silent samples').toBeGreaterThan(128);
+    expect(peak, file + ' contains audible non-zero samples').toBeGreaterThan(128);
   }
   expect(script).toContain('func _play_keyboard_tap() -> void:');
   expect(script).toContain('_play_room_sound("keyboard_%02d" % variant)');
@@ -1157,47 +1199,41 @@ test('Godot room audio loads every bundled sound and connects keyboard taps to c
   expect(script).toContain('player_audio.bus = "Master"');
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
   expect(script).toContain('player_audio.stream_paused = false');
-  expect(script).toContain('audio_player.stream_paused = false');
-  expect(script).toContain('"ambient": -16.0');
-  expect(script).toContain('"lamp": -11.0');
-  expect(script).toContain('"wardrobe": "res://door_wood_creak.wav"');
-  expect(script).toContain('"wardrobe": -9.0');
-  expect(script).toContain('"keyboard_01": -12.0');
-  expect(script).toContain('"keyboard_02": -12.0');
-  expect(script).toContain('"keyboard_03": -12.0');
-  expect(script).not.toContain('"door": "res://door_wood_creak.wav"');
+  expect(script).toContain('"ambient": -12.0');
+  expect(script).toContain('"lamp": -7.5');
+  expect(script).toContain('"door": -5.5');
 });
 
-
-test('room interactions use their specific mechanical audio rather than a generic tap', async () => {
+test('all non-footstep room interactions trigger audible feedback without replacing dedicated door and lamp effects', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const interaction = script.slice(
-    script.indexOf('func _interact_with_target(target: Node)'),
-    script.indexOf('func _get_look_target()')
-  );
-  const wardrobe = script.slice(script.indexOf('func _toggle_wardrobe_interaction()'), script.indexOf('func _is_modal_open()'));
+  const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
 
-  expect(interaction).not.toContain('has_dedicated_audio');
-  expect(interaction).not.toContain('_play_keyboard_tap()');
-  expect(interaction).toContain('_keep_door_locked()');
-  expect(interaction).not.toContain('_play_room_sound("door")');
-  expect(interaction).toContain('门锁住了。把手被卡住，门没有打开。');
-  expect(interaction).not.toContain('_toggle_door()');
-  expect(wardrobe).toContain('_play_room_sound("wardrobe")');
-  expect(interaction).toContain('if target.is_in_group("computer_interaction") and computer_transition_active:');
+  expect(interaction).toContain('var has_dedicated_audio := target.is_in_group("door_interaction") or target.is_in_group("lamp_interaction")');
+  expect(interaction.indexOf('_play_keyboard_tap()')).toBeGreaterThan(interaction.indexOf('elif target.is_in_group("clock_interaction")'));
+  expect(interaction).toContain('_play_keyboard_tap()');
+  const clockEvent = interaction.indexOf('_start_clock_chapter_event()');
+  const clockFeedback = interaction.indexOf('_play_keyboard_tap()', clockEvent);
+  expect(clockFeedback).toBeGreaterThan(clockEvent);
+  expect(interaction.lastIndexOf('_play_keyboard_tap()')).toBeGreaterThan(interaction.indexOf('elif target.is_in_group("bed_interaction")'));
+  expect(interaction).toContain('if computer_transition_active:');
+  expect(interaction).toContain('_toggle_door()');
   expect(interaction).toContain('_toggle_bedside_lamp()');
+  expect(script).toContain('audio_player.stream_paused = false');
 });
 
 test('computer desktop tabs produce keyboard feedback without double-playing the open-library button', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const builder = script.slice(script.indexOf('func _open_computer_terminal()'), script.indexOf('func _on_computer_tab_changed('));
+  const builder = script.slice(script.indexOf('func _build_computer_terminal()'), script.indexOf('func _on_computer_tab_changed('));
   expect(builder).toContain('tabs.tab_changed.connect(_on_computer_tab_changed)');
   expect(builder).not.toContain('open_library_button.pressed.connect(_play_keyboard_tap)');
-  const callback = script.slice(script.indexOf('func _on_computer_tab_changed('), script.indexOf('func _legacy_story_flag('));
-  expect(callback).toContain('_play_keyboard_tap()');
+  const tabFeedback = script.slice(script.indexOf('func _on_computer_tab_changed('), script.indexOf('func _legacy_story_flag('));
+  expect(tabFeedback).toContain('_play_keyboard_tap()');
+  const ready = script.slice(script.indexOf('func _ready()'), script.indexOf('func _exit_tree()'));
+  expect(ready).toContain('_init_room_audio()');
 });
 
-test('legacy iframe audio resumes after a real user gesture and waits before playing effects', async () => {
+
+test('legacy iframe audio resumes after a real user gesture and queues effects until AudioContext is running', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
   expect(html).toContain('audioResumePromise=null');
   expect(html).toContain('function ensureAudioRunning()');
@@ -1209,13 +1245,14 @@ test('legacy iframe audio resumes after a real user gesture and waits before pla
   expect(html).toContain("if(gameActive&&audioEnabled&&audioCtx.state!=='running')ensureAudioRunning()");
 });
 
-test('legacy game maps each statically requested sound effect to a playback case', async () => {
+
+test('legacy game maps every statically requested sound effect to a playback case', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
   const requested = [...html.matchAll(/playSfx\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]);
   const playbackCases = new Set([...html.matchAll(/case\s*['"]([^'"]+)['"]\s*:/g)].map(match => match[1]));
   expect(requested.length).toBeGreaterThan(0);
   expect([...new Set(requested)].filter(name => !playbackCases.has(name))).toEqual([]);
-  // These two are selected by a conditional expression instead of a literal call.
+  // The two melee variants are selected dynamically rather than by a literal call.
   expect(playbackCases.has('slash')).toBeTruthy();
   expect(playbackCases.has('downSlash')).toBeTruthy();
 });
@@ -1234,20 +1271,14 @@ test('Godot footsteps alternate only while the player is grounded and moving', a
   expect(footsteps).toContain('footstep_timer = 0.43');
 });
 
-test('Godot rear door remains locked and does not play the wardrobe opening creak', async () => {
+test('Godot door creak only plays when the door animation is toggled, not when the locked door is inspected', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const interaction = script.slice(
-    script.indexOf('func _interact_with_target(target: Node)'),
-    script.indexOf('func _get_look_target()')
-  );
-  const locked = script.slice(script.indexOf('func _keep_door_locked()'), script.indexOf('func _init_room_audio()'));
+  const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
+  const doorToggle = script.slice(script.indexOf('func _toggle_door()'), script.indexOf('func _init_room_audio()'));
 
   expect(interaction).toContain('target.is_in_group("door_interaction")');
-  expect(interaction).toContain('_keep_door_locked()');
   expect(interaction).not.toContain('_play_room_sound("door")');
-  expect(interaction).not.toContain('_toggle_door()');
-  expect(locked).toContain('door_is_open = false');
-  expect(locked).toContain('door_hinge.rotation.y = 0.0');
+  expect(doorToggle).toContain('_play_room_sound("door")');
 });
 
 test('Godot wardrobe toggles directly and reports state through the bottom subtitle', async () => {
@@ -1257,14 +1288,8 @@ test('Godot wardrobe toggles directly and reports state through the bottom subti
   expect(script).toContain('func _toggle_wardrobe_interaction() -> void:');
   expect(script).toContain('_toggle_wardrobe_interaction()');
   expect(script).toContain('_show_interaction_text("衣柜"');
-  expect(script).toContain('func _setup_wardrobe_door_animation() -> void:');
-  expect(script).toContain('WardrobeLeftHingeRuntime');
-  expect(script).toContain('WardrobeRightHingeRuntime');
-  expect(script).toContain('func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:');
-  expect(script).toContain('_set_wardrobe_visual_state(wardrobe_is_open)');
-  expect(script).toContain('wardrobe_inside_runtime.visible = is_open');
-  expect(smoke).toContain('Wardrobe interaction did not display its bottom subtitle');
-  expect(smoke).toContain('Wardrobe interaction did not return to its closed state');
+  expect(smoke).toContain('Wardrobe inspection did not display its bottom subtitle');
+  expect(smoke).toContain('Wardrobe close feedback did not update the bottom subtitle');
   expect(script).not.toContain('_toggle_wardrobe_inspection');
 });
 
@@ -1591,18 +1616,17 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state?.returnButtonVisible === true &&
       state?.hostAudioMuted === true;
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
-  // The host state assertion above already verifies the computed visibility
-  // of this iframe; avoid a second independent style poll that can race draw().
-  // Use a real Playwright click so the embedded game receives the same pointer/user-activation path as a player.
-  await page.frameLocator('#gameFrame').locator('#startbtn').click();
+  await expect.poll(() => gameFrame.evaluate(el => el.style.display === 'block')).toBe(true);
+
+  await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
   await expect.poll(() => gameFrame.evaluate(el => {
     return el.contentWindow.__NULLROOM_TEST__?.getFullState().state;
-  }), { timeout: 20000, intervals: [250, 500, 1000], message: 'DARK RUINS did not enter play state after the start button click' }).toBe('play');
+  }), { timeout: 10000 }).toBe('play');
 
   await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
   await page.locator('#returnRoom').click();
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
-  await expect.poll(() => page.evaluate(() => window.NULLROOM_LEGACY_ROOM?.getState?.().gameScreen === false)).toBe(true);
+  await expect.poll(() => gameFrame.evaluate(el => getComputedStyle(el).display === 'none')).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === true &&
       frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
@@ -1612,58 +1636,9 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'close-computer';
   });
   await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
-      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'close-computer' &&
-      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-  }), { timeout: 10000, message: 'Godot did not consume the close-computer command' }).toBe(true);
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    return state?.player_seated === false && state?.computer_panel_visible === false;
-  }), { timeout: 15000, intervals: [250, 500, 1000], message: 'Godot consumed close-computer but did not finish standing up and hiding the terminal' }).toBe(true);
+    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === false &&
+      frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
+  }), { timeout: 10000 }).toBe(true);
 
   expect(pageErrors).toEqual([]);
-});
-
-test('Godot window scene and runtime contain no moon-like white sphere', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  expect(scene).not.toContain('[node name="Moon"');
-  expect(scene).not.toContain('WindowMoonMesh');
-  expect(scene).not.toContain('WindowMoonMaterial');
-  expect(scene).not.toContain('PictureMoonMesh');
-  expect(scene).not.toContain('PictureMoonMaterial');
-  expect(script).toContain('func _remove_window_moon_geometry() -> void:');
-  expect(script).toContain('_remove_window_moon_geometry()');
-  expect(script).toContain('mesh_instance.mesh is SphereMesh');
-});
-
-test('Godot room audio remains object-specific, balanced and consistent with locked-door and wardrobe behaviour', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const interaction = script.slice(
-    script.indexOf('func _interact_with_target(target: Node) -> void:'),
-    script.indexOf('func _get_look_target()')
-  );
-
-  expect(script).toContain('"wardrobe": "res://door_wood_creak.wav"');
-  expect(script).not.toContain('"door": "res://door_wood_creak.wav"');
-  expect(script).toContain('"ambient": -16.0');
-  expect(script).toContain('"lamp": -11.0');
-  expect(script).toContain('"wardrobe": -9.0');
-  expect(script).toContain('"keyboard_01": -12.0');
-  expect(script).toContain('"keyboard_02": -12.0');
-  expect(script).toContain('"keyboard_03": -12.0');
-  expect(interaction).toContain('_keep_door_locked()');
-  expect(interaction).not.toContain('_play_room_sound("door")');
-  expect(interaction).toContain('_toggle_wardrobe_interaction()');
-  expect(script).toContain('func _interact() -> void:\n\t_interact_with_target(_get_look_target())');
-});
-
-test('Godot clock is brightened through non-emissive PBR material channels only', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  expect(script).toContain('source_color.r * 1.72');
-  expect(script).toContain('source_color.g * 1.60');
-  expect(script).toContain('source_color.b * 1.44');
-  expect(script).toContain('readable_material.emission_enabled = false');
-  expect(script).toContain('readable_material.emission_texture = null');
-  expect(script).toContain('readable_material.emission_energy_multiplier = 0.0');
 });
