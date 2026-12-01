@@ -5,6 +5,7 @@ name: Sync private NULL_ROOM snapshot
 # 3D regression refresh: include the brighter bedside lamp and current measured-layout assertions.
 # Runtime smoke refresh: validate the brighter lamp's powered-on startup value.
 # Runtime smoke follow-up: validate the brighter lamp after toggling it back on.
+# Latest source refresh: sync the corrected audio, geometry and browser regression assertions.
 
 on:
   push:
