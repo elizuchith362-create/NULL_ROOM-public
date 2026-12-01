@@ -155,6 +155,57 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 					var bin_index := clampi(int(floor((value - minimum) / maxf(extent, 0.0001) * 12.0)), 0, 11)
 					histogram[bin_index] += 1
 				print("WARDROBE_GEOMETRY_DIAGNOSTIC axis=", axis_name, " triangle_histogram=", histogram)
+
+			# Determine whether the GLB's one primitive still contains disconnected
+			# geometric islands. Some exporters merge objects into one surface but
+			# preserve separate vertex/index islands, which can still be split safely.
+			var parent := PackedInt32Array()
+			parent.resize(vertices.size())
+			for vertex_index in range(vertices.size()):
+				parent[vertex_index] = vertex_index
+			for triangle_index in range(triangle_count):
+				var a_index := indices[triangle_index * 3] if not indices.is_empty() else triangle_index * 3
+				var b_index := indices[triangle_index * 3 + 1] if not indices.is_empty() else triangle_index * 3 + 1
+				var c_index := indices[triangle_index * 3 + 2] if not indices.is_empty() else triangle_index * 3 + 2
+				var root_a := a_index
+				while parent[root_a] != root_a:
+					root_a = parent[root_a]
+				var root_b := b_index
+				while parent[root_b] != root_b:
+					root_b = parent[root_b]
+				if root_a != root_b:
+					parent[root_b] = root_a
+				var root_c := c_index
+				while parent[root_c] != root_c:
+					root_c = parent[root_c]
+				root_a = a_index
+				while parent[root_a] != root_a:
+					root_a = parent[root_a]
+				if root_a != root_c:
+					parent[root_c] = root_a
+			var component_counts: Dictionary = {}
+			for triangle_index in range(triangle_count):
+				var first_index := indices[triangle_index * 3] if not indices.is_empty() else triangle_index * 3
+				var component_root := first_index
+				while parent[component_root] != component_root:
+					component_root = parent[component_root]
+				component_counts[component_root] = int(component_counts.get(component_root, 0)) + 1
+			var component_bounds: Dictionary = {}
+			for vertex_index in range(vertices.size()):
+				var component_root := vertex_index
+				while parent[component_root] != component_root:
+					component_root = parent[component_root]
+				if component_bounds.has(component_root):
+					var component_box: AABB = component_bounds[component_root]
+					component_bounds[component_root] = component_box.expand(vertices[vertex_index])
+				else:
+					component_bounds[component_root] = AABB(vertices[vertex_index], Vector3.ZERO)
+			var ranked_components: Array = component_counts.keys()
+			ranked_components.sort_custom(func(a, b): return int(component_counts[a]) > int(component_counts[b]))
+			print("WARDROBE_COMPONENT_DIAGNOSTIC component_count=", component_counts.size(), " largest_components=", mini(20, ranked_components.size()))
+			for component_index in range(mini(20, ranked_components.size())):
+				var component_root: int = ranked_components[component_index]
+				print("WARDROBE_COMPONENT_DIAGNOSTIC root=", component_root, " triangles=", component_counts[component_root], " bounds=", component_bounds.get(component_root, AABB()))
 	if not _legacy_meshes_hidden_except(wardrobe, wardrobe_model):
 		_fail("One or more old procedural wardrobe meshes remain visible beside the imported model")
 		return
