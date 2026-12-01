@@ -1191,7 +1191,7 @@ test('room interactions play only their matching short effects', async () => {
   expect(interaction).not.toContain('_play_room_sound("drawer")');
   expect(interaction).not.toContain('_play_room_sound.bind("keys")');
   expect(interaction).not.toContain('_play_room_sound("door_lock")');
-  expect(interaction).toContain('or target.is_in_group("mirror_interaction")');
+  expect(interaction).toContain('elif target.is_in_group("mirror_interaction"):');
   expect(lamp).toContain('_play_room_sound("lamp_switch")');
   expect(script).toContain('_play_room_sound("wardrobe")');
   expect(lockedDoor).not.toContain('_play_room_sound(');
