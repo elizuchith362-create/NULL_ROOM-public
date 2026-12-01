@@ -1207,12 +1207,17 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(input).toContain('_unlock_room_audio_from_gesture(event)');
   expect(audioInit).toContain('if OS.has_feature("web"):');
   expect(audioInit).toContain('room_audio_unlocked = false');
-  expect(audioInit).toContain('if room_audio_players.has("ambient"):');
+  expect(audioInit).toContain('AudioServer.set_bus_mute(master_bus_index, false)');
+  expect(audioInit).toContain('"ambient": -10.0');
   expect(unlock).toContain('event is InputEventScreenTouch');
   expect(unlock).toContain('event is InputEventMouseButton');
   expect(unlock).toContain('event is InputEventKey');
   expect(unlock).toContain('key_event.pressed and not key_event.echo');
   expect(unlock).toContain('_start_room_ambience()');
+  const loopStart = script.slice(script.indexOf('func _start_room_ambience()'), script.indexOf('func _play_keyboard_tap()'));
+  expect(loopStart).toContain('for loop_name in ["ambient", "clock"]');
+  expect(loopStart).toContain('loop_player.play()');
+  expect(script).toContain('"master_bus_peak_left_db": master_bus_peak_left_db');
 });
 
 test('GitHub Actions skips redundant apt refresh when build dependencies are preinstalled', async () => {
@@ -1224,6 +1229,7 @@ test('GitHub Actions skips redundant apt refresh when build dependencies are pre
   expect(workflow).toContain('skipping apt-get update');
   expect(workflow.indexOf('if ! sudo apt-get install -y')).toBeLessThan(workflow.indexOf('sudo apt-get update'));
 });
+
 
 test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
   const patcher = fs.readFileSync(path.resolve(__dirname, '../../scripts/harden_godot_web_touch.py'), 'utf8');
@@ -1244,15 +1250,18 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
 
-  expect(scene).toContain('size = Vector3(0.428571, 0.55, 3.05)');
-  expect(scene).toContain('size = Vector3(0.428571, 0.09, 3.05)');
-  expect(scene).toContain('position = Vector3(-5.875, 0.275, -1.0)');
+  expect(scene).toContain('size = Vector3(0.428571, 0.69, 2.52)');
+  expect(scene).toContain('size = Vector3(0.428571, 0.09, 2.52)');
+  expect(scene).toContain('position = Vector3(-5.875, 0.345, -1.0)');
   expect(script).toContain('"BedroomFurniture/WindowInteraction"');
-  expect(script).toContain('Vector3.ZERO, 3.1');
+  expect(script).toContain('window_area.global_position = window_area_center');
+  expect(script).toContain('Do not refit it from the visual bounds');
   expect(script).not.toContain('fitted_window_area_shape');
-  expect(smoke).toContain('measured_opening_width - 2.501');
-  expect(smoke).toContain('measured_opening_height - 1.95');
-  expect(smoke).toContain('window_area_box.size.z * absf(window_area_scale.z) - measured_opening_width');
+  expect(smoke).toContain('measured_opening_width - 2.066');
+  expect(smoke).toContain('measured_opening_height - 1.81');
+  expect(smoke).toContain('wall_inner_face_x + aperture_depth_world * 0.5 - 0.008');
+  expect(smoke).toContain('Window glass is hidden inside the wall');
+  expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
 });
 
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
