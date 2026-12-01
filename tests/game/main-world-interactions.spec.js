@@ -1242,7 +1242,7 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   expect(script).not.toContain('fitted_window_area_shape');
   expect(smoke).toContain('measured_opening_width - 2.501');
   expect(smoke).toContain('measured_opening_height - 1.95');
-  expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
+  expect(smoke).toContain('window_area_box.size.z * absf(window_area_scale.z) - measured_opening_width');
 });
 
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
