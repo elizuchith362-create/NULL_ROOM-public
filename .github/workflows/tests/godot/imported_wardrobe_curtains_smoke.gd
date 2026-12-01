@@ -234,8 +234,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			return
 	var sill_shape := (world.get_node("Room/LeftWallSill/Collision") as CollisionShape3D).shape as BoxShape3D
 	var header_shape := (world.get_node("Room/LeftWallHeader/Collision") as CollisionShape3D).shape as BoxShape3D
-	if absf(sill_shape.size.z - 2.52) > 0.01 or absf(header_shape.size.z - 2.52) > 0.01:
-		_fail("Window aperture width is not matched by its sill/header wall segments")
+	if (
+		absf(sill_shape.size.z - 3.05) > 0.01
+		or absf(header_shape.size.z - 3.05) > 0.01
+		or absf(sill_shape.size.y - 0.55) > 0.01
+		or absf(header_shape.size.y - 0.09) > 0.01
+	):
+		_fail("Window aperture dimensions are not matched by the sill/header wall segments")
 		return
 	var rear_wall_collision := world.get_node("Room/LeftWall/Collision") as CollisionShape3D
 	var front_wall_collision := world.get_node("Room/LeftWallFront/Collision") as CollisionShape3D
@@ -276,9 +281,27 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if window_area == null or (window_area.global_position - expected_center).length() > 0.01:
 		_fail("Window interaction target is not aligned with the measured aperture")
 		return
-	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	var measured_opening_width := opening_far_z - opening_near_z
 	var measured_opening_height := opening_top_y - opening_bottom_y
+	if absf(measured_opening_width - 2.501) > 0.01 or absf(measured_opening_height - 1.95) > 0.01:
+		_fail("Window wall aperture must measure 2.501 x 1.950 m in world space; measured %.3f x %.3f m" % [
+			measured_opening_width,
+			measured_opening_height
+		])
+		return
+	var window_area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var window_area_box := window_area_collision.shape as BoxShape3D if window_area_collision != null else null
+	if window_area_box == null:
+		_fail("Window interaction hitbox is missing its fitted BoxShape3D")
+		return
+	var window_area_scale := window_area_collision.global_transform.basis.get_scale()
+	if (
+		absf(window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width) > 0.01
+		or absf(window_area_box.size.y * absf(window_area_scale.y) - measured_opening_height) > 0.01
+	):
+		_fail("Window interaction hitbox does not match the fitted wall aperture")
+		return
+	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	if absf(imported_window_bounds.size.z - measured_opening_width) > 0.01 or absf(imported_window_bounds.size.y - measured_opening_height) > 0.01:
 		_fail("Imported window frame bounds do not match the scaled world-space wall opening")
 		return
