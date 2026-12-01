@@ -19,6 +19,10 @@ on:
           - quick
           - full
 
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ inputs.test_level || 'auto' }}
+  cancel-in-progress: true
+
 permissions:
   contents: read
 
