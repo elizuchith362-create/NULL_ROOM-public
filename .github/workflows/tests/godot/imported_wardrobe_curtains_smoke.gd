@@ -175,7 +175,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Wardrobe interaction did not enter its open state")
 		return
-	await create_timer(1.02).timeout
+	var opening_tween := world.get("wardrobe_tween") as Tween
+	if opening_tween == null:
+		_fail("Wardrobe opening did not create an animation tween")
+		return
+	await opening_tween.finished
 	var opened_left_angle := left_pivot.rotation_degrees.y
 	var opened_right_angle := right_pivot.rotation_degrees.y
 	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
@@ -190,7 +194,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not wardrobe_audio.playing:
 		_fail("Closing the wardrobe did not trigger its creak sound")
 		return
-	await create_timer(1.02).timeout
+	var closing_tween := world.get("wardrobe_tween") as Tween
+	if closing_tween == null:
+		_fail("Wardrobe closing did not create an animation tween")
+		return
+	await closing_tween.finished
 	if bool(world.get("wardrobe_is_open")) or absf(left_pivot.rotation_degrees.y) >= absf(opened_left_angle) or absf(right_pivot.rotation_degrees.y) >= absf(opened_right_angle):
 		_fail("Wardrobe did not return both hinged leaves toward their closed positions")
 		return
