@@ -134,10 +134,12 @@ const FALL_RECOVERY_Y := -3.0
 # Runtime effects use short clips matched to their interactions. The original
 # long MP3 recordings remain in the project as source material, not one-shot SFX.
 const ROOM_AUDIO_FILES := {
-	"ambient": "res://ambient_night_room_loop.wav",
-	"footstep_01": "res://footstep_wood_01.wav",
-	"footstep_02": "res://footstep_wood_02.wav",
-	"wardrobe": "res://door_wood_creak.wav",
+	# Restore the original recordings supplied with the project. Long-form
+	# ambience and footsteps are looped as continuous layers, never fired as
+	# one-shot clips on every individual step.
+	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
+	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
+	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
 	"lamp_switch": "res://lamp_switch_soft.wav",
 	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"
 }
@@ -3084,8 +3086,7 @@ func _init_room_audio() -> void:
 
 	var volume_by_name := {
 		"ambient": -10.0,
-		"footstep_01": -6.0,
-		"footstep_02": -6.0,
+		"footsteps": -8.0,
 		"wardrobe": -6.0,
 		"lamp_switch": -8.0,
 		"clock": -18.0
@@ -3099,9 +3100,7 @@ func _init_room_audio() -> void:
 		if stream == null:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
-		if audio_name == "ambient" and stream is AudioStreamWAV:
-			(stream as AudioStreamWAV).loop_mode = AudioStreamWAV.LOOP_FORWARD
-		elif audio_name == "clock" and stream is AudioStreamMP3:
+		if audio_name in ["ambient", "footsteps", "clock"] and stream is AudioStreamMP3:
 			(stream as AudioStreamMP3).loop = true
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
@@ -3181,22 +3180,23 @@ func _stop_room_sound(audio_name: String) -> void:
 	audio_player.stop()
 
 func _play_footstep() -> void:
-	var clip_name := "footstep_%02d" % (footstep_variant + 1)
-	footstep_variant = (footstep_variant + 1) % 2
-	_play_room_sound(clip_name)
+	var footsteps_player: AudioStreamPlayer = room_audio_players.get("footsteps") as AudioStreamPlayer
+	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
+		push_warning("Original continuous footsteps recording is unavailable.")
+		return
+	if not room_audio_unlocked and OS.has_feature("web"):
+		return
+	footsteps_player.stream_paused = false
+	if not footsteps_player.playing:
+		footsteps_player.play()
 
 func _update_footstep_audio(delta: float) -> void:
-	if not player.is_on_floor():
-		footstep_timer = 0.0
-		return
 	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
-	if horizontal_speed < 0.35 or _is_modal_open() or player_is_seated_at_computer:
-		footstep_timer = 0.0
-		return
-	footstep_timer -= delta
-	if footstep_timer <= 0.0:
+	var should_play_footsteps := player.is_on_floor() and horizontal_speed >= 0.35 and not _is_modal_open() and not player_is_seated_at_computer
+	if should_play_footsteps:
 		_play_footstep()
-		footstep_timer = 0.43
+	else:
+		_stop_room_sound("footsteps")
 
 func _toggle_bedside_lamp() -> void:
 	bedside_lamp_is_on = not bedside_lamp_is_on
