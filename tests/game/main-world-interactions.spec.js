@@ -94,14 +94,14 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(script).toContain('var display_text := hint_text if has_target else "对准物品后按 E 交互"');
   expect(script).toContain('interaction_button.visible = false');
   expect(script).toContain('var origin := view_camera.global_position');
-  expect(script).toContain('var direction := -view_camera.global_transform.basis.z');
+  expect(script).toContain('var direction := (-view_camera.global_transform.basis.z).normalized()');
   expect(script).toContain('const INTERACTION_AIM_DISTANCE: float = 4.1');
   expect(script).toContain('var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)');
   expect(script).toContain('var end := origin + direction * aim_distance');
   const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
   expect(resolver).toContain('ray_query.collide_with_areas = true');
   expect(resolver).toContain('ray_query.collision_mask = 2');
-  expect(resolver).toContain('aim_shape.radius = 0.18');
+  expect(script).toContain('interaction_aim_shape.radius = 0.18');
   expect(resolver).toContain('if ray_target != null and origin.distance_to(ray_position) <= _get_interaction_target_range(ray_target):');
   expect(resolver).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(resolver).toContain('if origin.distance_to(candidate_position) > candidate_range:');
@@ -912,13 +912,25 @@ test('Godot front wall uses the same concrete wall material and keeps a matching
   expect(playerSpawnZ).toBeLessThan(wallInnerFace - 0.32);
 });
 
+test('Godot interaction targeting uses one reusable capsule query and throttles UI target refreshes', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _get_mobile_computer_target('));
+  const process = script.slice(script.indexOf('func _process(delta: float)'), script.indexOf('func _process_e2e_commands()'));
+  expect(script).toContain('interaction_aim_query = PhysicsShapeQueryParameters3D.new()');
+  expect(script).toContain('interaction_aim_query.shape = interaction_aim_shape');
+  expect(resolver).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
+  expect(resolver).not.toContain('for step in range');
+  expect(process).toContain('look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL');
+  expect(process).toContain('target = cached_look_target');
+});
+
 test('Godot interaction targeting falls back to a narrow area query and validates visibility', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
   expect(target).toContain('ray_query.collision_mask = 2');
   expect(target).toContain('ray_query.collide_with_areas = true');
-  expect(target).toContain('space_state.intersect_shape(shape_query, 24)');
-  expect(target).toContain('aim_shape.radius = 0.18');
+  expect(target).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
+  expect(script).toContain('interaction_aim_shape.radius = 0.18');
   expect(target).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(script).toContain('func _find_interaction_target(collider: Object) -> Node3D:');
   expect(script).toContain('var candidate_position := candidate.global_position');
@@ -1121,7 +1133,7 @@ test('Godot wall-mounted interaction areas keep the window hitbox on the room si
 });
 
 
-test('Godot room audio uses restored original recordings with loops for ambience, footsteps and clock', async () => {
+test('Godot room audio uses restored originals with quiet ambience and one-shot interaction sounds', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const audioRoot = path.resolve(__dirname, '../../.github/workflows/Audio/NULL_ROOM_Audio');
   const originals = [
@@ -1142,8 +1154,12 @@ test('Godot room audio uses restored original recordings with loops for ambience
   expect(script).toContain('"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"');
   expect(script).toContain('"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"');
   expect(script).toContain('"lamp_switch": "res://lamp_switch_soft.wav"');
-  expect(script).toContain('if audio_name in ["ambient", "footsteps", "clock"]');
-  expect(script).toContain('(stream as AudioStreamMP3).loop = true');
+  expect(script).toContain('"wardrobe": 0.95');
+  expect(script).toContain('"door_lock": 0.75');
+  expect(script).toContain('room_sfx_cutoff_timer.start(maximum_duration)');
+  expect(script).toContain('_stop_footstep_clip()');
+  expect(script).toContain('loop = audio_name == "ambient"');
+  expect(script).toContain('(stream as AudioStreamMP3).loop = audio_name == "ambient"');
   expect(script).toContain('player_audio.bus = "Master"');
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
   expect(script).not.toContain('ambient_night_room_loop.wav');
@@ -1177,14 +1193,14 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(audioInit).toContain('if OS.has_feature("web"):');
   expect(audioInit).toContain('room_audio_unlocked = false');
   expect(audioInit).toContain('AudioServer.set_bus_mute(master_bus_index, false)');
-  expect(audioInit).toContain('"ambient": -10.0');
+  expect(audioInit).toContain('"ambient": -22.0');
   expect(unlock).toContain('event is InputEventScreenTouch');
   expect(unlock).toContain('event is InputEventMouseButton');
   expect(unlock).toContain('event is InputEventKey');
   expect(unlock).toContain('key_event.pressed and not key_event.echo');
   expect(unlock).toContain('_start_room_ambience()');
   const loopStart = script.slice(script.indexOf('func _start_room_ambience()'), script.indexOf('func _play_keyboard_tap()'));
-  expect(loopStart).toContain('for loop_name in ["ambient", "clock"]');
+  expect(loopStart).toContain('for loop_name in ["ambient"]');
   expect(loopStart).toContain('loop_player.play()');
   expect(script).toContain('"master_bus_peak_left_db": master_bus_peak_left_db');
 });
@@ -1231,6 +1247,8 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   expect(smoke).toContain('wall_inner_face_x + aperture_depth_world * 0.5 - 0.008');
   expect(smoke).toContain('Window glass is hidden inside the wall');
   expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
+  expect(smoke).toContain('glass_world_width < measured_opening_width * 1.005');
+  expect(smoke).toContain('sky_world_height < measured_opening_height * 1.005');
 });
 
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
@@ -1245,6 +1263,28 @@ test('computer desktop compatibility callbacks do not play invented keyboard sou
   expect(ready).toContain('_init_room_audio()');
 });
 
+
+test('Web and Android export presets omit oversized furniture GLBs from mobile packages', async () => {
+  const presets = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/export_presets.cfg'), 'utf8');
+  const validator = fs.readFileSync(path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'), 'utf8');
+  const excluded = 'assets/furniture/computer_set.glb,assets/furniture/desk_chair_set.glb,assets/furniture/full_length_mirror_optimized.glb';
+  expect(presets.split('exclude_filter="' + excluded + '"').length - 1).toBe(2);
+  expect(validator).toContain('MOBILE_EXCLUDED_ASSETS');
+  expect(validator).toContain('Mobile/Web PCK still contains oversized furniture GLBs');
+});
+
+test('Android/Web use low-poly fallbacks for oversized imported furniture', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/mobile_render_budget_smoke.gd'), 'utf8');
+  expect(script).toContain('func _should_use_mobile_asset_budget() -> bool:');
+  expect(script).toContain('MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000');
+  expect(script).toContain('MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000');
+  expect(script).toContain('MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000');
+  expect(smoke).toContain('force_mobile_asset_budget_for_tests');
+  expect(smoke).toContain('ImportedVintageComputerSet');
+  expect(smoke).toContain('ImportedDeskChairSet');
+  expect(smoke).toContain('OptimizedMirrorFit');
+});
 
 test('Godot runtime smoke exercises every registered room audio player', async () => {
   const smoke = fs.readFileSync(
@@ -1287,20 +1327,22 @@ test('legacy game maps every statically requested sound effect to a playback cas
 });
 
 
-test('Godot original footsteps recording loops only while the player is grounded and moving', async () => {
+test('Godot original footsteps recording plays short timed bursts only while the player is grounded and moving', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const helper = script.slice(script.indexOf('func _play_footstep()'), script.indexOf('func _update_footstep_audio('));
   const footsteps = script.slice(script.indexOf('func _update_footstep_audio('), script.indexOf('func _toggle_bedside_lamp()'));
 
   expect(helper).toContain('room_audio_players.get("footsteps")');
-  expect(helper).toContain('if not footsteps_player.playing:');
-  expect(helper).toContain('footsteps_player.play()');
+  expect(helper).toContain('footsteps_player.play(start_position)');
+  expect(helper).toContain('footstep_cutoff_timer.start(FOOTSTEP_CLIP_SECONDS)');
   expect(footsteps).toContain('player.is_on_floor()');
   expect(footsteps).toContain('horizontal_speed >= 0.35');
   expect(footsteps).toContain('_is_modal_open()');
   expect(footsteps).toContain('player_is_seated_at_computer');
   expect(footsteps).toContain('_play_footstep()');
-  expect(footsteps).toContain('_stop_room_sound("footsteps")');
+  expect(footsteps).toContain('_stop_footstep_clip()');
+  expect(footsteps).toContain('footstep_timer = lerpf(FOOTSTEP_INTERVAL_MAX, FOOTSTEP_INTERVAL_MIN, speed_ratio)');
+  expect(script).toContain('const FOOTSTEP_CLIP_SECONDS: float = 0.28');
   expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
 });
 
@@ -1362,7 +1404,6 @@ test('Godot fallback interaction targeting chooses the best-aligned visible targ
   expect(target).toContain('var candidate_depth := candidate_offset.dot(direction)');
   expect(target).toContain('var closest_ray_point := origin + direction * candidate_depth');
   expect(target).toContain('var lateral_distance := candidate_position.distance_to(closest_ray_point)');
-  expect(target).toContain('if best_candidate != null:');
   expect(target).toContain('return best_candidate');
   expect(target).toContain('if not _has_clear_interaction_line(origin, candidate_position, candidate):');
 });
@@ -1372,9 +1413,10 @@ test('Godot fallback interaction cone covers close targets when the center ray i
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
 
-  expect(target).toContain('for step in range(0, int(ceil(interaction_distance * 4.0)) + 1):');
-  expect(target).toContain('var aim_step := float(step) * 0.25');
-  expect(target).toContain('aim_shape.radius = 0.18');
+  expect(target).toContain('interaction_aim_shape.height = aim_distance + interaction_aim_shape.radius * 2.0');
+  expect(target).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
+  expect(target).not.toContain('for step in range');
+  expect(script).toContain('const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08');
   expect(target).toContain('if origin.distance_to(candidate_position) > candidate_range:');
 });
 
@@ -1538,9 +1580,16 @@ test('Godot computer desktop has responsive interactive tabs and keeps game laun
     script.indexOf('func _input(event: InputEvent)'),
     script.indexOf('func _unhandled_input(event: InputEvent)')
   );
-  expect(inputHandler).toContain('event.keycode == KEY_ESCAPE and _is_modal_open()');
-  expect(inputHandler).toContain('_close_computer_terminal()');
+  expect(inputHandler).toContain('event.keycode == KEY_ESCAPE');
+  expect(inputHandler).toContain('_handle_escape_input()');
   expect(inputHandler).toContain('get_viewport().set_input_as_handled()');
+
+  const escapeHandler = script.slice(
+    script.indexOf('func _handle_escape_input()'),
+    script.indexOf('func _input(event: InputEvent)')
+  );
+  expect(escapeHandler).toContain('_is_modal_open()');
+  expect(escapeHandler).toContain('_close_computer_terminal()');
 });
 
 test('Godot headless smoke test instantiates and exercises the computer desktop UI', async () => {

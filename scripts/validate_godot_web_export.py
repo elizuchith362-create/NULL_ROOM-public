@@ -20,6 +20,12 @@ REQUIRED_AUDIO = (
     "koiroylers-classic-clock-ticking-351986.mp3",
 )
 
+MOBILE_EXCLUDED_ASSETS = (
+    "computer_set.glb",
+    "desk_chair_set.glb",
+    "full_length_mirror_optimized.glb",
+)
+
 REQUIRED_ROOM_AUDIO_MP3 = (
     "freesound_community-room-tone-with-computer-noise-33598.mp3",
     "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
@@ -104,6 +110,15 @@ def validate_export() -> None:
     ), "Main world script is missing"
     assert any(name.endswith(".ctex") for name in paths), (
         "Imported textures are missing"
+    )
+
+    included_mobile_heavy_assets = [
+        asset for asset in MOBILE_EXCLUDED_ASSETS
+        if any(asset in name for name in paths)
+    ]
+    assert not included_mobile_heavy_assets, (
+        "Mobile/Web PCK still contains oversized furniture GLBs: "
+        f"{included_mobile_heavy_assets}"
     )
 
     missing_audio = [

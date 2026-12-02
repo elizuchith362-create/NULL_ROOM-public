@@ -70,6 +70,9 @@ jobs:
       - name: Smoke-test imported bedroom lighting, lamp switching and picture clearance
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_bedroom_furniture_smoke.gd
 
+      - name: Smoke-test Android/Web mobile geometry budgets
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/mobile_render_budget_smoke.gd
+
       - name: Install Godot Web export templates
         run: |
           set -euo pipefail
@@ -127,15 +130,17 @@ jobs:
           assert any("main_world.gd" in name or "main_world.gdc" in name for name in paths), "Main world script is missing"
           assert any(name.endswith(".ctex") for name in paths), "Imported textures are missing"
 
+          excluded_mobile_assets = ("computer_set.glb", "desk_chair_set.glb", "full_length_mirror_optimized.glb")
+          included_mobile_assets = [asset for asset in excluded_mobile_assets if any(asset in name for name in paths)]
+          assert not included_mobile_assets, f"Mobile/Web PCK still contains oversized furniture GLBs: {included_mobile_assets}"
+
           required_audio = (
-              "ambient_night_room_loop.wav",
-              "footstep_wood_01.wav",
-              "footstep_wood_02.wav",
+              "freesound_community-room-tone-with-computer-noise-33598.mp3",
+              "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
+              "kuzu420-opening-closing-wardrobe-v1-402296.mp3",
+              "sfxmint-keys-jingling-01.mp3",
               "lamp_switch_soft.wav",
-              "door_wood_creak.wav",
-              "keyboard_tap_01.wav",
-              "keyboard_tap_02.wav",
-              "keyboard_tap_03.wav",
+              "koiroylers-classic-clock-ticking-351986.mp3",
           )
           missing_audio = [asset for asset in required_audio if not any(asset in name for name in paths)]
           assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"

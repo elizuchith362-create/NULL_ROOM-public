@@ -111,6 +111,11 @@ var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
+var force_mobile_asset_budget_for_tests := false
+var look_target_refresh_timer := 0.0
+var cached_look_target: Node
+var interaction_aim_shape: CapsuleShape3D
+var interaction_aim_query: PhysicsShapeQueryParameters3D
 var e2e_telemetry_elapsed := 0.0
 var interface_theme: Theme
 var joystick_base: Panel
@@ -122,12 +127,30 @@ const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
+const FOOTSTEP_CLIP_SECONDS: float = 0.28
+const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.44
+const FOOTSTEP_INTERVAL_MIN: float = 0.38
+const FOOTSTEP_INTERVAL_MAX: float = 0.54
+const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
+const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
+const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
+const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
+const ROOM_SFX_MAX_DURATION := {
+	"wardrobe": 0.95,
+	"door_lock": 0.75,
+	"lamp_switch": 0.22,
+	"clock": 0.22
+}
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
 var room_audio_unlocked := false
 var footstep_timer := 0.0
+var footstep_source_position := 0.0
+var footstep_cutoff_timer: Timer
+var room_sfx_cutoff_timer: Timer
+var active_room_sfx_name := ""
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
 const FALL_RECOVERY_Y := -3.0
@@ -433,6 +456,11 @@ func _setup_imported_bookshelf_book_stack() -> void:
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
+	# The supplied desk/chair GLB is ~402k triangles. Keep the procedural set on
+	# mobile/Web so it does not need to be loaded and discarded at scene startup.
+	if _should_use_mobile_asset_budget() and 402204 > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
+		print("Mobile render budget: using the procedural desk/chair; optimized source is 402,204 triangles.")
+		return
 	# The supplied GLB is a combined desk-and-chair assembly. Keep the existing
 	# desk/chair meshes as a safe fallback and preserve their physics/interactions.
 	if not ResourceLoader.exists(DESK_CHAIR_SET_MODEL_PATH):
@@ -599,7 +627,16 @@ func _set_mesh_visibility_recursive_except_many(node: Node, is_visible: bool, pr
 		_set_mesh_visibility_recursive_except_many(child, is_visible, preserved_subtrees)
 
 
+func _should_use_mobile_asset_budget() -> bool:
+	return force_mobile_asset_budget_for_tests or OS.has_feature("web") or OS.has_feature("mobile")
+
+
 func _setup_imported_full_length_mirror_visual() -> void:
+	# The optimized GLB is ~192k triangles. Skip loading it entirely on mobile/Web;
+	# keeping the procedural frame avoids both GPU cost and startup texture import.
+	if _should_use_mobile_asset_budget() and 191950 > MOBILE_MIRROR_TRIANGLE_BUDGET:
+		print("Mobile render budget: using the procedural mirror; optimized mirror source is 191,950 triangles.")
+		return
 	# Replace only the old placeholder visuals. Keep FullLengthMirror's transform,
 	# the interaction Area3D, and the room reflection probe intact.
 	if not ResourceLoader.exists(FULL_LENGTH_MIRROR_MODEL_PATH):
@@ -1006,6 +1043,25 @@ func _setup_imported_curtains_visual() -> void:
 	glass_center_world.x = wall_inner_face_x - glass_offset_world
 	window_root.global_position = glass_center_world
 
+	# The legacy frame mesh is larger than its glass insert. Scaling only the
+	# parent to the outer frame left a visible plaster gap around the pane.
+	# Expand the glass and night-sky layer independently so both cover the full
+	# measured aperture, with a tiny overlap hidden beneath the wooden frame.
+	var glass_mesh_bounds := window_glass.get_aabb()
+	var glass_world_width := glass_mesh_bounds.size.x * window_glass.global_transform.basis.x.length()
+	var glass_world_height := glass_mesh_bounds.size.y * window_glass.global_transform.basis.y.length()
+	if glass_world_width > 0.001 and glass_world_height > 0.001:
+		window_glass.scale.x *= opening_width * 1.02 / glass_world_width
+		window_glass.scale.y *= opening_height * 1.02 / glass_world_height
+	var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D
+	if night_sky != null and night_sky.mesh != null:
+		var sky_mesh_bounds := night_sky.get_aabb()
+		var sky_world_width := sky_mesh_bounds.size.x * night_sky.global_transform.basis.x.length()
+		var sky_world_height := sky_mesh_bounds.size.y * night_sky.global_transform.basis.y.length()
+		if sky_world_width > 0.001 and sky_world_height > 0.001:
+			night_view.scale.x *= opening_width * 1.02 / sky_world_width
+			night_view.scale.y *= opening_height * 1.02 / sky_world_height
+
 	# Fit the imported frame to the opening, but position its depth envelope on
 	# the room side of the wall instead of burying it at the wall centre.
 	var fitted_window_height := opening_height
@@ -1274,6 +1330,12 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 
 
 func _setup_imported_computer_set_visual() -> void:
+	# The supplied one-mesh computer is ~493k triangles and embeds 3 textures.
+	# Do not even load that GLB in the mobile/Web profile; the procedural CRT
+	# remains fully interactive and keeps the exported PCK smaller.
+	if _should_use_mobile_asset_budget() and 492630 > MOBILE_COMPUTER_TRIANGLE_BUDGET:
+		print("Mobile render budget: using the procedural computer; optimized source is 492,630 triangles.")
+		return
 	# Optional retro computer assembly. Keep the original desk equipment as a
 	# fallback until the GLB is present and successfully instantiated.
 	if not ResourceLoader.exists(COMPUTER_SET_MODEL_PATH):
@@ -2372,6 +2434,14 @@ func _ready() -> void:
 	head.rotation.x = pitch
 	safe_spawn_position = player.global_position
 	_ensure_input_actions()
+	interaction_aim_shape = CapsuleShape3D.new()
+	interaction_aim_shape.radius = 0.18
+	interaction_aim_query = PhysicsShapeQueryParameters3D.new()
+	interaction_aim_query.shape = interaction_aim_shape
+	interaction_aim_query.collision_mask = 2
+	interaction_aim_query.collide_with_areas = true
+	interaction_aim_query.collide_with_bodies = false
+	interaction_aim_query.exclude = [player.get_rid()]
 	mobile_controls_active = _should_build_mobile_controls()
 	_build_hud()
 	_init_room_audio()
@@ -2524,8 +2594,17 @@ func _process(delta: float) -> void:
 		subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
 		if subtitle_time_remaining <= 0.0:
 			_hide_interaction_text()
-	var target := _get_look_target()
 	var modal_open := _is_modal_open()
+	var target: Node = null
+	if modal_open or clock_event_active:
+		cached_look_target = null
+		look_target_refresh_timer = 0.0
+	else:
+		look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
+		if look_target_refresh_timer <= 0.0 or cached_look_target == null or not is_instance_valid(cached_look_target) or not cached_look_target.is_inside_tree():
+			cached_look_target = _get_look_target()
+			look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
+		target = cached_look_target
 	if e2e_telemetry_enabled:
 		e2e_telemetry_elapsed += delta
 		if e2e_telemetry_elapsed >= 0.15:
@@ -2570,10 +2649,7 @@ func _process_e2e_commands() -> void:
 	var command := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND || ''", true))
 	if command.is_empty():
 		return
-	JavaScriptBridge.eval(
-		"window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = ''; window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + ";",
-		true
-	)
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = ''; window.__NULLROOM_E2E_COMMAND_RESULT = '';", true)
 	match command:
 		"open-computer":
 			_sit_at_computer_chair()
@@ -2585,12 +2661,23 @@ func _process_e2e_commands() -> void:
 		"press-escape":
 			var escape_event := InputEventKey.new()
 			escape_event.keycode = KEY_ESCAPE
+			escape_event.physical_keycode = KEY_ESCAPE
 			escape_event.pressed = true
 			_input(escape_event)
+			if _is_modal_open():
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Escape input was delivered but the computer modal remained open';", true)
 		"close-computer":
 			_close_computer_terminal()
 		_:
 			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';", true)
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + ";", true)
+
+
+func _handle_escape_input() -> bool:
+	if not _is_modal_open():
+		return false
+	_close_computer_terminal()
+	return true
 
 
 func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
@@ -2719,10 +2806,10 @@ func _input(event: InputEvent) -> void:
 	# Handle Escape before GUI controls can consume it. After returning from the
 	# legacy game, focus may remain on a Godot desktop control; _unhandled_input
 	# is then not guaranteed to receive the key even though the iframe is active.
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and _is_modal_open():
-		_close_computer_terminal()
-		get_viewport().set_input_as_handled()
-		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _handle_escape_input():
+			get_viewport().set_input_as_handled()
+			return
 
 	# Browsers may block WebAudio autoplay until a real user gesture.
 	# Unlock before routing touch controls so joystick and interaction taps count.
@@ -2908,7 +2995,7 @@ func _interact() -> void:
 
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
-	var direction := -view_camera.global_transform.basis.z
+	var direction := (-view_camera.global_transform.basis.z).normalized()
 
 	var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)
 	var end := origin + direction * aim_distance
@@ -2936,54 +3023,47 @@ func _get_look_target() -> Node:
 	if assisted_computer != null:
 		return assisted_computer
 
-	# A forgiving narrow cone is also queried when the center ray hit a
-	# non-interactable Area3D or an occluded target. This avoids false negatives
-	# from small/offset interaction volumes on touch screens.
-	var aim_shape := SphereShape3D.new()
-	aim_shape.radius = 0.18
-	var shape_query := PhysicsShapeQueryParameters3D.new()
-	shape_query.shape = aim_shape
-	shape_query.collision_mask = 2
-	shape_query.collide_with_areas = true
-	shape_query.collide_with_bodies = false
-	shape_query.exclude = [player.get_rid()]
+	# One cached capsule query replaces the previous 17 overlapping sphere
+	# queries per frame. It covers the same narrow 0.18 m aim corridor from the
+	# camera to the interaction limit, but performs a single physics broadphase.
+	interaction_aim_shape.height = aim_distance + interaction_aim_shape.radius * 2.0
+	var reference_up := Vector3.UP
+	if absf(direction.dot(reference_up)) > 0.98:
+		reference_up = Vector3.FORWARD
+	var aim_x_axis := direction.cross(reference_up).normalized()
+	var aim_z_axis := aim_x_axis.cross(direction).normalized()
+	var aim_basis := Basis(aim_x_axis, direction, aim_z_axis)
+	interaction_aim_query.transform = Transform3D(aim_basis, origin + direction * (aim_distance * 0.5))
+	var nearby_hits := space_state.intersect_shape(interaction_aim_query, 32)
+	var best_candidate: Node3D = null
+	var best_lateral_distance := INF
+	var best_depth := INF
 	var checked_targets: Dictionary = {}
-	for step in range(0, int(ceil(interaction_distance * 4.0)) + 1):
-		var aim_step := float(step) * 0.25
-		if aim_step > interaction_distance:
-			break
-		shape_query.transform = Transform3D(Basis.IDENTITY, origin + direction * aim_step)
-		var best_candidate: Node3D = null
-		var best_lateral_distance := INF
-		var best_depth := INF
-		for nearby_hit in space_state.intersect_shape(shape_query, 24):
-			var candidate := _find_interaction_target(nearby_hit.get("collider"))
-			if candidate == null:
-				continue
-			var candidate_id := candidate.get_instance_id()
-			if checked_targets.has(candidate_id):
-				continue
-			checked_targets[candidate_id] = true
-			var candidate_position := candidate.global_position
-			var candidate_range := _get_interaction_target_range(candidate)
-			if origin.distance_to(candidate_position) > candidate_range:
-				continue
-			var candidate_offset := candidate_position - origin
-			var candidate_depth := candidate_offset.dot(direction)
-			if candidate_depth < 0.0 or candidate_depth > candidate_range:
-				continue
-			var closest_ray_point := origin + direction * candidate_depth
-			var lateral_distance := candidate_position.distance_to(closest_ray_point)
-			if not _has_clear_interaction_line(origin, candidate_position, candidate):
-				continue
-			if lateral_distance < best_lateral_distance or (is_equal_approx(lateral_distance, best_lateral_distance) and candidate_depth < best_depth):
-				best_candidate = candidate
-				best_lateral_distance = lateral_distance
-				best_depth = candidate_depth
-		if best_candidate != null:
-			return best_candidate
-	return null
-
+	for nearby_hit in nearby_hits:
+		var candidate := _find_interaction_target(nearby_hit.get("collider"))
+		if candidate == null:
+			continue
+		var candidate_id := candidate.get_instance_id()
+		if checked_targets.has(candidate_id):
+			continue
+		checked_targets[candidate_id] = true
+		var candidate_position := candidate.global_position
+		var candidate_range := _get_interaction_target_range(candidate)
+		if origin.distance_to(candidate_position) > candidate_range:
+			continue
+		var candidate_offset := candidate_position - origin
+		var candidate_depth := candidate_offset.dot(direction)
+		if candidate_depth < 0.0 or candidate_depth > candidate_range:
+			continue
+		var closest_ray_point := origin + direction * candidate_depth
+		var lateral_distance := candidate_position.distance_to(closest_ray_point)
+		if not _has_clear_interaction_line(origin, candidate_position, candidate):
+			continue
+		if candidate_depth < best_depth or (is_equal_approx(candidate_depth, best_depth) and lateral_distance < best_lateral_distance):
+			best_candidate = candidate
+			best_lateral_distance = lateral_distance
+			best_depth = candidate_depth
+	return best_candidate
 
 func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 	if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:
@@ -3102,12 +3182,12 @@ func _init_room_audio() -> void:
 		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
 
 	var volume_by_name := {
-		"ambient": -10.0,
-		"footsteps": -8.0,
-		"wardrobe": -6.0,
-		"door_lock": -8.0,
-		"lamp_switch": -8.0,
-		"clock": -18.0
+		"ambient": -22.0,
+		"footsteps": -7.0,
+		"wardrobe": -12.0,
+		"door_lock": -14.0,
+		"lamp_switch": -15.0,
+		"clock": -24.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -3118,8 +3198,8 @@ func _init_room_audio() -> void:
 		if stream == null:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
-		if audio_name in ["ambient", "footsteps", "clock"] and stream is AudioStreamMP3:
-			(stream as AudioStreamMP3).loop = true
+		if stream is AudioStreamMP3:
+			(stream as AudioStreamMP3).loop = audio_name == "ambient"
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
@@ -3129,6 +3209,18 @@ func _init_room_audio() -> void:
 		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
+	footstep_cutoff_timer = Timer.new()
+	footstep_cutoff_timer.name = "FootstepCutoffTimer"
+	footstep_cutoff_timer.one_shot = true
+	footstep_cutoff_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	footstep_cutoff_timer.timeout.connect(_stop_footstep_clip)
+	add_child(footstep_cutoff_timer)
+	room_sfx_cutoff_timer = Timer.new()
+	room_sfx_cutoff_timer.name = "RoomSfxCutoffTimer"
+	room_sfx_cutoff_timer.one_shot = true
+	room_sfx_cutoff_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	room_sfx_cutoff_timer.timeout.connect(_stop_active_room_sfx)
+	add_child(room_sfx_cutoff_timer)
 	if OS.has_feature("web"):
 		# Do not consume the browser's autoplay attempt during scene startup.
 		room_audio_unlocked = false
@@ -3155,9 +3247,9 @@ func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 func _start_room_ambience() -> void:
 	if not is_inside_tree():
 		return
-	# Start both continuous room layers after the first trusted gesture:
-	# night ambience plus the quiet mechanical clock tick.
-	for loop_name in ["ambient", "clock"]:
+	# Only the quiet room tone is continuous. The clock recording is a one-shot
+	# inspection effect, not a second full-volume background loop.
+	for loop_name in ["ambient"]:
 		var loop_player: AudioStreamPlayer = room_audio_players.get(loop_name)
 		if loop_player == null or not is_instance_valid(loop_player) or loop_player.stream == null:
 			push_warning("Room loop could not start (" + loop_name + "): player or stream is missing.")
@@ -3186,10 +3278,33 @@ func _play_room_sound(audio_name: String) -> void:
 		return
 	audio_player.stream_paused = false
 	if audio_name != "ambient":
-		audio_player.stop()
+		# Keep foreground effects distinct: footsteps and an earlier interaction
+		# sound must not continue underneath a new door/wardrobe/clock effect.
+		_stop_footstep_clip()
+		if room_sfx_cutoff_timer != null and is_instance_valid(room_sfx_cutoff_timer):
+			room_sfx_cutoff_timer.stop()
+		for active_name in room_audio_players:
+			if active_name == "ambient":
+				continue
+			var active_player := room_audio_players.get(active_name) as AudioStreamPlayer
+			if active_player != null and is_instance_valid(active_player):
+				active_player.stop()
+		active_room_sfx_name = audio_name
 	audio_player.play()
+	if audio_name != "ambient" and room_sfx_cutoff_timer != null and is_instance_valid(room_sfx_cutoff_timer):
+		var maximum_duration := float(ROOM_SFX_MAX_DURATION.get(audio_name, 0.8))
+		room_sfx_cutoff_timer.start(maximum_duration)
 	if not audio_player.playing:
 		push_warning("Room sound did not start playback: " + audio_name)
+
+
+func _stop_active_room_sfx() -> void:
+	if active_room_sfx_name.is_empty():
+		return
+	var active_player := room_audio_players.get(active_room_sfx_name) as AudioStreamPlayer
+	if active_player != null and is_instance_valid(active_player):
+		active_player.stop()
+	active_room_sfx_name = ""
 
 func _stop_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
@@ -3200,21 +3315,41 @@ func _stop_room_sound(audio_name: String) -> void:
 func _play_footstep() -> void:
 	var footsteps_player: AudioStreamPlayer = room_audio_players.get("footsteps") as AudioStreamPlayer
 	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
-		push_warning("Original continuous footsteps recording is unavailable.")
+		push_warning("Original footsteps recording is unavailable.")
 		return
 	if not room_audio_unlocked and OS.has_feature("web"):
 		return
+	var clip_length := footsteps_player.stream.get_length()
+	var start_position := footstep_source_position
+	if clip_length > FOOTSTEP_CLIP_SECONDS + 0.05:
+		if start_position + FOOTSTEP_CLIP_SECONDS >= clip_length:
+			start_position = 0.0
+		footstep_source_position = start_position + FOOTSTEP_SOURCE_STEP_SECONDS
+	else:
+		footstep_source_position = 0.0
 	footsteps_player.stream_paused = false
-	if not footsteps_player.playing:
-		footsteps_player.play()
+	footsteps_player.stop()
+	footsteps_player.play(start_position)
+	if footstep_cutoff_timer != null and is_instance_valid(footstep_cutoff_timer):
+		footstep_cutoff_timer.start(FOOTSTEP_CLIP_SECONDS)
+
+func _stop_footstep_clip() -> void:
+	if footstep_cutoff_timer != null and is_instance_valid(footstep_cutoff_timer) and not footstep_cutoff_timer.is_stopped():
+		footstep_cutoff_timer.stop()
+	_stop_room_sound("footsteps")
 
 func _update_footstep_audio(delta: float) -> void:
 	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
 	var should_play_footsteps := player.is_on_floor() and horizontal_speed >= 0.35 and not _is_modal_open() and not player_is_seated_at_computer
 	if should_play_footsteps:
-		_play_footstep()
+		footstep_timer = maxf(0.0, footstep_timer - delta)
+		if footstep_timer <= 0.0:
+			_play_footstep()
+			var speed_ratio := clampf(horizontal_speed / maxf(walk_speed, 0.1), 0.0, 1.0)
+			footstep_timer = lerpf(FOOTSTEP_INTERVAL_MAX, FOOTSTEP_INTERVAL_MIN, speed_ratio)
 	else:
-		_stop_room_sound("footsteps")
+		footstep_timer = 0.0
+		_stop_footstep_clip()
 
 func _toggle_bedside_lamp() -> void:
 	bedside_lamp_is_on = not bedside_lamp_is_on

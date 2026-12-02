@@ -143,7 +143,7 @@ jobs:
             ) > "$log_file" 2>&1
           }
 
-          run_group core crt_screen_smoke imported_furniture_smoke furniture_interaction_bounds_smoke mobile_multitouch_smoke &
+          run_group core crt_screen_smoke imported_furniture_smoke furniture_interaction_bounds_smoke mobile_multitouch_smoke mobile_render_budget_smoke &
           core_pid=$!
 
           full_a_pid=""

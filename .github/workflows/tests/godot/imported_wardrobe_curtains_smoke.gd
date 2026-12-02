@@ -292,6 +292,22 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if absf(glass_plane_x - wall_inner_face_x) > 0.01:
 		_fail("Window glass is hidden inside the wall instead of sitting at the inner wall face")
 		return
+	var glass_bounds := window_glass.get_aabb()
+	var glass_world_width := glass_bounds.size.x * window_glass.global_transform.basis.x.length()
+	var glass_world_height := glass_bounds.size.y * window_glass.global_transform.basis.y.length()
+	if glass_world_width < measured_opening_width * 1.005 or glass_world_height < measured_opening_height * 1.005:
+		_fail("Window glass does not fully cover the measured wall aperture: %.3f x %.3f m" % [glass_world_width, glass_world_height])
+		return
+	var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D
+	if night_sky == null or night_sky.mesh == null:
+		_fail("Window night-sky backdrop mesh is missing")
+		return
+	var sky_bounds := night_sky.get_aabb()
+	var sky_world_width := sky_bounds.size.x * night_sky.global_transform.basis.x.length()
+	var sky_world_height := sky_bounds.size.y * night_sky.global_transform.basis.y.length()
+	if sky_world_width < measured_opening_width * 1.005 or sky_world_height < measured_opening_height * 1.005:
+		_fail("Night-sky backdrop leaves a gap inside the measured aperture: %.3f x %.3f m" % [sky_world_width, sky_world_height])
+		return
 	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	var expected_frame_center := expected_center
 	expected_frame_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
