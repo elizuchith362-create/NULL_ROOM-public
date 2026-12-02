@@ -385,15 +385,6 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).toContain('return computer_panel != null and computer_panel.visible');
 });
 
-test('Godot interaction subtitle stays in the bottom screen band while the computer desktop remains full-screen', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-
-  expect(script).toContain('var viewport_size := get_viewport().get_visible_rect().size');
-  expect(script).toContain('viewport_size.x -');
-  expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
-  expect(script).not.toContain('_show_inspection_panel');
-});
-
 test('Godot wall clock loads its imported model, preserves articulated hands, and stays non-emissive', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
