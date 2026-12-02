@@ -931,6 +931,7 @@ test('Godot CRT power follows the computer lifecycle and preserves the desktop w
   const launch = script.slice(script.indexOf('func _start_legacy_game()'), script.indexOf('func _get_game_move_mode()'));
 
   expect(open).toContain('_set_computer_screen_power(true)');
+  expect(close).toContain('_set_computer_screen_power(false)');
   expect(launch).toContain('if not _is_web_game_bridge_enabled():');
   expect(launch).toContain('_notify_web_host("computer")');
   expect(launch).not.toContain('computer_panel.visible = false');
@@ -1028,7 +1029,6 @@ test('Godot computer desktop has responsive interactive tabs and keeps game laun
   expect(open).toContain('close_button.pressed.connect(_close_computer_terminal)');
   expect(open).not.toContain('for item_text in ["▣  桌面", "▤  游戏库", "⚙  设置"]');
 
-  expect(close).toContain('_set_computer_screen_power(false)');
   expect(close).toContain('computer_panel.visible = false');
 
   const inputHandler = script.slice(
