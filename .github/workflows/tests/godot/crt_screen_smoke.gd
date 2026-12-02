@@ -180,7 +180,11 @@ func _run_crt_screen_smoke_test() -> void:
 	# Interrupt a second boot halfway through. Shutdown must continue from the current value,
 	# rather than resetting the shader to full brightness for one frame.
 	world.call("_set_computer_screen_power", true, true)
-	while is_equal_approx(float(screen_material.get_shader_parameter("crt_power")), 0.0) and boot_tween.is_running():
+	var interrupted_boot_tween := world.get("computer_screen_tween") as Tween
+	if interrupted_boot_tween == null:
+		_fail("Interrupted CRT boot tween was not created")
+		return
+	while is_equal_approx(float(screen_material.get_shader_parameter("crt_power")), 0.0) and interrupted_boot_tween.is_running():
 		await process_frame
 	var before_interrupted_shutdown := float(screen_material.get_shader_parameter("crt_power"))
 	world.call("_set_computer_screen_power", false, true)
