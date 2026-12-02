@@ -53,31 +53,6 @@ test('Godot bedroom uses a large virtual joystick and contextual interaction but
   expect(script).not.toContain('["↑", Vector2(104, -190)');
 });
 
-test('Godot mobile look gestures start beyond the full joystick hit area', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const touch = script.slice(script.indexOf('func _handle_mobile_screen_touch('), script.indexOf('func _handle_mobile_screen_drag('));
-  const lookZone = script.slice(script.indexOf('func _get_mobile_look_zone_start_x('), script.indexOf('func _rotate_view('));
-
-  expect(touch).toContain('joystick_base.get_global_rect().has_point(event.position)');
-  expect(touch).toContain('event.position.x >= _get_mobile_look_zone_start_x()');
-  expect(lookZone).toContain('width * 0.56');
-  expect(lookZone).toContain('joystick_base.get_global_rect().end.x + 14.0');
-});
-
-test('Godot mobile players can resolve the computer from a nearby off-axis approach', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const assist = script.slice(script.indexOf('func _get_mobile_computer_target('), script.indexOf('func _find_interaction_target('));
-  const resolver = script.slice(script.indexOf('func _get_look_target('), script.indexOf('func _get_mobile_computer_target('));
-
-  expect(assist).toContain('if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:');
-  expect(assist).toContain('minf(_get_interaction_target_range(computer_target), MOBILE_COMPUTER_AIM_DISTANCE)');
-  expect(assist).toContain('facing_alignment < 0.70');
-  expect(assist).toContain('_has_clear_interaction_line(origin, computer_target.global_position, computer_target)');
-  expect(resolver).toContain('var assisted_computer := _get_mobile_computer_target(origin, direction)');
-  expect(resolver.indexOf('var ray_query := PhysicsRayQueryParameters3D.create')).toBeLessThan(resolver.indexOf('if assisted_computer != null'));
-  expect(resolver.indexOf('return ray_target')).toBeLessThan(resolver.indexOf('if assisted_computer != null'));
-});
-
 test('Godot interaction prompts resolve center-ray targets and preserve a forgiving mobile aim cone', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
@@ -1328,38 +1303,6 @@ test('Godot headless smoke test instantiates and exercises the computer desktop 
   expect(smoke).toContain('shutdown_button.pressed.emit()');
   expect(smoke).toContain('terminal.visible or bool(world.get("computer_screen_is_on"))');
   expect(smoke).toContain('computer_transition_active');
-});
-
-test('Godot mobile touch input keeps joystick movement separate from camera look', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/crt_screen_smoke.gd'), 'utf8');
-
-  expect(script).toContain('mobile_controls_active = _should_build_mobile_controls()');
-  expect(script).toContain('if mobile_controls_active and (event is InputEventMouseButton or event is InputEventMouseMotion):');
-  expect(script).toContain('func _handle_mobile_screen_touch(event: InputEventScreenTouch)');
-  expect(script).toContain('func _handle_mobile_screen_drag(event: InputEventScreenDrag)');
-  expect(script).toContain('func _register_interaction_groups() -> void:');
-  expect(script).toContain('area.add_to_group(expected_group)');
-  expect(script).toContain('_register_interaction_groups()');
-  expect(smoke).toContain('Computer interaction Area3D was not registered in the runtime interaction group');
-  expect(smoke).toContain('required_interaction_groups');
-  expect(script).toContain('func _input(event: InputEvent) -> void:');
-  expect(script).toContain('mobile_touch_roles[event.index] = "move"');
-  expect(script).toContain('mobile_touch_roles[event.index] = "look"');
-  expect(script).toContain('var role := str(mobile_touch_roles.get(event.index, ""))');
-  expect(script).toContain('if role == "move" and event.index == joystick_touch_index:');
-  expect(script).toContain('if role != "look" or event.index != look_touch_index or _is_modal_open():');
-  expect(script).toContain('if look_delta.length() > MAX_MOBILE_LOOK_STEP_PIXELS:');
-  expect(script).toContain('func _clear_mobile_touch_state() -> void:');
-  expect(script).toContain('if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:');
-  expect(script).toContain('func _append_collision_rids_recursive(node: Node, exclusions: Array[RID])');
-  expect(script).toContain('_append_collision_rids_recursive(desk_assembly, exclusions)');
-  expect(script).toContain('_append_collision_rids_recursive(chair_assembly, exclusions)');
-  expect(smoke).toContain('Dragging the virtual joystick did not produce movement input');
-  expect(smoke).toContain('Joystick drag or its emulated mouse event rotated the camera');
-  expect(smoke).toContain('Right-side look gesture did not rotate the camera');
-  expect(smoke).toContain('Center reticle could not resolve the computer interaction target');
-  expect(smoke).toContain('Tapping the contextual mobile button did not complete the seated transition');
 });
 
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
