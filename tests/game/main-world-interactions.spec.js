@@ -1342,7 +1342,7 @@ test('Godot original footsteps recording plays short timed bursts only while the
   expect(footsteps).toContain('_play_footstep()');
   expect(footsteps).toContain('_stop_footstep_clip()');
   expect(footsteps).toContain('footstep_timer = lerpf(FOOTSTEP_INTERVAL_MAX, FOOTSTEP_INTERVAL_MIN, speed_ratio)');
-  expect(script).toContain('const FOOTSTEP_CLIP_SECONDS: float = 0.28');
+  expect(script).toContain('const FOOTSTEP_CLIP_SECONDS: float = 0.34');
   expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
 });
 
