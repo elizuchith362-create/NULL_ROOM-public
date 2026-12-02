@@ -337,12 +337,20 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 
 	world.call("_toggle_bedside_lamp")
-	await create_timer(0.30).timeout
+	var lamp_off_tween := world.get("lamp_tween") as Tween
+	if lamp_off_tween == null:
+		_fail("Bedside lamp switch-off did not create an animation tween")
+		return
+	await lamp_off_tween.finished
 	if bool(world.get("bedside_lamp_is_on")) or lamp_light.light_energy > 0.0 or imported_lamp_material.emission_energy_multiplier > 0.0:
 		_fail("Imported bedside lamp did not switch fully off with its OmniLight3D")
 		return
 	world.call("_toggle_bedside_lamp")
-	await create_timer(0.30).timeout
+	var lamp_on_tween := world.get("lamp_tween") as Tween
+	if lamp_on_tween == null:
+		_fail("Bedside lamp switch-on did not create an animation tween")
+		return
+	await lamp_on_tween.finished
 	if not bool(world.get("bedside_lamp_is_on")) or lamp_light.light_energy <= 0.0 or imported_lamp_material.emission_energy_multiplier <= 0.0:
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
