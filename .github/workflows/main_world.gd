@@ -111,6 +111,7 @@ var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
+var force_mobile_asset_budget_for_tests := false
 var e2e_telemetry_elapsed := 0.0
 var interface_theme: Theme
 var joystick_base: Panel
@@ -122,12 +123,21 @@ const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
+const FOOTSTEP_CLIP_SECONDS: float = 0.28
+const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.44
+const FOOTSTEP_INTERVAL_MIN: float = 0.38
+const FOOTSTEP_INTERVAL_MAX: float = 0.54
+const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
+const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
+const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
 var room_audio_unlocked := false
 var footstep_timer := 0.0
+var footstep_source_position := 0.0
+var footstep_cutoff_timer: Timer
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
 const FALL_RECOVERY_Y := -3.0
@@ -450,6 +460,11 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	if imported_set == null:
 		push_warning("Desk-chair set has no Node3D root; keeping the original furniture visuals.")
 		return
+	var desk_chair_triangle_count := _count_scene_triangles(imported_set)
+	if _should_use_mobile_asset_budget() and desk_chair_triangle_count > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
+		imported_set.free()
+		print("Mobile render budget: using the lightweight procedural desk/chair (%d triangles exceeds %d)." % [desk_chair_triangle_count, MOBILE_DESK_CHAIR_TRIANGLE_BUDGET])
+		return
 	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
 	if seat_marker == null or seat_marker.mesh == null:
 		push_warning("Original chair seat marker is missing; keeping the original furniture visuals.")
@@ -599,6 +614,37 @@ func _set_mesh_visibility_recursive_except_many(node: Node, is_visible: bool, pr
 		_set_mesh_visibility_recursive_except_many(child, is_visible, preserved_subtrees)
 
 
+func _should_use_mobile_asset_budget() -> bool:
+	return force_mobile_asset_budget_for_tests or OS.has_feature("web") or OS.has_feature("mobile")
+
+
+func _count_scene_triangles(root: Node) -> int:
+	if root == null:
+		return 0
+	var mesh_nodes: Array[Node] = []
+	if root is MeshInstance3D:
+		mesh_nodes.append(root)
+	mesh_nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
+	var triangle_count := 0
+	for mesh_node in mesh_nodes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			if mesh_instance.mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+			if arrays.size() <= Mesh.ARRAY_VERTEX:
+				continue
+			var indices = arrays[Mesh.ARRAY_INDEX] if arrays.size() > Mesh.ARRAY_INDEX else PackedInt32Array()
+			if indices is PackedInt32Array and not indices.is_empty():
+				triangle_count += int(indices.size() / 3)
+			else:
+				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+				triangle_count += int(vertices.size() / 3)
+	return triangle_count
+
+
 func _setup_imported_full_length_mirror_visual() -> void:
 	# Replace only the old placeholder visuals. Keep FullLengthMirror's transform,
 	# the interaction Area3D, and the room reflection probe intact.
@@ -617,6 +663,11 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	var imported_mirror := mirror_scene.instantiate() as Node3D
 	if imported_mirror == null:
 		push_warning("Optimized full-length mirror has no Node3D root; keeping the procedural mirror.")
+		return
+	var mirror_triangle_count := _count_scene_triangles(imported_mirror)
+	if _should_use_mobile_asset_budget() and mirror_triangle_count > MOBILE_MIRROR_TRIANGLE_BUDGET:
+		imported_mirror.free()
+		print("Mobile render budget: using the lightweight procedural mirror (%d triangles exceeds %d)." % [mirror_triangle_count, MOBILE_MIRROR_TRIANGLE_BUDGET])
 		return
 	var ornate_frame := imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
 	var mirror_surface := imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
@@ -1006,6 +1057,25 @@ func _setup_imported_curtains_visual() -> void:
 	glass_center_world.x = wall_inner_face_x - glass_offset_world
 	window_root.global_position = glass_center_world
 
+	# The legacy frame mesh is larger than its glass insert. Scaling only the
+	# parent to the outer frame left a visible plaster gap around the pane.
+	# Expand the glass and night-sky layer independently so both cover the full
+	# measured aperture, with a tiny overlap hidden beneath the wooden frame.
+	var glass_mesh_bounds := window_glass.get_aabb()
+	var glass_world_width := glass_mesh_bounds.size.x * window_glass.global_transform.basis.x.length()
+	var glass_world_height := glass_mesh_bounds.size.y * window_glass.global_transform.basis.y.length()
+	if glass_world_width > 0.001 and glass_world_height > 0.001:
+		window_glass.scale.x *= opening_width * 1.02 / glass_world_width
+		window_glass.scale.y *= opening_height * 1.02 / glass_world_height
+	var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D
+	if night_sky != null and night_sky.mesh != null:
+		var sky_mesh_bounds := night_sky.get_aabb()
+		var sky_world_width := sky_mesh_bounds.size.x * night_sky.global_transform.basis.x.length()
+		var sky_world_height := sky_mesh_bounds.size.y * night_sky.global_transform.basis.y.length()
+		if sky_world_width > 0.001 and sky_world_height > 0.001:
+			night_view.scale.x *= opening_width * 1.02 / sky_world_width
+			night_view.scale.y *= opening_height * 1.02 / sky_world_height
+
 	# Fit the imported frame to the opening, but position its depth envelope on
 	# the room side of the wall instead of burying it at the wall centre.
 	var fitted_window_height := opening_height
@@ -1289,6 +1359,11 @@ func _setup_imported_computer_set_visual() -> void:
 	var computer_set := computer_scene.instantiate() as Node3D
 	if computer_set == null:
 		push_warning("Computer model has no Node3D root; keeping the original desk equipment.")
+		return
+	var computer_triangle_count := _count_scene_triangles(computer_set)
+	if _should_use_mobile_asset_budget() and computer_triangle_count > MOBILE_COMPUTER_TRIANGLE_BUDGET:
+		computer_set.free()
+		print("Mobile render budget: using the lightweight procedural computer (%d triangles exceeds %d)." % [computer_triangle_count, MOBILE_COMPUTER_TRIANGLE_BUDGET])
 		return
 
 	computer_set.name = "ImportedVintageComputerSet"
@@ -3102,12 +3177,12 @@ func _init_room_audio() -> void:
 		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
 
 	var volume_by_name := {
-		"ambient": -10.0,
-		"footsteps": -8.0,
-		"wardrobe": -6.0,
-		"door_lock": -8.0,
-		"lamp_switch": -8.0,
-		"clock": -18.0
+		"ambient": -22.0,
+		"footsteps": -7.0,
+		"wardrobe": -12.0,
+		"door_lock": -14.0,
+		"lamp_switch": -15.0,
+		"clock": -24.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -3118,8 +3193,8 @@ func _init_room_audio() -> void:
 		if stream == null:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
-		if audio_name in ["ambient", "footsteps", "clock"] and stream is AudioStreamMP3:
-			(stream as AudioStreamMP3).loop = true
+		if stream is AudioStreamMP3:
+			(stream as AudioStreamMP3).loop = audio_name == "ambient"
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
@@ -3129,6 +3204,12 @@ func _init_room_audio() -> void:
 		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
+	footstep_cutoff_timer = Timer.new()
+	footstep_cutoff_timer.name = "FootstepCutoffTimer"
+	footstep_cutoff_timer.one_shot = true
+	footstep_cutoff_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	footstep_cutoff_timer.timeout.connect(_stop_footstep_clip)
+	add_child(footstep_cutoff_timer)
 	if OS.has_feature("web"):
 		# Do not consume the browser's autoplay attempt during scene startup.
 		room_audio_unlocked = false
@@ -3155,9 +3236,9 @@ func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 func _start_room_ambience() -> void:
 	if not is_inside_tree():
 		return
-	# Start both continuous room layers after the first trusted gesture:
-	# night ambience plus the quiet mechanical clock tick.
-	for loop_name in ["ambient", "clock"]:
+	# Only the quiet room tone is continuous. The clock recording is a one-shot
+	# inspection effect, not a second full-volume background loop.
+	for loop_name in ["ambient"]:
 		var loop_player: AudioStreamPlayer = room_audio_players.get(loop_name)
 		if loop_player == null or not is_instance_valid(loop_player) or loop_player.stream == null:
 			push_warning("Room loop could not start (" + loop_name + "): player or stream is missing.")
@@ -3200,21 +3281,41 @@ func _stop_room_sound(audio_name: String) -> void:
 func _play_footstep() -> void:
 	var footsteps_player: AudioStreamPlayer = room_audio_players.get("footsteps") as AudioStreamPlayer
 	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
-		push_warning("Original continuous footsteps recording is unavailable.")
+		push_warning("Original footsteps recording is unavailable.")
 		return
 	if not room_audio_unlocked and OS.has_feature("web"):
 		return
+	var clip_length := footsteps_player.stream.get_length()
+	var start_position := footstep_source_position
+	if clip_length > FOOTSTEP_CLIP_SECONDS + 0.05:
+		if start_position + FOOTSTEP_CLIP_SECONDS >= clip_length:
+			start_position = 0.0
+		footstep_source_position = start_position + FOOTSTEP_SOURCE_STEP_SECONDS
+	else:
+		footstep_source_position = 0.0
 	footsteps_player.stream_paused = false
-	if not footsteps_player.playing:
-		footsteps_player.play()
+	footsteps_player.stop()
+	footsteps_player.play(start_position)
+	if footstep_cutoff_timer != null and is_instance_valid(footstep_cutoff_timer):
+		footstep_cutoff_timer.start(FOOTSTEP_CLIP_SECONDS)
+
+func _stop_footstep_clip() -> void:
+	if footstep_cutoff_timer != null and is_instance_valid(footstep_cutoff_timer) and not footstep_cutoff_timer.is_stopped():
+		footstep_cutoff_timer.stop()
+	_stop_room_sound("footsteps")
 
 func _update_footstep_audio(delta: float) -> void:
 	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
 	var should_play_footsteps := player.is_on_floor() and horizontal_speed >= 0.35 and not _is_modal_open() and not player_is_seated_at_computer
 	if should_play_footsteps:
-		_play_footstep()
+		footstep_timer = maxf(0.0, footstep_timer - delta)
+		if footstep_timer <= 0.0:
+			_play_footstep()
+			var speed_ratio := clampf(horizontal_speed / maxf(walk_speed, 0.1), 0.0, 1.0)
+			footstep_timer = lerpf(FOOTSTEP_INTERVAL_MAX, FOOTSTEP_INTERVAL_MIN, speed_ratio)
 	else:
-		_stop_room_sound("footsteps")
+		footstep_timer = 0.0
+		_stop_footstep_clip()
 
 func _toggle_bedside_lamp() -> void:
 	bedside_lamp_is_on = not bedside_lamp_is_on
