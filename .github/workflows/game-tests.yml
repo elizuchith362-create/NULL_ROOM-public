@@ -220,7 +220,6 @@ jobs:
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: npm test
 
-      - name: Prepare GitHub Pages deployment
       - name: Upload test and export reports
         if: always() && (github.event_name != 'workflow_dispatch' || inputs.test_level == 'full')
         uses: actions/upload-artifact@v4
