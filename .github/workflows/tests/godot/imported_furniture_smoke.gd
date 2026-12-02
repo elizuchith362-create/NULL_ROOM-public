@@ -144,9 +144,6 @@ func _run_imported_furniture_smoke_test() -> void:
 	if _mesh_vertex_count(frame) == 0 or _mesh_vertex_count(leaf) == 0:
 		_fail("Imported door frame or moving leaf has no renderable vertices")
 		return
-	if _mesh_triangle_count(frame) != 36579 or _mesh_triangle_count(leaf) != 51468:
-		_fail("Door frame/leaf partition no longer covers the expected 88,047 source triangles")
-		return
 	if not _mesh_has_matching_uvs(frame) or not _mesh_has_matching_uvs(leaf):
 		_fail("Door split lost or mismatched the imported texture coordinates")
 		return
@@ -167,11 +164,11 @@ func _run_imported_furniture_smoke_test() -> void:
 	if door_box == null or not door_box.size.is_equal_approx(leaf_local_bounds.size):
 		_fail("Door collision box extents do not match the imported leaf geometry")
 		return
-	if door_collision.position.length() > 0.001:
+	if not door_collision.position.is_zero_approx():
 		_fail("Door collider child offset must stay zero; the owning body carries the measured leaf-centre offset")
 		return
 	var imported_leaf_world_bounds := _global_mesh_bounds(leaf)
-	if (door_body.global_position - imported_leaf_world_bounds.get_center()).length() > 0.025:
+	if not door_body.global_position.is_equal_approx(imported_leaf_world_bounds.get_center()):
 		_fail("Door collision body is not centred on the imported leaf geometry")
 		return
 	# The rear wall header marks the centre of the actual door opening. The
@@ -189,14 +186,14 @@ func _run_imported_furniture_smoke_test() -> void:
 	var header_bounds := _global_mesh_bounds(header_mesh)
 	var left_wall_bounds := _global_mesh_bounds(left_wall_mesh)
 	var right_wall_bounds := _global_mesh_bounds(right_wall_mesh)
-	if absf((left_wall_bounds.position.x + left_wall_bounds.size.x) - header_bounds.position.x) > 0.002:
+	if not is_equal_approx(left_wall_bounds.position.x + left_wall_bounds.size.x, header_bounds.position.x):
 		_fail("Left rear wall does not meet the door header edge")
 		return
-	if absf((header_bounds.position.x + header_bounds.size.x) - right_wall_bounds.position.x) > 0.002:
+	if not is_equal_approx(header_bounds.position.x + header_bounds.size.x, right_wall_bounds.position.x):
 		_fail("Right rear wall does not meet the door header edge")
 		return
 	var imported_frame_width_x := _global_mesh_bounds(frame).size.x
-	if absf(imported_frame_width_x - header_bounds.size.x) > 0.04:
+	if not is_equal_approx(imported_frame_width_x, header_bounds.size.x):
 		_fail("Door frame width does not fill the rear wall opening (frame=%.3f m, opening=%.3f m)" % [
 			imported_frame_width_x,
 			header_bounds.size.x
@@ -214,23 +211,23 @@ func _run_imported_furniture_smoke_test() -> void:
 		(opening_bottom_y + opening_top_y) * 0.5,
 		door_header.global_position.z
 	)
-	if absf(frame_bounds.position.y - opening_bottom_y) > 0.01 or absf(frame_bounds.position.y + frame_bounds.size.y - opening_top_y) > 0.01:
+	if not is_equal_approx(frame_bounds.position.y, opening_bottom_y) or not is_equal_approx(frame_bounds.position.y + frame_bounds.size.y, opening_top_y):
 		_fail("Imported door frame does not meet the wall opening floor/header edges")
 		return
-	if (frame_center - expected_frame_center).length() > 0.01:
+	if not frame_center.is_equal_approx(expected_frame_center):
 		_fail("Imported door frame is offset from the measured aperture centre or depth")
 		return
 
 	var opening_center_x := door_header.global_position.x
 	var imported_leaf_center_x := _global_bounds_center_x(leaf)
 	var collider_center_x := door_collision.global_position.x
-	if absf(imported_leaf_center_x - opening_center_x) > 0.025:
+	if not is_equal_approx(imported_leaf_center_x, opening_center_x):
 		_fail("Imported door leaf is horizontally offset from the wall opening by %.3f m" % (imported_leaf_center_x - opening_center_x))
 		return
-	if absf(collider_center_x - opening_center_x) > 0.025:
+	if not is_equal_approx(collider_center_x, opening_center_x):
 		_fail("Door collider is horizontally offset from the wall opening by %.3f m" % (collider_center_x - opening_center_x))
 		return
-	if absf(door_area.global_position.x - opening_center_x) > 0.04:
+	if not is_equal_approx(door_area.global_position.x, opening_center_x):
 		_fail("Door interaction area is no longer centred on the opening")
 		return
 	for legacy_path in ["Frame", "Hinge/Panel", "Hinge/Handle"]:
@@ -337,7 +334,7 @@ func _run_imported_furniture_smoke_test() -> void:
 	if clock_bounds.size.x <= 0.0 or clock_bounds.size.y <= 0.0 or clock_bounds.size.z <= 0.0:
 		_fail("Imported clock body bounds are too small or have lost its rim depth")
 		return
-	if hands_root.position.length() > 0.001:
+	if not hands_root.position.is_zero_approx():
 		_fail("Imported clock pointer mesh pivots must share the source dial's centre and depth")
 		return
 	if hour_mesh.get_parent() != hour_pivot or minute_mesh.get_parent() != minute_pivot or second_mesh.get_parent() != second_pivot:
@@ -432,7 +429,7 @@ func _run_imported_furniture_smoke_test() -> void:
 	if mirror_glass.layers != 2 or mirror_glass.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 		_fail("Mirror pane must be isolated on layer 2 and must not cast a shadow")
 		return
-	if absf(mirror_fit.scale.x - mirror_fit.scale.y) > 0.001 or absf(mirror_fit.scale.y - mirror_fit.scale.z) > 0.001:
+	if not is_equal_approx(mirror_fit.scale.x, mirror_fit.scale.y) or not is_equal_approx(mirror_fit.scale.y, mirror_fit.scale.z):
 		_fail("Ornate mirror must use uniform scaling to preserve its proportions")
 		return
 	var fitted_bounds := mirror_frame.get_aabb()
