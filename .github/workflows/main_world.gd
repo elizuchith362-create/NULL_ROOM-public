@@ -3019,7 +3019,12 @@ func _get_look_target() -> Node:
 	# queries per frame. It covers the same narrow 0.18 m aim corridor from the
 	# camera to the interaction limit, but performs a single physics broadphase.
 	interaction_aim_shape.height = aim_distance + interaction_aim_shape.radius * 2.0
-	var aim_basis := Basis(Vector3.UP, direction)
+	var reference_up := Vector3.UP
+	if absf(direction.dot(reference_up)) > 0.98:
+		reference_up = Vector3.FORWARD
+	var aim_x_axis := direction.cross(reference_up).normalized()
+	var aim_z_axis := aim_x_axis.cross(direction).normalized()
+	var aim_basis := Basis(aim_x_axis, direction, aim_z_axis)
 	interaction_aim_query.transform = Transform3D(aim_basis, origin + direction * (aim_distance * 0.5))
 	var nearby_hits := space_state.intersect_shape(interaction_aim_query, 32)
 	var best_candidate: Node3D = null
