@@ -2552,9 +2552,13 @@ func _physics_process(delta: float) -> void:
 		player.velocity = Vector3.ZERO
 		player.reset_physics_interpolation()
 	if computer_transition_active or (clock_event_active and clock_event_page == 0):
+		_stop_footstep_clip()
+		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
 		return
 	if player_is_seated_at_computer:
+		_stop_footstep_clip()
+		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
 		if not _is_modal_open():
 			var seated_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") + touch_move
@@ -2562,6 +2566,8 @@ func _physics_process(delta: float) -> void:
 				_stand_from_computer_chair()
 		return
 	if _is_modal_open():
+		_stop_footstep_clip()
+		footstep_timer = 0.0
 		player.velocity.x = 0.0
 		player.velocity.z = 0.0
 		if not player.is_on_floor():
