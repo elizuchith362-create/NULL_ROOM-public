@@ -190,7 +190,7 @@ func _run_crt_screen_smoke_test() -> void:
 	world.call("_set_computer_screen_power", false, true)
 	await process_frame
 	var after_interrupted_shutdown := float(screen_material.get_shader_parameter("crt_power"))
-	if after_interrupted_shutdown > before_interrupted_shutdown + 0.03:
+	if after_interrupted_shutdown > before_interrupted_shutdown and not is_equal_approx(after_interrupted_shutdown, before_interrupted_shutdown):
 		_fail("Interrupting CRT boot caused a brightness jump during shutdown")
 		return
 	var interrupted_shutdown_tween := world.get("computer_screen_tween") as Tween
@@ -215,7 +215,7 @@ func _run_crt_screen_smoke_test() -> void:
 	world.call("_set_computer_screen_power", true, true)
 	await process_frame
 	var after_interrupted_boot := float(screen_material.get_shader_parameter("crt_power"))
-	if after_interrupted_boot + 0.03 < before_interrupted_boot:
+	if after_interrupted_boot < before_interrupted_boot and not is_equal_approx(after_interrupted_boot, before_interrupted_boot):
 		_fail("Interrupting CRT shutdown caused a brightness drop during power-on")
 		return
 	var resumed_boot_tween := world.get("computer_screen_tween") as Tween
