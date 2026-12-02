@@ -99,6 +99,7 @@ var computer_screen_is_on := false
 var touch_move := Vector2.ZERO
 var touch_look := Vector2.ZERO
 var computer_transition_active := false
+var computer_transition_tween: Tween
 var player_is_seated_at_computer := false
 var pre_computer_seat_position := Vector3.ZERO
 var pre_computer_seat_rotation := Vector3.ZERO
@@ -2657,6 +2658,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"lamp_on": bedside_lamp_is_on,
 		"wardrobe_open": wardrobe_is_open,
 		"player_seated": player_is_seated_at_computer,
+		"computer_transition_active": computer_transition_active,
 		"computer_screen_on": computer_screen_is_on,
 		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,
 		"computer_bridge_enabled": _is_web_game_bridge_enabled(),
@@ -3527,7 +3529,8 @@ func _sit_at_computer_chair() -> void:
 	var seated_position := chair.global_position
 	seated_position.y = seat_top + capsule_half_height
 
-	var tween := create_tween().set_parallel(true)
+	computer_transition_tween = create_tween().set_parallel(true)
+	var tween := computer_transition_tween
 	tween.tween_property(player, "global_position", seated_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(player, "global_rotation:y", chair.global_rotation.y, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(head, "position:y", COMPUTER_SEATED_HEAD_Y, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -3537,14 +3540,22 @@ func _sit_at_computer_chair() -> void:
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = true
 		computer_transition_active = false
+		computer_transition_tween = null
 		computer_requested.emit()
 	)
 
 func _stand_from_computer_chair() -> void:
-	if computer_transition_active or not player_is_seated_at_computer:
+	if not player_is_seated_at_computer:
 		return
+	# Returning from a hidden WebGL iframe can leave a stale transition flag
+	# if the browser suspended a tween mid-flight. A seated player must always
+	# be able to recover: cancel that tween and start a fresh stand-up transition.
+	if computer_transition_tween != null and is_instance_valid(computer_transition_tween):
+		computer_transition_tween.kill()
+	computer_transition_tween = null
 	computer_transition_active = true
-	var tween := create_tween().set_parallel(true)
+	computer_transition_tween = create_tween().set_parallel(true)
+	var tween := computer_transition_tween
 	tween.tween_property(player, "global_position", pre_computer_seat_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(player, "global_rotation", pre_computer_seat_rotation, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	tween.tween_property(head, "position", pre_computer_seat_head_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
@@ -3554,6 +3565,7 @@ func _stand_from_computer_chair() -> void:
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = false
 		computer_transition_active = false
+		computer_transition_tween = null
 		if not mobile_controls_active and not _is_modal_open():
 			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 	)
