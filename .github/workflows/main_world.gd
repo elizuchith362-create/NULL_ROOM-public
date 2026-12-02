@@ -127,10 +127,10 @@ const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
-const FOOTSTEP_CLIP_SECONDS: float = 0.28
-const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.44
-const FOOTSTEP_INTERVAL_MIN: float = 0.38
-const FOOTSTEP_INTERVAL_MAX: float = 0.54
+const FOOTSTEP_CLIP_SECONDS: float = 0.34
+const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.48
+const FOOTSTEP_INTERVAL_MIN: float = 0.42
+const FOOTSTEP_INTERVAL_MAX: float = 0.56
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
@@ -3183,7 +3183,7 @@ func _init_room_audio() -> void:
 
 	var volume_by_name := {
 		"ambient": -22.0,
-		"footsteps": -7.0,
+		"footsteps": -10.0,
 		"wardrobe": -12.0,
 		"door_lock": -14.0,
 		"lamp_switch": -15.0,
