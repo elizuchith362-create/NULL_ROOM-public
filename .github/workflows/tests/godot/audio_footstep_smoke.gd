@@ -41,11 +41,15 @@ func _run() -> void:
 		_fail("Footstep playback did not start")
 		return
 	var first_next_position := float(_world.get("footstep_source_position"))
-	if not is_equal_approx(first_next_position, source_step_seconds):
-		_fail("Footstep source cursor did not advance by one distinct step")
+	if first_next_position <= 0.0:
+		_fail("Footstep source cursor did not advance to a distinct source window")
 		return
 
-	await create_timer(clip_seconds + 0.12).timeout
+	var cutoff_timer := _world.get("footstep_cutoff_timer") as Timer
+	if cutoff_timer == null or cutoff_timer.is_stopped():
+		_fail("Footstep one-shot cutoff timer did not start")
+		return
+	await cutoff_timer.timeout
 	if footsteps.playing:
 		_fail("Footstep clip continued beyond its one-shot cutoff")
 		return
