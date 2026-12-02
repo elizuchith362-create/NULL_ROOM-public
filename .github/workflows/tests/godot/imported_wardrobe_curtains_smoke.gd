@@ -214,7 +214,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Imported rear door frame or locked hinge is missing")
 		return
 	world.call("_toggle_door")
-	if bool(world.get("door_is_open")) or door_hinge.rotation.length() > 0.001:
+	if bool(world.get("door_is_open")) or not door_hinge.rotation.is_zero_approx():
 		_fail("Rear door must remain locked and must not animate open")
 		return
 
@@ -266,7 +266,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Room ceiling mesh is missing; cannot verify the window header junction")
 		return
 	var ceiling_bounds := _global_root_mesh_bounds(ceiling)
-	if absf(opening_top_y - ceiling_bounds.position.y) > 0.005:
+	if not is_equal_approx(opening_top_y, ceiling_bounds.position.y):
 		_fail("Window opening top does not meet the ceiling underside: opening=%.3f m, ceiling=%.3f m" % [
 			opening_top_y,
 			ceiling_bounds.position.y
@@ -281,11 +281,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var measured_opening_height := opening_top_y - opening_bottom_y
 	var wall_thickness_world := rear_shape.size.x * absf(rear_scale.x)
 	var wall_inner_face_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
-	if absf(window_root.global_position.y - expected_center.y) > 0.01 or absf(window_root.global_position.z - expected_center.z) > 0.01:
+	if not is_equal_approx(window_root.global_position.y, expected_center.y) or not is_equal_approx(window_root.global_position.z, expected_center.z):
 		_fail("Window glass is not centred in the wall opening")
 		return
 	var glass_plane_x := window_glass.global_position.x
-	if absf(glass_plane_x - wall_inner_face_x) > 0.01:
+	if not is_equal_approx(glass_plane_x, wall_inner_face_x):
 		_fail("Window glass is hidden inside the wall instead of sitting at the inner wall face")
 		return
 	var glass_bounds := window_glass.get_aabb()
@@ -304,7 +304,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if sky_world_width < measured_opening_width or sky_world_height < measured_opening_height:
 		_fail("Night-sky backdrop leaves a gap inside the measured aperture: %.3f x %.3f m" % [sky_world_width, sky_world_height])
 		return
-	if absf(curtains.global_position.y - expected_center.y) > 0.01 or absf(curtains.global_position.z - expected_center.z) > 0.01:
+	if not is_equal_approx(curtains.global_position.y, expected_center.y) or not is_equal_approx(curtains.global_position.z, expected_center.z):
 		_fail("Imported window frame is not centred on the wall opening")
 		return
 	var window_area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
@@ -314,19 +314,19 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var window_area_scale := window_area_collision.global_transform.basis.get_scale()
 	if (
-		absf(window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width) > 0.01
-		or absf(window_area_box.size.y * absf(window_area_scale.y) - measured_opening_height) > 0.01
+		not is_equal_approx(window_area_box.size.x * absf(window_area_scale.x), measured_opening_width)
+		or not is_equal_approx(window_area_box.size.y * absf(window_area_scale.y), measured_opening_height)
 	):
 		_fail("Window interaction hitbox does not match the fitted wall aperture")
 		return
 	var area_depth_world := window_area_box.size.z * absf(window_area_scale.z)
 	var expected_area_center := expected_center
 	expected_area_center.x = wall_inner_face_x + area_depth_world * 0.5
-	if window_area == null or (window_area.global_position - expected_area_center).length() > 0.01:
+	if window_area == null or not window_area.global_position.is_equal_approx(expected_area_center):
 		_fail("Window interaction target is not aligned just inside the window frame")
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
-	if absf(imported_window_bounds.size.z - measured_opening_width) > 0.01 or absf(imported_window_bounds.size.y - measured_opening_height) > 0.01:
+	if not is_equal_approx(imported_window_bounds.size.z, measured_opening_width) or not is_equal_approx(imported_window_bounds.size.y, measured_opening_height):
 		_fail("Imported window frame bounds do not match the fitted wall opening")
 		return
 	if imported_window_bounds.position.x > wall_inner_face_x + 0.01 or imported_window_bounds.end.x < wall_inner_face_x + 0.08:
