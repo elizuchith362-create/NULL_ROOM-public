@@ -1264,6 +1264,15 @@ test('computer desktop compatibility callbacks do not play invented keyboard sou
 });
 
 
+test('Web and Android export presets omit oversized furniture GLBs from mobile packages', async () => {
+  const presets = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/export_presets.cfg'), 'utf8');
+  const validator = fs.readFileSync(path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'), 'utf8');
+  const excluded = 'assets/furniture/computer_set.glb,assets/furniture/desk_chair_set.glb,assets/furniture/full_length_mirror_optimized.glb';
+  expect(presets.split('exclude_filter="' + excluded + '"').length - 1).toBe(2);
+  expect(validator).toContain('MOBILE_EXCLUDED_ASSETS');
+  expect(validator).toContain('Mobile/Web PCK still contains oversized furniture GLBs');
+});
+
 test('Android/Web use low-poly fallbacks for oversized imported furniture', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/mobile_render_budget_smoke.gd'), 'utf8');
