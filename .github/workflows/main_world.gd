@@ -2581,6 +2581,11 @@ func _process_e2e_commands() -> void:
 				computer_launch_button.pressed.emit()
 			else:
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Launch button is missing or disabled';", true)
+		"press-escape":
+			var escape_event := InputEventKey.new()
+			escape_event.keycode = KEY_ESCAPE
+			escape_event.pressed = true
+			_input(escape_event)
 		"close-computer":
 			_close_computer_terminal()
 		_:
