@@ -564,7 +564,7 @@ test('Godot bookshelf stays aligned with its interaction area above the desk', a
   const desk = positionOf('Desk');
 
   expect(interaction).toEqual(shelf);
-  expect(shelf[0]).toBeCloseTo(desk[0], 5);
+  expect(shelf[0]).toBe(desk[0]);
   expect(shelf[1]).toBeGreaterThan(desk[1]);
   expect(shelf[2]).toBeLessThan(desk[2]);
 });
