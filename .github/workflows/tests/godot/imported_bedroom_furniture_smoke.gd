@@ -638,7 +638,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if not ambient_player.playing:
 			_fail("Room ambience did not enter playback")
 			return
-	print("Room audio smoke passed: all six matching runtime players entered playback.")
+	print("Room audio smoke passed: all five original/current runtime players entered playback.")
 
 	# Exact interaction bounds are now calculated from imported visible meshes at
 	# runtime and validated by furniture_interaction_bounds_smoke.gd.
