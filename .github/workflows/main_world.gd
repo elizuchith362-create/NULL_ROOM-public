@@ -140,6 +140,7 @@ const ROOM_AUDIO_FILES := {
 	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
 	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
 	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
+	"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3",
 	"lamp_switch": "res://lamp_switch_soft.wav",
 	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"
 }
@@ -2847,9 +2848,9 @@ func _interact() -> void:
 	var target := _get_look_target()
 	if target == null or _is_modal_open() or clock_event_active:
 		return
-	# Lamp and wardrobe have dedicated short mechanical effects. Other
-	# interactions remain silent until a matching short clip is available.
-	var has_dedicated_audio := target.is_in_group("lamp_interaction") or target.is_in_group("wardrobe_interaction") or target.is_in_group("clock_interaction")
+	# The lamp, wardrobe, and locked rear door each use their matching original
+	# recording. Other interactions remain silent until a matching clip exists.
+	var has_dedicated_audio := target.is_in_group("lamp_interaction") or target.is_in_group("wardrobe_interaction") or target.is_in_group("clock_interaction") or target.is_in_group("door_interaction")
 	if target.is_in_group("door_interaction"):
 		_interact_with_locked_door()
 	elif target.is_in_group("lamp_interaction"):
@@ -3065,8 +3066,9 @@ func _keep_door_locked() -> void:
 		door_hinge.rotation = Vector3.ZERO
 
 func _interact_with_locked_door() -> void:
-	# The rear door is permanently locked. Do not replay the long original
-	# door-lock recording as a one-shot effect; keep the interaction silent.
+	# The rear door stays locked, but the original keys recording is its
+	# mechanical lock sound and plays whenever the player tries the handle.
+	_play_room_sound("door_lock")
 	_keep_door_locked()
 	_show_interaction_text("房门", "门锁住了。把手被卡住，门没有打开。")
 
@@ -3088,6 +3090,7 @@ func _init_room_audio() -> void:
 		"ambient": -10.0,
 		"footsteps": -8.0,
 		"wardrobe": -6.0,
+		"door_lock": -8.0,
 		"lamp_switch": -8.0,
 		"clock": -18.0
 	}
