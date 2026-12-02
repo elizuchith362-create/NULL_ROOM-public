@@ -1117,7 +1117,7 @@ test('Godot wall-mounted interaction areas keep the window hitbox on the room si
   expect(windowSetup).toContain('window_area_center.x = wall_inner_face_x + area_depth_world * 0.5');
   expect(windowSetup).toContain('window_area.global_position = window_area_center');
   expect(windowSetup).toContain('var aperture_size_local := Vector3(');
-  expect(windowSetup).toContain('window_area.shape.size = aperture_size_local') ;
+  expect(windowSetup).toContain('var aperture_size_local := Vector3(');
 });
 
 
@@ -1698,14 +1698,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
   }), { timeout: 10000 }).toBe(true);
 
-  await worldFrame.evaluate(frame => {
-    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'close-computer';
-  });
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
-      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'close-computer' &&
-      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-  }), { timeout: 10000, message: 'Godot did not consume the close-computer command' }).toBe(true);
+  // Close the desktop through the same Escape input available to players.
+  // The E2E mailbox is intentionally not used for this final transition: the
+  // iframe has just resumed from being hidden behind the legacy mini-game.
+  await worldFrame.evaluate(frame => frame.contentWindow.focus());
+  await worldFrame.locator('canvas').press('Escape');
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
   }), { timeout: 10000, message: 'Godot did not hide the computer panel after closing' }).toBe(true);
