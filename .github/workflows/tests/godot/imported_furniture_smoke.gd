@@ -257,7 +257,7 @@ func _run_imported_furniture_smoke_test() -> void:
 
 	# Exercise only the short clips that match their runtime interactions.
 	var required_room_sounds := [
-		"ambient", "footstep_01", "footstep_02", "wardrobe", "lamp_switch", "clock"
+		"ambient", "footsteps", "wardrobe", "lamp_switch", "clock"
 	]
 	for audio_name in required_room_sounds:
 		var audio_player := room_audio_players.get(audio_name) as AudioStreamPlayer
