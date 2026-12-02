@@ -94,7 +94,7 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(script).toContain('var display_text := hint_text if has_target else "对准物品后按 E 交互"');
   expect(script).toContain('interaction_button.visible = false');
   expect(script).toContain('var origin := view_camera.global_position');
-  expect(script).toContain('var direction := -view_camera.global_transform.basis.z');
+  expect(script).toContain('var direction := (-view_camera.global_transform.basis.z).normalized()');
   expect(script).toContain('const INTERACTION_AIM_DISTANCE: float = 4.1');
   expect(script).toContain('var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)');
   expect(script).toContain('var end := origin + direction * aim_distance');
