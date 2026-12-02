@@ -612,7 +612,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 
 	# Validate every currently registered original room sound independently.
 	# The dedicated imported-furniture smoke also checks the same player set.
-	var audio_names := ["ambient", "footstep_01", "footstep_02", "wardrobe", "lamp_switch", "clock"]
+	var audio_names := ["ambient", "footsteps", "wardrobe", "lamp_switch", "clock"]
 	var audio_players: Dictionary = world.get("room_audio_players")
 	for audio_name in audio_names:
 		var audio_player := audio_players.get(audio_name) as AudioStreamPlayer
