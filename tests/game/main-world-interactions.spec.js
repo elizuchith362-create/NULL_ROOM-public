@@ -1701,8 +1701,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // Close the desktop through the same Escape input available to players.
   // The E2E mailbox is intentionally not used for this final transition: the
   // iframe has just resumed from being hidden behind the legacy mini-game.
-  await worldFrame.evaluate(frame => frame.contentWindow.focus());
-  await worldFrame.locator('canvas').press('Escape');
+  await worldFrame.evaluate(frame => {
+    frame.contentWindow.focus();
+    frame.contentWindow.document.body?.focus();
+  });
+  // Target the document body rather than the WebGL canvas: when the embedded
+  // Godot renderer is temporarily suspended, Chromium may detach/hide the
+  // canvas from Playwright's locator tree even though the iframe is active.
+  await worldFrame.locator('body').press('Escape');
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
   }), { timeout: 10000, message: 'Godot did not hide the computer panel after closing' }).toBe(true);
