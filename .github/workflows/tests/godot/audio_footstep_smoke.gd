@@ -32,10 +32,11 @@ func _run() -> void:
 		_fail("Original footstep source is unexpectedly short")
 		return
 
-	var clip_seconds := float(_world.get("FOOTSTEP_CLIP_SECONDS"))
-	var source_step_seconds := float(_world.get("FOOTSTEP_SOURCE_STEP_SECONDS"))
-	var interval_min := float(_world.get("FOOTSTEP_INTERVAL_MIN"))
-	var interval_max := float(_world.get("FOOTSTEP_INTERVAL_MAX"))
+	var constants: Dictionary = _world.get_script().get_script_constant_map()
+	var clip_seconds := float(constants.get("FOOTSTEP_CLIP_SECONDS", 0.0))
+	var source_step_seconds := float(constants.get("FOOTSTEP_SOURCE_STEP_SECONDS", 0.0))
+	var interval_min := float(constants.get("FOOTSTEP_INTERVAL_MIN", 0.0))
+	var interval_max := float(constants.get("FOOTSTEP_INTERVAL_MAX", 0.0))
 	if clip_seconds < 0.30 or clip_seconds > 0.38:
 		_fail("Footstep slice duration is outside the clean transient window: %.3f" % clip_seconds)
 		return
