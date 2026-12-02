@@ -456,6 +456,11 @@ func _setup_imported_bookshelf_book_stack() -> void:
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
+	# The supplied desk/chair GLB is ~402k triangles. Keep the procedural set on
+	# mobile/Web so it does not need to be loaded and discarded at scene startup.
+	if _should_use_mobile_asset_budget() and 402204 > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
+		print("Mobile render budget: using the procedural desk/chair; optimized source is 402,204 triangles.")
+		return
 	# The supplied GLB is a combined desk-and-chair assembly. Keep the existing
 	# desk/chair meshes as a safe fallback and preserve their physics/interactions.
 	if not ResourceLoader.exists(DESK_CHAIR_SET_MODEL_PATH):
@@ -472,11 +477,6 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	var imported_set := set_scene.instantiate() as Node3D
 	if imported_set == null:
 		push_warning("Desk-chair set has no Node3D root; keeping the original furniture visuals.")
-		return
-	var desk_chair_triangle_count := _count_scene_triangles(imported_set)
-	if _should_use_mobile_asset_budget() and desk_chair_triangle_count > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
-		imported_set.free()
-		print("Mobile render budget: using the lightweight procedural desk/chair (%d triangles exceeds %d)." % [desk_chair_triangle_count, MOBILE_DESK_CHAIR_TRIANGLE_BUDGET])
 		return
 	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
 	if seat_marker == null or seat_marker.mesh == null:
@@ -631,34 +631,12 @@ func _should_use_mobile_asset_budget() -> bool:
 	return force_mobile_asset_budget_for_tests or OS.has_feature("web") or OS.has_feature("mobile")
 
 
-func _count_scene_triangles(root: Node) -> int:
-	if root == null:
-		return 0
-	var mesh_nodes: Array[Node] = []
-	if root is MeshInstance3D:
-		mesh_nodes.append(root)
-	mesh_nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
-	var triangle_count := 0
-	for mesh_node in mesh_nodes:
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			if mesh_instance.mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
-				continue
-			var arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-			if arrays.size() <= Mesh.ARRAY_VERTEX:
-				continue
-			var indices = arrays[Mesh.ARRAY_INDEX] if arrays.size() > Mesh.ARRAY_INDEX else PackedInt32Array()
-			if indices is PackedInt32Array and not indices.is_empty():
-				triangle_count += int(indices.size() / 3)
-			else:
-				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-				triangle_count += int(vertices.size() / 3)
-	return triangle_count
-
-
 func _setup_imported_full_length_mirror_visual() -> void:
+	# The optimized GLB is ~192k triangles. Skip loading it entirely on mobile/Web;
+	# keeping the procedural frame avoids both GPU cost and startup texture import.
+	if _should_use_mobile_asset_budget() and 191950 > MOBILE_MIRROR_TRIANGLE_BUDGET:
+		print("Mobile render budget: using the procedural mirror; optimized mirror source is 191,950 triangles.")
+		return
 	# Replace only the old placeholder visuals. Keep FullLengthMirror's transform,
 	# the interaction Area3D, and the room reflection probe intact.
 	if not ResourceLoader.exists(FULL_LENGTH_MIRROR_MODEL_PATH):
@@ -676,11 +654,6 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	var imported_mirror := mirror_scene.instantiate() as Node3D
 	if imported_mirror == null:
 		push_warning("Optimized full-length mirror has no Node3D root; keeping the procedural mirror.")
-		return
-	var mirror_triangle_count := _count_scene_triangles(imported_mirror)
-	if _should_use_mobile_asset_budget() and mirror_triangle_count > MOBILE_MIRROR_TRIANGLE_BUDGET:
-		imported_mirror.free()
-		print("Mobile render budget: using the lightweight procedural mirror (%d triangles exceeds %d)." % [mirror_triangle_count, MOBILE_MIRROR_TRIANGLE_BUDGET])
 		return
 	var ornate_frame := imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
 	var mirror_surface := imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
@@ -1357,6 +1330,12 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 
 
 func _setup_imported_computer_set_visual() -> void:
+	# The supplied one-mesh computer is ~493k triangles and embeds 3 textures.
+	# Do not even load that GLB in the mobile/Web profile; the procedural CRT
+	# remains fully interactive and keeps the exported PCK smaller.
+	if _should_use_mobile_asset_budget() and 492630 > MOBILE_COMPUTER_TRIANGLE_BUDGET:
+		print("Mobile render budget: using the procedural computer; optimized source is 492,630 triangles.")
+		return
 	# Optional retro computer assembly. Keep the original desk equipment as a
 	# fallback until the GLB is present and successfully instantiated.
 	if not ResourceLoader.exists(COMPUTER_SET_MODEL_PATH):
@@ -1372,11 +1351,6 @@ func _setup_imported_computer_set_visual() -> void:
 	var computer_set := computer_scene.instantiate() as Node3D
 	if computer_set == null:
 		push_warning("Computer model has no Node3D root; keeping the original desk equipment.")
-		return
-	var computer_triangle_count := _count_scene_triangles(computer_set)
-	if _should_use_mobile_asset_budget() and computer_triangle_count > MOBILE_COMPUTER_TRIANGLE_BUDGET:
-		computer_set.free()
-		print("Mobile render budget: using the lightweight procedural computer (%d triangles exceeds %d)." % [computer_triangle_count, MOBILE_COMPUTER_TRIANGLE_BUDGET])
 		return
 
 	computer_set.name = "ImportedVintageComputerSet"
