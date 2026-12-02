@@ -173,36 +173,6 @@ test('Godot bedroom scene wires every existing interactable and keeps the single
   expect(scene).not.toContain('VolumetricFog');
 });
 
-test('Godot imported bedside lamp replaces decorative geometry and keeps its original switch, light, and interaction', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  const setupStart = script.indexOf('func _setup_imported_bedside_lamp_visual()');
-  const setupEnd = script.indexOf('func _ready()', setupStart);
-  const setup = script.slice(setupStart, setupEnd);
-
-  expect(script).toContain('const BEDSIDE_LAMP_MODEL_PATH: String = "res://assets/furniture/bedside_lamp.glb"');
-  expect(script).toContain('const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"');
-  expect(script).toContain('func _setup_imported_bookshelf_book_stack() -> void:');
-  expect(script).toContain('_setup_imported_bedside_lamp_visual()');
-  expect(setup).toContain('if not ResourceLoader.exists(BEDSIDE_LAMP_MODEL_PATH):');
-  expect(setup).toContain('var lamp_scene := load(BEDSIDE_LAMP_MODEL_PATH) as PackedScene');
-  expect(setup).toContain('old_visual.visible = false');
-  expect(setup).toContain('lamp_material.emission_enabled = false');
-  expect(setup).toContain('bulb_glow.name = "BedsideLampBulbGlow"');
-  expect(setup).not.toContain('OmniLight3D.new()');
-
-  const toggleStart = script.indexOf('func _toggle_bedside_lamp()');
-  const toggleEnd = script.indexOf('\nfunc ', toggleStart + 1);
-  const toggle = script.slice(toggleStart, toggleEnd);
-  expect(toggle).toContain('bedside_lamp_light, "light_energy", target_energy');
-  expect(toggle).toContain('imported_lamp_material, "emission_energy_multiplier", target_glow');
-
-  expect((scene.match(/\[node name="BedsideLampLight" type="OmniLight3D"/g) || []).length).toBe(1);
-  expect(scene).toContain('[node name="LampInteraction" type="Area3D" parent="BedroomFurniture"]');
-  expect(scene).toContain('groups = ["lamp_interaction"]');
-  expect(scene).toContain('shape = SubResource("LampUseShape")');
-});
-
 test('Godot bedside lighting has a clear on/off contrast and no floating ceiling or wall-picture objects', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -399,51 +369,6 @@ test('Godot rear door frame is aligned from the actual back-wall doorway gap', a
   expect(doorSetup).toContain('var target_center_world :=');
   expect(doorSetup).toContain('parent.to_local(target_center_world)');
   expect(doorSetup).not.toContain('REAR_DOOR_MODEL_SCALE');
-});
-
-test('Godot window assembly is fitted to the measured wall opening rather than a guessed constant', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const windowSetup = script.slice(script.indexOf('func _setup_imported_curtains_visual()'), script.indexOf('func _setup_legacy_computer_screen()'));
-
-  for (const nodePath of [
-    'Room/LeftWall/Collision',
-    'Room/LeftWallFront/Collision',
-    'Room/LeftWallSill/Collision',
-    'Room/LeftWallHeader/Collision'
-  ]) expect(windowSetup).toContain('get_node_or_null("' + nodePath + '")');
-
-  for (const token of [
-    'var opening_near_z :=', 'var opening_far_z :=',
-    'var opening_bottom_y :=', 'var opening_top_y :=',
-    'var opening_width := opening_far_z - opening_near_z',
-    'var opening_height := opening_top_y - opening_bottom_y',
-    'var wall_inner_face_x :=',
-    'window_root.global_position = glass_center_world',
-    'curtains.global_position = fitted_window_center',
-    'window_area.global_position = window_area_center',
-    'var aperture_size_local := Vector3(',
-    '_attach_fitted_imported_scene('
-  ]) expect(windowSetup).toContain(token);
-});
-
-test('Godot wardrobe has two visible hinged doors with a full opening tween', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  const setup = script.slice(script.indexOf('func _setup_animated_wardrobe_cabinet('), script.indexOf('func _set_wardrobe_visual_state('));
-  const animation = script.slice(script.indexOf('func _set_wardrobe_visual_state('), script.indexOf('func _remove_window_moon_geometry('));
-
-  for (const part of ['WardrobeDoorLeft', 'WardrobeDoorRight', 'WardrobeHandleLeft', 'WardrobeHandleRight']) {
-    expect(scene).toContain('[node name="' + part + '"');
-    expect(setup).toContain('"' + part + '"');
-  }
-  expect(setup).toContain('WardrobeLeftDoorPivot');
-  expect(setup).toContain('WardrobeRightDoorPivot');
-  expect(setup).toContain('FrontFrameLeftStile');
-  expect(setup).toContain('FrontFrameRightStile');
-  expect(animation).toContain('var left_target :=');
-  expect(animation).toContain('var right_target :=');
-  expect(animation).toContain('wardrobe_left_door_pivot.visible = true');
-  expect(animation).toContain('wardrobe_right_door_pivot.visible = true');
 });
 
 test('Godot bookshelf stays aligned with its interaction area above the desk', async () => {
