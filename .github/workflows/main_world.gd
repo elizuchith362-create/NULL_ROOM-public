@@ -2709,6 +2709,14 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Handle Escape before GUI controls can consume it. After returning from the
+	# legacy game, focus may remain on a Godot desktop control; _unhandled_input
+	# is then not guaranteed to receive the key even though the iframe is active.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and _is_modal_open():
+		_close_computer_terminal()
+		get_viewport().set_input_as_handled()
+		return
+
 	# Browsers may block WebAudio autoplay until a real user gesture.
 	# Unlock before routing touch controls so joystick and interaction taps count.
 	_unlock_room_audio_from_gesture(event)
