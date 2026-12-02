@@ -135,6 +135,12 @@ const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
 const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
+const ROOM_SFX_MAX_DURATION := {
+	"wardrobe": 0.95,
+	"door_lock": 0.75,
+	"lamp_switch": 0.22,
+	"clock": 0.22
+}
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
@@ -143,6 +149,8 @@ var room_audio_unlocked := false
 var footstep_timer := 0.0
 var footstep_source_position := 0.0
 var footstep_cutoff_timer: Timer
+var room_sfx_cutoff_timer: Timer
+var active_room_sfx_name := ""
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
 const FALL_RECOVERY_Y := -3.0
@@ -3220,6 +3228,12 @@ func _init_room_audio() -> void:
 	footstep_cutoff_timer.process_mode = Node.PROCESS_MODE_ALWAYS
 	footstep_cutoff_timer.timeout.connect(_stop_footstep_clip)
 	add_child(footstep_cutoff_timer)
+	room_sfx_cutoff_timer = Timer.new()
+	room_sfx_cutoff_timer.name = "RoomSfxCutoffTimer"
+	room_sfx_cutoff_timer.one_shot = true
+	room_sfx_cutoff_timer.process_mode = Node.PROCESS_MODE_ALWAYS
+	room_sfx_cutoff_timer.timeout.connect(_stop_active_room_sfx)
+	add_child(room_sfx_cutoff_timer)
 	if OS.has_feature("web"):
 		# Do not consume the browser's autoplay attempt during scene startup.
 		room_audio_unlocked = false
@@ -3277,10 +3291,33 @@ func _play_room_sound(audio_name: String) -> void:
 		return
 	audio_player.stream_paused = false
 	if audio_name != "ambient":
-		audio_player.stop()
+		# Keep foreground effects distinct: footsteps and an earlier interaction
+		# sound must not continue underneath a new door/wardrobe/clock effect.
+		_stop_footstep_clip()
+		if room_sfx_cutoff_timer != null and is_instance_valid(room_sfx_cutoff_timer):
+			room_sfx_cutoff_timer.stop()
+		for active_name in room_audio_players:
+			if active_name == "ambient":
+				continue
+			var active_player := room_audio_players.get(active_name) as AudioStreamPlayer
+			if active_player != null and is_instance_valid(active_player):
+				active_player.stop()
+		active_room_sfx_name = audio_name
 	audio_player.play()
+	if audio_name != "ambient" and room_sfx_cutoff_timer != null and is_instance_valid(room_sfx_cutoff_timer):
+		var maximum_duration := float(ROOM_SFX_MAX_DURATION.get(audio_name, 0.8))
+		room_sfx_cutoff_timer.start(maximum_duration)
 	if not audio_player.playing:
 		push_warning("Room sound did not start playback: " + audio_name)
+
+
+func _stop_active_room_sfx() -> void:
+	if active_room_sfx_name.is_empty():
+		return
+	var active_player := room_audio_players.get(active_room_sfx_name) as AudioStreamPlayer
+	if active_player != null and is_instance_valid(active_player):
+		active_player.stop()
+	active_room_sfx_name = ""
 
 func _stop_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
