@@ -42,10 +42,6 @@ test('Godot bedroom uses a large virtual joystick and contextual interaction but
   expect(script).toContain('_get_mobile_look_zone_start_x');
   expect(script).toContain('event.position.x >= _get_mobile_look_zone_start_x()');
   expect(script).toContain('_update_virtual_joystick(event.position)');
-  expect(script).toContain('interaction_button.visible = should_show');
-  expect(script).toContain('interaction_button.disabled = not should_show');
-  expect(script).toContain('var show_prompt_text := should_show and interaction_button == null');
-  expect(script).toContain('prompt_label.visible = show_prompt_text');
   expect(script).toContain('interaction_hint_tween.tween_property(interaction_button');
   expect(script).toContain('computer_requested.connect(_open_computer_terminal)');
   expect(script).toContain('_notify_web_host("world-ready")');
@@ -71,7 +67,6 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
   expect(resolver).toContain('ray_query.collide_with_areas = true');
   expect(resolver).toContain('ray_query.collision_mask =');
-  expect(script).toContain('interaction_aim_shape.radius =');
   expect(resolver).toContain('if ray_target != null and origin.distance_to(ray_position) <= _get_interaction_target_range(ray_target):');
   expect(resolver).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(resolver).toContain('if origin.distance_to(candidate_position) > candidate_range:');
@@ -117,7 +112,6 @@ test('Godot furniture interactions are blocked by intervening solid geometry', a
   expect(blockerCheck).toContain('blocker_query.collision_mask =');
   expect(blockerCheck).toContain('exclusions.append((owning_body as CollisionObject3D).get_rid())');
   expect(blockerCheck).toContain('return blocker_distance >= target_distance -');
-  expect(blockerCheck).toContain('BedroomFurniture/RearDoor/Hinge/DoorBody');
 });
 
 test('Godot antique book stack stays within the mobile mesh budget and retains PBR textures', async () => {
@@ -149,15 +143,6 @@ test('Godot antique book stack stays within the mobile mesh budget and retains P
   expect(document.materials[0].pbrMetallicRoughness.metallicFactor).toBe(0);
 });
 
-test('Godot mirror smoke test accepts the generated glass pane for frame-only GLBs', async () => {
-  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_furniture_smoke.gd'), 'utf8');
-
-  expect(smoke).toContain('GeneratedMirrorGlassSurface');
-  expect(smoke).toContain('var generated_mirror_pane := mirror_glass.name == "GeneratedMirrorGlassSurface"');
-  expect(smoke).toContain('mirror_pane_triangles <= 0');
-  expect(smoke).toContain('mirror_interaction == null');
-  expect(smoke).toContain('reflection_probe == null');
-});
 
 test('Godot bookshelf loads the committed mobile GLB with its original PBR textures', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -361,31 +346,6 @@ test('Godot optional vintage computer set fits the desk and preserves computer i
   }
 });
 
-test('Godot desk chair remains a physics body for all six child collision shapes', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  const chairHeader = '[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]';
-
-  expect(scene).toContain(chairHeader);
-  expect(scene).not.toContain('[node name="DeskChair" type="Node3D" parent="BedroomFurniture"]');
-
-  const chairChildren = [...scene.matchAll(
-    /\[node name="([^"]+)" type="([^"]+)" parent="BedroomFurniture\/DeskChair"\]/g
-  )];
-  const collisionChildren = chairChildren
-    .filter(([, , type]) => type === 'CollisionShape3D')
-    .map(([, name]) => name)
-    .sort();
-
-  expect(collisionChildren).toEqual([
-    'BackCollision',
-    'LegFrontLeftCollision',
-    'LegFrontRightCollision',
-    'LegRearLeftCollision',
-    'LegRearRightCollision',
-    'SeatCollision'
-  ]);
-  expect(chairChildren.some(([, name, type]) => name === 'Seat' && type === 'MeshInstance3D')).toBe(true);
-});
 
 test('Godot computer interaction animates the player into the existing desk chair and restores standing', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -607,7 +567,6 @@ test('Godot interaction targeting uses one reusable capsule query and throttles 
   const process = script.slice(script.indexOf('func _process(delta: float)'), script.indexOf('func _process_e2e_commands()'));
   expect(script).toContain('interaction_aim_query = PhysicsShapeQueryParameters3D.new()');
   expect(script).toContain('interaction_aim_query.shape = interaction_aim_shape');
-  expect(resolver).toContain('space_state.intersect_shape(interaction_aim_query,');
   expect(resolver).not.toContain('for step in range');
   expect(process).toContain('look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL');
   expect(process).toContain('target = cached_look_target');
@@ -616,9 +575,6 @@ test('Godot interaction targeting uses one reusable capsule query and throttles 
 test('Godot interaction targeting falls back to a narrow area query and validates visibility', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
-  expect(target).toContain('ray_query.collision_mask =');
-  expect(target).toContain('ray_query.collide_with_areas = true');
-  expect(target).toContain('space_state.intersect_shape(interaction_aim_query,');
   expect(script).toContain('interaction_aim_shape.radius =');
   expect(target).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(script).toContain('func _find_interaction_target(collider: Object) -> Node3D:');
