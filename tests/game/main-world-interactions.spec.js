@@ -62,7 +62,7 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
 
 
 
-test('Godot occlusion exclusions resolve to the actual solid furniture bodies', async () => {
+test('Godot furniture occlusion ignores target bodies and blocks intervening solids', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _toggle_door()'));
@@ -81,12 +81,6 @@ test('Godot occlusion exclusions resolve to the actual solid furniture bodies', 
   }
   expect(blockerCheck).toContain('if owning_body is CollisionObject3D:');
   expect(blockerCheck).toContain('(owning_body as CollisionObject3D).get_rid()');
-});
-
-test('Godot furniture interactions are blocked by intervening solid geometry', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const blockerCheck = script.slice(script.indexOf('func _has_clear_interaction_line('), script.indexOf('func _toggle_door()'));
-
   expect(blockerCheck).toContain('blocker_query.collide_with_areas = false');
   expect(blockerCheck).toContain('blocker_query.collide_with_bodies = true');
   expect(blockerCheck).toContain('blocker_query.collision_mask =');
