@@ -1580,9 +1580,16 @@ test('Godot computer desktop has responsive interactive tabs and keeps game laun
     script.indexOf('func _input(event: InputEvent)'),
     script.indexOf('func _unhandled_input(event: InputEvent)')
   );
-  expect(inputHandler).toContain('event.keycode == KEY_ESCAPE and _is_modal_open()');
-  expect(inputHandler).toContain('_close_computer_terminal()');
+  expect(inputHandler).toContain('event.keycode == KEY_ESCAPE');
+  expect(inputHandler).toContain('_handle_escape_input()');
   expect(inputHandler).toContain('get_viewport().set_input_as_handled()');
+
+  const escapeHandler = script.slice(
+    script.indexOf('func _handle_escape_input()'),
+    script.indexOf('func _input(event: InputEvent)')
+  );
+  expect(escapeHandler).toContain('_is_modal_open()');
+  expect(escapeHandler).toContain('_close_computer_terminal()');
 });
 
 test('Godot headless smoke test instantiates and exercises the computer desktop UI', async () => {
