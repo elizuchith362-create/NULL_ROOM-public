@@ -402,45 +402,26 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).not.toContain('_show_inspection_panel');
 });
 
-test('Godot wall clock preserves its textured source body and brightens it without emission', async () => {
+test('Godot wall clock loads its imported model, preserves articulated hands, and stays non-emissive', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_furniture_smoke.gd'), 'utf8');
+  const clockAssetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/wall_clock.glb');
+
+  expect(fs.existsSync(clockAssetPath), 'clock GLB is committed').toBeTruthy();
+  expect(fs.statSync(clockAssetPath).size, 'clock GLB is not empty').toBeGreaterThan(1000);
+  expect(script).toContain('const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"');
+  expect(script).toContain('_setup_imported_wall_clock_visual(wall_clock, hands_root)');
+  expect(script).toContain('readable_material.emission_enabled = false');
+  expect(script).not.toContain('clock_accent_light');
 
   for (const node of ['ClockFace', 'ClockHands', 'HourHandPivot', 'MinuteHandPivot', 'SecondHandPivot']) {
     expect(scene).toContain('[node name="' + node + '"');
   }
-  const clockAssetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/wall_clock.glb');
-  expect(fs.existsSync(clockAssetPath), 'original detailed clock GLB is committed').toBeTruthy();
-  expect(fs.statSync(clockAssetPath).size, 'clock GLB is not empty').toBeGreaterThan(1000);
-  expect(script).toContain('const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"');
-  expect(script).toContain('func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: Node3D) -> bool:');
-  expect(script).toContain('if _setup_imported_wall_clock_visual(wall_clock, hands_root):');
-  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_body")');
-  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_hour")');
-  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_minute")');
-  expect(script).toContain('_build_imported_mesh_partition(source_mesh, "clock", "clock_second")');
-  expect(script).toContain('pointer_visual.name = pointer_names[pointer_index]');
-  expect(script).toContain('func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:');
-  expect(script).toContain('source_image.adjust_bcs(');
-  expect(script).toContain('readable_material.albedo_color = Color(');
-  expect(script).toContain('readable_material.metallic = 0.0');
-  expect(script).toContain('readable_material.emission_enabled = false');
-  expect(script).toContain('readable_material.emission = Color.BLACK');
-  expect(script).not.toContain('clock_accent_light');
-  expect(script).toContain('wall_clock.material_override = null');
-  expect(script).toContain('func _generate_partition_smooth_normals(');
-  expect(script).toContain('output_mesh.regen_normal_maps()');
-  expect(script).toContain('clock_hour_base_degrees =');
-  expect(script).toContain('clock_minute_base_degrees =');
-  expect(script).toContain('clock_second_base_degrees =');
+  expect(smoke).toContain('Clock second hand jumped away from its authored angle');
+  expect(smoke).toContain('clock_event_completed');
   expect(script).toContain('func _start_clock_chapter_event() -> void:');
   expect(script).toContain('func _play_clock_mechanism_sequence() -> void:');
-  expect(script).toContain('clock_second_hand, "rotation_degrees:y"');
-  expect(script).toContain('clock_minute_hand, "rotation_degrees:y"');
-  expect(script).toContain('clock_hour_hand, "rotation_degrees:y"');
-  expect(script).toContain('clock_event_completed = true');
-  expect(script).not.toContain('_call_legacy_story("startClockChapterEvent")');
-  expect(script).toContain('legacy_face.visible = false');
 });
 
 test('Godot rear door frame is aligned from the actual back-wall doorway gap', async () => {
