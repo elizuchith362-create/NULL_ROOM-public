@@ -1154,6 +1154,10 @@ test('Godot room audio uses restored originals with quiet ambience and one-shot 
   expect(script).toContain('"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"');
   expect(script).toContain('"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"');
   expect(script).toContain('"lamp_switch": "res://lamp_switch_soft.wav"');
+  expect(script).toContain('"wardrobe": 0.95');
+  expect(script).toContain('"door_lock": 0.75');
+  expect(script).toContain('room_sfx_cutoff_timer.start(maximum_duration)');
+  expect(script).toContain('_stop_footstep_clip()');
   expect(script).toContain('loop = audio_name == "ambient"');
   expect(script).toContain('(stream as AudioStreamMP3).loop = audio_name == "ambient"');
   expect(script).toContain('player_audio.bus = "Master"');
