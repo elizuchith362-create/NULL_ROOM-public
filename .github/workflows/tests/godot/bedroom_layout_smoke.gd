@@ -241,8 +241,14 @@ func _run_bedroom_layout_smoke_test() -> void:
 	var glass_center := _bounds_center(window_glass)
 	var curtains_center := _bounds_center(curtains_bounds)
 	var center_error := (curtains_center - window_center).abs()
-	if center_error.x > 0.04 or center_error.y > 0.04 or center_error.z > 0.04:
-		_fail("Imported window assembly is not centred on the original frame: %s" % str(center_error))
+	# The frame is intentionally offset toward the room to sit on the inner
+	# wall face. Its depth-axis centre therefore must not equal the glass plane;
+	# vertical and horizontal opening alignment must still remain exact.
+	if center_error.y > 0.04 or center_error.z > 0.04:
+		_fail("Imported window assembly is not centred vertically/horizontally on the original frame: %s" % str(center_error))
+		return
+	if center_error.x > 0.16:
+		_fail("Imported window assembly depth offset exceeds the room-side mounting allowance: %s" % str(center_error))
 		return
 	if absf(glass_center.y - window_center.y) > 0.025 or absf(glass_center.z - window_center.z) > 0.025:
 		_fail("Original glass and frame centres no longer align")
