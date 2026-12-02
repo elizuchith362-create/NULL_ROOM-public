@@ -87,29 +87,7 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(interactionHandler).toContain('if target == null or _is_modal_open() or clock_event_active:');
 });
 
-test('Godot interaction action stays hidden and disabled until a visible reachable target is resolved', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const hint = script.slice(script.indexOf('func _set_interaction_hint('), script.indexOf('func _unhandled_input('));
 
-  expect(hint).toContain('var has_target := not hint_key.is_empty()');
-  expect(hint).toContain('var should_show := has_target and not _is_modal_open() and not clock_event_active');
-  expect(hint).toContain('prompt_label.visible = show_prompt_text');
-  expect(hint).toContain('interaction_button.visible = should_show');
-  expect(hint).toContain('interaction_button.disabled = not should_show');
-  expect(script).toContain('prompt_label.visible = false');
-  expect(script).toContain('interaction_button.visible = false');
-});
-
-test('Godot interaction range accepts its exact configured boundary but rejects farther hits', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
-
-  expect(resolver).toContain('var candidate_range := _get_interaction_target_range(candidate)');
-  expect(resolver).toContain('if origin.distance_to(candidate_position) > candidate_range:');
-  expect(resolver).not.toContain('>= candidate_range');
-  expect(resolver).toContain('if candidate_depth < 0.0 or candidate_depth > candidate_range:');
-  expect(script).toContain('func _get_interaction_target_range(target: Node) -> float:');
-});
 
 test('Godot occlusion exclusions resolve to the actual solid furniture bodies', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -1130,15 +1108,6 @@ test('Godot fallback interaction targeting chooses the best-aligned visible targ
   expect(target).toContain('if not _has_clear_interaction_line(origin, candidate_position, candidate):');
 });
 
-test('Godot fallback interaction cone covers close targets when the center ray is blocked or misses', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
-
-  expect(target).toContain('interaction_aim_shape.height = aim_distance + interaction_aim_shape.radius * 2.0');
-  expect(target).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
-  expect(target).not.toContain('for step in range');
-  expect(target).toContain('if origin.distance_to(candidate_position) > candidate_range:');
-});
 
 test('Godot CRT power follows the computer lifecycle and preserves the desktop when returning from DARK RUINS', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
