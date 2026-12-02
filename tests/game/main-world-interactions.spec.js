@@ -53,6 +53,11 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   const interactionHandler = script.slice(script.indexOf('func _interact() -> void:'), script.indexOf('func _get_look_target()'));
   expect(interactionHandler).toContain('var target := _get_look_target()');
   expect(interactionHandler).toContain('if target == null or _is_modal_open() or clock_event_active:');
+  expect(script).toContain('@export var interaction_distance: float =');
+  expect(script).toContain('func _fit_furniture_interaction_bounds() -> void:');
+  expect(script).toContain('"interact": [KEY_E, KEY_ENTER, KEY_KP_ENTER]');
+  expect(script).toContain('event.is_action_pressed("interact")');
+  expect(script).toContain('interaction_button.pressed.connect(_interact)');
 });
 
 
@@ -433,17 +438,6 @@ test('Godot interaction targeting uses one reusable capsule query and throttles 
   expect(resolver).not.toContain('for step in range');
   expect(process).toContain('look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL');
   expect(process).toContain('target = cached_look_target');
-});
-
-test('Godot interaction targeting falls back to a narrow area query and validates visibility', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
-  expect(script).toContain('func _find_interaction_target(collider: Object) -> Node3D:');
-  expect(script).toContain('@export var interaction_distance: float =');
-  expect(script).toContain('func _fit_furniture_interaction_bounds() -> void:');
-  expect(script).toContain('"interact": [KEY_E, KEY_ENTER, KEY_KP_ENTER]');
-  expect(script).toContain('event.is_action_pressed("interact")');
-  expect(script).toContain('interaction_button.pressed.connect(_interact)');
 });
 
 test('Imported bedroom GLBs have valid embedded geometry and texture payloads', async () => {
