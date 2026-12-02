@@ -114,7 +114,7 @@ def validate_export() -> None:
 
     included_mobile_heavy_assets = [
         asset for asset in MOBILE_EXCLUDED_ASSETS
-        if any(name.endswith(asset) for name in paths)
+        if any(asset in name for name in paths)
     ]
     assert not included_mobile_heavy_assets, (
         "Mobile/Web PCK still contains oversized furniture GLBs: "
