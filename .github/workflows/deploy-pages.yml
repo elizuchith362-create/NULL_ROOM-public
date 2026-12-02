@@ -131,7 +131,7 @@ jobs:
           assert any(name.endswith(".ctex") for name in paths), "Imported textures are missing"
 
           excluded_mobile_assets = ("computer_set.glb", "desk_chair_set.glb", "full_length_mirror_optimized.glb")
-          included_mobile_assets = [asset for asset in excluded_mobile_assets if any(name.endswith(asset) for name in paths)]
+          included_mobile_assets = [asset for asset in excluded_mobile_assets if any(asset in name for name in paths)]
           assert not included_mobile_assets, f"Mobile/Web PCK still contains oversized furniture GLBs: {included_mobile_assets}"
 
           required_audio = (
