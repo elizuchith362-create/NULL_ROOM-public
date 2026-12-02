@@ -111,6 +111,7 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   expect(interactionHandler).toContain('var target := _get_look_target()');
   expect(interactionHandler).toContain('if target == null or _is_modal_open() or clock_event_active:');
 });
+
 test('Godot interaction action stays hidden and disabled until a visible reachable target is resolved', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const hint = script.slice(script.indexOf('func _set_interaction_hint('), script.indexOf('func _unhandled_input('));
@@ -134,6 +135,7 @@ test('Godot interaction range accepts its exact configured boundary but rejects 
   expect(resolver).toContain('if candidate_depth < 0.0 or candidate_depth > candidate_range:');
   expect(script).toContain('func _get_interaction_target_range(target: Node) -> float:');
 });
+
 test('Godot occlusion exclusions resolve to the actual solid furniture bodies', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
@@ -167,8 +169,6 @@ test('Godot furniture interactions are blocked by intervening solid geometry', a
   expect(blockerCheck).toContain('BedroomFurniture/RearDoor/Hinge/DoorBody');
 });
 
-
-
 test('Godot antique book stack stays within the mobile mesh budget and retains PBR textures', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const assetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/antique_book_stack_mobile_optimized.glb');
@@ -198,8 +198,6 @@ test('Godot antique book stack stays within the mobile mesh budget and retains P
   expect(document.materials[0].pbrMetallicRoughness.metallicFactor).toBe(0);
 });
 
-
-
 test('Godot mirror smoke test accepts the generated glass pane for frame-only GLBs', async () => {
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_furniture_smoke.gd'), 'utf8');
 
@@ -209,7 +207,6 @@ test('Godot mirror smoke test accepts the generated glass pane for frame-only GL
   expect(smoke).toContain('mirror_interaction == null');
   expect(smoke).toContain('reflection_probe == null');
 });
-
 
 test('Godot bookshelf loads the committed mobile GLB with its original PBR textures', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -628,7 +625,9 @@ test('Godot interaction subtitle stays in the bottom screen band while the compu
   expect(script).toContain('viewport_size.x - 32.0');
   expect(script).toContain('computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)');
   expect(script).not.toContain('_show_inspection_panel');
-});test('Godot wall clock preserves its textured source body and brightens it without emission', async () => {
+});
+
+test('Godot wall clock preserves its textured source body and brightens it without emission', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
 
@@ -734,7 +733,6 @@ test('Godot wardrobe has two visible hinged doors with a full opening tween', as
   expect(animation).toContain('wardrobe_right_door_pivot.visible = true');
 });
 
-
 test('Godot bookshelf is mounted above the desk with matching interaction volume and collision clearance', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   const bookshelf = scene.match(/\[node name="Bookshelf" type="StaticBody3D" parent="BedroomFurniture"\]\n(?:scale = Vector3\([^)]+\)\n)?position = Vector3\(([^)]+)\)/);
@@ -753,7 +751,6 @@ test('Godot bookshelf is mounted above the desk with matching interaction volume
   expect(shelfBottom).toBeGreaterThan(deskTop);
 });
 
-
 test('Godot desk chair keeps a small collision clearance from the desk', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   const chair = scene.match(/\[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"\]\nscale = Vector3\(0.85, 0.85, 0.85\)\nposition = Vector3\(([^)]+)\)/);
@@ -768,10 +765,6 @@ test('Godot desk chair keeps a small collision clearance from the desk', async (
   const clearance = Math.abs(chairZ - deskZ) - chairHalfDepth - deskHalfDepth;
   expect(clearance).toBeGreaterThan(0.06);
 });
-
-
-
-
 
 test('Godot bedroom layout separates the left bed, rear desk, right wardrobe/mirror, and central route', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
@@ -847,8 +840,6 @@ test('Godot interaction targeting falls back to a narrow area query and validate
   expect(script).toContain('event.is_action_pressed("interact")');
   expect(script).toContain('interaction_button.pressed.connect(_interact)');
 });
-
-
 
 test('Imported bedroom GLBs have valid embedded geometry, texture payloads, and room-scale bounds', async () => {
   const bedPath = path.resolve(__dirname, '../../.github/workflows/assets/bed/bed.glb');
@@ -1004,8 +995,6 @@ test('Godot imported bed stays outside the widened room camera and interaction l
   expect(1.125 * 0.8).toBeGreaterThan(0.7);
 });
 
-
-
 test('Godot wall-mounted interaction areas keep the window hitbox on the room side and fit mirror and clock to visible models', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const fitter = script.slice(script.indexOf('func _fit_furniture_interaction_bounds()'), script.indexOf('func _get_interaction_target_range('));
@@ -1023,7 +1012,6 @@ test('Godot wall-mounted interaction areas keep the window hitbox on the room si
   expect(windowSetup).toContain('var aperture_size_local := Vector3(');
   expect(windowSetup).toContain('var aperture_size_local := Vector3(');
 });
-
 
 test('Godot room audio uses restored originals with quiet ambience and one-shot interaction sounds', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -1104,7 +1092,6 @@ test('GitHub Actions skips redundant apt refresh when build dependencies are pre
   expect(workflow.indexOf('if ! sudo apt-get install -y')).toBeLessThan(workflow.indexOf('sudo apt-get update'));
 });
 
-
 test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
   const patcher = fs.readFileSync(path.resolve(__dirname, '../../scripts/harden_godot_web_touch.py'), 'utf8');
   const validator = fs.readFileSync(path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'), 'utf8');
@@ -1148,7 +1135,6 @@ test('computer desktop compatibility callbacks do not play invented keyboard sou
   const ready = script.slice(script.indexOf('func _ready()'), script.indexOf('func _exit_tree()'));
   expect(ready).toContain('_init_room_audio()');
 });
-
 
 test('Web and Android export presets omit oversized furniture GLBs from mobile packages', async () => {
   const presets = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/export_presets.cfg'), 'utf8');
@@ -1200,7 +1186,6 @@ test('legacy iframe audio resumes after a real user gesture and queues effects u
   expect(html).toContain("if(gameActive&&audioEnabled&&audioCtx.state!=='running')ensureAudioRunning()");
 });
 
-
 test('legacy game maps every statically requested sound effect to a playback case', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
   const requested = [...html.matchAll(/playSfx\(\s*['"]([^'"]+)['"]\s*\)/g)].map(match => match[1]);
@@ -1211,7 +1196,6 @@ test('legacy game maps every statically requested sound effect to a playback cas
   expect(playbackCases.has('slash')).toBeTruthy();
   expect(playbackCases.has('downSlash')).toBeTruthy();
 });
-
 
 test('Godot original footsteps recording plays short timed bursts only while the player is grounded and moving', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -1268,12 +1252,10 @@ test('Godot clock anomaly uses timed bottom subtitles, stops ambience, and resto
   expect(script).toContain('clock_event_active and clock_event_page == 0');
 });
 
-
 test('Godot bedroom world scale matches the expanded 8.16 x 8.2 x 2.6 metre layout and camera framing', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
   expect(scene).toContain('fov = 70.0');
 });
-
 
 test('Godot fallback interaction targeting chooses the best-aligned visible target instead of physics query iteration order', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
@@ -1288,7 +1270,6 @@ test('Godot fallback interaction targeting chooses the best-aligned visible targ
   expect(target).toContain('if not _has_clear_interaction_line(origin, candidate_position, candidate):');
 });
 
-
 test('Godot fallback interaction cone covers close targets when the center ray is blocked or misses', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
@@ -1298,7 +1279,6 @@ test('Godot fallback interaction cone covers close targets when the center ray i
   expect(target).not.toContain('for step in range');
   expect(target).toContain('if origin.distance_to(candidate_position) > candidate_range:');
 });
-
 
 test('Godot bedroom expands its shell and scales down furniture assemblies and interaction volumes', async () => {
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
@@ -1494,7 +1474,6 @@ test('Godot headless smoke test instantiates and exercises the computer desktop 
   expect(smoke).toContain('computer_transition_active');
 });
 
-
 test('Godot mobile touch input keeps joystick movement separate from camera look', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/crt_screen_smoke.gd'), 'utf8');
@@ -1526,8 +1505,6 @@ test('Godot mobile touch input keeps joystick movement separate from camera look
   expect(smoke).toContain('Center reticle could not resolve the computer interaction target');
   expect(smoke).toContain('Tapping the contextual mobile button did not complete the seated transition');
 });
-
-
 
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
   test.setTimeout(180000);
