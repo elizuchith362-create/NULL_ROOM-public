@@ -29,11 +29,22 @@ func _has_valid_box_collision(path: String) -> bool:
 
 
 func _has_renderable_mesh(path: String) -> bool:
-	var mesh_instance := _test_world.get_node_or_null(path) as MeshInstance3D
-	if mesh_instance == null or mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
-		_fail("Required bedroom visual is missing or empty: " + path)
+	var visual_root := _test_world.get_node_or_null(path)
+	if visual_root == null:
+		_fail("Required bedroom visual is missing: " + path)
 		return false
-	return true
+	var mesh_instances: Array[MeshInstance3D] = []
+	if visual_root is MeshInstance3D:
+		mesh_instances.append(visual_root as MeshInstance3D)
+	for candidate in visual_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null:
+			mesh_instances.append(mesh_instance)
+	for mesh_instance in mesh_instances:
+		if mesh_instance.mesh != null and mesh_instance.mesh.get_surface_count() > 0 and mesh_instance.visible:
+			return true
+	_fail("Required bedroom visual has no visible renderable mesh: " + path)
+	return false
 
 
 func _run_bedroom_layout_smoke_test() -> void:
