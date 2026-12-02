@@ -101,7 +101,7 @@ test('Godot interaction prompts resolve center-ray targets and preserve a forgiv
   const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _is_interaction_target('));
   expect(resolver).toContain('ray_query.collide_with_areas = true');
   expect(resolver).toContain('ray_query.collision_mask = 2');
-  expect(resolver).toContain('aim_shape.radius = 0.18');
+  expect(script).toContain('interaction_aim_shape.radius = 0.18');
   expect(resolver).toContain('if ray_target != null and origin.distance_to(ray_position) <= _get_interaction_target_range(ray_target):');
   expect(resolver).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(resolver).toContain('if origin.distance_to(candidate_position) > candidate_range:');
@@ -912,13 +912,25 @@ test('Godot front wall uses the same concrete wall material and keeps a matching
   expect(playerSpawnZ).toBeLessThan(wallInnerFace - 0.32);
 });
 
+test('Godot interaction targeting uses one reusable capsule query and throttles UI target refreshes', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const resolver = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _get_mobile_computer_target('));
+  const process = script.slice(script.indexOf('func _process(delta: float)'), script.indexOf('func _process_e2e_commands()'));
+  expect(script).toContain('interaction_aim_query = PhysicsShapeQueryParameters3D.new()');
+  expect(script).toContain('interaction_aim_query.shape = interaction_aim_shape');
+  expect(resolver).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
+  expect(resolver).not.toContain('for step in range');
+  expect(process).toContain('look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL');
+  expect(process).toContain('target = cached_look_target');
+});
+
 test('Godot interaction targeting falls back to a narrow area query and validates visibility', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
   expect(target).toContain('ray_query.collision_mask = 2');
   expect(target).toContain('ray_query.collide_with_areas = true');
-  expect(target).toContain('space_state.intersect_shape(shape_query, 24)');
-  expect(target).toContain('aim_shape.radius = 0.18');
+  expect(target).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
+  expect(script).toContain('interaction_aim_shape.radius = 0.18');
   expect(target).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(script).toContain('func _find_interaction_target(collider: Object) -> Node3D:');
   expect(script).toContain('var candidate_position := candidate.global_position');
@@ -1379,7 +1391,6 @@ test('Godot fallback interaction targeting chooses the best-aligned visible targ
   expect(target).toContain('var candidate_depth := candidate_offset.dot(direction)');
   expect(target).toContain('var closest_ray_point := origin + direction * candidate_depth');
   expect(target).toContain('var lateral_distance := candidate_position.distance_to(closest_ray_point)');
-  expect(target).toContain('if best_candidate != null:');
   expect(target).toContain('return best_candidate');
   expect(target).toContain('if not _has_clear_interaction_line(origin, candidate_position, candidate):');
 });
@@ -1389,9 +1400,10 @@ test('Godot fallback interaction cone covers close targets when the center ray i
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
 
-  expect(target).toContain('for step in range(0, int(ceil(interaction_distance * 4.0)) + 1):');
-  expect(target).toContain('var aim_step := float(step) * 0.25');
-  expect(target).toContain('aim_shape.radius = 0.18');
+  expect(target).toContain('interaction_aim_shape.height = aim_distance + interaction_aim_shape.radius * 2.0');
+  expect(target).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
+  expect(target).not.toContain('for step in range');
+  expect(script).toContain('const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08');
   expect(target).toContain('if origin.distance_to(candidate_position) > candidate_range:');
 });
 
