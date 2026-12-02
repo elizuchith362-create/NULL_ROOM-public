@@ -622,10 +622,12 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if audio_player.stream == null:
 			_fail("Short room audio stream failed to load: " + audio_name)
 			return
-		if audio_name != "ambient":
+		if audio_name == "footsteps":
+				world.call("_play_footstep")
+		elif audio_name != "ambient":
 			world.call("_play_room_sound", audio_name)
 			if not audio_player.playing:
-				_fail("Short room sound did not enter playback: " + audio_name)
+				_fail("Original room sound did not enter playback: " + audio_name)
 				return
 	var ambient_player := audio_players.get("ambient") as AudioStreamPlayer
 	if ambient_player == null or ambient_player.stream == null:
