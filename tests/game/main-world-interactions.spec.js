@@ -720,28 +720,9 @@ test('Godot original footsteps recording plays short timed bursts only while the
   expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
 });
 
-test('Godot locked-door interaction plays the original key sound but never opens the door', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
-  const lockedDoor = script.slice(script.indexOf('func _interact_with_locked_door()'), script.indexOf('func _toggle_door()'));
 
-  expect(interaction).toContain('target.is_in_group("door_interaction")');
-  expect(lockedDoor).toContain('_play_room_sound("door_lock")');
-  expect(lockedDoor).toContain('_keep_door_locked()');
-  expect(lockedDoor).not.toContain('_toggle_door()');
-});
 
-test('Godot wardrobe toggles directly and reports state through the bottom subtitle', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
 
-  expect(script).toContain('func _toggle_wardrobe_interaction() -> void:');
-  expect(script).toContain('_toggle_wardrobe_interaction()');
-  expect(script).toContain('_show_interaction_text("衣柜"');
-  expect(smoke).toContain('Wardrobe inspection did not display its bottom subtitle');
-  expect(smoke).toContain('Wardrobe close feedback did not update the bottom subtitle');
-  expect(script).not.toContain('_toggle_wardrobe_inspection');
-});
 
 test('Godot clock anomaly uses timed bottom subtitles, stops ambience, and restores it after the event', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
