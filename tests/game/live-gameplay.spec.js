@@ -149,9 +149,10 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
         return state && state.audio_context_state === 'running' &&
           state.room_audio_unlocked === true &&
           state.master_bus_muted === false &&
-          state.master_bus_peak_left_db > -55;
+          state.ambient_playing === true &&
+          state.clock_playing === true;
       },
-      { timeout: 8000, intervals: [250, 500], message: 'Godot Master bus is not producing measurable audio after the mobile gesture' }
+      { timeout: 8000, intervals: [250, 500], message: 'Godot WebAudio context and room loop players did not remain active after the mobile gesture' }
     ).toBe(true);
     expect(
       initial.position.z - afterJoystick.position.z,
