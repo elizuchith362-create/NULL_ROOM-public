@@ -8,12 +8,15 @@ import subprocess
 
 ROOT = Path("build/godot")
 REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck")
+# Only require clips that are still wired to live 3D room interactions.
+# The four legacy WAVs were deliberately removed after their runtime references
+# were replaced with the restored original recordings.
 REQUIRED_AUDIO = (
-    "ambient_night_room_loop.wav",
-    "footstep_wood_01.wav",
-    "footstep_wood_02.wav",
+    "freesound_community-room-tone-with-computer-noise-33598.mp3",
+    "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
+    "kuzu420-opening-closing-wardrobe-v1-402296.mp3",
+    "sfxmint-keys-jingling-01.mp3",
     "lamp_switch_soft.wav",
-    "door_wood_creak.wav",
     "koiroylers-classic-clock-ticking-351986.mp3",
 )
 

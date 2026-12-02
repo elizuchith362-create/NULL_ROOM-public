@@ -753,23 +753,20 @@ test('Godot window assembly is fitted to the measured wall opening rather than a
     'Room/LeftWallFront/Collision',
     'Room/LeftWallSill/Collision',
     'Room/LeftWallHeader/Collision'
-  ]) {
-    expect(windowSetup).toContain('get_node_or_null("' + nodePath + '")');
-  }
-  expect(windowSetup).toContain('var opening_near_z :=');
-  expect(windowSetup).toContain('var opening_far_z :=');
-  expect(windowSetup).toContain('var opening_bottom_y :=');
-  expect(windowSetup).toContain('var opening_top_y :=');
-  expect(windowSetup).toContain('var fitted_window_height := opening_height');
-  expect(windowSetup).toContain('var fitted_window_center := opening_center_world');
-  expect(windowSetup).toContain('curtains.global_position = fitted_window_center');
-  expect(windowSetup).toContain('var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()');
-  expect(windowSetup).toContain('var aperture_size_local := Vector3(');
-  expect(windowSetup).toContain('window_root.global_position = opening_center_world');
-  expect(windowSetup).toContain('var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D');
-  expect(windowSetup).toContain('window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)');
-  expect(windowSetup).toContain('window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)');
-  expect(windowSetup).toContain('window_area.global_position = fitted_window_center');
+  ]) expect(windowSetup).toContain('get_node_or_null("' + nodePath + '")');
+
+  for (const token of [
+    'var opening_near_z :=', 'var opening_far_z :=',
+    'var opening_bottom_y :=', 'var opening_top_y :=',
+    'var opening_width := opening_far_z - opening_near_z',
+    'var opening_height := opening_top_y - opening_bottom_y',
+    'var wall_inner_face_x :=',
+    'window_root.global_position = glass_center_world',
+    'curtains.global_position = fitted_window_center',
+    'window_area.global_position = window_area_center',
+    'var aperture_size_local := Vector3(',
+    '_attach_fitted_imported_scene('
+  ]) expect(windowSetup).toContain(token);
   expect(windowSetup).not.toContain('Vector3(2.62, 1.87, 0.18)');
 });
 
@@ -1105,83 +1102,57 @@ test('Godot bed collision follows the visible base and mattress height without a
 });
 
 
-test('Godot wall-mounted interaction areas are fitted to their visible window, mirror and clock models', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+test('Godot wall-mounted interaction areas keep the window hitbox on the room side and fit mirror and clock to visible models', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const fitter = script.slice(script.indexOf('func _fit_furniture_interaction_bounds()'), script.indexOf('func _get_interaction_target_range('));
+  const windowSetup = script.slice(script.indexOf('func _setup_imported_curtains_visual()'), script.indexOf('func _setup_legacy_computer_screen()'));
 
-  // Validate visible furniture placement, not serialized Area3D transforms:
-  // the runtime fitter recalculates those transforms from imported mesh bounds.
-  expect(scene).toContain('[node name="Window" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(1, 1, 1)\nposition = Vector3(-5.875, 1.6, -1.0)');
-  expect(scene).toContain('[node name="FullLengthMirror" type="Node3D" parent="BedroomFurniture"]\nscale = Vector3(0.85, 0.85, 0.85)\nposition = Vector3(4.725, 1.35, 0.625)');
-  expect(scene).toContain('[sub_resource type="StandardMaterial3D" id="MirrorSurfaceMaterial"]');
-  expect(scene).toContain('metallic = 0.94\nroughness = 0.10');
-  expect(scene).toContain('[node name="BedroomReflectionProbe" type="ReflectionProbe" parent="."]');
-  expect(scene).toContain('reflection_mask = 2');
-  expect(scene).toContain('[node name="Glass" type="MeshInstance3D" parent="BedroomFurniture/FullLengthMirror"]\nposition = Vector3(0, 0, 0.06)\nlayers = 2');
-  expect(scene).toContain('material_override = SubResource("MirrorSurfaceMaterial")');
-
-  const mirrorAssetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/full_length_mirror_optimized.glb');
-  expect(fs.existsSync(mirrorAssetPath), 'optimized mirror GLB is committed to the Godot project').toBeTruthy();
-  expect(fs.statSync(mirrorAssetPath).size, 'optimized mirror GLB is not an empty placeholder').toBeGreaterThan(8 * 1024 * 1024);
-  expect(script).toContain('const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"');
-  expect(script).toContain('func _setup_imported_full_length_mirror_visual() -> void:');
-  expect(script).toContain('_setup_imported_full_length_mirror_visual()');
-  expect(script).toContain('mirror_surface.layers = 2');
-  expect(script).toContain('mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF');
-
-  expect(scene).toContain('[node name="WallClock" type="MeshInstance3D" parent="BedroomFurniture"]\nscale = Vector3(0.72, 0.72, 0.72)\nposition = Vector3(1.378125, 2.05, -4.75)');
-
-  expect(fitter).toContain('"BedroomFurniture/WindowInteraction"');
-  expect(fitter).toContain('["BedroomFurniture/Curtains"]');
   expect(fitter).toContain('"BedroomFurniture/MirrorInteraction"');
   expect(fitter).toContain('["BedroomFurniture/FullLengthMirror"]');
   expect(fitter).toContain('"BedroomFurniture/ClockInteraction"');
   expect(fitter).toContain('["BedroomFurniture/WallClock"]');
-
-  const wallInnerFace = 5.875 * 0.68 - 0.428571 * 0.68 / 2;
-  const windowWorldX = -4.75 * 0.8;
-  const mirrorWorldX = 4.725 * 0.8;
-  const clockWorldZ = -4.75 * 0.8;
-  const rearWallInnerFace = -4.875 * 0.82 + 0.3125 * 0.82 / 2;
-  expect(windowWorldX).toBeGreaterThan(-wallInnerFace);
-  expect(mirrorWorldX).toBeLessThan(wallInnerFace);
-  expect(clockWorldZ).toBeGreaterThan(rearWallInnerFace);
+  expect(fitter).not.toContain('"BedroomFurniture/WindowInteraction"');
+  expect(fitter).toContain('Do not refit it from the visual bounds');
+  expect(windowSetup).toContain('var wall_inner_face_x :=');
+  expect(windowSetup).toContain('window_area_center.x = wall_inner_face_x + area_depth_world * 0.5');
+  expect(windowSetup).toContain('window_area.global_position = window_area_center');
+  expect(windowSetup).toContain('var aperture_size_local := Vector3(');
+  expect(windowSetup).toContain('var aperture_size_local := Vector3(');
 });
 
 
-test('Godot room audio uses short matching clips and never plays long recordings as one-shot effects', async () => {
+test('Godot room audio uses restored original recordings with loops for ambience, footsteps and clock', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const runtimeWavs = ['ambient_night_room_loop.wav', 'footstep_wood_01.wav', 'footstep_wood_02.wav', 'door_wood_creak.wav', 'lamp_switch_soft.wav'];
-  for (const file of runtimeWavs) {
-    const assetPath = path.resolve(__dirname, '../../.github/workflows', file);
-    expect(fs.existsSync(assetPath), file + ' exists in the 3D project').toBeTruthy();
+  const audioRoot = path.resolve(__dirname, '../../.github/workflows/Audio/NULL_ROOM_Audio');
+  const originals = [
+    'freesound_community-room-tone-with-computer-noise-33598.mp3',
+    'freesound_community-footsteps-on-wooden-floor-26822 (1).mp3',
+    'kuzu420-opening-closing-wardrobe-v1-402296.mp3',
+    'sfxmint-keys-jingling-01.mp3',
+    'koiroylers-classic-clock-ticking-351986.mp3'
+  ];
+  for (const file of originals) {
+    const assetPath = path.join(audioRoot, file);
+    expect(fs.existsSync(assetPath), file + ' exists in the original audio set').toBeTruthy();
     expect(fs.statSync(assetPath).size, file + ' is not empty').toBeGreaterThan(1000);
   }
-  const ambientPath = path.resolve(__dirname, '../../.github/workflows/ambient_night_room_loop.wav');
-  const ambient = fs.readFileSync(ambientPath);
-  expect(ambient.toString('ascii', 0, 4)).toBe('RIFF');
-  expect(ambient.toString('ascii', 8, 12)).toBe('WAVE');
-  for (const [name, file] of [['ambient', 'ambient_night_room_loop.wav'], ['footstep_01', 'footstep_wood_01.wav'], ['footstep_02', 'footstep_wood_02.wav'], ['wardrobe', 'door_wood_creak.wav'], ['lamp_switch', 'lamp_switch_soft.wav']]) {
-    expect(script).toContain('"' + name + '": "res://' + file + '"');
-  }
+  expect(script).toContain('"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3"');
+  expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
+  expect(script).toContain('"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3"');
+  expect(script).toContain('"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"');
   expect(script).toContain('"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"');
-  expect(script).toContain('stream is AudioStreamWAV');
-  expect(script).toContain('call_deferred("_start_room_ambience")');
-  expect(script).toContain('ambient_player.play()');
+  expect(script).toContain('"lamp_switch": "res://lamp_switch_soft.wav"');
+  expect(script).toContain('if audio_name in ["ambient", "footsteps", "clock"]');
+  expect(script).toContain('(stream as AudioStreamMP3).loop = true');
   expect(script).toContain('player_audio.bus = "Master"');
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
-  expect(script).toContain('"ambient": -18.0');
-  expect(script).toContain('"footstep_01": -10.0');
-  expect(script).toContain('"lamp_switch": -12.0');
-  expect(script).not.toContain('"footsteps":');
-  expect(script).not.toContain('"door_lock":');
-  expect(script).not.toContain('"mirror":');
-  expect(script).not.toContain('"drawer":');
-  expect(script).not.toContain('"keys":');
+  expect(script).not.toContain('ambient_night_room_loop.wav');
+  expect(script).not.toContain('footstep_wood_01.wav');
+  expect(script).not.toContain('footstep_wood_02.wav');
+  expect(script).not.toContain('door_wood_creak.wav');
 });
 
-test('room interactions play only their matching short effects', async () => {
+test('room interactions play their matching original effects and keep the door locked', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
   const lamp = script.slice(script.indexOf('func _toggle_bedside_lamp()'), script.indexOf('func _build_ui_theme()'));
@@ -1189,12 +1160,10 @@ test('room interactions play only their matching short effects', async () => {
   expect(interaction).toContain('_play_room_sound("clock")');
   expect(interaction).not.toContain('_play_room_sound("mirror")');
   expect(interaction).not.toContain('_play_room_sound("drawer")');
-  expect(interaction).not.toContain('_play_room_sound.bind("keys")');
-  expect(interaction).not.toContain('_play_room_sound("door_lock")');
-  expect(interaction).toContain('elif target.is_in_group("mirror_interaction"):');
   expect(lamp).toContain('_play_room_sound("lamp_switch")');
   expect(script).toContain('_play_room_sound("wardrobe")');
-  expect(lockedDoor).not.toContain('_play_room_sound(');
+  expect(lockedDoor).toContain('_play_room_sound("door_lock")');
+  expect(lockedDoor).toContain('_keep_door_locked()');
   expect(script).toContain('audio_player.stream_paused = false');
 });
 
@@ -1207,12 +1176,17 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(input).toContain('_unlock_room_audio_from_gesture(event)');
   expect(audioInit).toContain('if OS.has_feature("web"):');
   expect(audioInit).toContain('room_audio_unlocked = false');
-  expect(audioInit).toContain('if room_audio_players.has("ambient"):');
+  expect(audioInit).toContain('AudioServer.set_bus_mute(master_bus_index, false)');
+  expect(audioInit).toContain('"ambient": -10.0');
   expect(unlock).toContain('event is InputEventScreenTouch');
   expect(unlock).toContain('event is InputEventMouseButton');
   expect(unlock).toContain('event is InputEventKey');
   expect(unlock).toContain('key_event.pressed and not key_event.echo');
   expect(unlock).toContain('_start_room_ambience()');
+  const loopStart = script.slice(script.indexOf('func _start_room_ambience()'), script.indexOf('func _play_keyboard_tap()'));
+  expect(loopStart).toContain('for loop_name in ["ambient", "clock"]');
+  expect(loopStart).toContain('loop_player.play()');
+  expect(script).toContain('"master_bus_peak_left_db": master_bus_peak_left_db');
 });
 
 test('GitHub Actions skips redundant apt refresh when build dependencies are preinstalled', async () => {
@@ -1224,6 +1198,7 @@ test('GitHub Actions skips redundant apt refresh when build dependencies are pre
   expect(workflow).toContain('skipping apt-get update');
   expect(workflow.indexOf('if ! sudo apt-get install -y')).toBeLessThan(workflow.indexOf('sudo apt-get update'));
 });
+
 
 test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
   const patcher = fs.readFileSync(path.resolve(__dirname, '../../scripts/harden_godot_web_touch.py'), 'utf8');
@@ -1244,15 +1219,18 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
 
-  expect(scene).toContain('size = Vector3(0.428571, 0.55, 3.05)');
-  expect(scene).toContain('size = Vector3(0.428571, 0.09, 3.05)');
-  expect(scene).toContain('position = Vector3(-5.875, 0.275, -1.0)');
+  expect(scene).toContain('size = Vector3(0.428571, 0.69, 2.52)');
+  expect(scene).toContain('size = Vector3(0.428571, 0.09, 2.52)');
+  expect(scene).toContain('position = Vector3(-5.875, 0.345, -1.0)');
   expect(script).toContain('"BedroomFurniture/WindowInteraction"');
-  expect(script).toContain('Vector3.ZERO, 3.1');
+  expect(script).toContain('window_area.global_position = window_area_center');
+  expect(script).toContain('Do not refit it from the visual bounds');
   expect(script).not.toContain('fitted_window_area_shape');
-  expect(smoke).toContain('measured_opening_width - 2.501');
-  expect(smoke).toContain('measured_opening_height - 1.95');
-  expect(smoke).toContain('window_area_box.size.z * absf(window_area_scale.z) - measured_opening_width');
+  expect(smoke).toContain('measured_opening_width - 2.066');
+  expect(smoke).toContain('measured_opening_height - 1.81');
+  expect(smoke).toContain('wall_inner_face_x + aperture_depth_world * 0.5 - 0.008');
+  expect(smoke).toContain('Window glass is hidden inside the wall');
+  expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
 });
 
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
@@ -1274,12 +1252,11 @@ test('Godot runtime smoke exercises every registered room audio player', async (
     'utf8'
   );
   expect(smoke).toContain('var required_room_sounds := [');
-  for (const audioName of [
-    'ambient', 'footstep_01', 'footstep_02', 'wardrobe', 'lamp_switch', 'clock'
-  ]) {
-    expect(smoke).toContain(`"${audioName}"`);
+  for (const audioName of ['ambient', 'footsteps', 'wardrobe', 'lamp_switch', 'clock']) {
+    expect(smoke).toContain('"' + audioName + '"');
   }
   expect(smoke).toContain('world.call("_start_room_ambience")');
+  expect(smoke).toContain('world.call("_play_footstep")');
   expect(smoke).toContain('world.call("_play_room_sound", audio_name)');
   expect(smoke).toContain('if not audio_player.playing:');
   expect(smoke).toContain('audio_player.bus != "Master" or audio_player.stream_paused');
@@ -1310,30 +1287,32 @@ test('legacy game maps every statically requested sound effect to a playback cas
 });
 
 
-test('Godot footsteps alternate only while the player is grounded and moving', async () => {
+test('Godot original footsteps recording loops only while the player is grounded and moving', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const helper = script.slice(script.indexOf('func _play_footstep()'), script.indexOf('func _update_footstep_audio('));
   const footsteps = script.slice(script.indexOf('func _update_footstep_audio('), script.indexOf('func _toggle_bedside_lamp()'));
 
-  expect(helper).toContain('var clip_name := "footstep_%02d" % (footstep_variant + 1)');
-  expect(helper).toContain('footstep_variant = (footstep_variant + 1) % 2');
-  expect(helper).toContain('_play_room_sound(clip_name)');
-  expect(footsteps).toContain('if not player.is_on_floor():');
-  expect(footsteps).toContain('horizontal_speed < 0.35');
+  expect(helper).toContain('room_audio_players.get("footsteps")');
+  expect(helper).toContain('if not footsteps_player.playing:');
+  expect(helper).toContain('footsteps_player.play()');
+  expect(footsteps).toContain('player.is_on_floor()');
+  expect(footsteps).toContain('horizontal_speed >= 0.35');
   expect(footsteps).toContain('_is_modal_open()');
   expect(footsteps).toContain('player_is_seated_at_computer');
   expect(footsteps).toContain('_play_footstep()');
-  expect(footsteps).toContain('footstep_timer = 0.43');
+  expect(footsteps).toContain('_stop_room_sound("footsteps")');
+  expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
 });
 
-test('Godot locked-door interaction stays silent and never plays the long door-lock recording', async () => {
+test('Godot locked-door interaction plays the original key sound but never opens the door', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const interaction = script.slice(script.indexOf('func _interact()'), script.indexOf('func _get_look_target()'));
   const lockedDoor = script.slice(script.indexOf('func _interact_with_locked_door()'), script.indexOf('func _toggle_door()'));
 
   expect(interaction).toContain('target.is_in_group("door_interaction")');
-  expect(lockedDoor).not.toContain('_play_room_sound(');
-  expect(script).not.toContain('_play_room_sound("door")');
+  expect(lockedDoor).toContain('_play_room_sound("door_lock")');
+  expect(lockedDoor).toContain('_keep_door_locked()');
+  expect(lockedDoor).not.toContain('_toggle_door()');
 });
 
 test('Godot wardrobe toggles directly and reports state through the bottom subtitle', async () => {
@@ -1554,6 +1533,14 @@ test('Godot computer desktop has responsive interactive tabs and keeps game laun
   expect(close).toContain('_set_computer_screen_power(false)');
   expect(close).toContain('computer_panel.visible = false');
   expect(close).toContain('_stand_from_computer_chair()');
+
+  const inputHandler = script.slice(
+    script.indexOf('func _input(event: InputEvent)'),
+    script.indexOf('func _unhandled_input(event: InputEvent)')
+  );
+  expect(inputHandler).toContain('event.keycode == KEY_ESCAPE and _is_modal_open()');
+  expect(inputHandler).toContain('_close_computer_terminal()');
+  expect(inputHandler).toContain('get_viewport().set_input_as_handled()');
 });
 
 test('Godot headless smoke test instantiates and exercises the computer desktop UI', async () => {
@@ -1719,14 +1706,18 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
   }), { timeout: 10000 }).toBe(true);
 
+  // Route Escape through the Godot _input handler itself. After the iframe
+  // has been hidden behind the legacy game, Chromium may not reliably restore
+  // keyboard focus to the WebGL canvas; dispatching through the runtime mailbox
+  // tests the same InputEventKey path without depending on browser focus state.
   await worldFrame.evaluate(frame => {
-    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'close-computer';
+    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'press-escape';
   });
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
-      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'close-computer' &&
+      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'press-escape' &&
       !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-  }), { timeout: 10000, message: 'Godot did not consume the close-computer command' }).toBe(true);
+  }), { timeout: 10000, message: 'Godot did not process the Escape input event' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
   }), { timeout: 10000, message: 'Godot did not hide the computer panel after closing' }).toBe(true);

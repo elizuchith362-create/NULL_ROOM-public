@@ -242,13 +242,19 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy door visual remains visible: " + legacy_path)
 			return
 
-	# The rear door is a fixed architectural barrier and remains silent:
-	# the original door-lock recording is too long to use as a one-shot SFX.
+	# The rear door remains locked, but the restored original keys recording
+	# is the matching mechanical handle/lock sound and must play on interaction.
 	var room_audio_players: Dictionary = world.get("room_audio_players")
 	world.call("_interact_with_locked_door")
 	var door_audio := room_audio_players.get("door_lock") as AudioStreamPlayer
-	if door_audio != null and door_audio.playing:
-		_fail("Locked-door interaction must not replay the long door-lock recording")
+	if door_audio == null or not is_instance_valid(door_audio):
+		_fail("Locked-door interaction has no dedicated door-lock audio player")
+		return
+	if door_audio.stream == null:
+		_fail("Original keys/door-lock recording failed to load")
+		return
+	if not door_audio.playing:
+		_fail("Locked-door interaction did not start the original keys/door-lock recording")
 		return
 	await create_timer(0.10).timeout
 	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.02:
@@ -257,7 +263,7 @@ func _run_imported_furniture_smoke_test() -> void:
 
 	# Exercise only the short clips that match their runtime interactions.
 	var required_room_sounds := [
-		"ambient", "footstep_01", "footstep_02", "wardrobe", "lamp_switch", "clock"
+		"ambient", "footsteps", "wardrobe", "lamp_switch", "clock"
 	]
 	for audio_name in required_room_sounds:
 		var audio_player := room_audio_players.get(audio_name) as AudioStreamPlayer
@@ -272,13 +278,15 @@ func _run_imported_furniture_smoke_test() -> void:
 			return
 		if audio_name == "ambient":
 			world.call("_start_room_ambience")
+		elif audio_name == "footsteps":
+			world.call("_play_footstep")
 		else:
 			world.call("_play_room_sound", audio_name)
 		if not audio_player.playing:
 			_fail("Room sound did not enter playback in the running scene: " + audio_name)
 			return
 		audio_player.stop()
-	print("Room audio runtime smoke passed: all six matching runtime players entered playback.")
+	print("Room audio runtime smoke passed: all five original/current runtime players entered playback.")
 	# The clock keeps its original textured case/dial and only separates the three
 	# pointers into independently animated meshes.
 	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
