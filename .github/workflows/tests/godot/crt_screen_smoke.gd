@@ -504,6 +504,9 @@ func _run_crt_screen_smoke_test() -> void:
 	if terminal == null or not terminal.visible:
 		_fail("Computer terminal panel did not open")
 		return
+	if terminal.get_anchors_preset() != Control.PRESET_FULL_RECT:
+		_fail("Computer desktop panel did not occupy the full screen")
+		return
 
 	var tabs := _find_named_node(terminal, "ComputerDesktopTabs") as TabContainer
 	if tabs == null or tabs.get_tab_count() == 0:
