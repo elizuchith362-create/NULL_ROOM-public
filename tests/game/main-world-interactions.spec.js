@@ -1121,7 +1121,7 @@ test('Godot wall-mounted interaction areas keep the window hitbox on the room si
 });
 
 
-test('Godot room audio uses restored original recordings with loops for ambience, footsteps and clock', async () => {
+test('Godot room audio uses restored originals with quiet ambience and one-shot interaction sounds', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const audioRoot = path.resolve(__dirname, '../../.github/workflows/Audio/NULL_ROOM_Audio');
   const originals = [
@@ -1142,7 +1142,7 @@ test('Godot room audio uses restored original recordings with loops for ambience
   expect(script).toContain('"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"');
   expect(script).toContain('"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"');
   expect(script).toContain('"lamp_switch": "res://lamp_switch_soft.wav"');
-  expect(script).toContain('if audio_name in ["ambient", "footsteps", "clock"]');
+  expect(script).toContain('loop = audio_name == "ambient"');
   expect(script).toContain('(stream as AudioStreamMP3).loop = true');
   expect(script).toContain('player_audio.bus = "Master"');
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
@@ -1177,14 +1177,14 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(audioInit).toContain('if OS.has_feature("web"):');
   expect(audioInit).toContain('room_audio_unlocked = false');
   expect(audioInit).toContain('AudioServer.set_bus_mute(master_bus_index, false)');
-  expect(audioInit).toContain('"ambient": -10.0');
+  expect(audioInit).toContain('"ambient": -22.0');
   expect(unlock).toContain('event is InputEventScreenTouch');
   expect(unlock).toContain('event is InputEventMouseButton');
   expect(unlock).toContain('event is InputEventKey');
   expect(unlock).toContain('key_event.pressed and not key_event.echo');
   expect(unlock).toContain('_start_room_ambience()');
   const loopStart = script.slice(script.indexOf('func _start_room_ambience()'), script.indexOf('func _play_keyboard_tap()'));
-  expect(loopStart).toContain('for loop_name in ["ambient", "clock"]');
+  expect(loopStart).toContain('for loop_name in ["ambient"]');
   expect(loopStart).toContain('loop_player.play()');
   expect(script).toContain('"master_bus_peak_left_db": master_bus_peak_left_db');
 });
@@ -1287,20 +1287,22 @@ test('legacy game maps every statically requested sound effect to a playback cas
 });
 
 
-test('Godot original footsteps recording loops only while the player is grounded and moving', async () => {
+test('Godot original footsteps recording plays short timed bursts only while the player is grounded and moving', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const helper = script.slice(script.indexOf('func _play_footstep()'), script.indexOf('func _update_footstep_audio('));
   const footsteps = script.slice(script.indexOf('func _update_footstep_audio('), script.indexOf('func _toggle_bedside_lamp()'));
 
   expect(helper).toContain('room_audio_players.get("footsteps")');
-  expect(helper).toContain('if not footsteps_player.playing:');
-  expect(helper).toContain('footsteps_player.play()');
+  expect(helper).toContain('footsteps_player.play(start_position)');
+  expect(helper).toContain('footstep_cutoff_timer.start(FOOTSTEP_CLIP_SECONDS)');
   expect(footsteps).toContain('player.is_on_floor()');
   expect(footsteps).toContain('horizontal_speed >= 0.35');
   expect(footsteps).toContain('_is_modal_open()');
   expect(footsteps).toContain('player_is_seated_at_computer');
   expect(footsteps).toContain('_play_footstep()');
-  expect(footsteps).toContain('_stop_room_sound("footsteps")');
+  expect(footsteps).toContain('_stop_footstep_clip()');
+  expect(footsteps).toContain('footstep_timer = lerpf(FOOTSTEP_INTERVAL_MAX, FOOTSTEP_INTERVAL_MIN, speed_ratio)');
+  expect(script).toContain('const FOOTSTEP_CLIP_SECONDS: float = 0.28');
   expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
 });
 
