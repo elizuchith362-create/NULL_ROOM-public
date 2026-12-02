@@ -221,7 +221,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if not _legacy_meshes_hidden(bed, bed_model, "Bed"):
 		_fail("Procedural bed meshes were not fully hidden")
 		return
-		var bed_area := _valid_interaction("BedroomFurniture/BedInteraction", "bed_interaction")
+	var bed_area := _valid_interaction("BedroomFurniture/BedInteraction", "bed_interaction")
 	if bed_area == null:
 		_fail("Original bed interaction area was lost")
 		return
@@ -239,7 +239,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if not _validate_imported_geometry(nightstand, "Nightstand"):
 		_fail("Imported bedside cabinet geometry/UV/material validation failed")
 		return
-		var nightstand_area := _valid_interaction("BedroomFurniture/NightstandInteraction", "nightstand_interaction")
+	var nightstand_area := _valid_interaction("BedroomFurniture/NightstandInteraction", "nightstand_interaction")
 	if nightstand_area == null:
 		_fail("Original nightstand interaction area was lost")
 		return
@@ -267,7 +267,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if not _validate_imported_geometry(desk_model, "Desk and chair"):
 		_fail("Imported desk/chair geometry/UV/material validation failed")
 		return
-		for collision_path in [
+	for collision_path in [
 		"SeatCollision",
 		"BackCollision",
 		"LegFrontLeftCollision",
@@ -304,7 +304,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if lamp_model == null or lamp_light == null:
 		_fail("Imported bedside lamp or original OmniLight3D is missing")
 		return
-		if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
+	if not _validate_imported_geometry(lamp_model, "Bedside lamp"):
 		_fail("Imported bedside lamp geometry/UV/material validation failed")
 		return
 	var imported_lamp_material := world.get("imported_lamp_material") as BaseMaterial3D
