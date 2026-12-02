@@ -55,9 +55,21 @@ func _run_furniture_interaction_bounds_smoke_test() -> void:
 		if not area.monitoring or not area.input_ray_pickable:
 			_fail("Interaction area is not enabled for targeting: " + path)
 			return
-		if not area.has_meta("interaction_visual_bounds_center") or not area.has_meta("interaction_visual_bounds_size") or not area.has_meta("interaction_padding"):
+		var is_window_target := path.ends_with("WindowInteraction")
+		if not is_window_target and (not area.has_meta("interaction_visual_bounds_center") or not area.has_meta("interaction_visual_bounds_size") or not area.has_meta("interaction_padding")):
 			_fail("Interaction area has no computed visible-mesh bounds: " + path)
 			return
+		if is_window_target:
+			# The window ray target is deliberately positioned on the room side
+			# of the wall and fitted from the measured aperture, not from a mesh
+			# centre. Validate its actual collider dimensions/placement separately.
+			var window_shape := collision.shape as BoxShape3D
+			if window_shape.size.x < 1.5 or window_shape.size.y < 1.2 or window_shape.size.z <= 0.0:
+				_fail("Window interaction target does not cover the measured aperture: %s" % str(window_shape.size))
+				return
+			if area.global_position.x < -3.95:
+				_fail("Window interaction target is not on the room side of the wall: %s" % str(area.global_position))
+				return
 		if not area.has_meta("max_interaction_distance"):
 			_fail("Interaction area has no object-specific reach limit: " + path)
 			return
