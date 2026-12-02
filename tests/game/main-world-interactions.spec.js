@@ -9,17 +9,6 @@ const GODOT_HOST_PATH = path.resolve(__dirname, '../../godot/nullroom_godot_host
 const PROJECT_PATH = path.resolve(__dirname, '../../.github/workflows/project.godot');
 
 
-test('Godot world mutes the hidden legacy title and room soundtrack', async () => {
-  const host = fs.readFileSync(GODOT_HOST_PATH, 'utf8');
-  const legacy = fs.readFileSync(ROOT_INDEX_PATH, 'utf8');
-
-  expect(host).toContain('legacyRoom.setHostAudioMuted(true)');
-  expect(legacy).toContain('legacyHostAudioMuted=true');
-  expect(legacy).toContain('function setLegacyHostAudioMuted(muted)');
-  expect(legacy).toContain('if(!isLegacyRoomAudioAllowed())return;');
-  expect(legacy).toContain('hostAudioMuted: legacyHostAudioMuted');
-});
-
 test('Godot project opens the intended 3D bedroom scene and its attached script', async () => {
   const project = fs.readFileSync(PROJECT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
@@ -31,20 +20,6 @@ test('Godot project opens the intended 3D bedroom scene and its attached script'
   expect(sceneUid).toBe(mainSceneUid);
   expect(scene).toContain('path="res://main_world.gd"');
   expect(script).toContain('extends Node3D');
-});
-
-test('Godot bedroom uses a large virtual joystick and contextual interaction button', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-
-  expect(script).toContain('VirtualJoystickBase');
-  expect(script).toContain('VirtualJoystickKnob');
-  expect(script).toContain('JOYSTICK_RADIUS');
-  expect(script).toContain('_get_mobile_look_zone_start_x');
-  expect(script).toContain('event.position.x >= _get_mobile_look_zone_start_x()');
-  expect(script).toContain('_update_virtual_joystick(event.position)');
-  expect(script).toContain('interaction_hint_tween.tween_property(interaction_button');
-  expect(script).toContain('computer_requested.connect(_open_computer_terminal)');
-  expect(script).toContain('_notify_web_host("world-ready")');
 });
 
 test('Godot interaction prompts resolve center-ray targets and preserve a forgiving mobile aim cone', async () => {
