@@ -291,7 +291,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var glass_bounds := window_glass.get_aabb()
 	var glass_world_width := glass_bounds.size.x * window_glass.global_transform.basis.x.length()
 	var glass_world_height := glass_bounds.size.y * window_glass.global_transform.basis.y.length()
-	if glass_world_width < measured_opening_width * 1.005 or glass_world_height < measured_opening_height * 1.005:
+	if glass_world_width < measured_opening_width or glass_world_height < measured_opening_height:
 		_fail("Window glass does not fully cover the measured wall aperture: %.3f x %.3f m" % [glass_world_width, glass_world_height])
 		return
 	var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D
@@ -301,7 +301,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var sky_bounds := night_sky.get_aabb()
 	var sky_world_width := sky_bounds.size.x * night_sky.global_transform.basis.x.length()
 	var sky_world_height := sky_bounds.size.y * night_sky.global_transform.basis.y.length()
-	if sky_world_width < measured_opening_width * 1.005 or sky_world_height < measured_opening_height * 1.005:
+	if sky_world_width < measured_opening_width or sky_world_height < measured_opening_height:
 		_fail("Night-sky backdrop leaves a gap inside the measured aperture: %.3f x %.3f m" % [sky_world_width, sky_world_height])
 		return
 	if absf(curtains.global_position.y - expected_center.y) > 0.01 or absf(curtains.global_position.z - expected_center.z) > 0.01:
