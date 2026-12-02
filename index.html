@@ -31,15 +31,23 @@ button:active{background:#555b5e}
 #mobile{position:absolute;right:3.5%;bottom:4.5%;display:flex;gap:7px;pointer-events:auto}
 #mobile button{background:#101317c9;border-color:#8889;backdrop-filter:blur(5px);padding:10px 12px}
 #audioRoom{position:absolute;left:3.5%;bottom:4.5%;pointer-events:auto;background:#101317c9;border-color:#8889;padding:10px 12px;z-index:1}
-#gameFrame{display:none;position:absolute;inset:0;width:100%;height:100%;border:0;background:#08090e;z-index:2;pointer-events:auto}#gameExit{display:none;position:absolute;right:3%;top:3%;z-index:4;pointer-events:auto}#gameExit button{font-size:14px;padding:13px 24px;background:#172126;border-color:#9aa6a8}#titleScreen{position:absolute;inset:0;z-index:8;pointer-events:auto;display:flex;align-items:center;justify-content:center;text-align:center;background:linear-gradient(180deg,rgba(3,5,8,.38),rgba(3,5,8,.88)),url('bedroom_scene.png') center/cover no-repeat;}
-#titleScreen:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 50% 38%,transparent 0%,rgba(0,0,0,.2) 42%,rgba(0,0,0,.88) 100%);pointer-events:none}
-#titleContent{position:relative;width:min(440px,88vw);padding:34px 24px 30px;background:linear-gradient(180deg,rgba(8,11,15,.28),rgba(5,7,10,.74));border-top:1px solid #b4b8b455;border-bottom:1px solid #b4b8b433;backdrop-filter:blur(3px)}
-#gameTitle{margin:0 0 9px;font-family:'Noto Serif SC',Georgia,serif;font-weight:400;font-size:clamp(34px,8vw,58px);letter-spacing:.22em;color:#e8e7e0;text-shadow:0 3px 22px #000}
-#titleSub{font:10px Arial,sans-serif;letter-spacing:.42em;color:#aeb4b5;margin:0 0 35px}
-#titleMenu{display:flex;flex-direction:column;align-items:center;gap:9px}
-#titleMenu button{width:min(250px,80%);min-height:46px;background:rgba(15,19,23,.78);border:1px solid #777d80;color:#e4e5e1;font-size:13px;letter-spacing:.2em;transition:background .15s,border-color .15s}
-#titleMenu button:active{background:#42494d;border-color:#d2d5d4}
-#titleFoot{margin-top:28px;font:9px Arial,sans-serif;letter-spacing:.22em;color:#777f82}
+#gameFrame{display:none;position:absolute;inset:0;width:100%;height:100%;border:0;background:#08090e;z-index:2;pointer-events:auto}#gameExit{display:none;position:absolute;right:3%;top:3%;z-index:4;pointer-events:auto}#gameExit button{font-size:14px;padding:13px 24px;background:#172126;border-color:#9aa6a8}#titleScreen{position:absolute;inset:0;z-index:8;pointer-events:auto;display:flex;align-items:center;justify-content:center;text-align:center;overflow:hidden;background:linear-gradient(90deg,rgba(3,5,7,.78),rgba(3,5,7,.34) 48%,rgba(3,5,7,.76)),linear-gradient(180deg,rgba(3,5,8,.12),rgba(3,5,8,.78)),url('bedroom_scene.png') center/cover no-repeat;}
+#titleScreen:before{content:"";position:absolute;inset:0;background:radial-gradient(ellipse at 52% 42%,transparent 0%,rgba(0,0,0,.18) 46%,rgba(0,0,0,.86) 100%);pointer-events:none}
+#titleScreen:after{content:"";position:absolute;inset:14px;border:1px solid rgba(190,190,174,.12);pointer-events:none}
+#titleContent{position:relative;z-index:1;width:min(520px,88vw);padding:clamp(28px,5vh,52px) clamp(22px,5vw,56px);background:linear-gradient(180deg,rgba(7,11,13,.72),rgba(5,7,9,.88));border:1px solid rgba(173,174,157,.34);box-shadow:0 28px 100px rgba(0,0,0,.62),inset 0 0 46px rgba(130,145,140,.035);backdrop-filter:blur(7px)}
+#titleEyebrow{display:flex;align-items:center;justify-content:center;gap:12px;margin:0 0 20px;font:9px Arial,sans-serif;letter-spacing:.34em;color:#a9aaa0}
+#titleEyebrow:before,#titleEyebrow:after{content:"";height:1px;width:28px;background:rgba(180,178,157,.42)}
+#gameTitle{margin:0 0 12px;font-family:'Noto Serif SC',Georgia,serif;font-weight:400;font-size:clamp(34px,7.5vw,64px);letter-spacing:.2em;color:#e8e5dc;text-shadow:0 3px 24px #000}
+#titleSub{font:10px Arial,sans-serif;letter-spacing:.38em;color:#aeb4b0;margin:0 0 27px}
+#titleRule{height:1px;width:52px;margin:0 auto 27px;background:rgba(185,177,151,.48)}
+#titleMenu{display:flex;flex-direction:column;align-items:center;gap:10px}
+#titleMenu button{width:min(290px,88%);min-height:49px;background:rgba(18,23,24,.86);border:1px solid rgba(140,147,142,.58);color:#e4e5df;font-size:13px;letter-spacing:.22em;transition:background .18s,border-color .18s,transform .18s;outline-offset:4px}
+#titleMenu button:hover,#titleMenu button:focus-visible{background:rgba(52,60,58,.94);border-color:#d0cbb8;transform:translateY(-1px);outline:1px solid rgba(210,203,184,.4)}
+#titleMenu button:disabled{opacity:.35;cursor:not-allowed;transform:none}
+#titleMenu button:active{background:#42494d;border-color:#d2d5d4;transform:translateY(0)}
+#titleFoot{margin-top:27px;font:9px Arial,sans-serif;letter-spacing:.25em;color:#78817e}
+#titleMotto{margin-top:16px;font:9px Arial,sans-serif;letter-spacing:.2em;color:#69726f}
+@media(max-height:520px){#titleContent{padding:18px 28px}#titleEyebrow{margin-bottom:9px}#gameTitle{font-size:clamp(28px,6vw,44px)}#titleSub{margin-bottom:14px}#titleRule{margin-bottom:14px}#titleMenu{gap:6px}#titleMenu button{min-height:40px}#titleFoot{margin-top:12px}#titleMotto{display:none}}
 #settingsPanel{display:none;pointer-events:auto;position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,86vw);padding:22px;background:linear-gradient(145deg,#17191df5,#080a0df7);border:1px solid #77797b;box-shadow:0 22px 90px #000;text-align:left}
 #settingsPanel h2{font-size:18px;font-weight:normal;letter-spacing:.18em;margin:0 0 18px}
 #settingsPanel .settingRow{display:flex;align-items:center;justify-content:space-between;gap:12px;font:13px Arial,sans-serif;color:#c8cbca;margin:14px 0}
@@ -130,7 +138,7 @@ button:active{background:#555b5e}
 <div id="hud">
 <div id="chapter">NULL ROOM　/　CHAPTER 01</div><div id="version">BUILD 0.9.3 · ANDROID TEST</div>
 <div id="cross"></div><div id="hint">点击物件进行调查</div><div id="eventToast" aria-live="polite"></div><div id="clockCg" aria-hidden="true"><video id="clockCgVideo" src="clock_event_cg.mp4" preload="none" playsinline webkit-playsinline></video><div id="clockCgStatus" aria-live="polite"></div></div>
-<button id="audioRoom">房间声音：开</button><div id="mobile"><button id="sceneBack" style="display:none">返回卧室</button><button id="lookL">向左看</button><button id="lookR">向右看</button></div><iframe id="gameFrame" title="DARK RUINS 游戏画面" src="dark_ruins_v4.html" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe><div id="gameExit"><button id="returnRoom">返回房间</button></div>
+<button id="audioRoom">房间声音：开</button><div id="mobile"><button id="sceneBack" style="display:none">返回卧室</button><button id="lookL">向左看</button><button id="lookR">向右看</button></div><iframe id="gameFrame" tabindex="0" title="DARK RUINS 游戏画面" src="dark_ruins_v4.html" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe><div id="gameExit"><button id="returnRoom">返回房间</button></div>
 <div id="panel"><h2 id="ptitle"></h2><p id="ptext"></p><div id="actions"></div></div>
 </div>
 
@@ -146,14 +154,17 @@ button:active{background:#555b5e}
 
 <div id="titleScreen">
  <div id="titleContent">
+  <div id="titleEyebrow">A ROOM THAT REMEMBERS</div>
   <h1 id="gameTitle">你思故我在</h1>
-  <div id="titleSub">A NULL ROOM STORY</div>
+  <div id="titleSub">I THINK, THEREFORE I AM</div>
+  <div id="titleRule"></div>
   <div id="titleMenu">
    <button id="newGameBtn">开始新游戏</button>
    <button id="continueBtn">继续游戏</button>
    <button id="settingsBtn">设置</button>
   </div>
-  <div id="titleFoot">NULL ROOM　·　CHAPTER 01</div>
+  <div id="titleFoot">NULL ROOM　·　CHAPTER 01　·　11:10</div>
+  <div id="titleMotto">SOME ROOMS NEVER LET YOU LEAVE</div>
  </div>
 </div>
 <div id="settingsPanel">
@@ -1736,6 +1747,19 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
  }
 });
 
+function focusLegacyGameFrame() {
+  if (!gameFrameEl || !gameFrameEl.contentWindow) return;
+  const focusGame = () => {
+   try {
+    gameFrameEl.focus({ preventScroll: true });
+    gameFrameEl.contentWindow.focus();
+   } catch (error) {
+    try { gameFrameEl.contentWindow.focus(); } catch (_) {}
+   }
+  };
+  requestAnimationFrame(focusGame);
+  window.setTimeout(focusGame, 80);
+}
 window.NULLROOM_LEGACY_ROOM = Object.freeze({
  openGame() {
   if (!gameFrameEl || !gameExitEl) return false;
@@ -1747,8 +1771,11 @@ window.NULLROOM_LEGACY_ROOM = Object.freeze({
   setRoomGameMode(true);
   postGameActive(true);
   gameFrameEl.style.display = 'block';
+  gameFrameEl.style.visibility = 'visible';
+  gameFrameEl.style.pointerEvents = 'auto';
   gameExitEl.style.display = 'block';
   mobileEl.style.display = 'none';
+  focusLegacyGameFrame();
   return true;
  },
  setHostAudioMuted(muted) {
