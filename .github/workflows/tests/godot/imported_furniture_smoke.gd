@@ -242,13 +242,19 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy door visual remains visible: " + legacy_path)
 			return
 
-	# The rear door is a fixed architectural barrier and remains silent:
-	# the original door-lock recording is too long to use as a one-shot SFX.
+	# The rear door remains locked, but the restored original keys recording
+	# is the matching mechanical handle/lock sound and must play on interaction.
 	var room_audio_players: Dictionary = world.get("room_audio_players")
 	world.call("_interact_with_locked_door")
 	var door_audio := room_audio_players.get("door_lock") as AudioStreamPlayer
-	if door_audio != null and door_audio.playing:
-		_fail("Locked-door interaction must not replay the long door-lock recording")
+	if door_audio == null or not is_instance_valid(door_audio):
+		_fail("Locked-door interaction has no dedicated door-lock audio player")
+		return
+	if door_audio.stream == null:
+		_fail("Original keys/door-lock recording failed to load")
+		return
+	if not door_audio.playing:
+		_fail("Locked-door interaction did not start the original keys/door-lock recording")
 		return
 	await create_timer(0.10).timeout
 	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.02:
