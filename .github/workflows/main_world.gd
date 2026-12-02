@@ -2649,10 +2649,7 @@ func _process_e2e_commands() -> void:
 	var command := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND || ''", true))
 	if command.is_empty():
 		return
-	JavaScriptBridge.eval(
-		"window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = ''; window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + ";",
-		true
-	)
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND = ''; window.__NULLROOM_E2E_COMMAND_ERROR = ''; window.__NULLROOM_E2E_COMMAND_RESULT = '';", true)
 	match command:
 		"open-computer":
 			_sit_at_computer_chair()
@@ -2664,12 +2661,23 @@ func _process_e2e_commands() -> void:
 		"press-escape":
 			var escape_event := InputEventKey.new()
 			escape_event.keycode = KEY_ESCAPE
+			escape_event.physical_keycode = KEY_ESCAPE
 			escape_event.pressed = true
 			_input(escape_event)
+			if _is_modal_open():
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Escape input was delivered but the computer modal remained open';", true)
 		"close-computer":
 			_close_computer_terminal()
 		_:
 			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';", true)
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + ";", true)
+
+
+func _handle_escape_input() -> bool:
+	if not _is_modal_open():
+		return false
+	_close_computer_terminal()
+	return true
 
 
 func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
@@ -2798,10 +2806,10 @@ func _input(event: InputEvent) -> void:
 	# Handle Escape before GUI controls can consume it. After returning from the
 	# legacy game, focus may remain on a Godot desktop control; _unhandled_input
 	# is then not guaranteed to receive the key even though the iframe is active.
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE and _is_modal_open():
-		_close_computer_terminal()
-		get_viewport().set_input_as_handled()
-		return
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if _handle_escape_input():
+			get_viewport().set_input_as_handled()
+			return
 
 	# Browsers may block WebAudio autoplay until a real user gesture.
 	# Unlock before routing touch controls so joystick and interaction taps count.
