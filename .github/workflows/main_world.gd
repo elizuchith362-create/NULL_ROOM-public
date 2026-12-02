@@ -112,6 +112,10 @@ var mobile_touch_roles: Dictionary = {}
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
 var force_mobile_asset_budget_for_tests := false
+var look_target_refresh_timer := 0.0
+var cached_look_target: Node
+var interaction_aim_shape: CapsuleShape3D
+var interaction_aim_query: PhysicsShapeQueryParameters3D
 var e2e_telemetry_elapsed := 0.0
 var interface_theme: Theme
 var joystick_base: Panel
@@ -130,6 +134,7 @@ const FOOTSTEP_INTERVAL_MAX: float = 0.54
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
+const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
@@ -2447,6 +2452,14 @@ func _ready() -> void:
 	head.rotation.x = pitch
 	safe_spawn_position = player.global_position
 	_ensure_input_actions()
+	interaction_aim_shape = CapsuleShape3D.new()
+	interaction_aim_shape.radius = 0.18
+	interaction_aim_query = PhysicsShapeQueryParameters3D.new()
+	interaction_aim_query.shape = interaction_aim_shape
+	interaction_aim_query.collision_mask = 2
+	interaction_aim_query.collide_with_areas = true
+	interaction_aim_query.collide_with_bodies = false
+	interaction_aim_query.exclude = [player.get_rid()]
 	mobile_controls_active = _should_build_mobile_controls()
 	_build_hud()
 	_init_room_audio()
@@ -2599,8 +2612,17 @@ func _process(delta: float) -> void:
 		subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
 		if subtitle_time_remaining <= 0.0:
 			_hide_interaction_text()
-	var target := _get_look_target()
 	var modal_open := _is_modal_open()
+	var target: Node = null
+	if modal_open or clock_event_active:
+		cached_look_target = null
+		look_target_refresh_timer = 0.0
+	else:
+		look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
+		if look_target_refresh_timer <= 0.0 or cached_look_target == null or not is_instance_valid(cached_look_target) or not cached_look_target.is_inside_tree():
+			cached_look_target = _get_look_target()
+			look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
+		target = cached_look_target
 	if e2e_telemetry_enabled:
 		e2e_telemetry_elapsed += delta
 		if e2e_telemetry_elapsed >= 0.15:
@@ -2983,7 +3005,7 @@ func _interact() -> void:
 
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
-	var direction := -view_camera.global_transform.basis.z
+	var direction := (-view_camera.global_transform.basis.z).normalized()
 
 	var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)
 	var end := origin + direction * aim_distance
@@ -3011,54 +3033,42 @@ func _get_look_target() -> Node:
 	if assisted_computer != null:
 		return assisted_computer
 
-	# A forgiving narrow cone is also queried when the center ray hit a
-	# non-interactable Area3D or an occluded target. This avoids false negatives
-	# from small/offset interaction volumes on touch screens.
-	var aim_shape := SphereShape3D.new()
-	aim_shape.radius = 0.18
-	var shape_query := PhysicsShapeQueryParameters3D.new()
-	shape_query.shape = aim_shape
-	shape_query.collision_mask = 2
-	shape_query.collide_with_areas = true
-	shape_query.collide_with_bodies = false
-	shape_query.exclude = [player.get_rid()]
+	# One cached capsule query replaces the previous 17 overlapping sphere
+	# queries per frame. It covers the same narrow 0.18 m aim corridor from the
+	# camera to the interaction limit, but performs a single physics broadphase.
+	interaction_aim_shape.height = aim_distance + interaction_aim_shape.radius * 2.0
+	var aim_basis := Basis(Vector3.UP, direction)
+	interaction_aim_query.transform = Transform3D(aim_basis, origin + direction * (aim_distance * 0.5))
+	var nearby_hits := space_state.intersect_shape(interaction_aim_query, 32)
+	var best_candidate: Node3D = null
+	var best_lateral_distance := INF
+	var best_depth := INF
 	var checked_targets: Dictionary = {}
-	for step in range(0, int(ceil(interaction_distance * 4.0)) + 1):
-		var aim_step := float(step) * 0.25
-		if aim_step > interaction_distance:
-			break
-		shape_query.transform = Transform3D(Basis.IDENTITY, origin + direction * aim_step)
-		var best_candidate: Node3D = null
-		var best_lateral_distance := INF
-		var best_depth := INF
-		for nearby_hit in space_state.intersect_shape(shape_query, 24):
-			var candidate := _find_interaction_target(nearby_hit.get("collider"))
-			if candidate == null:
-				continue
-			var candidate_id := candidate.get_instance_id()
-			if checked_targets.has(candidate_id):
-				continue
-			checked_targets[candidate_id] = true
-			var candidate_position := candidate.global_position
-			var candidate_range := _get_interaction_target_range(candidate)
-			if origin.distance_to(candidate_position) > candidate_range:
-				continue
-			var candidate_offset := candidate_position - origin
-			var candidate_depth := candidate_offset.dot(direction)
-			if candidate_depth < 0.0 or candidate_depth > candidate_range:
-				continue
-			var closest_ray_point := origin + direction * candidate_depth
-			var lateral_distance := candidate_position.distance_to(closest_ray_point)
-			if not _has_clear_interaction_line(origin, candidate_position, candidate):
-				continue
-			if lateral_distance < best_lateral_distance or (is_equal_approx(lateral_distance, best_lateral_distance) and candidate_depth < best_depth):
-				best_candidate = candidate
-				best_lateral_distance = lateral_distance
-				best_depth = candidate_depth
-		if best_candidate != null:
-			return best_candidate
-	return null
-
+	for nearby_hit in nearby_hits:
+		var candidate := _find_interaction_target(nearby_hit.get("collider"))
+		if candidate == null:
+			continue
+		var candidate_id := candidate.get_instance_id()
+		if checked_targets.has(candidate_id):
+			continue
+		checked_targets[candidate_id] = true
+		var candidate_position := candidate.global_position
+		var candidate_range := _get_interaction_target_range(candidate)
+		if origin.distance_to(candidate_position) > candidate_range:
+			continue
+		var candidate_offset := candidate_position - origin
+		var candidate_depth := candidate_offset.dot(direction)
+		if candidate_depth < 0.0 or candidate_depth > candidate_range:
+			continue
+		var closest_ray_point := origin + direction * candidate_depth
+		var lateral_distance := candidate_position.distance_to(closest_ray_point)
+		if not _has_clear_interaction_line(origin, candidate_position, candidate):
+			continue
+		if candidate_depth < best_depth or (is_equal_approx(candidate_depth, best_depth) and lateral_distance < best_lateral_distance):
+			best_candidate = candidate
+			best_lateral_distance = lateral_distance
+			best_depth = candidate_depth
+	return best_candidate
 
 func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 	if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:
