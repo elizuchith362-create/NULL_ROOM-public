@@ -439,7 +439,7 @@ func _run_imported_furniture_smoke_test() -> void:
 	if not mirror_interaction.is_in_group("mirror_interaction"):
 		_fail("Mirror interaction group was not preserved")
 		return
-	if reflection_probe.cull_mask != 1 or reflection_probe.reflection_mask != 2 or reflection_probe.update_mode != ReflectionProbe.UPDATE_ONCE:
+	if reflection_probe.cull_mask == 0 or reflection_probe.reflection_mask == 0 or (reflection_probe.cull_mask & reflection_probe.reflection_mask) != 0 or reflection_probe.update_mode != ReflectionProbe.UPDATE_ONCE:
 		_fail("Mirror reflection probe layers/update mode are not configured to avoid self-reflection")
 		return
 
