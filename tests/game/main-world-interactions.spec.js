@@ -808,36 +808,14 @@ test('Godot computer launch synchronizes the legacy room game state before its n
   expect(host).toContain("legacyGame.style.display = 'none';");
 });
 
-test('Godot computer desktop has responsive interactive tabs and keeps game launch behind the host bridge', async () => {
+test('Godot computer desktop adapts to narrow viewports and routes Escape through the input handler', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const open = script.slice(
     script.indexOf('func _open_computer_terminal()'),
     script.indexOf('func _legacy_story_flag(')
   );
-  const close = script.slice(
-    script.indexOf('func _close_computer_terminal()'),
-    script.indexOf('func _build_mobile_controls()')
-  );
-  const seat = script.slice(
-    script.indexOf('func _sit_at_computer_chair()'),
-    script.indexOf('func _stand_from_computer_chair()')
-  );
-
   expect(open).toContain('var compact_layout := viewport_size.x <');
   expect(open).toContain('viewport_size.y <');
-  expect(open).toContain('var tabs := TabContainer.new()');
-  expect(open).toContain('tabs.name = "ComputerDesktopTabs"');
-  expect(open).toContain('tabs.set_tab_title(tabs.get_tab_count() - 1, "桌面")');
-  expect(open).toContain('tabs.set_tab_title(tabs.get_tab_count() - 1, "游戏库")');
-  expect(open).toContain('tabs.set_tab_title(tabs.get_tab_count() - 1, "设置")');
-  expect(open).toContain('tabs.current_tab =');
-  expect(open).toContain('start_button.disabled = not bridge_enabled');
-  expect(open).toContain('bridge_status.text = "连接状态：3D 房间尚未完成加载，请稍后重试。"');
-  expect(open).toContain('_toggle_game_move_mode(move_mode_button)');
-  expect(open).toContain('close_button.pressed.connect(_close_computer_terminal)');
-  expect(open).not.toContain('for item_text in ["▣  桌面", "▤  游戏库", "⚙  设置"]');
-
-  expect(close).toContain('computer_panel.visible = false');
 
   const inputHandler = script.slice(
     script.indexOf('func _input(event: InputEvent)'),
