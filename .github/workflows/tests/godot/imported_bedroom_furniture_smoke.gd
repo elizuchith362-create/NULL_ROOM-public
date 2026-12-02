@@ -258,8 +258,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var desk_model := world.get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet") as Node3D
 	var desk_collision := world.get_node_or_null("BedroomFurniture/Desk/CollisionShape3D") as CollisionShape3D
 	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
-	if desk == null or desk_model == null or desk_collision == null or chair == null:
-		_fail("Imported desk/chair model or original desk/chair physics nodes are missing")
+	if desk == null or desk_model == null or desk_collision == null or desk_collision.shape == null or desk_collision.disabled or chair == null:
+		_fail("Imported desk/chair model or original desk/chair physics nodes are missing or disabled")
 		return
 	if desk_model.get_parent() != desk:
 		_fail("Combined desk/chair model is not attached beneath the original desk node")
