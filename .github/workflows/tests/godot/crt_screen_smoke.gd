@@ -125,7 +125,7 @@ func _run_crt_screen_smoke_test() -> void:
 		absf(computer_center.z - tabletop_center.z)
 	)
 	var base_gap := absf(computer_bounds.position.y - (tabletop_bounds.position.y + tabletop_bounds.size.y))
-	if computer_bounds.position.x < tabletop_bounds.position.x or computer_bounds.position.x + computer_bounds.size.x > tabletop_bounds.position.x + tabletop_bounds.size.x or computer_bounds.position.z < tabletop_bounds.position.z or computer_bounds.position.z + computer_bounds.size.z > tabletop_bounds.position.z + tabletop_bounds.size.z:
+	if not is_zero_approx(overhang_x) or not is_zero_approx(overhang_z):
 		_fail("Imported computer exceeds the tabletop by more than 1.5 cm: x=%.3f m, z=%.3f m" % [overhang_x, overhang_z])
 		return
 	if not is_equal_approx(computer_center.x, tabletop_center.x) or not is_equal_approx(computer_center.z, tabletop_center.z):
