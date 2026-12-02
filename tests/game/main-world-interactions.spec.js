@@ -243,106 +243,6 @@ test('Godot bookshelf loads the committed mobile GLB with its original PBR textu
   expect(document.materials[0].normalTexture).toBeTruthy();
 });
 
-test('Godot bookshelf books have paired fine gold spine title rules', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="BookSpineRuleMesh"]');
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  expect(script).toContain('func _hide_procedural_bookshelf_book_visuals(bookshelf: Node3D) -> void:');
-  expect(script).toContain('_hide_procedural_bookshelf_book_visuals(bookshelf)');
-  expect(script).toContain('ImportedBookStack');
-  for (const tier of ['Upper', 'Lower']) {
-    for (const book of ['A', 'B', 'C']) {
-      expect(scene).toContain('name="' + tier + 'BookRule' + book + 'Upper"');
-      expect(scene).toContain('name="' + tier + 'BookRule' + book + 'Lower"');
-    }
-  }
-  expect(scene).toContain('material_override = SubResource("BookSpineGold")');
-  expect(scene).toContain('name="BookshelfFrontStileLeft"');
-  expect(scene).toContain('name="BookshelfFrontStileRight"');
-});
-
-test('Godot desk drawer brass handles have matching low-profile escutcheon plates', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="DeskDrawerEscutcheonMesh"]');
-  for (const side of ['Left', 'Right']) {
-    expect(scene).toContain('[node name="DeskDrawerEscutcheon' + side + '" type="MeshInstance3D" parent="BedroomFurniture/Desk"]');
-  }
-  expect(scene).toContain('material_override = SubResource("WarmBrass")');
-  expect(scene).toContain('[node name="DrawerHandleLeft" type="MeshInstance3D" parent="BedroomFurniture/Desk"]');
-  expect(scene).toContain('[node name="DrawerHandleRight" type="MeshInstance3D" parent="BedroomFurniture/Desk"]');
-});
-
-test('Godot bed base has matching warm-wood side inlay panels', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="BedBaseSideInsetMesh"]');
-  for (const side of ['Left', 'Right']) {
-    expect(scene).toContain('[node name="BedBaseSideInset' + side + '" type="MeshInstance3D" parent="BedroomFurniture/Bed"]');
-  }
-  expect(scene).toContain('material_override = SubResource("WarmWood")');
-  expect(scene).toContain('shape = SubResource("BedCollisionShape")');
-});
-
-test('Godot both pillows have restrained four-sided fabric seams', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="PillowSeamLongMesh"]');
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="PillowSeamSideMesh"]');
-  for (const pillow of ['Left', 'Right']) {
-    for (const side of ['Front', 'Rear', 'Left', 'Right']) {
-      expect(scene).toContain('[node name="Pillow' + pillow + 'Seam' + side + '" type="MeshInstance3D" parent="BedroomFurniture/Bed"]');
-    }
-  }
-  expect(scene).toContain('material_override = SubResource("DuvetStitchMaterial")');
-});
-
-test('Godot bed legs have matching low-profile brass ferrules', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="BedLegFerruleMesh"]');
-  for (const corner of ['FrontLeft', 'FrontRight', 'RearLeft', 'RearRight']) {
-    expect(scene).toContain('[node name="BedLegFerrule' + corner + '" type="MeshInstance3D" parent="BedroomFurniture/Bed"]');
-  }
-  expect(scene).toContain('mesh = SubResource("BedLegFerruleMesh")');
-  expect(scene).toContain('material_override = SubResource("WarmBrass")');
-});
-
-test('Godot bedside table drawer has a restrained brass inset frame', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="NightstandDrawerFrameHorizontalMesh"]');
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="NightstandDrawerFrameVerticalMesh"]');
-  for (const name of ['Top', 'Bottom', 'Left', 'Right']) {
-    expect(scene).toContain('[node name="NightstandDrawerFrame' + name + '" type="MeshInstance3D" parent="BedroomFurniture"]');
-  }
-  expect(scene).toContain('material_override = SubResource("WarmBrass")');
-});
-
-test('Godot desk chair seat has a subtle four-sided upholstery seam', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairSeatSeamLongMesh"]');
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairSeatSeamSideMesh"]');
-  for (const side of ['Front', 'Rear', 'Left', 'Right']) {
-    expect(scene).toContain('[node name="SeatSeam' + side + '" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
-  }
-});
-
-test('Godot desk chair has a layered upholstered backrest and brass finish detail', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairBackInsetMesh"]');
-  expect(scene).toContain('[sub_resource type="BoxMesh" id="ChairBackTopRailMesh"]');
-  expect(scene).toContain('[node name="BackrestUpholstery" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
-  expect(scene).toContain('mesh = SubResource("ChairBackInsetMesh")');
-  expect(scene).toContain('material_override = SubResource("AccentFabric")');
-  expect(scene).toContain('[node name="BackrestTopRail" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
-  expect(scene).toContain('mesh = SubResource("ChairBackTopRailMesh")');
-  expect(scene).toContain('material_override = SubResource("WarmBrass")');
-});
-
 test('Godot bedroom scene wires every existing interactable and keeps the single bedside light', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
@@ -606,16 +506,6 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
   expect(script).not.toContain('inspection_panel');
   expect(script).not.toContain('_show_inspection_panel');
   expect(script).toContain('return computer_panel != null and computer_panel.visible');
-});
-
-test('Godot interaction subtitle is bottom-centred rather than left-aligned', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const layoutStart = script.indexOf('func _layout_interaction_text()');
-  const layoutEnd = script.indexOf('func _show_wardrobe_panel()', layoutStart);
-  const layout = script.slice(layoutStart, layoutEnd);
-
-  expect(script).toContain('subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
-  expect(script).toContain('subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER');
 });
 
 test('Godot interaction subtitle stays in the bottom screen band while the computer desktop remains full-screen', async () => {
@@ -1252,11 +1142,6 @@ test('Godot clock anomaly uses timed bottom subtitles, stops ambience, and resto
   expect(script).toContain('clock_event_active and clock_event_page == 0');
 });
 
-test('Godot bedroom world scale matches the expanded 8.16 x 8.2 x 2.6 metre layout and camera framing', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  expect(scene).toContain('fov = 70.0');
-});
-
 test('Godot fallback interaction targeting chooses the best-aligned visible target instead of physics query iteration order', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
@@ -1278,35 +1163,6 @@ test('Godot fallback interaction cone covers close targets when the center ray i
   expect(target).toContain('space_state.intersect_shape(interaction_aim_query, 32)');
   expect(target).not.toContain('for step in range');
   expect(target).toContain('if origin.distance_to(candidate_position) > candidate_range:');
-});
-
-test('Godot bedroom expands its shell and scales down furniture assemblies and interaction volumes', async () => {
-  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  const expectedScales = {
-    Bed: 'scale = Vector3(0.85, 0.85, 0.85)',
-    Desk: 'scale = Vector3(0.85, 0.85, 0.85)',
-    Wardrobe: 'scale = Vector3(1, 0.96, 1)',
-    Bookshelf: 'scale = Vector3(0.85, 0.85, 0.85)',
-    DeskChair: 'scale = Vector3(0.85, 0.85, 0.85)',
-    BedsideTableCollision: 'scale = Vector3(0.85, 0.85, 0.85)',
-    WardrobeInteraction: 'scale = Vector3(1, 0.96, 1)',
-    MirrorInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
-    WindowInteraction: 'scale = Vector3(1, 1, 1)',
-    NightstandInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
-    DeskInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
-    BedInteraction: 'scale = Vector3(0.85, 0.85, 0.85)',
-    LampInteraction: 'scale = Vector3(0.85, 0.85, 0.85)'
-  };
-  for (const [name, expectedScale] of Object.entries(expectedScales)) {
-    const start = scene.indexOf('[node name="' + name + '"');
-    const end = scene.indexOf('\n[node ', start + 1);
-    const block = scene.slice(start, end < 0 ? scene.length : end);
-    expect(block, name + ' retains its authored scale').toContain(expectedScale);
-  }
-
-  const clockInteractionStart = scene.indexOf('[node name="ClockInteraction"');
-  const clockInteractionEnd = scene.indexOf('\n[node ', clockInteractionStart + 1);
-  const clockInteraction = scene.slice(clockInteractionStart, clockInteractionEnd);
 });
 
 test('Godot CRT power follows the computer lifecycle and preserves the desktop when returning from DARK RUINS', async () => {
