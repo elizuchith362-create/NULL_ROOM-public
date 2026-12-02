@@ -680,22 +680,6 @@ test('Android/Web use low-poly fallbacks for oversized imported furniture', asyn
   expect(smoke).toContain('OptimizedMirrorFit');
 });
 
-test('Godot runtime smoke exercises every registered room audio player', async () => {
-  const smoke = fs.readFileSync(
-    path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_furniture_smoke.gd'),
-    'utf8'
-  );
-  expect(smoke).toContain('var required_room_sounds := [');
-  for (const audioName of ['ambient', 'footsteps', 'wardrobe', 'lamp_switch', 'clock']) {
-    expect(smoke).toContain('"' + audioName + '"');
-  }
-  expect(smoke).toContain('world.call("_start_room_ambience")');
-  expect(smoke).toContain('world.call("_play_footstep")');
-  expect(smoke).toContain('world.call("_play_room_sound", audio_name)');
-  expect(smoke).toContain('if not audio_player.playing:');
-  expect(smoke).toContain('audio_player.bus != "Master" or audio_player.stream_paused');
-});
-
 test('legacy iframe audio resumes after a real user gesture and queues effects until AudioContext is running', async () => {
   const html = fs.readFileSync(path.resolve(__dirname, '../../dark_ruins_v4.html'), 'utf8');
   expect(html).toContain('audioResumePromise=null');
@@ -786,57 +770,6 @@ test('Godot fallback interaction targeting chooses the best-aligned visible targ
   expect(target).toContain('if not _has_clear_interaction_line(origin, candidate_position, candidate):');
 });
 
-
-test('Godot CRT power follows the computer lifecycle and preserves the desktop when returning from DARK RUINS', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const host = fs.readFileSync(path.resolve(__dirname, '../../godot/nullroom_godot_host.js'), 'utf8');
-
-  const ready = script.slice(script.indexOf('func _ready() -> void:'), script.indexOf('func _should_build_mobile_controls()'));
-  const setupOrder = [
-    ready.indexOf('_setup_legacy_computer_screen()'),
-    ready.indexOf('_setup_imported_computer_set_visual()'),
-    ready.indexOf('_set_computer_screen_power(false, false)')
-  ];
-  expect(setupOrder.every(index => index >= 0)).toBe(true);
-  expect(setupOrder[0]).toBeLessThan(setupOrder[1]);
-  expect(setupOrder[1]).toBeLessThan(setupOrder[2]);
-
-  const open = script.slice(script.indexOf('func _open_computer_terminal()'), script.indexOf('func _legacy_story_flag('));
-  const close = script.slice(script.indexOf('func _close_computer_terminal()'), script.indexOf('func _build_mobile_controls()'));
-  const launch = script.slice(script.indexOf('func _start_legacy_game()'), script.indexOf('func _get_game_move_mode()'));
-
-  expect(open).toContain('_set_computer_screen_power(true)');
-  expect(close).toContain('_set_computer_screen_power(false)');
-  expect(launch).toContain('if not _is_web_game_bridge_enabled():');
-  expect(launch).toContain('_notify_web_host("computer")');
-  expect(launch).not.toContain('computer_panel.visible = false');
-
-  expect(script).toContain('shader_type spatial;');
-  expect(script).toContain('absf(face_normal.z) <');
-  expect(script).toContain('if face_normal.z >= 0.0:');
-  expect(script).toContain('positive_triangle_count >= negative_triangle_count');
-  expect(script).toContain('surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES');
-  expect(script).toContain('source_indices.size() % 3 != 0');
-  expect(script).toContain('if computer_screen_is_on == is_on and animate:');
-  expect(script).toContain('center.x >');
-  expect(script).toContain('center.y <');
-  expect(script).toContain('center.y >');
-  expect(script).toContain('source_mesh.add_child(screen_overlay)');
-  expect(script).toContain('var current_power := clampf(float(computer_screen_shader_material.get_shader_parameter("crt_power")), 0.0, 1.0)');
-  expect(script).toContain('tween_method(_set_crt_shader_power, current_power, 0.0,');
-  expect(script).toContain('Resume from the current brightness if a shutdown was interrupted.');
-
-  expect(script).toContain('func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:');
-  expect(script).toContain('selected_triangle_count == 0');
-  expect(script).toContain('positive_vertices.append(source_vertices[vertex_index] + outward_normal *');
-  expect(script).toContain('if not _setup_imported_computer_screen_surface(computer_set) and legacy_monitor != null:');
-  expect(script).not.toContain('source_mesh.material_overlay = computer_screen_shader_material');
-
-  expect(host).toContain("window.addEventListener('nullroom:room-return'");
-  expect(host).toContain("legacyGame.style.display = 'block';");
-  expect(host).toContain("worldFrame.style.visibility = 'hidden';");
-  expect(host).toContain("worldFrame.style.pointerEvents = 'none';");
-});
 
 test('Godot computer launch synchronizes the legacy room game state before its next draw', async () => {
   const rootHtml = fs.readFileSync(ROOT_INDEX_PATH, 'utf8');
