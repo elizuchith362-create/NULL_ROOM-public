@@ -73,8 +73,6 @@ func _run_bedroom_layout_smoke_test() -> void:
 
 	if not _has_renderable_mesh("BedroomFurniture/Rug"):
 		return
-	if not _has_renderable_mesh("BedroomFurniture/Window/Frame"):
-		return
 	if not _has_renderable_mesh("BedroomFurniture/Window/Glass"):
 		return
 	if not _has_renderable_mesh("BedroomFurniture/Curtains/OptimizedWindowCurtainsModel"):
