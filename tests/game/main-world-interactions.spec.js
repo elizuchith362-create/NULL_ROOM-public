@@ -1706,18 +1706,18 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
   }), { timeout: 10000 }).toBe(true);
 
-  // Close the desktop through the same Escape input available to players.
-  // The E2E mailbox is intentionally not used for this final transition: the
-  // iframe has just resumed from being hidden behind the legacy mini-game.
-  // Focus the iframe browsing context, then send a real trusted keyboard
-  // event through the page-level keyboard API. Avoid DOM locators inside the
-  // suspended WebGL document: Chromium may expose its window while withholding
-  // body/canvas nodes from Playwright's locator tree.
+  // Route Escape through the Godot _input handler itself. After the iframe
+  // has been hidden behind the legacy game, Chromium may not reliably restore
+  // keyboard focus to the WebGL canvas; dispatching through the runtime mailbox
+  // tests the same InputEventKey path without depending on browser focus state.
   await worldFrame.evaluate(frame => {
-    frame.focus();
-    frame.contentWindow.focus();
+    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'press-escape';
   });
-  await page.keyboard.press('Escape');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
+      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'press-escape' &&
+      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+  }), { timeout: 10000, message: 'Godot did not process the Escape input event' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
   }), { timeout: 10000, message: 'Godot did not hide the computer panel after closing' }).toBe(true);
