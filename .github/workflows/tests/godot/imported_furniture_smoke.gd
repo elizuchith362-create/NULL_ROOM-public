@@ -272,13 +272,15 @@ func _run_imported_furniture_smoke_test() -> void:
 			return
 		if audio_name == "ambient":
 			world.call("_start_room_ambience")
+		elif audio_name == "footsteps":
+			world.call("_play_footstep")
 		else:
 			world.call("_play_room_sound", audio_name)
 		if not audio_player.playing:
 			_fail("Room sound did not enter playback in the running scene: " + audio_name)
 			return
 		audio_player.stop()
-	print("Room audio runtime smoke passed: all six matching runtime players entered playback.")
+	print("Room audio runtime smoke passed: all five original/current runtime players entered playback.")
 	# The clock keeps its original textured case/dial and only separates the three
 	# pointers into independently animated meshes.
 	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
