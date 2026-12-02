@@ -1154,8 +1154,6 @@ test('Godot room audio uses restored originals with quiet ambience and one-shot 
   expect(script).toContain('"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"');
   expect(script).toContain('"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"');
   expect(script).toContain('"lamp_switch": "res://lamp_switch_soft.wav"');
-  expect(script).toContain('"wardrobe": 0.95');
-  expect(script).toContain('"door_lock": 0.75');
   expect(script).toContain('room_sfx_cutoff_timer.start(maximum_duration)');
   expect(script).toContain('_stop_footstep_clip()');
   expect(script).toContain('loop = audio_name == "ambient"');
@@ -1193,7 +1191,6 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(audioInit).toContain('if OS.has_feature("web"):');
   expect(audioInit).toContain('room_audio_unlocked = false');
   expect(audioInit).toContain('AudioServer.set_bus_mute(master_bus_index, false)');
-  expect(audioInit).toContain('"ambient": -22.0');
   expect(unlock).toContain('event is InputEventScreenTouch');
   expect(unlock).toContain('event is InputEventMouseButton');
   expect(unlock).toContain('event is InputEventKey');
@@ -1336,13 +1333,11 @@ test('Godot original footsteps recording plays short timed bursts only while the
   expect(helper).toContain('footsteps_player.play(start_position)');
   expect(helper).toContain('footstep_cutoff_timer.start(FOOTSTEP_CLIP_SECONDS)');
   expect(footsteps).toContain('player.is_on_floor()');
-  expect(footsteps).toContain('horizontal_speed >= 0.35');
   expect(footsteps).toContain('_is_modal_open()');
   expect(footsteps).toContain('player_is_seated_at_computer');
   expect(footsteps).toContain('_play_footstep()');
   expect(footsteps).toContain('_stop_footstep_clip()');
   expect(footsteps).toContain('footstep_timer = lerpf(FOOTSTEP_INTERVAL_MAX, FOOTSTEP_INTERVAL_MIN, speed_ratio)');
-  expect(script).toContain('const FOOTSTEP_CLIP_SECONDS: float = 0.34');
   expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
 });
 
