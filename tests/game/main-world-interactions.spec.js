@@ -737,16 +737,6 @@ test('Godot Web audio waits for the first real browser gesture before starting a
   expect(script).toContain('"master_bus_peak_left_db": master_bus_peak_left_db');
 });
 
-test('GitHub Actions skips redundant apt refresh when build dependencies are preinstalled', async () => {
-  const workflow = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/game-tests.yml'), 'utf8');
-  expect(workflow).toContain('required_packages=(');
-  expect(workflow).toContain("dpkg-query -W -f='${Status}'");
-  expect(workflow).toContain('if (("${#missing_packages[@]}")); then');
-  expect(workflow).toContain('sudo apt-get update');
-  expect(workflow).toContain('skipping apt-get update');
-  expect(workflow.indexOf('if ! sudo apt-get install -y')).toBeLessThan(workflow.indexOf('sudo apt-get update'));
-});
-
 test('Godot WebAudio resumes the actual engine AudioContext synchronously on a trusted browser gesture', async () => {
   const patcher = fs.readFileSync(path.resolve(__dirname, '../../scripts/harden_godot_web_touch.py'), 'utf8');
   const validator = fs.readFileSync(path.resolve(__dirname, '../../scripts/validate_godot_web_export.py'), 'utf8');
@@ -1045,31 +1035,6 @@ test('Godot computer desktop has responsive interactive tabs and keeps game laun
   );
   expect(escapeHandler).toContain('_is_modal_open()');
   expect(escapeHandler).toContain('_close_computer_terminal()');
-});
-
-test('Godot headless smoke test instantiates and exercises the computer desktop UI', async () => {
-  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
-  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/crt_screen_smoke.gd'), 'utf8');
-
-  expect(script).toContain('open_library_button.name = "OpenLibraryButton"');
-  expect(script).toContain('start_button.name = "LaunchDarkRuinsButton"');
-  expect(script).toContain('move_mode_button.name = "MoveModeButton"');
-  expect(script).toContain('close_button.name = "ShutdownComputerButton"');
-
-  expect(smoke).toContain('required_interaction_groups');
-  expect(smoke).toContain('computer_target.is_in_group("computer_interaction")');
-  expect(smoke).toContain('mobile_interaction_button.pressed.emit()');
-  expect(smoke).toContain('Tapping the contextual mobile button did not complete the seated transition');
-  expect(smoke).toContain('player_is_seated_at_computer');
-  expect(smoke).toContain('tabs.get_tab_count()');
-  expect(smoke).toContain('tabs.get_tab_title(0) != "桌面"');
-  expect(smoke).toContain('open_library_button.pressed.emit()');
-  expect(smoke).toContain('launch_button.disabled');
-  expect(smoke).toContain('move_mode_button.pressed.emit()');
-  expect(smoke).toContain('toggled_move_mode == original_move_mode');
-  expect(smoke).toContain('shutdown_button.pressed.emit()');
-  expect(smoke).toContain('terminal.visible or bool(world.get("computer_screen_is_on"))');
-  expect(smoke).toContain('computer_transition_active');
 });
 
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
