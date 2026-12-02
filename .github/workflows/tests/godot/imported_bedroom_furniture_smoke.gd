@@ -144,6 +144,9 @@ func _check_horizontal_footprint(label: String, model_root: Node3D, collision: C
 	if visual_bounds == AABB() or collision_bounds == AABB():
 		push_error(label + " visual or collider has no measurable world-space bounds")
 		return false
+	if not visual_bounds.intersects(collision_bounds):
+		push_error(label + " visual model does not overlap its collision footprint")
+		return false
 	return true
 
 
