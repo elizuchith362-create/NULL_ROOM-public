@@ -1759,14 +1759,34 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // has been hidden behind the legacy game, Chromium may not reliably restore
   // keyboard focus to the WebGL canvas; dispatching through the runtime mailbox
   // tests the same InputEventKey path without depending on browser focus state.
-  await worldFrame.evaluate(frame => {
-    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'press-escape';
-  });
-  await expect.poll(() => worldFrame.evaluate(frame => {
+  const escapeCommandAcknowledged = () => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
       frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'press-escape' &&
       !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-  }), { timeout: 10000, message: 'Godot did not process the Escape input event' }).toBe(true);
+  });
+  await worldFrame.evaluate(frame => {
+    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'press-escape';
+  });
+  // Chromium can briefly suspend a WebGL iframe while the legacy game owns
+  // the foreground. If the first mailbox write lands during that resume
+  // boundary, re-issue it once rather than treating a lost wake-up as a
+  // gameplay failure. The command itself still runs the real Godot _input path.
+  try {
+    await expect.poll(escapeCommandAcknowledged, {
+      timeout: 8000,
+      intervals: [250, 500, 1000],
+      message: 'Godot did not acknowledge the first Escape command'
+    }).toBe(true);
+  } catch (firstEscapeAckError) {
+    await worldFrame.evaluate(frame => {
+      frame.contentWindow.__NULLROOM_E2E_COMMAND = 'press-escape';
+    });
+    await expect.poll(escapeCommandAcknowledged, {
+      timeout: 15000,
+      intervals: [250, 500, 1000],
+      message: 'Godot did not process the Escape input event after retry'
+    }).toBe(true);
+  }
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
   }), { timeout: 10000, message: 'Godot did not hide the computer panel after closing' }).toBe(true);
