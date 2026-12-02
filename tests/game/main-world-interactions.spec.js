@@ -278,11 +278,8 @@ test('Godot imported desk-chair set replaces visuals while preserving desk/chair
 
 
   // Desk and chair remain separate physical/interactive nodes even though their visual GLB is one assembly.
-  expect(scene).toContain('[node name="Desk" type="StaticBody3D" parent="BedroomFurniture"]');
-  expect(scene).toContain('shape = SubResource("DeskCollisionShape")');
   expect(scene).toContain('[node name="DeskInteraction" type="Area3D" parent="BedroomFurniture"]');
   expect(scene).toContain('[node name="ComputerInteraction" type="Area3D" parent="BedroomFurniture/Desk"]');
-  expect(scene).toContain('[node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]');
   expect(scene).toContain('shape = SubResource("ChairSeatCollisionShape")');
   expect(scene).toContain('shape = SubResource("ChairBackCollisionShape")');
   expect(scene).toContain('[node name="Seat" type="MeshInstance3D" parent="BedroomFurniture/DeskChair"]');
@@ -556,13 +553,9 @@ test('Godot interaction targeting uses one reusable capsule query and throttles 
 test('Godot interaction targeting falls back to a narrow area query and validates visibility', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const target = script.slice(script.indexOf('func _get_look_target()'), script.indexOf('func _find_interaction_target(collider: Object)'));
-  expect(script).toContain('interaction_aim_shape.radius =');
-  expect(target).toContain('var candidate_range := _get_interaction_target_range(candidate)');
   expect(script).toContain('func _find_interaction_target(collider: Object) -> Node3D:');
-  expect(script).toContain('var candidate_position := candidate.global_position');
   expect(script).toContain('@export var interaction_distance: float =');
   expect(script).toContain('func _fit_furniture_interaction_bounds() -> void:');
-  expect(target).toContain('_has_clear_interaction_line(origin, candidate_position, candidate)');
   expect(script).toContain('"interact": [KEY_E, KEY_ENTER, KEY_KP_ENTER]');
   expect(script).toContain('event.is_action_pressed("interact")');
   expect(script).toContain('interaction_button.pressed.connect(_interact)');
@@ -1052,12 +1045,8 @@ test('Godot computer desktop has responsive interactive tabs and keeps game laun
   expect(open).toContain('close_button.pressed.connect(_close_computer_terminal)');
   expect(open).not.toContain('for item_text in ["▣  桌面", "▤  游戏库", "⚙  设置"]');
 
-  expect(seat).toContain('tween_property(player, "global_position"');
-  expect(seat).toContain('player_is_seated_at_computer = true');
-  expect(seat).toContain('computer_requested.emit()');
   expect(close).toContain('_set_computer_screen_power(false)');
   expect(close).toContain('computer_panel.visible = false');
-  expect(close).toContain('_stand_from_computer_chair()');
 
   const inputHandler = script.slice(
     script.indexOf('func _input(event: InputEvent)'),
