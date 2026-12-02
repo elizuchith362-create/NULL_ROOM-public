@@ -67,9 +67,16 @@ func _run_furniture_interaction_bounds_smoke_test() -> void:
 			if window_shape.size.x < 1.5 or window_shape.size.y < 1.2 or window_shape.size.z <= 0.0:
 				_fail("Window interaction target does not cover the measured aperture: %s" % str(window_shape.size))
 				return
-			if area.global_position.x < -3.95:
-				_fail("Window interaction target is not on the room side of the wall: %s" % str(area.global_position))
+			var wall_collision := _world.get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
+			var wall_box := wall_collision.shape as BoxShape3D if wall_collision != null else null
+			if wall_box == null:
+				_fail("Cannot verify the room-side window target without the left-wall collision")
 				return
+			var wall_inner_face_x := wall_collision.global_position.x + wall_box.size.x * absf(wall_collision.global_transform.basis.get_scale().x) * 0.5
+			if area.global_position.x <= wall_inner_face_x:
+				_fail("Window interaction target is not on the room side of the wall: area=%s wall_face_x=%.3f" % [str(area.global_position), wall_inner_face_x])
+				return
+			continue
 		if not area.has_meta("max_interaction_distance"):
 			_fail("Interaction area has no object-specific reach limit: " + path)
 			return
