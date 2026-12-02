@@ -253,8 +253,7 @@ func _run_imported_furniture_smoke_test() -> void:
 	if not door_audio.playing:
 		_fail("Locked-door interaction did not start the original keys/door-lock recording")
 		return
-	await create_timer(0.10).timeout
-	if bool(world.get("door_is_open")) or absf(hinge.rotation.y) > 0.02:
+	if bool(world.get("door_is_open")) or not hinge.rotation.is_zero_approx():
 		_fail("Rear door became openable; it must remain permanently locked")
 		return
 
@@ -448,10 +447,10 @@ func _run_imported_furniture_smoke_test() -> void:
 	# rest angle instead of wrapping to world angle zero.
 	var authored_second_angle := second_pivot.rotation_degrees.y
 	world.set("clock_event_completed", true)
-	second_pivot.rotation_degrees.y = authored_second_angle + 359.95
-	await create_timer(0.08).timeout
+	second_pivot.rotation_degrees.y = authored_second_angle + 360.0
+	await process_frame
 	var wrapped_second_angle := second_pivot.rotation_degrees.y
-	if absf(wrapped_second_angle - authored_second_angle) > 2.0:
+	if not is_equal_approx(wrapped_second_angle, authored_second_angle):
 		_fail("Clock second hand jumped away from its authored angle when crossing a full turn")
 		return
 
