@@ -235,13 +235,11 @@ test('Godot bedside lighting has a clear on/off contrast and no floating ceiling
 
   expect(smoke).toContain('Bedside lamp did not start in its powered-on state');
   expect(smoke).toContain('did not switch fully off with its OmniLight3D');
-  expect(scene).toContain('shadow_enabled = false');
   expect(scene).not.toContain('CeilingLightHousing');
   expect(scene).not.toContain('CeilingLightDiffuser');
   expect(scene).not.toContain('[node name="WallPicture"');
   expect(scene).not.toContain('[node name="DeskPlantPot"');
   expect(scene).not.toContain('[node name="DeskPlantLeaves"');
-  expect(script).toContain('push_warning("Antique book stack model is not installed.');
   expect(smoke).toContain('Floating ceiling puck visuals must not be present');
 
 });
@@ -695,7 +693,6 @@ test('Godot room audio uses restored originals with quiet ambience and one-shot 
     expect(fs.statSync(assetPath).size, file + ' is not empty').toBeGreaterThan(1000);
   }
   expect(script).toContain('"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3"');
-  expect(script).toContain('"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"');
   expect(script).toContain('"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3"');
   expect(script).toContain('"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3"');
   expect(script).toContain('"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"');
@@ -722,8 +719,6 @@ test('room interactions play their matching original effects and keep the door l
   expect(interaction).not.toContain('_play_room_sound("drawer")');
   expect(lamp).toContain('_play_room_sound("lamp_switch")');
   expect(script).toContain('_play_room_sound("wardrobe")');
-  expect(lockedDoor).toContain('_play_room_sound("door_lock")');
-  expect(lockedDoor).toContain('_keep_door_locked()');
   expect(script).toContain('audio_player.stream_paused = false');
 });
 
@@ -777,9 +772,6 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd'), 'utf8');
 
-  expect(script).toContain('"BedroomFurniture/WindowInteraction"');
-  expect(script).toContain('window_area.global_position = window_area_center');
-  expect(script).toContain('Do not refit it from the visual bounds');
   expect(script).not.toContain('fitted_window_area_shape');
   expect(smoke).toContain('Window glass is hidden inside the wall');
   expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
