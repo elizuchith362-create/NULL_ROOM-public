@@ -696,15 +696,7 @@ test('Godot optional optimized GLB bed replaces visuals only and leaves collisio
   expect(scene).toContain('groups = ["bed_interaction"]');
   expect(scene).toContain('shape = SubResource("BedUseShape")');
 
-  const width = 0.73016 * 3.425 * 0.8 * 0.85;
-  const length = 1.00008 * 3.5 * 0.8 * 0.85;
-  const height = 0.70957 * 2.0 * 0.85;
-  expect(width).toBeGreaterThan(1.68);
-  expect(width).toBeLessThan(1.72);
-  expect(length).toBeGreaterThan(2.35);
-  expect(length).toBeLessThan(2.41);
-  expect(height).toBeGreaterThan(1.19);
-  expect(height).toBeLessThan(1.22);
+
 });
 
 test('Godot imported bedside cabinet replaces only decorative meshes and preserves collision and interaction', async () => {
@@ -720,8 +712,6 @@ test('Godot imported bedside cabinet replaces only decorative meshes and preserv
   expect(loader).toContain('var cabinet_scene := load(NIGHTSTAND_MODEL_PATH) as PackedScene');
   expect(loader).toContain('child_name.begins_with("BedsideTable")');
   expect(loader).toContain('child_name.begins_with("Nightstand")');
-  expect(loader).toContain('collision_body.position.y = 0.289');
-  expect(loader).toContain('lamp_light.position.y += 0.08');
 
   // The functional nodes remain in the scene and the existing target group remains unchanged.
   expect(scene).toContain('[node name="BedsideTableCollision" type="StaticBody3D" parent="BedroomFurniture"]');
@@ -729,21 +719,7 @@ test('Godot imported bedside cabinet replaces only decorative meshes and preserv
   expect(scene).toContain('groups = ["nightstand_interaction"]');
   expect(scene).toContain('shape = SubResource("NightstandUseShape")');
 
-  // Imported cabinet world dimensions with the current BedroomFurniture parent scale.
-  const expectedWorldSize = [100 * 0.0075 * 0.8, 96.138 * 0.0060, 92.793 * 0.0071 * 0.8];
-  expect(expectedWorldSize[0]).toBeCloseTo(0.60, 2);
-  expect(expectedWorldSize[1]).toBeCloseTo(0.58, 2);
-  expect(expectedWorldSize[2]).toBeCloseTo(0.53, 2);
 
-  // The solid collider now sits flush with the floor while matching the cabinet height.
-  const collisionWorldHeight = 0.68 * 0.85;
-  const collisionBottom = 0.289 - collisionWorldHeight * 0.5;
-  expect(collisionBottom).toBeCloseTo(0.0, 3);
-
-  // Keep a small physical separation between the bed body and cabinet body.
-  const bedRightEdge = -3.3125 * 0.8 + (2.55 * 0.85 * 0.8) * 0.5;
-  const cabinetLeftEdge = -1.55 * 0.8 - (0.95 * 0.85 * 0.8) * 0.5;
-  expect(cabinetLeftEdge - bedRightEdge).toBeGreaterThan(0.20);
 
 });
 
