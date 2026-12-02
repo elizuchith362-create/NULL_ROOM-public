@@ -1143,7 +1143,7 @@ test('Godot room audio uses restored originals with quiet ambience and one-shot 
   expect(script).toContain('"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"');
   expect(script).toContain('"lamp_switch": "res://lamp_switch_soft.wav"');
   expect(script).toContain('loop = audio_name == "ambient"');
-  expect(script).toContain('(stream as AudioStreamMP3).loop = true');
+  expect(script).toContain('(stream as AudioStreamMP3).loop = audio_name == "ambient"');
   expect(script).toContain('player_audio.bus = "Master"');
   expect(script).toContain('player_audio.process_mode = Node.PROCESS_MODE_ALWAYS');
   expect(script).not.toContain('ambient_night_room_loop.wav');
@@ -1231,6 +1231,8 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
   expect(smoke).toContain('wall_inner_face_x + aperture_depth_world * 0.5 - 0.008');
   expect(smoke).toContain('Window glass is hidden inside the wall');
   expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
+  expect(smoke).toContain('glass_world_width < measured_opening_width * 1.005');
+  expect(smoke).toContain('sky_world_height < measured_opening_height * 1.005');
 });
 
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
@@ -1245,6 +1247,19 @@ test('computer desktop compatibility callbacks do not play invented keyboard sou
   expect(ready).toContain('_init_room_audio()');
 });
 
+
+test('Android/Web use low-poly fallbacks for oversized imported furniture', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/mobile_render_budget_smoke.gd'), 'utf8');
+  expect(script).toContain('func _should_use_mobile_asset_budget() -> bool:');
+  expect(script).toContain('MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000');
+  expect(script).toContain('MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000');
+  expect(script).toContain('MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000');
+  expect(smoke).toContain('force_mobile_asset_budget_for_tests');
+  expect(smoke).toContain('ImportedVintageComputerSet');
+  expect(smoke).toContain('ImportedDeskChairSet');
+  expect(smoke).toContain('OptimizedMirrorFit');
+});
 
 test('Godot runtime smoke exercises every registered room audio player', async () => {
   const smoke = fs.readFileSync(
