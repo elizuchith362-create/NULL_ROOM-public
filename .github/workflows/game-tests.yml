@@ -230,5 +230,6 @@ jobs:
             playwright-report/
             test-results/
             build/godot-export.log
+            /tmp/null-room-*.log
           if-no-files-found: ignore
           retention-days: 14
