@@ -35,27 +35,6 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
   await expect(title).toBeVisible();
 });
 
-test('new-game hotspot leaves the title screen and enters the opening flow', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
-  await page.locator('#newGameBtn').click();
-  await expect(page.locator('#titleScreen')).toBeHidden();
-  await expect(page.locator('#dialogueOverlay')).toBeVisible();
-  await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');
-});
-
-test('continue hotspot is enabled by an existing save and enters the room', async ({ page }) => {
-  await page.addInitScript(() => {
-    localStorage.setItem('nullroom_save_v1', JSON.stringify({
-      save_exists: true,
-      opening_story_seen: true
-    }));
-  });
-  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
-  await expect(page.locator('#continueBtn')).toBeEnabled();
-  await page.locator('#continueBtn').click();
-  await expect(page.locator('#titleScreen')).toBeHidden();
-});
-
 
 test('direct Godot export URL routes players through the real title shell', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/godot/index.html?entry-test=1', {
@@ -85,6 +64,7 @@ test('new game reveals the actual 3D world behind the opening sequence', async (
   await page.locator('#newGameBtn').click();
   await expect(page.locator('#titleScreen')).toBeHidden();
   await expect(page.locator('#dialogueOverlay')).toBeVisible();
+  await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');
   await expect(page.locator('#godotWorldFrame')).toBeVisible();
   await expect.poll(
     () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.getStatus().visible === true)

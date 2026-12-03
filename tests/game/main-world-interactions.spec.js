@@ -43,10 +43,8 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
 
   const worldFrame = page.locator('#godotWorldFrame');
   await expect(worldFrame).toBeAttached();
-  await expect.poll(() => page.evaluate(() => {
-    return !!window.NULLROOM_GODOT_HOST &&
-      window.NULLROOM_GODOT_HOST.getStatus().ready;
-  }), { timeout: 120000, intervals: [500, 1000, 2000] }).toBe(true);
+  // Continue's earlier gate already checked this same host-ready flag.
+  // The iframe-local E2E handshake below is the distinct readiness condition.
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     return frame.contentWindow.__NULLROOM_E2E_ENABLED === true;
