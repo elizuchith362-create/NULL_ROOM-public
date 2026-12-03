@@ -2,25 +2,13 @@ name: DARK RUINS Automated Tests
 
 # Public snapshot CI: run the 3D regression and web-export checks on main.
 on:
-  push:
-    branches:
-      - main
   pull_request:
     branches:
       - main
   workflow_dispatch:
-    inputs:
-      test_level:
-        description: "Quick checks for small changes, or full 3D/Web regression"
-        type: choice
-        required: true
-        default: quick
-        options:
-          - quick
-          - full
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}-${{ inputs.test_level || 'auto' }}
+  group: ${{ github.workflow }}-${{ github.ref }}-${{ github.event_name }}
   cancel-in-progress: true
 
 permissions:
@@ -72,14 +60,12 @@ jobs:
         run: python3 -m pip --version || (sudo apt-get update && sudo apt-get install -y python3-pip)
 
       - name: Cache Python font tooling
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         uses: actions/cache@v4
         with:
           path: build/font-tools
           key: fonttools-${{ runner.os }}-4.63.0
 
       - name: Build embedded CJK UI font subset
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: |
           if [ ! -d build/font-tools/fontTools ]; then
             python3 -m pip install --target build/font-tools --disable-pip-version-check fonttools==4.63.0
@@ -124,8 +110,6 @@ jobs:
         run: godot --headless --verbose --audio-driver Dummy --path .github/workflows --quit-after 2
 
       - name: Run parallel Godot 3D smoke-test groups
-        env:
-          FULL_REGRESSION: ${{ github.event_name != 'workflow_dispatch' || inputs.test_level == 'full' }}
         run: |
           set -uo pipefail
           run_group() {
@@ -141,22 +125,17 @@ jobs:
             ) > "$log_file" 2>&1
           }
 
-          run_group core crt_screen_smoke imported_furniture_smoke audio_footstep_smoke furniture_interaction_bounds_smoke mobile_multitouch_smoke mobile_render_budget_smoke &
+          run_group core crt_screen_smoke imported_furniture_smoke audio_footstep_smoke furniture_interaction_bounds_smoke interaction_text_layout_smoke mobile_multitouch_smoke mobile_render_budget_smoke &
           core_pid=$!
-
-          full_a_pid=""
-          full_b_pid=""
-          if [ "$FULL_REGRESSION" = "true" ]; then
-            run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke bedroom_layout_smoke &
-            full_a_pid=$!
-            run_group mobile_font cjk_font_smoke mobile_interaction_priority_smoke &
-            full_b_pid=$!
-          fi
+          run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke bedroom_layout_smoke &
+          bedroom_pid=$!
+          run_group mobile_font cjk_font_smoke mobile_interaction_priority_smoke &
+          mobile_pid=$!
 
           status=0
           wait "$core_pid" || status=1
-          if [ -n "$full_a_pid" ]; then wait "$full_a_pid" || status=1; fi
-          if [ -n "$full_b_pid" ]; then wait "$full_b_pid" || status=1; fi
+          wait "$bedroom_pid" || status=1
+          wait "$mobile_pid" || status=1
 
           for log_file in /tmp/null-room-core.log /tmp/null-room-bedroom.log /tmp/null-room-mobile_font.log; do
             if [ -f "$log_file" ]; then
@@ -167,7 +146,6 @@ jobs:
           exit "$status"
 
       - name: Install Godot Web export templates
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: |
           set -euo pipefail
           TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.7.2.stable"
@@ -180,22 +158,18 @@ jobs:
           fi
 
       - name: Export Godot Web build
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: |
           set -euo pipefail
           mkdir -p build/godot
           godot --headless --verbose --path .github/workflows --export-release "Web" ../../build/godot/index.html 2>&1 | tee build/godot-export.log
 
       - name: Harden browser touch handling on the exported Web canvas
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: python3 scripts/harden_godot_web_touch.py
 
       - name: Validate exported PCK, engine and bundled audio
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: python3 scripts/validate_godot_web_export.py
 
       - name: Cache npm and Playwright downloads
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         uses: actions/cache@v4
         with:
           path: |
@@ -204,19 +178,16 @@ jobs:
           key: node-playwright-${{ runner.os }}-node22-pw1.56.0-v1
 
       - name: Install dependencies
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: npm install
 
       - name: Install Playwright Chromium
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: npx playwright install chromium
 
       - name: Run game tests
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: npm test
 
       - name: Upload test and export reports
-        if: always() && (github.event_name != 'workflow_dispatch' || inputs.test_level == 'full')
+        if: always()
         uses: actions/upload-artifact@v4
         with:
           name: null-room-godot-ci-results
