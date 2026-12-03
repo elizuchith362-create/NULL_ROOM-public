@@ -762,7 +762,7 @@ test('Godot computer launch synchronizes the legacy room game state before its n
   const gameOpenListener = rootHtml.slice(listenerStart, rootHtml.indexOf('});', listenerStart) + 3);
 
   expect(openLegacyGame).toContain("new CustomEvent('nullroom:godot-game-open')");
-  expect(host).toContain('enabled: true');
+  expect(host).toContain('enabled: !TITLE_TEST_MODE');
   expect(host).toContain('get ready() { return worldReady && !worldError; }');
   expect(host).toContain('if (!CONFIG.enabled || !worldReady || worldError || !worldFrame)');
   expect(openLegacyGame).not.toContain('syncLegacyGameActive(true)');
