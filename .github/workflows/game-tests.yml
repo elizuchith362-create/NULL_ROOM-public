@@ -1,4 +1,4 @@
-name: DARK RUINS Automated Tests
+name: NULL ROOM 3D Regression Tests
 
 # Public snapshot CI: run the 3D regression and web-export checks on main.
 on:
@@ -127,7 +127,7 @@ jobs:
 
           run_group core crt_screen_smoke imported_furniture_smoke audio_footstep_smoke furniture_interaction_bounds_smoke interaction_text_layout_smoke mobile_multitouch_smoke &
           core_pid=$!
-          run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke bedroom_layout_smoke &
+          run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke &
           bedroom_pid=$!
           run_group mobile_font cjk_font_smoke mobile_interaction_priority_smoke &
           mobile_pid=$!

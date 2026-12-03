@@ -5,6 +5,10 @@ on:
   push:
     branches:
       - main
+    paths-ignore:
+      - .github/workflows/game-tests.yml
+      - .github/workflows/snapshot-sync.yml
+      - README.md
   workflow_dispatch:
 
 permissions:
