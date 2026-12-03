@@ -127,6 +127,8 @@ jobs:
       - name: Smoke-test native title scene startup
         run: godot --headless --audio-driver Dummy --path .github/workflows --quit-after 2
 
+      - name: Smoke-test embedded CJK UI font and required glyph coverage
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/cjk_font_smoke.gd
 
       - name: Smoke-test CRT and computer interactions
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/crt_screen_smoke.gd
@@ -143,6 +145,9 @@ jobs:
 
       - name: Smoke-test isolated mobile movement and camera pointers
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/mobile_multitouch_smoke.gd
+
+      - name: Smoke-test mobile centre-ray interaction priority
+        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/mobile_interaction_priority_smoke.gd
 
       - name: Smoke-test discrete original footsteps
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/audio_footstep_smoke.gd
