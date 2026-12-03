@@ -5,6 +5,7 @@ on:
   push:
     branches:
       - main
+      - fix/footsteps-computer-title-screen-2026-12-02
   pull_request:
     branches:
       - main
