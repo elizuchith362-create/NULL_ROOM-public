@@ -6,9 +6,15 @@ on:
     branches:
       - main
     paths-ignore:
+      # CI/test-only edits never change the player-facing browser build.
       - .github/workflows/game-tests.yml
       - .github/workflows/snapshot-sync.yml
       - .github/workflows/deploy-pages.yml
+      - .github/workflows/tests/**
+      - tests/**
+      - playwright.config.js
+      - package.json
+      - scripts/validate_godot_web_export.py
       - README.md
   workflow_dispatch:
 
