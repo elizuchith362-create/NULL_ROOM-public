@@ -1,5 +1,7 @@
 name: Sync private NULL_ROOM snapshot
 
+# Refresh the compact gameplay-only regression set from the private 3D source.
+
 on:
   push:
     branches:
