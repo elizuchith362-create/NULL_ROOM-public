@@ -4,14 +4,14 @@ This repository is a clean public snapshot of the active NULL_ROOM 3D developmen
 
 - Source repository: the private `NULL_ROOM` repository
 - Source branch: feature/title-screen-ui-activation-2026-12-03
-- Source revision: 6d37716ee22e931bc67f596da33ad9082a50029c
-- Snapshot date: 2026-12-03
+- Source revision: 5a9adc5a75a1557ef5d2af8814a80fa69f65993a
+- Snapshot date: 2026-12-04
 - Project directory: `.github/workflows/`
 - Engine used by CI: Godot 4.7.2
 
 ## Scope
 
-This is an active 3D development snapshot, not the official 2D release and not a statement that every feature has passed device testing. GitHub Actions runs automated source, scene, web-export, and browser regression checks on pushes to `main`.
+This is an active 3D development snapshot, not the official 2D release and not a statement that every feature has passed device testing. Pull requests run focused Godot 3D smoke tests, Web export validation, and Playwright browser-flow checks. Updates merged to `main` trigger the browser-playable Web build and deployment workflow.
 
 ## Licensing and assets
 
