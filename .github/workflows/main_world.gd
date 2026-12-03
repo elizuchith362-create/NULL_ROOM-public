@@ -49,6 +49,7 @@ const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
 const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/wardrobe_optimized.glb"
 const WINDOW_CURTAINS_MODEL_PATH: String = "res://assets/furniture/window_curtains_optimized.glb"
+const WINDOW_FRAME_MODEL_PATH: String = "res://assets/furniture/window_frame.glb"
 const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"
 const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 # The optimized door is centred at X=0 with its base at Y=0. These dimensions
@@ -940,27 +941,69 @@ func _remove_window_moon_geometry() -> void:
 				remove_nodes.append(sphere_node)
 	for unwanted_node in remove_nodes:
 		if is_instance_valid(unwanted_node):
-			print("Removed moon-like window prop: " + str(unwanted_node.name))
-			unwanted_node.queue_free()
-
-
-func _setup_imported_curtains_visual() -> void:
-	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
-		return
+			print("Removed mofunc _setup_imported_curtains_visual() -> void:
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if curtains == null or window_root == null or window_area == null:
-		push_warning("Optimized window assembly exists, but the original window/curtain/interaction nodes are missing.")
+		push_warning("Window, curtain or interaction nodes are missing; keeping the current scene fallback.")
 		return
 	var window_glass := window_root.get_node_or_null("Glass") as MeshInstance3D
 	var night_view := window_root.get_node_or_null("DistantNightView") as Node3D
-	if window_glass == null or night_view == null:
-		push_warning("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
+	var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
+	if window_glass == null or night_view == null or legacy_window_frame == null:
+		push_warning("Window glass, frame or night-view layer is missing; keeping the current scene fallback.")
 		return
 
-	# The imported frame has a deeper sill. Hide old block-shaped city props that
-	# otherwise poke through its lower panes.
+	# The pane remains a regular StandardMaterial3D: no screen-space reflection,
+	# blur shader or expensive layered material. Its alpha keeps the night view legible.
+	var glass_material := StandardMaterial3D.new()
+	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_material.albedo_color = Color(0.667, 0.769, 0.847, 0.16)
+	glass_material.roughness = 0.08
+	glass_material.metallic = 0.0
+	glass_material.metallic_specular = 0.8
+	glass_material.emission_enabled = false
+	window_glass.material_override = glass_material
+	window_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+
+	# Curtains are separate from the new frame. Keep their original meshes and
+	# maps, but make the cloth double-sided, fully matte and subtly backlit.
+	var compatibility_renderer := str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile")) == "gl_compatibility"
+	var curtain_meshes: Array[MeshInstance3D] = []
+	if curtains is MeshInstance3D:
+		curtain_meshes.append(curtains as MeshInstance3D)
+	for candidate in curtains.find_children("*", "MeshInstance3D", true, false):
+		var curtain_mesh := candidate as MeshInstance3D
+		if curtain_mesh != null:
+			curtain_meshes.append(curtain_mesh)
+	for curtain_mesh in curtain_meshes:
+		if curtain_mesh.mesh == null:
+			continue
+		for surface_index in range(curtain_mesh.mesh.get_surface_count()):
+			var source_material := curtain_mesh.get_active_material(surface_index) as StandardMaterial3D
+			var cloth_material := source_material.duplicate() as StandardMaterial3D if source_material != null else StandardMaterial3D.new()
+			if cloth_material == null:
+				continue
+			cloth_material.metallic = 0.0
+			cloth_material.roughness = 1.0
+			cloth_material.metallic_specular = 0.0
+			cloth_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			cloth_material.backlight = true
+			cloth_material.backlight_color = Color(0.42, 0.29, 0.13, 1.0)
+			cloth_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			cloth_material.normal_enabled = false
+			cloth_material.normal_texture = null
+			if compatibility_renderer:
+				cloth_material.emission_enabled = true
+				cloth_material.emission = Color(0.12, 0.075, 0.025, 1.0)
+				cloth_material.emission_energy_multiplier = 0.12
+			else:
+				cloth_material.emission_enabled = false
+				cloth_material.emission_energy_multiplier = 0.0
+			curtain_mesh.set_surface_override_material(surface_index, cloth_material)
+
+	# The old bright block props would cover the low night-road backdrop.
 	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
 		var scenery_mesh := scenery_node as MeshInstance3D
 		if scenery_mesh != null and (
@@ -970,55 +1013,22 @@ func _setup_imported_curtains_visual() -> void:
 		):
 			scenery_mesh.visible = false
 
-	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
-	if curtains_scene == null:
-		push_warning("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
-		return
-	var imported_curtains := curtains_scene.instantiate() as Node3D
-	if imported_curtains == null:
-		push_warning("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
-		return
-	imported_curtains.name = "WindowCurtainsOptimizedSource"
-	# Prevent harsh white mobile specular hotspots while retaining source textures.
-	for mesh_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
-			if source_material == null:
-				continue
-			var matte_material := source_material.duplicate() as BaseMaterial3D
-			if matte_material == null:
-				continue
-			matte_material.metallic = 0.0
-			matte_material.roughness = maxf(matte_material.roughness, 0.88)
-			matte_material.metallic_specular = 0.16
-			mesh_instance.set_surface_override_material(surface_index, matte_material)
-
-
-	# Measure the real wall aperture from the four collision solids. The old
-	# fixed 2.62 x 1.87 fit was unrelated to the opening and caused the frame to
-	# overlap the wall or float beyond it whenever the wall layout changed.
+	# Measure the real wall aperture from the four collision solids instead of
+	# trusting a hard-coded frame size. This keeps the new frame aligned to the cut-out.
 	var rear_wall_collision := get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
 	var front_wall_collision := get_node_or_null("Room/LeftWallFront/Collision") as CollisionShape3D
 	var sill_collision := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
 	var header_collision := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
 	if rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
-		imported_curtains.free()
-		push_warning("Window aperture collision solids are incomplete; keeping the original window assembly.")
+		push_warning("Window aperture collision solids are incomplete; retaining the existing frame.")
 		return
 	var rear_shape := rear_wall_collision.shape as BoxShape3D
 	var front_shape := front_wall_collision.shape as BoxShape3D
 	var sill_shape := sill_collision.shape as BoxShape3D
 	var header_shape := header_collision.shape as BoxShape3D
 	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
-		imported_curtains.free()
-		push_warning("Window aperture collision solids are not BoxShape3D; keeping the original window assembly.")
+		push_warning("Window aperture collision solids are not BoxShape3D; retaining the existing frame.")
 		return
-	# The room shell and furniture intentionally use different parent scales.
-	# Transform every collision half-extent into world space before measuring the
-	# opening; using raw BoxShape3D.size made the imported window far too narrow.
 	var rear_world_scale := rear_wall_collision.global_transform.basis.get_scale()
 	var front_world_scale := front_wall_collision.global_transform.basis.get_scale()
 	var sill_world_scale := sill_collision.global_transform.basis.get_scale()
@@ -1030,8 +1040,7 @@ func _setup_imported_curtains_visual() -> void:
 	var opening_width := opening_far_z - opening_near_z
 	var opening_height := opening_top_y - opening_bottom_y
 	if opening_width <= 0.25 or opening_height <= 0.25:
-		imported_curtains.free()
-		push_warning("Measured window aperture is invalid (%s x %s); keeping the original window assembly." % [opening_width, opening_height])
+		push_warning("Measured window aperture is invalid (%s x %s); retaining the existing frame." % [opening_width, opening_height])
 		return
 	var opening_center_world := Vector3(
 		rear_wall_collision.global_position.x,
@@ -1039,34 +1048,24 @@ func _setup_imported_curtains_visual() -> void:
 		(opening_near_z + opening_far_z) * 0.5
 	)
 	var curtains_parent := curtains.get_parent() as Node3D
-	if curtains_parent == null:
-		imported_curtains.free()
-		push_warning("Window assembly parent is missing; keeping the original window assembly.")
+	var window_root_parent := window_root.get_parent() as Node3D
+	if curtains_parent == null or window_root_parent == null:
+		push_warning("Window assembly parent is missing; retaining the existing frame.")
 		return
-	# The room shell is scaled to 0.68 on X, while furniture is scaled to
-	# 0.8. The wall's centre is therefore not the visible window plane. Put the
-	# glass at the inner wall face and move the frame/curtains into the room;
-	# centring the whole assembly inside the wall buries the frame in plaster.
+
+	# Place the pane on the inner wall face, leaving the road and sky behind it.
 	var wall_thickness_world := rear_shape.size.x * absf(rear_world_scale.x)
 	var wall_inner_face_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
-	# Resize the preserved glass and night-sky backdrop to the measured opening.
-	var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
-	var window_root_parent := window_root.get_parent() as Node3D
-	if legacy_window_frame != null and legacy_window_frame.mesh != null and window_root_parent != null:
-		var legacy_frame_bounds := legacy_window_frame.get_aabb()
-		var window_parent_scale := window_root_parent.global_transform.basis.get_scale()
-		if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
-			window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
-			window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
+	var legacy_frame_bounds := legacy_window_frame.get_aabb()
+	var window_parent_scale := window_root_parent.global_transform.basis.get_scale()
+	if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
+		window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
+		window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
 	var glass_offset_world := 0.055 * absf(window_root.global_transform.basis.get_scale().z)
 	var glass_center_world := opening_center_world
 	glass_center_world.x = wall_inner_face_x - glass_offset_world
 	window_root.global_position = glass_center_world
 
-	# The legacy frame mesh is larger than its glass insert. Scaling only the
-	# parent to the outer frame left a visible plaster gap around the pane.
-	# Expand the glass and night-sky layer independently so both cover the full
-	# measured aperture, with a tiny overlap hidden beneath the wooden frame.
 	var glass_mesh_bounds := window_glass.get_aabb()
 	var glass_world_width := glass_mesh_bounds.size.x * window_glass.global_transform.basis.x.length()
 	var glass_world_height := glass_mesh_bounds.size.y * window_glass.global_transform.basis.y.length()
@@ -1082,44 +1081,58 @@ func _setup_imported_curtains_visual() -> void:
 			night_view.scale.x *= opening_width * 1.02 / sky_world_width
 			night_view.scale.y *= opening_height * 1.02 / sky_world_height
 
-	# Fit the imported frame to the opening, but position its depth envelope on
-	# the room side of the wall instead of burying it at the wall centre.
-	var fitted_window_height := opening_height
+	# Fit the separate window-frame GLB to the old frame envelope. If the new
+	# file has not yet been copied into the project, the old frame remains visible.
+	var imported_frame_wrapper: Node3D
+	if ResourceLoader.exists(WINDOW_FRAME_MODEL_PATH):
+		var frame_scene := load(WINDOW_FRAME_MODEL_PATH) as PackedScene
+		if frame_scene != null:
+			var imported_frame := frame_scene.instantiate() as Node3D
+			if imported_frame != null:
+				imported_frame.name = "ImportedWindowFrameSource"
+				imported_frame_wrapper = _attach_fitted_imported_scene(
+					window_root,
+					imported_frame,
+					legacy_frame_bounds.size,
+					"ImportedWindowFrameFit",
+					false
+				)
+				if imported_frame_wrapper != null:
+					legacy_window_frame.visible = false
+					for mullion_name in ["WindowMullionLeft", "WindowMullionCenter"]:
+						var old_mullion := window_root.get_node_or_null(mullion_name) as MeshInstance3D
+						if old_mullion != null:
+							old_mullion.visible = false
+				else:
+					imported_frame.free()
+					push_warning("New window frame GLB has invalid bounds; retaining the previous frame.")
+		else:
+			push_warning("New window frame GLB could not be loaded; retaining the previous frame.")
+	else:
+		print("New window frame GLB is not installed yet; keeping the existing frame.")
+
+	# Preserve the existing two curtain panels and fit them independently to the aperture.
+	var curtain_bounds := _get_imported_scene_bounds(curtains)
+	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
+	if curtain_bounds.size.x > 0.001 and curtain_bounds.size.y > 0.001:
+		curtains.scale.x = opening_width / maxf(curtain_bounds.size.x * absf(furniture_parent_scale.x), 0.0001)
+		curtains.scale.y = opening_height / maxf(curtain_bounds.size.y * absf(furniture_parent_scale.y), 0.0001)
 	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	var fitted_window_center := opening_center_world
 	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
-
-	# The ray target begins at the room-side wall face and extends inward.
 	var area_depth_world := 0.36 * absf(window_area.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5
 	window_area.global_position = window_area_center
 	window_area.global_rotation = window_root.global_rotation
-	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
-	var aperture_size_local := Vector3(
-		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
-		fitted_window_height / maxf(absf(furniture_parent_scale.y), 0.0001),
-		aperture_depth_world / maxf(absf(furniture_parent_scale.z), 0.0001)
-	)
-	var fitted_curtains := _attach_fitted_imported_scene(
-		curtains,
-		imported_curtains,
-		aperture_size_local,
-		"OptimizedWindowCurtainsModel",
-		false
-	)
-	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), aperture_size_local])
-	if fitted_curtains == null:
-		imported_curtains.free()
-		push_warning("Optimized window assembly has no valid mesh bounds; keeping the procedural window and curtains.")
-		return
+	print("Window aperture fit: centre=%s, opening=%s, glass alpha=0.16, cloth=matte double-sided." % [
+		str(opening_center_world),
+		str(Vector2(opening_width, opening_height))
+	])
 
-	# The imported GLB replaces the old curtain rod/tie-backs/cloth and the old
-	# window frame/mullions/sill. Preserve only the glass and night scenery behind it.
-	_set_mesh_visibility_recursive_except(curtains, false, fitted_curtains)
-	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
+visibility_recursive_except_many(window_root, false, [window_glass, night_view])
 
 
 func _setup_legacy_computer_screen() -> void:
@@ -1350,11 +1363,16 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 
 
 func _setup_imported_computer_set_visual() -> void:
-	# The supplied one-mesh computer is ~493k triangles and embeds 3 textures.
-	# Do not even load that GLB in the mobile/Web profile; the procedural CRT
-	# remains fully interactive and keeps the exported PCK smaller.
-	if _should_use_mobile_asset_budget() and 492630 > MOBILE_COMPUTER_TRIANGLE_BUDGET:
-		print("Mobile render budget: using the procedural computer; optimized source is 492,630 triangles.")
+	# The older computer GLB was ~493k triangles. Use the optimized replacement
+	# on mobile without accidentally loading the old heavyweight file before the
+	# asset swap. Its compact texture/geometry package is below this size ceiling.
+	var computer_source_bytes := 0
+	var computer_source_file := FileAccess.open(COMPUTER_SET_MODEL_PATH, FileAccess.READ)
+	if computer_source_file != null:
+		computer_source_bytes = int(computer_source_file.get_length())
+		computer_source_file.close()
+	if _should_use_mobile_asset_budget() and computer_source_bytes > 5500000:
+		print("Mobile render budget: using the procedural computer; source GLB is %d bytes." % computer_source_bytes)
 		return
 	# Optional retro computer assembly. Keep the original desk equipment as a
 	# fallback until the GLB is present and successfully instantiated.
