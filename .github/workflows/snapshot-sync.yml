@@ -1,3 +1,4 @@
+# Regression cleanup: publish the simplified behaviour-based smoke checks from the private source.
 name: Sync private NULL_ROOM snapshot
 
 # Refresh request: exercise the real Continue flow before verifying game return.
