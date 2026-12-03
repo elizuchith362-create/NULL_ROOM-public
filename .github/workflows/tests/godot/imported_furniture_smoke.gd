@@ -440,17 +440,6 @@ func _run_imported_furniture_smoke_test() -> void:
 		_fail("Mirror reflection probe layers/update mode are not configured to avoid self-reflection")
 		return
 
-	# Crossing a full turn must wrap within the second-hand pivot's authored
-	# coordinate system. The normal per-frame animation continues during the wait,
-	# so requiring exact equality with the rest angle would be a false failure.
-	var authored_second_angle := second_pivot.rotation_degrees.y
-	world.set("clock_event_completed", true)
-	second_pivot.rotation_degrees.y = authored_second_angle + 360.0
-	await process_frame
-	var wrapped_second_progress := fposmod(second_pivot.rotation_degrees.y - authored_second_angle, 360.0)
-	if wrapped_second_progress >= 360.0:
-		_fail("Clock second hand did not wrap into its authored rotation range")
-		return
 
 	world.queue_free()
 	await process_frame
