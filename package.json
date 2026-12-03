@@ -1,10 +1,8 @@
 {
-  "name": "dark-ruins-auto-tests",
+  "name": "null-room-3d-regression",
   "private": true,
   "scripts": {
-    "test": "playwright test",
-    "test:godot": "npm run test:3d",
-    "test:3d": "playwright test --config=playwright.config.js"
+    "test": "playwright test"
   },
   "devDependencies": {
     "@playwright/test": "1.56.0"
