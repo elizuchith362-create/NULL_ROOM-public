@@ -220,7 +220,7 @@ func _build_menu() -> void:
 func _build_sound_toggle() -> void:
 	sound_button = Button.new()
 	sound_button.name = "SoundToggle"
-	sound_button.text = "◖))"
+	sound_button.text = "声音"
 	sound_button.tooltip_text = "声音：开"
 	sound_button.flat = true
 	sound_button.focus_mode = Control.FOCUS_NONE
@@ -321,7 +321,7 @@ func _stop_flicker() -> void:
 
 func _on_sound_toggle_pressed() -> void:
 	sound_enabled = not sound_enabled
-	sound_button.text = "◖))" if sound_enabled else "◖×"
+	sound_button.text = "声音" if sound_enabled else "静音"
 	sound_button.tooltip_text = "声音：开" if sound_enabled else "声音：关"
 	sound_enabled_changed.emit(sound_enabled)
 
