@@ -5,7 +5,8 @@ module.exports = defineConfig({
   testMatch: [
     '**/main-world-interactions.spec.js',
     '**/live-gameplay.spec.js',
-    '**/title-screen.spec.js'
+    '**/title-screen.spec.js',
+    '**/computer-iframe-launch.spec.js'
   ],
   timeout: 30000,
   retries: 0,
