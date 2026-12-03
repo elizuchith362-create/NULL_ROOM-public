@@ -46,7 +46,7 @@ const COMPUTER_SET_TABLETOP_Y: float = 0.89
 const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
 
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
-const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"
+const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock_optimized.glb"
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/wardrobe_optimized.glb"
 const WINDOW_CURTAINS_MODEL_PATH: String = "res://assets/furniture/window_curtains_optimized.glb"
 const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"
@@ -56,7 +56,7 @@ const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 const REAR_DOOR_MODEL_SCALE := Vector3(2.46, 1.90, 1.40)
 const REAR_DOOR_FRAME_CENTER_X: float = 0.525
 const REAR_DOOR_FRAME_CENTER_Y: float = -1.025
-const WALL_CLOCK_CENTER_Y: float = 0.575
+const WALL_CLOCK_CENTER_Y: float = 0.5942
 const WALL_CLOCK_DEPTH_SCALE: float = 0.60
 var clock_hour_base_degrees: float = 25.0
 var clock_minute_base_degrees: float = -60.0
