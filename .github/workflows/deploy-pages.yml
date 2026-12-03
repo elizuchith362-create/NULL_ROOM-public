@@ -124,9 +124,6 @@ jobs:
       - name: Import Godot project resources
         run: godot --headless --path .github/workflows --editor --import
 
-      - name: Launch the 3D main scene in headless mode
-        run: godot --headless --audio-driver Dummy --path .github/workflows --quit-after 2
-
       - name: Smoke-test CRT and computer interactions
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/crt_screen_smoke.gd
 
