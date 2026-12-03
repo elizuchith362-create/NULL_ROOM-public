@@ -76,7 +76,6 @@ var clock_event_completed := false
 @onready var clock_hour_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/HourHandPivot
 @onready var clock_minute_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/MinuteHandPivot
 @onready var clock_second_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/SecondHandPivot
-@onready var clock_camera_light: OmniLight3D = $Room/CeilingAmbientLight
 var lamp_tween: Tween
 var imported_lamp_material: BaseMaterial3D
 var subtitle_tween: Tween
@@ -3596,7 +3595,7 @@ func _play_clock_mechanism_sequence() -> void:
 	# 先让秒针倒退，再让分针和时针出现迟滞，最后急速追赶并定格。
 	var camera_start := view_camera.position
 	var camera_fov := view_camera.fov
-	var light_energy := clock_camera_light.light_energy
+	var light_energy := bedside_lamp_light.light_energy
 	var first := create_tween()
 	first.set_trans(Tween.TRANS_SINE)
 	first.set_ease(Tween.EASE_IN_OUT)
@@ -3621,7 +3620,7 @@ func _play_clock_mechanism_sequence() -> void:
 	surge.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees + 1080.0, 1.55)
 	surge.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees + 360.0, 1.55)
 	surge.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", clock_hour_base_degrees + 360.0, 1.55)
-	surge.parallel().tween_property(clock_camera_light, "light_energy", light_energy * 0.18, 0.45)
+	surge.parallel().tween_property(bedside_lamp_light, "light_energy", light_energy * 0.18, 0.45)
 	await surge.finished
 
 	var snap := create_tween()
@@ -3630,7 +3629,7 @@ func _play_clock_mechanism_sequence() -> void:
 	snap.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees, 0.24)
 	snap.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees, 0.32)
 	snap.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", clock_hour_base_degrees, 0.36)
-	snap.parallel().tween_property(clock_camera_light, "light_energy", light_energy, 0.55)
+	snap.parallel().tween_property(bedside_lamp_light, "light_energy", light_energy, 0.55)
 	snap.parallel().tween_property(view_camera, "fov", camera_fov, 0.65)
 	snap.parallel().tween_property(view_camera, "position", camera_start, 0.65)
 	await snap.finished
