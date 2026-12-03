@@ -2119,7 +2119,7 @@ func _setup_wall_clock_visual() -> void:
 	var numbers_root := Node3D.new()
 	numbers_root.name = "ClockNumbers"
 	wall_clock.add_child(numbers_root)
-	var clock_numbers_font := load(CJK_UI_FONT_PATH) as Font
+	var clock_numbers_font := _get_cjk_ui_font()
 	for hour_index in range(12):
 		var angle := TAU * float(hour_index) / 12.0
 		var hour_number := 12 if hour_index == 0 else hour_index
@@ -3392,14 +3392,31 @@ func _toggle_bedside_lamp() -> void:
 	if imported_lamp_material != null:
 		lamp_tween.parallel().tween_property(imported_lamp_material, "emission_energy_multiplier", target_glow, 0.22)
 	_show_interaction_text("床头灯", "你" + ("打开" if bedside_lamp_is_on else "关闭") + "了床头灯。")
+func _get_cjk_ui_font() -> Font:
+	# The compact font is generated during CI/Web export and is intentionally
+	# not committed. Native Android projects therefore need a platform fallback.
+	if ResourceLoader.exists(CJK_UI_FONT_PATH):
+		var embedded_font := load(CJK_UI_FONT_PATH) as Font
+		if embedded_font != null:
+			return embedded_font
+
+	var fallback_font := SystemFont.new()
+	fallback_font.font_names = PackedStringArray([
+		"Noto Sans CJK SC",
+		"Noto Sans SC",
+		"Source Han Sans SC",
+		"Noto Sans CJK JP",
+		"Noto Sans JP",
+		"Droid Sans Fallback",
+		"sans-serif"
+	])
+	fallback_font.allow_system_fallback = true
+	return fallback_font
+
+
 func _build_ui_theme() -> void:
-	var cjk_font := load(CJK_UI_FONT_PATH) as Font
-	if cjk_font == null:
-		push_error("Embedded CJK UI font is missing: " + CJK_UI_FONT_PATH)
-		interface_theme = null
-		return
 	interface_theme = Theme.new()
-	interface_theme.default_font = cjk_font
+	interface_theme.default_font = _get_cjk_ui_font()
 	interface_theme.default_font_size = 16
 
 
