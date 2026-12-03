@@ -1,27 +1,10 @@
-# Regression cleanup: publish the simplified behaviour-based smoke checks from the private source.
 name: Sync private NULL_ROOM snapshot
-
-# Refresh request: exercise the real Continue flow before verifying game return.
-# Audio smoke refresh: sync the original room-tone MP3 and the corrected eight-player runtime checks.
-# 3D regression refresh: include the brighter bedside lamp and current measured-layout assertions.
-# Runtime smoke refresh: validate the brighter lamp's powered-on startup value.
-# Runtime smoke follow-up: validate the brighter lamp after toggling it back on.
-# Latest source refresh: sync the corrected audio, geometry and browser regression assertions.
-# Browser follow-up: rely on the legacy room's own computed visibility state before continuing the return-flow test.
-# Return-flow fix: keep the Godot Web iframe active while DARK RUINS is visible.
 
 on:
   push:
     branches:
       - main
     paths:
-      # Restrict this self-update trigger to this workflow file; snapshot commits cannot loop.
-      # This path filter is intentionally stable for repeatable source snapshot refreshes.
-      # Source changes continue to be selected explicitly via workflow_dispatch input.
-      # The source-ref input defaults to the active 3D development branch.
-      # Refresh after the responsive computer desktop and Godot runtime smoke-test updates.
-# Snapshot refresh: validate the complete computer sit-down, settings and stand-up interaction.
-# Touch regression refresh: isolate joystick input and exercise the computer interaction ray/button path.
       - .github/workflows/snapshot-sync.yml
   workflow_dispatch:
     inputs:
@@ -58,7 +41,7 @@ jobs:
           path: .private-source
           persist-credentials: false
 
-      - name: Copy clean snapshot without private history or obsolete CI metadata
+      - name: Copy clean snapshot and publish changes
         shell: bash
         env:
           SOURCE_BRANCH: ${{ inputs.source_ref || 'feature/title-screen-ui-activation-2026-12-03' }}
@@ -83,15 +66,20 @@ jobs:
             --exclude='/.github/workflows/game-tests.yml' \
             .private-source/ ./
 
-          rm -rf .private-source
-          rm -rf .circleci
+          rm -rf .private-source .circleci
 
           python3 - <<'PY'
           import os
           from pathlib import Path
 
-          # The public test workflow is maintained independently and intentionally excluded from the source rsync.
+          workflow = Path(".github/workflows/game-tests.yml")
+          text = workflow.read_text(encoding="utf-8")
+          expected_header = "# Public snapshot CI: run the 3D regression and web-export checks on main."
+          if expected_header not in text:
+              raise SystemExit("Source test workflow is not configured for the public snapshot.")
 
+          if text.count("      - main") < 2:
+              raise SystemExit("Source test workflow branch filters are not aligned to main.")
 
           readme = Path("README.md")
           if readme.exists():
@@ -118,51 +106,3 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Sync clean 3D snapshot from private development branch"
           git push origin HEAD:main
-
-# Touch regression follow-up: run computer aim smoke test from floor-level approach position.
-
-# Computer interaction fix: exclude the desk-chair collider from the monitor visibility ray.
-
-# Debug refresh: capture exact computer-area ray hits and blocker state in Godot smoke test.
-
-# Collision diagnostic follow-up: exclude all desk and chair child collision RIDs for computer sightline checks.
-
-# Blocker diagnostic: print the exact collision node intercepting the computer visibility ray.
-
-# Computer LOS tracing: confirm target group and visibility-ray entry before filtering blockers.
-
-# Runtime group diagnostic: log the actual computer Area3D groups seen by the Godot scene tree.
-
-# Runtime group fix: register all 11 bedroom interaction areas before input targeting.
-
-# Regression assertion refresh: expect the contextual mobile button path, not a direct chair-function call.
-
-# Preserve the public-only Pages deployment workflow across every clean source sync.
-# Mobile regression refresh: enforce a portrait-safe joystick boundary and test off-axis computer activation.
-# Type-safety follow-up: preserve Node3D typing in the interaction target resolver before final mobile build.
-# Aim diagnostic refresh: capture proximity, facing and line-of-sight rejection reasons in the Godot smoke log.
-# Computer target priority regression: prefer the monitor over overlapping nearby interaction areas on mobile.
-
-# Host bridge refresh: synchronize Godot and legacy room game-screen state.
-
-# Bedroom presentation pass: tune lamp contrast, mute hidden title audio, restore clock dial, and bottom-anchor subtitles.
-
-# Clock source stays textured: improve its own emission and local fill while leaving procedural placeholder face hidden.
-
-# Lighting thresholds now assert readable dark-room materials without forcing overexposed albedo.
-
-# Subtitle regression now verifies the bottom safe area instead of the obsolete lower-middle band.
-
-# Real-device feedback pass: reduce lamp glare, pin HUD subtitles low, and suspend legacy title audio.
-
-# Browser checks now assert the bottom subtitle band and parent-owned iframe visibility state.
-
-# Imported-clock accent fill now meets the mobile readability threshold without raising room-wide light.
-
-# Follow-up: align bedroom smoke assertions with the reduced lamp output and readable clock fill.
-
-# Follow-up 2: ensure lamp re-enable assertion matches the revised 3.25 energy target.
-
-# Audio follow-up: reconnect the unused door creak path and smoke-test every non-footstep sound player.
-
-# Follow-up: align interaction subtitle smoke expectations with the fixed bottom safe-area anchor.
