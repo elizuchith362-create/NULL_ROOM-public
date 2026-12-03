@@ -1,5 +1,7 @@
 name: Sync private NULL_ROOM snapshot
 
+# Sync the cleaned runtime-focused Playwright assertions.
+
 # Sync simplified browser assertions without triggering a Pages rebuild.
 
 # Remove clock and mirror duplicates already covered by the imported-furniture smoke.
