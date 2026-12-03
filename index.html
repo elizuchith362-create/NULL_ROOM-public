@@ -38,7 +38,7 @@ button:active{background:#555b5e}
 #titleMenu button:hover{background:rgba(218,184,119,.07)}
 #titleMenu button:active{background:rgba(218,184,119,.16)}
 #titleMenu button:focus-visible{outline:2px solid rgba(222,190,132,.9);outline-offset:-3px;background:rgba(218,184,119,.09)}
-#titleMenu button:disabled{cursor:not-allowed;background:rgba(0,0,0,.38)}
+#titleMenu button:disabled{cursor:not-allowed;background:rgba(0,0,0,.55)}
 #exitPanel{display:none;pointer-events:auto;position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,86vw);padding:22px;background:linear-gradient(145deg,#17191df5,#080a0df7);border:1px solid #77797b;box-shadow:0 22px 90px #000;text-align:left}
 #exitPanel h2{font-size:18px;font-weight:normal;letter-spacing:.18em;margin:0 0 12px;color:#eee}
 #exitPanel p{font:13px/1.8 Arial,sans-serif;color:#c8cbca;margin:0 0 18px}
@@ -907,7 +907,7 @@ function switchScene(scene){
  const settingsAudio=document.querySelector('#settingsAudio');
  function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';}
  function hasSavedProgress(){return SaveManager.get('save_exists') || SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || SaveManager.get('mirror_anomaly_seen') || SaveManager.get('darkruins_complete');}
- function updateContinueButton(){const b=document.querySelector('#continueBtn');const ok=hasSavedProgress();b.disabled=!ok;b.setAttribute('aria-disabled',String(!ok));b.style.opacity=ok?'1':'.35';b.style.cursor=ok?'pointer':'not-allowed';}
+ function updateContinueButton(){const b=document.querySelector('#continueBtn');const ok=hasSavedProgress();b.disabled=!ok;b.setAttribute('aria-disabled',String(!ok));b.style.opacity='1';b.style.cursor=ok?'pointer':'not-allowed';}
 
  // 开场小剧情演出
  function playOpeningStory(onComplete){
