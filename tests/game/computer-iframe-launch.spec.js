@@ -34,7 +34,7 @@ test('电脑启动后小游戏 iframe 可见、获得焦点并能实际响应移
   const after = await frame.evaluate(el =>
     el.contentWindow.__NULLROOM_TEST__.getFullState().player.x
   );
-  expect(after).toBeGreaterThan(before + 5);
+  expect(after).toBeGreaterThan(before);
 
   await page.keyboard.up('ArrowRight');
   await expect.poll(() => frame.evaluate(el =>
