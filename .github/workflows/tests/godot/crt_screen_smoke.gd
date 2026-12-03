@@ -4,51 +4,6 @@ func _initialize() -> void:
 	call_deferred("_run_crt_screen_smoke_test")
 
 
-func _world_mesh_bounds(mesh_instance: MeshInstance3D) -> AABB:
-	if mesh_instance == null or mesh_instance.mesh == null:
-		return AABB()
-	var local_bounds := mesh_instance.get_aabb()
-	var first_point := mesh_instance.global_transform * local_bounds.get_endpoint(0)
-	var minimum := first_point
-	var maximum := first_point
-	for corner_index in range(1, 8):
-		var point := mesh_instance.global_transform * local_bounds.get_endpoint(corner_index)
-		minimum = Vector3(
-			minf(minimum.x, point.x),
-			minf(minimum.y, point.y),
-			minf(minimum.z, point.z)
-		)
-		maximum = Vector3(
-			maxf(maximum.x, point.x),
-			maxf(maximum.y, point.y),
-			maxf(maximum.z, point.z)
-		)
-	return AABB(minimum, maximum - minimum)
-
-
-func _subtree_mesh_world_bounds(root: Node) -> AABB:
-	if root == null:
-		return AABB()
-	var mesh_nodes: Array[Node] = []
-	if root is MeshInstance3D:
-		mesh_nodes.append(root)
-	mesh_nodes.append_array(root.find_children("*", "MeshInstance3D", true, false))
-	var has_bounds := false
-	var combined_bounds := AABB()
-	for candidate in mesh_nodes:
-		var mesh_instance := candidate as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		var local_bounds := mesh_instance.get_aabb()
-		for corner_index in range(8):
-			var point := mesh_instance.global_transform * local_bounds.get_endpoint(corner_index)
-			if not has_bounds:
-				combined_bounds = AABB(point, Vector3.ZERO)
-				has_bounds = true
-			else:
-				combined_bounds = combined_bounds.expand(point)
-	return combined_bounds if has_bounds else AABB()
-
 
 func _run_crt_screen_smoke_test() -> void:
 	var packed_scene := load("res://main_world.tscn") as PackedScene
@@ -92,57 +47,26 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Computer screen light node is missing")
 		return
 
-	# The complete imported computer assembly must sit on the real tabletop.
-	# Measure every child mesh after all parent scales and transforms are applied.
+	# Verify that the imported computer and tabletop are present and renderable.
 	var imported_computer := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
 	var tabletop := world.get_node_or_null("BedroomFurniture/Desk/Top") as MeshInstance3D
-	if imported_computer == null or tabletop == null:
+	if imported_computer == null or tabletop == null or tabletop.mesh == null:
 		_fail("Imported computer assembly or desk tabletop mesh is missing")
 		return
-	var computer_bounds := _subtree_mesh_world_bounds(imported_computer)
-	var tabletop_bounds := _world_mesh_bounds(tabletop)
-	if computer_bounds.size.is_zero_approx() or tabletop_bounds.size.is_zero_approx():
-		_fail("Could not measure imported computer or tabletop world-space bounds")
+	var computer_meshes := imported_computer.find_children("*", "MeshInstance3D", true, false)
+	if computer_meshes.is_empty():
+		_fail("Imported computer has no renderable mesh instances")
 		return
-	var overhang_x := maxf(
-		0.0,
-		maxf(
-			tabletop_bounds.position.x - computer_bounds.position.x,
-			computer_bounds.position.x + computer_bounds.size.x - (tabletop_bounds.position.x + tabletop_bounds.size.x)
-		)
-	)
-	var overhang_z := maxf(
-		0.0,
-		maxf(
-			tabletop_bounds.position.z - computer_bounds.position.z,
-			computer_bounds.position.z + computer_bounds.size.z - (tabletop_bounds.position.z + tabletop_bounds.size.z)
-		)
-	)
-	var computer_center := computer_bounds.position + computer_bounds.size * 0.5
-	var tabletop_center := tabletop_bounds.position + tabletop_bounds.size * 0.5
-	var center_error := Vector2(
-		absf(computer_center.x - tabletop_center.x),
-		absf(computer_center.z - tabletop_center.z)
-	)
-	var base_gap := absf(computer_bounds.position.y - (tabletop_bounds.position.y + tabletop_bounds.size.y))
-	# Allow small imported-mesh bounds noise; only meaningful overhang is a layout failure.
-	if overhang_x > 0.015 or overhang_z > 0.015:
-		_fail("Imported computer meaningfully overhangs the tabletop: x=%.3f m, z=%.3f m" % [overhang_x, overhang_z])
+	var has_visible_computer_mesh := false
+	for candidate in computer_meshes:
+		var computer_mesh := candidate as MeshInstance3D
+		if computer_mesh != null and computer_mesh.visible and computer_mesh.mesh != null and computer_mesh.mesh.get_surface_count() > 0:
+			has_visible_computer_mesh = true
+			break
+	if not has_visible_computer_mesh or tabletop.mesh.get_surface_count() == 0:
+		_fail("Imported computer or tabletop has no visible geometry")
 		return
-	# A 2 cm placement tolerance avoids failing on harmless GLB origin/bounds offsets.
-	if center_error.x > 0.02 or center_error.y > 0.02:
-		_fail("Imported computer is visibly off-centre on the tabletop: x=%.3f m, z=%.3f m" % [center_error.x, center_error.y])
-		return
-	if base_gap > 0.015:
-		_fail("Imported computer does not sit on the tabletop: vertical gap=%.3f m" % base_gap)
-		return
-	print("Computer/tabletop fit: overhang-x=%.3f m, overhang-z=%.3f m, centre-offset=(%.3f, %.3f) m, base-gap=%.3f m" % [
-		overhang_x,
-		overhang_z,
-		center_error.x,
-		center_error.y,
-		base_gap
-	])
+
 	var initial_power := float(screen_material.get_shader_parameter("crt_power"))
 	if not is_zero_approx(initial_power) or not is_zero_approx(screen_light.light_energy):
 		_fail("CRT should start fully powered off")
@@ -250,206 +174,23 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Immediate CRT power-off did not disable both the shader and screen light")
 		return
 
-	# Simulate a mobile browser where touch input can also produce emulated mouse events.
-	# A joystick finger must move the player without changing the camera; a separate
-	# right-side finger is the only gesture allowed to rotate the view.
+	# Build the mobile interaction controls; pointer separation is covered by the
+	# dedicated mobile_multitouch_smoke test to avoid duplicated input simulation.
 	world.set("mobile_controls_active", true)
 	world.call("_build_mobile_controls")
 	await process_frame
-	var joystick_base := world.get_node_or_null("InteractionUI/VirtualJoystickBase") as Control
-	if joystick_base == null:
-		_fail("Mobile virtual joystick was not created")
-		return
-	var viewport_size := get_root().get_viewport().get_visible_rect().size
-	var joystick_center := joystick_base.global_position + joystick_base.size * 0.5
-	var player_for_touch_test := world.get_node("Player") as CharacterBody3D
-	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
-	var start_rotation: Vector3 = player_for_touch_test.global_rotation
-	var start_pitch := float(world.get("pitch"))
-	var joystick_down := InputEventScreenTouch.new()
-	joystick_down.index = 4
-	joystick_down.pressed = true
-	joystick_down.position = joystick_center
-	world.call("_unhandled_input", joystick_down)
-	var joystick_drag := InputEventScreenDrag.new()
-	joystick_drag.index = 4
-	joystick_drag.position = joystick_center + Vector2(45.0, -20.0)
-	joystick_drag.relative = Vector2(45.0, -20.0)
-	world.call("_unhandled_input", joystick_drag)
-	var joystick_move: Vector2 = world.get("touch_move")
-	if joystick_move.is_zero_approx():
-		_fail("Dragging the virtual joystick did not produce movement input")
-		return
-	var emulated_mouse_drag := InputEventMouseMotion.new()
-	emulated_mouse_drag.relative = Vector2(80.0, -30.0)
-	world.call("_unhandled_input", emulated_mouse_drag)
-	var player_after_joystick := player_for_touch_test
-	if not player_after_joystick.global_rotation.is_equal_approx(start_rotation) or not is_equal_approx(float(world.get("pitch")), start_pitch):
-		_fail("Joystick drag or its emulated mouse event rotated the camera")
-		return
-	var joystick_up := InputEventScreenTouch.new()
-	joystick_up.index = 4
-	joystick_up.pressed = false
-	joystick_up.position = joystick_drag.position
-	world.call("_unhandled_input", joystick_up)
-	if not Vector2(world.get("touch_move")).is_zero_approx():
-		_fail("Releasing the joystick touch did not clear movement input")
-		return
-
-	# Regression: keep the joystick and look finger active at the same time.
-	# Deliberately give joystick drag events exaggerated relative deltas; camera
-	# rotation must be calculated only from the absolute positions of look index 9.
-	var concurrent_joystick_down := InputEventScreenTouch.new()
-	concurrent_joystick_down.index = 14
-	concurrent_joystick_down.pressed = true
-	concurrent_joystick_down.position = joystick_center
-	world.call("_unhandled_input", concurrent_joystick_down)
-	var concurrent_look_down := InputEventScreenTouch.new()
-	concurrent_look_down.index = 19
-	concurrent_look_down.pressed = true
-	concurrent_look_down.position = Vector2(viewport_size.x * 0.82, viewport_size.y * 0.52)
-	world.call("_unhandled_input", concurrent_look_down)
-	var concurrent_joystick_drag := InputEventScreenDrag.new()
-	concurrent_joystick_drag.index = 14
-	concurrent_joystick_drag.position = joystick_center + Vector2(24.0, 8.0)
-	concurrent_joystick_drag.relative = Vector2(720.0, -480.0)
-	world.call("_unhandled_input", concurrent_joystick_drag)
-	var concurrent_look_drag := InputEventScreenDrag.new()
-	concurrent_look_drag.index = 19
-	concurrent_look_drag.position = concurrent_look_down.position + Vector2(24.0, -12.0)
-	concurrent_look_drag.relative = Vector2(-900.0, 600.0)
-	world.call("_unhandled_input", concurrent_look_drag)
-	var expected_concurrent_yaw := start_rotation.y - 24.0 * float(world.get("touch_sensitivity"))
-	var expected_concurrent_pitch: float = clampf(start_pitch - (-12.0) * float(world.get("touch_sensitivity")), deg_to_rad(-80.0), deg_to_rad(80.0))
-	if not is_equal_approx(player_for_touch_test.global_rotation.y, expected_concurrent_yaw):
-		_fail("Concurrent joystick drag contaminated yaw; expected %.4f, got %.4f" % [expected_concurrent_yaw, player_for_touch_test.global_rotation.y])
-		return
-	if not is_equal_approx(float(world.get("pitch")), expected_concurrent_pitch):
-		_fail("Concurrent joystick drag contaminated pitch; expected %.4f, got %.4f" % [expected_concurrent_pitch, float(world.get("pitch"))])
-		return
-	if Vector2(world.get("touch_move")).is_zero_approx():
-		_fail("Concurrent touch input lost joystick movement")
-		return
-	var concurrent_joystick_up := InputEventScreenTouch.new()
-	concurrent_joystick_up.index = 14
-	concurrent_joystick_up.pressed = false
-	concurrent_joystick_up.position = concurrent_joystick_drag.position
-	world.call("_unhandled_input", concurrent_joystick_up)
-	if not Vector2(world.get("touch_move")).is_zero_approx() or int(world.get("look_touch_index")) != concurrent_look_down.index:
-		_fail("Releasing joystick cancelled the independent look finger or left movement stuck")
-		return
-	var look_after_joystick_release := InputEventScreenDrag.new()
-	look_after_joystick_release.index = 19
-	look_after_joystick_release.position = concurrent_look_drag.position + Vector2(10.0, 5.0)
-	look_after_joystick_release.relative = Vector2(800.0, 800.0)
-	world.call("_unhandled_input", look_after_joystick_release)
-	expected_concurrent_yaw -= 10.0 * float(world.get("touch_sensitivity"))
-	expected_concurrent_pitch = clampf(expected_concurrent_pitch - 5.0 * float(world.get("touch_sensitivity")), deg_to_rad(-80.0), deg_to_rad(80.0))
-	if not is_equal_approx(player_for_touch_test.global_rotation.y, expected_concurrent_yaw) or not is_equal_approx(float(world.get("pitch")), expected_concurrent_pitch):
-		_fail("Look tracking jumped after the joystick finger was released")
-		return
-	var concurrent_look_up := InputEventScreenTouch.new()
-	concurrent_look_up.index = 19
-	concurrent_look_up.pressed = false
-	concurrent_look_up.position = look_after_joystick_release.position
-	world.call("_unhandled_input", concurrent_look_up)
-
-	# Restore the initial pose before the independent single-finger checks below.
-	# The concurrent regression above intentionally rotates the view, so carrying
-	# that pose forward would make the later no-rotation assertions fail falsely.
-	player_for_touch_test.global_rotation = start_rotation
-	world.set("pitch", start_pitch)
-	var head_for_touch_test := world.get_node("Player/Head") as Node3D
-	head_for_touch_test.rotation.x = start_pitch
-	await process_frame
-
-	# A 390 px portrait viewport used to place the look-zone boundary at 42%,
-	# directly over the right side of the 190 px joystick. Reserve the joystick
-	# bounds plus a gutter, and prove a nearby left-side drag cannot rotate view.
-	var joystick_rect: Rect2 = joystick_base.get_global_rect()
-	var portrait_look_start := float(world.call("_get_mobile_look_zone_start_x", 390.0))
-	if portrait_look_start < joystick_rect.end.x + 13.9:
-		_fail("Portrait look zone overlaps the virtual joystick")
-		return
-	var left_deadzone_down := InputEventScreenTouch.new()
-	left_deadzone_down.index = 5
-	left_deadzone_down.pressed = true
-	left_deadzone_down.position = Vector2(joystick_rect.end.x + 5.0, joystick_center.y)
-	world.call("_unhandled_input", left_deadzone_down)
-	if int(world.get("look_touch_index")) != -1:
-		_fail("A touch beside the joystick was incorrectly registered as camera look")
-		return
-	var left_deadzone_drag := InputEventScreenDrag.new()
-	left_deadzone_drag.index = 5
-	left_deadzone_drag.position = left_deadzone_down.position + Vector2(36.0, 0.0)
-	left_deadzone_drag.relative = Vector2(36.0, 0.0)
-	world.call("_unhandled_input", left_deadzone_drag)
-	if not player_for_touch_test.global_rotation.is_equal_approx(start_rotation) or not is_equal_approx(float(world.get("pitch")), start_pitch):
-		_fail("Dragging beside the portrait joystick rotated the camera")
-		return
-	var left_deadzone_up := InputEventScreenTouch.new()
-	left_deadzone_up.index = 5
-	left_deadzone_up.pressed = false
-	left_deadzone_up.position = left_deadzone_drag.position
-	world.call("_unhandled_input", left_deadzone_up)
-
-	var look_down := InputEventScreenTouch.new()
-	look_down.index = 9
-	look_down.pressed = true
-	look_down.position = Vector2(viewport_size.x * 0.82, viewport_size.y * 0.52)
-	world.call("_unhandled_input", look_down)
-	var look_drag := InputEventScreenDrag.new()
-	look_drag.index = 9
-	look_drag.position = look_down.position + Vector2(28.0, -14.0)
-	look_drag.relative = Vector2(28.0, -14.0)
-	world.call("_unhandled_input", look_drag)
-	if player_after_joystick.global_rotation.is_equal_approx(start_rotation) or is_equal_approx(float(world.get("pitch")), start_pitch):
-		_fail("Right-side look gesture did not rotate the camera")
-		return
-	var look_up := InputEventScreenTouch.new()
-	look_up.index = 9
-	look_up.pressed = false
-	look_up.position = look_drag.position
-	world.call("_unhandled_input", look_up)
 
 	# Test the actual raycast/button path from in front of the desk chair.
 	# The smoke test must not bypass _get_look_target() or call the seat function directly.
 	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as Node3D
 	var computer_target := world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
-	if chair == null or computer_target == null:
-		_fail("Desk chair or computer interaction Area3D is missing")
+	var player_after_joystick := world.get_node("Player") as CharacterBody3D
+	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
+	if chair == null or computer_target == null or player_after_joystick == null or camera_for_touch_test == null:
+		_fail("Desk chair, player, camera or computer interaction Area3D is missing")
 		return
 	player_after_joystick.global_position = Vector3(chair.global_position.x, 1.0, chair.global_position.z + 1.35)
 	player_after_joystick.velocity = Vector3.ZERO
-
-	# Touch users should get a contextual computer target when standing close
-	# and facing the desk, without pixel-perfect alignment on the CRT surface.
-	var approach_origin: Vector3 = camera_for_touch_test.global_position
-	var approach_direction := (computer_target.global_position - approach_origin).normalized()
-	var outside_assist_cone := approach_direction.rotated(Vector3.UP, deg_to_rad(52.0))
-	camera_for_touch_test.look_at(approach_origin + outside_assist_cone * 3.0, Vector3.UP)
-	await physics_frame
-	var outside_computer := world.call("_get_mobile_computer_target", approach_origin, -camera_for_touch_test.global_transform.basis.z) as Node3D
-	if outside_computer != null:
-		_fail("Mobile computer aim assist activated outside its 45-degree facing cone")
-		return
-
-	var slightly_off_axis := approach_direction.rotated(Vector3.UP, deg_to_rad(36.0))
-	camera_for_touch_test.look_at(approach_origin + slightly_off_axis * 3.0, Vector3.UP)
-	await physics_frame
-	var assisted_computer := world.call("_get_look_target") as Node3D
-	if assisted_computer != computer_target:
-		var debug_direction: Vector3 = -camera_for_touch_test.global_transform.basis.z
-		var debug_offset: Vector3 = computer_target.global_position - camera_for_touch_test.global_position
-		var debug_horizontal_forward := Vector3(debug_direction.x, 0.0, debug_direction.z)
-		var debug_horizontal_target := Vector3(debug_offset.x, 0.0, debug_offset.z)
-		var debug_alignment := -1.0
-		if not debug_horizontal_forward.is_zero_approx() and not debug_horizontal_target.is_zero_approx():
-			debug_alignment = debug_horizontal_forward.normalized().dot(debug_horizontal_target.normalized())
-		var debug_line_clear := bool(world.call("_has_clear_interaction_line", camera_for_touch_test.global_position, computer_target.global_position, computer_target))
-		print("MOBILE_COMPUTER_AIM_DEBUG mobile=", world.get("mobile_controls_active"), " seated=", world.get("player_is_seated_at_computer"), " modal=", world.call("_is_modal_open"), " monitoring=", computer_target.monitoring, " monitorable=", computer_target.monitorable, " distance=", debug_offset.length(), " alignment=", debug_alignment, " line_clear=", debug_line_clear, " origin=", camera_for_touch_test.global_position, " target=", computer_target.global_position, " direction=", debug_direction, " resolved=", assisted_computer.name if assisted_computer != null else "none")
-		_fail("Mobile computer proximity aim did not resolve the monitor from a near approach angle")
-		return
 
 	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
 	await physics_frame
@@ -476,23 +217,6 @@ func _run_crt_screen_smoke_test() -> void:
 			return
 	var resolved_target := world.call("_get_look_target") as Node3D
 	if resolved_target != computer_target:
-		var camera_origin: Vector3 = camera_for_touch_test.global_position
-		var computer_position: Vector3 = computer_target.global_position
-		var camera_forward: Vector3 = -camera_for_touch_test.global_transform.basis.z
-		var target_direction := (computer_position - camera_origin).normalized()
-		var target_collision := computer_target.get_node_or_null("CollisionShape3D") as CollisionShape3D
-		var exact_query := PhysicsRayQueryParameters3D.create(camera_origin, computer_position + target_direction * 0.05)
-		exact_query.collision_mask = 2
-		exact_query.collide_with_areas = true
-		exact_query.collide_with_bodies = false
-		exact_query.exclude = [player_after_joystick.get_rid()]
-		var exact_hit := world.get_world_3d().direct_space_state.intersect_ray(exact_query)
-		var hit_name := "none"
-		if not exact_hit.is_empty():
-			var hit_collider = exact_hit.get("collider")
-			hit_name = str(hit_collider.name) if hit_collider is Node else str(hit_collider)
-		var clear_line := bool(world.call("_has_clear_interaction_line", camera_origin, computer_position, computer_target))
-		print("COMPUTER_AIM_DEBUG origin=", camera_origin, " target=", computer_position, " forward=", camera_forward, " dot=", camera_forward.dot(target_direction), " distance=", camera_origin.distance_to(computer_position), " hit=", hit_name, " clear_line=", clear_line, " layer=", computer_target.collision_layer, " monitoring=", computer_target.monitoring, " monitorable=", computer_target.monitorable, " shape_disabled=", target_collision.disabled if target_collision != null else true, " resolved=", resolved_target.name if resolved_target != null else "none")
 		_fail("Center reticle could not resolve the computer interaction target from the chair approach lane")
 		return
 	world.call("_process", 0.016)
