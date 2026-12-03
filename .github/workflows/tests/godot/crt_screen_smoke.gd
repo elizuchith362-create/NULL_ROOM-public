@@ -514,8 +514,11 @@ func _run_crt_screen_smoke_test() -> void:
 	if terminal == null or not terminal.visible:
 		_fail("Computer terminal panel did not open")
 		return
-	if terminal.get_anchors_preset() != Control.PRESET_FULL_RECT:
+	if not is_zero_approx(terminal.anchor_left) or not is_zero_approx(terminal.anchor_top) or not is_equal_approx(terminal.anchor_right, 1.0) or not is_equal_approx(terminal.anchor_bottom, 1.0):
 		_fail("Computer desktop panel did not occupy the full screen")
+		return
+	if not terminal.offset_left == 0.0 or not terminal.offset_top == 0.0 or not terminal.offset_right == 0.0 or not terminal.offset_bottom == 0.0:
+		_fail("Computer desktop panel full-screen anchors have non-zero offsets")
 		return
 
 	var tabs := _find_named_node(terminal, "ComputerDesktopTabs") as TabContainer
