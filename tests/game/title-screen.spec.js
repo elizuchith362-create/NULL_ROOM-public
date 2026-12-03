@@ -39,3 +39,16 @@ test('new-game hotspot leaves the title screen and enters the opening flow', asy
   await page.locator('#newGameBtn').click();
   await expect(page.locator('#titleScreen')).toBeHidden();
 });
+
+test('continue hotspot is enabled by an existing save and enters the room', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('nullroom_save_v1', JSON.stringify({
+      save_exists: true,
+      opening_story_seen: true
+    }));
+  });
+  await page.goto('http://127.0.0.1:4173/index.html');
+  await expect(page.locator('#continueBtn')).toBeEnabled();
+  await page.locator('#continueBtn').click();
+  await expect(page.locator('#titleScreen')).toBeHidden();
+});
