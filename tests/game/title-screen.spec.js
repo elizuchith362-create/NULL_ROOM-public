@@ -18,6 +18,10 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
   expect((await asset.body()).length).toBeGreaterThan(100000);
 
   await expect(page.locator('#continueBtn')).toBeDisabled();
+  await page.locator('#titleAudioBtn').click();
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#settingsAudio')).toHaveText('关闭');
+  await page.locator('#settingsClose').click();
   await page.locator('#settingsBtn').click();
   await expect(page.locator('#settingsPanel')).toBeVisible();
   await page.locator('#settingsClose').click();
