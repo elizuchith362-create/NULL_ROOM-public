@@ -166,60 +166,8 @@ jobs:
       - name: Harden browser touch handling on the exported Web canvas
         run: python3 scripts/harden_godot_web_touch.py
 
-      - name: Validate exported Web payload
-        run: |
-          python3 - <<'PY'
-          from pathlib import Path
-          import struct
-
-          root = Path("build/godot")
-          for filename in ("index.html", "index.js", "index.wasm", "index.pck"):
-              output = root / filename
-              assert output.is_file() and output.stat().st_size > 0, f"Missing or empty export file: {filename}"
-
-          js_size = (root / "index.js").stat().st_size
-          wasm_size = (root / "index.wasm").stat().st_size
-          pck = (root / "index.pck").read_bytes()
-          assert pck[:4] == b"GDPC", "PCK magic header is missing"
-
-          version = struct.unpack_from("<I", pck, 4)[0]
-          assert version in (2, 3, 4), f"Unsupported PCK format: {version}"
-          directory_offset = struct.unpack_from("<Q", pck, 32)[0] if version in (3, 4) else 112
-          assert directory_offset + 4 <= len(pck), "PCK directory offset is outside the file"
-          file_count = struct.unpack_from("<I", pck, directory_offset)[0]
-          offset = directory_offset + 4
-          paths = []
-          for _ in range(file_count):
-              assert offset + 4 <= len(pck), "Truncated PCK directory entry"
-              name_length = struct.unpack_from("<I", pck, offset)[0]
-              offset += 4
-              assert offset + name_length + 36 <= len(pck), "Truncated PCK file record"
-              name = pck[offset:offset + name_length].decode("utf-8")
-              offset += name_length + 36
-              paths.append(name)
-
-          assert any("main_world" in name and name.endswith((".scn", ".tscn")) for name in paths), "Main world scene is missing"
-          assert any("main_world.gd" in name or "main_world.gdc" in name for name in paths), "Main world script is missing"
-          assert any(name.endswith(".ctex") for name in paths), "Imported textures are missing"
-
-          excluded_mobile_assets = ("computer_set.glb", "desk_chair_set.glb", "full_length_mirror_optimized.glb")
-          included_mobile_assets = [asset for asset in excluded_mobile_assets if any(asset in name for name in paths)]
-          assert not included_mobile_assets, f"Mobile/Web PCK still contains oversized furniture GLBs: {included_mobile_assets}"
-
-          required_audio = (
-              "freesound_community-room-tone-with-computer-noise-33598.mp3",
-              "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
-              "kuzu420-opening-closing-wardrobe-v1-402296.mp3",
-              "sfxmint-keys-jingling-01.mp3",
-              "lamp_switch_soft.wav",
-              "koiroylers-classic-clock-ticking-351986.mp3",
-          )
-          missing_audio = [asset for asset in required_audio if not any(asset in name for name in paths)]
-          assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"
-
-          print(f"Production export verified: {file_count} PCK entries; PCK {len(pck):,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes")
-          PY
-
+      - name: Validate exported Godot Web payload
+        run: python3 scripts/validate_godot_web_export.py
 
       - name: Cache npm and Playwright downloads
         uses: actions/cache@v4
