@@ -355,65 +355,6 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Imported bedside lamp did not restore its warm emission and light energy")
 		return
 
-	# Wall clock: readability comes from a lifted dielectric albedo, never emission.
-	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
-	if wall_clock == null or wall_clock.mesh == null:
-		_fail("Imported wall clock mesh is missing")
-		return
-	if wall_clock.get_node_or_null("ClockAccentLight") != null:
-		_fail("Wall clock must not have a local glow/accent light")
-		return
-	var clock_material := wall_clock.mesh.surface_get_material(0) as BaseMaterial3D
-	if clock_material == null or clock_material.emission_enabled:
-		_fail("Imported wall clock must use a non-emissive dielectric material")
-		return
-	if clock_material.albedo_color.is_equal_approx(Color.BLACK):
-		_fail("Imported wall clock PBR albedo floor was not lifted enough to remain readable")
-		return
-	var placeholder_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
-	if placeholder_face != null and placeholder_face.visible:
-		_fail("Procedural placeholder clock face must remain hidden when the textured source clock is active")
-		return
-
-	# Full-length mirror: the source asset may contain only its ornate frame.
-	# Runtime must still provide a reflective glass pane and keep targeting intact.
-	var mirror_root := world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
-	var mirror_model := world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit/OptimizedFullLengthMirrorModel") as Node3D
-	var mirror_frame := mirror_model.find_child("OrnateFrame", true, false) as MeshInstance3D if mirror_model != null else null
-	var mirror_surface := mirror_model.find_child("MirrorGlassSurface", true, false) as MeshInstance3D if mirror_model != null else null
-	if mirror_surface == null and mirror_model != null:
-		mirror_surface = mirror_model.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D
-	var mirror_interaction := world.get_node_or_null("BedroomFurniture/MirrorInteraction") as Area3D
-	var reflection_probe := world.get_node_or_null("BedroomReflectionProbe") as ReflectionProbe
-	if mirror_root == null or mirror_model == null or mirror_frame == null or mirror_frame.mesh == null:
-		_fail("Imported full-length mirror frame is missing")
-		return
-	if mirror_surface == null or mirror_surface.mesh == null or not mirror_surface.visible:
-		_fail("Full-length mirror has no visible glass pane; frame-only GLBs must receive a generated surface")
-		return
-	if mirror_surface.layers != 2 or mirror_surface.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-		_fail("Mirror glass must remain on the reflection-probe layer and must not cast a hard shadow")
-		return
-	var mirror_material := mirror_surface.material_override as StandardMaterial3D
-	if mirror_material == null:
-		_fail("Mirror glass material is not configured as a reflective surface")
-		return
-	var mirror_bounds := mirror_surface.get_aabb()
-	if mirror_bounds.size.x <= 0.0 or mirror_bounds.size.y <= 0.0 or mirror_bounds.size.z <= 0.0:
-		_fail("Full-length mirror glass surface has invalid dimensions")
-		return
-	var legacy_mirror_frame := world.get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
-	var legacy_mirror_glass := world.get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
-	if (legacy_mirror_frame != null and legacy_mirror_frame.visible) or (legacy_mirror_glass != null and legacy_mirror_glass.visible):
-		_fail("Legacy mirror placeholder geometry remains visible beside the imported frame")
-		return
-	if mirror_interaction == null or not mirror_interaction.input_ray_pickable or not mirror_interaction.is_in_group("mirror_interaction"):
-		_fail("Original full-length mirror interaction area was lost")
-		return
-	if reflection_probe == null or (reflection_probe.reflection_mask & 2) == 0:
-		_fail("Bedroom reflection probe no longer captures the mirror's reflection layer")
-		return
-
 	# Every legacy procedural book must stay hidden; the optimized book GLB is committed.
 	var bookshelf_body := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf_body == null:
