@@ -2,8 +2,10 @@
 (() => {
   'use strict';
 
+  // Title-page browser tests exercise the menu and opening dialogue without starting WebGL.
+  const TITLE_TEST_MODE = new URLSearchParams(window.location.search).get('title-test') === '1';
   const CONFIG = Object.freeze({
-    enabled: true,
+    enabled: !TITLE_TEST_MODE,
     exportUrl: 'godot/index.html',
     startupTimeoutMs: 90000
   });
@@ -33,6 +35,7 @@
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
     console.error('[NULL ROOM] 3D world failed:', worldError);
+    window.dispatchEvent(new CustomEvent('nullroom:godot-world-error', { detail: worldError }));
   }
 
   function inspectWorldStartup() {
@@ -183,6 +186,7 @@
         }, window.location.origin);
       }
       if (!worldVisible) showWorld();
+      window.dispatchEvent(new CustomEvent('nullroom:godot-world-ready'));
     } else if (data.action === 'world-error') {
       reportWorldFailure(data.detail || 'Godot Web reported a startup error');
     } else if (data.action === 'computer') {

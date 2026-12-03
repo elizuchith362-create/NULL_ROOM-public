@@ -49,8 +49,16 @@ func _run_mobile_multitouch_smoke_test() -> void:
 	await process_frame
 	var joystick := world.get_node_or_null("InteractionUI/VirtualJoystickBase") as Control
 	var player := world.get_node_or_null("Player") as CharacterBody3D
-	if joystick == null or player == null:
-		_fail("Mobile joystick or player node is missing")
+	var joystick_knob := world.get_node_or_null("InteractionUI/VirtualJoystickBase/VirtualJoystickKnob") as Control
+	var interaction_button := world.get_node_or_null("InteractionUI/InteractionButton") as Button
+	if joystick == null or player == null or joystick_knob == null or interaction_button == null:
+		_fail("Mobile joystick, joystick knob, interaction button, or player node is missing")
+		return
+	if joystick.size.x <= 0.0 or joystick.size.y <= 0.0 or joystick_knob.size.x <= 0.0 or joystick_knob.size.y <= 0.0:
+		_fail("Mobile joystick controls have no visible layout size")
+		return
+	if interaction_button.visible or not interaction_button.disabled:
+		_fail("Contextual interaction button should start hidden and disabled without a target")
 		return
 	var viewport_size := world.get_viewport().get_visible_rect().size
 	var joystick_center := joystick.get_global_rect().get_center()

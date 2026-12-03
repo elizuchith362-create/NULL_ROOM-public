@@ -8,6 +8,24 @@ JS_PATH = Path("build/godot/index.js")
 TOUCH_MARKER = "NULL_ROOM: keep multi-touch gestures inside the game canvas"
 AUDIO_CONTEXT_MARKER = "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;"
 AUDIO_HTML_MARKER = "NULL_ROOM: resume Godot WebAudio on a trusted gesture"
+ENTRY_REDIRECT_MARKER = "NULL_ROOM: route direct Godot launches through the title shell"
+ENTRY_REDIRECT = """
+<script>
+/* NULL_ROOM: route direct Godot launches through the title shell */
+(() => {
+  // The root page owns the title menu and legacy mini-game. A top-level visit
+  // to the raw engine export must go through that shell; embedded and E2E
+  // launches stay direct so the host bridge and live tests keep working.
+  if (window.top !== window.self) return;
+  const params = new URLSearchParams(window.location.search);
+  if (params.get('e2e') === '1') return;
+  const shell = new URL('../index.html', window.location.href);
+  shell.search = window.location.search;
+  shell.hash = window.location.hash;
+  window.location.replace(shell.href);
+})();
+</script>
+"""
 RULES = """\n\t\t/* NULL_ROOM: keep multi-touch gestures inside the game canvas */
 \t\thtml, body, #canvas {
 \t\t\ttouch-action: none;
@@ -65,8 +83,14 @@ def harden_canvas() -> None:
         html = html.replace("</style>", RULES + "\t\t</style>", 1)
     if TOUCH_MARKER not in html or "touch-action: none" not in html or "overscroll-behavior: none" not in html:
         raise RuntimeError("Failed to apply browser gesture restrictions to the Web canvas")
+    if ENTRY_REDIRECT_MARKER not in html:
+        if "</head>" not in html:
+            raise RuntimeError("Godot Web export has no closing head tag for the title-shell entry guard")
+        html = html.replace("</head>", ENTRY_REDIRECT + "\n</head>", 1)
+    if ENTRY_REDIRECT_MARKER not in html or "window.top !== window.self" not in html or "params.get('e2e') === '1'" not in html:
+        raise RuntimeError("Failed to route direct Godot launches through the title shell")
     HTML_PATH.write_text(html, encoding="utf-8")
-    print("Godot Web canvas hardened: touch, overscroll and text-selection gestures disabled.")
+    print("Godot Web canvas hardened and direct launches routed through the title shell.")
 
 
 def expose_godot_audio_context() -> None:

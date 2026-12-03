@@ -5,13 +5,32 @@ from __future__ import annotations
 
 import hashlib
 import os
+import shutil
 from pathlib import Path
 from zipfile import ZIP_DEFLATED, ZipFile
 
 
-ROOT = Path("build/godot")
+EXPORT_ROOT = Path("build/godot")
+ROOT = Path("build/site")
 OUTPUT = Path("build/null-room-web-playtest.zip")
-REQUIRED = ("index.html", "index.js", "index.wasm", "index.pck")
+SHELL_FILES = (
+    "index.html",
+    "dark_ruins_v4.html",
+    "title-screen-rural-pixel-horror-clean.png",
+    "bedroom_scene.png",
+    "bedroom_scene_lights_off.png",
+    "hallway_scene.png",
+    "kitchen_scene.png",
+    "kitchen_fridge_open.png",
+)
+REQUIRED = (
+    *SHELL_FILES,
+    "godot/index.html",
+    "godot/index.js",
+    "godot/index.wasm",
+    "godot/index.pck",
+    "godot/nullroom_godot_host.js",
+)
 
 
 def sha256(path: Path) -> str:
@@ -23,15 +42,42 @@ def sha256(path: Path) -> str:
 
 
 def package() -> None:
-    if not ROOT.is_dir():
-        raise FileNotFoundError(f"Web export directory is missing: {ROOT}")
+    if not EXPORT_ROOT.is_dir():
+        raise FileNotFoundError(f"Godot Web export directory is missing: {EXPORT_ROOT}")
+
+    godot_required = ("index.html", "index.js", "index.wasm", "index.pck")
+    missing_export = [
+        name for name in godot_required
+        if not (EXPORT_ROOT / name).is_file() or (EXPORT_ROOT / name).stat().st_size == 0
+    ]
+    if missing_export:
+        raise RuntimeError(f"Godot Web export is incomplete; missing outputs: {missing_export}")
+
+    # Assemble the same full browser entry point used by GitHub Pages:
+    # title/menu shell at / and the actual Godot 3D runtime under /godot/.
+    if ROOT.exists():
+        shutil.rmtree(ROOT)
+    ROOT.mkdir(parents=True, exist_ok=True)
+    for name in SHELL_FILES:
+        source = Path(name)
+        if not source.is_file() or source.stat().st_size == 0:
+            raise FileNotFoundError(f"Required browser shell file is missing: {source}")
+        shutil.copy2(source, ROOT / name)
+
+    godot_site = ROOT / "godot"
+    shutil.copytree(EXPORT_ROOT, godot_site)
+    host_bridge = Path("godot/nullroom_godot_host.js")
+    if not host_bridge.is_file() or host_bridge.stat().st_size == 0:
+        raise FileNotFoundError(f"Godot host bridge is missing: {host_bridge}")
+    shutil.copy2(host_bridge, godot_site / "nullroom_godot_host.js")
+    (ROOT / ".nojekyll").touch()
 
     missing = [
         name for name in REQUIRED
         if not (ROOT / name).is_file() or (ROOT / name).stat().st_size == 0
     ]
     if missing:
-        raise RuntimeError(f"Web export is incomplete; missing outputs: {missing}")
+        raise RuntimeError(f"Complete browser site is incomplete; missing files: {missing}")
 
     files = sorted(path for path in ROOT.rglob("*") if path.is_file())
     if not files:
@@ -42,12 +88,13 @@ def package() -> None:
 
 Build commit: {commit}
 Entry point: index.html
+Godot 3D runtime: godot/index.html
 
 BROWSER PLAYTEST
 - Serve this export from a web server; do not open it as file://.
 - Desktop: extract this ZIP, run python3 -m http.server 8000 in the
   extracted directory, then open http://localhost:8000 in a modern browser.
-- Keep index.html, index.js, index.wasm, index.pck and all sidecar files together.
+- Keep the complete folder structure intact. The root index.html loads the title screen and legacy mini-game; the godot/ folder contains the 3D runtime.
 - Android: open the hosted index.html artifact URL supplied with this build.
   Browser support may vary by device and WebView.
 

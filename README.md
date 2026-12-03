@@ -3,9 +3,9 @@
 This repository is a clean public snapshot of the active NULL_ROOM 3D development branch. It is separate from the private development repository and does not contain its branch history.
 
 - Source repository: the private `NULL_ROOM` repository
-- Source branch: fix/door-window-clock-wardrobe-geometry-2026-12-01
-- Source revision: 26a9666381f617658b37c07251f5044eba0df527
-- Snapshot date: 2026-12-01
+- Source branch: feature/title-screen-ui-activation-2026-12-03
+- Source revision: 0fac5c96935c07d053deebc55ebd6ba0d9fa5899
+- Snapshot date: 2026-12-03
 - Project directory: `.github/workflows/`
 - Engine used by CI: Godot 4.7.2
 

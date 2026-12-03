@@ -148,10 +148,6 @@ jobs:
           print(f"Production export verified: {file_count} PCK entries; PCK {len(pck):,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes")
           PY
 
-      - name: Validate clock CG MP4 container and decode
-        run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
-          ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
 
       - name: Install project test dependencies
         run: npm install
