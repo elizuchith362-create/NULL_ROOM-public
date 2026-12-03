@@ -39,6 +39,9 @@ button:active{background:#555b5e}
 #titleMenu button:active{background:rgba(218,184,119,.16)}
 #titleMenu button:focus-visible{outline:2px solid rgba(222,190,132,.9);outline-offset:-3px;background:rgba(218,184,119,.09)}
 #titleMenu button:disabled{cursor:not-allowed;background:rgba(0,0,0,.55)}
+#titleAudioBtn{position:absolute;right:3%;bottom:2.8%;width:4%;height:8%;padding:0;border:1px solid transparent;background:transparent;color:transparent;font-size:0;cursor:pointer;touch-action:manipulation}
+#titleAudioBtn:hover,#titleAudioBtn:focus-visible{background:rgba(218,184,119,.08);outline:1px solid rgba(222,190,132,.75);outline-offset:-2px}
+
 #exitPanel{display:none;pointer-events:auto;position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,86vw);padding:22px;background:linear-gradient(145deg,#17191df5,#080a0df7);border:1px solid #77797b;box-shadow:0 22px 90px #000;text-align:left}
 #exitPanel h2{font-size:18px;font-weight:normal;letter-spacing:.18em;margin:0 0 12px;color:#eee}
 #exitPanel p{font:13px/1.8 Arial,sans-serif;color:#c8cbca;margin:0 0 18px}
@@ -155,6 +158,7 @@ button:active{background:#555b5e}
    <button id="settingsBtn" type="button" aria-label="设置">设置</button>
    <button id="quitBtn" type="button" aria-label="离开">离开</button>
   </div>
+  <button id="titleAudioBtn" type="button" aria-label="切换标题页声音">声音</button>
  </div>
 </div>
 <div id="settingsPanel">
@@ -974,6 +978,7 @@ function switchScene(scene){
  function syncMoveModeLabel(){let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad'}catch(e){}if(settingsMoveMode)settingsMoveMode.textContent=mode==='joystick'?'虚拟摇杆':'空心十字键';}
  document.querySelector('#settingsBtn').onclick=()=>{settingsPanel.style.display='block';syncAudioLabels();syncMoveModeLabel()};
  document.querySelector('#quitBtn').onclick=()=>{document.querySelector('#exitPanel').style.display='block';};
+ document.querySelector('#titleAudioBtn').onclick=()=>{roomAudioOn=!roomAudioOn;syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
  document.querySelector('#exitReturnBtn').onclick=()=>{document.querySelector('#exitPanel').style.display='none';};
  settingsMoveMode.onclick=()=>{let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad';mode=mode==='dpad'?'joystick':'dpad';localStorage.setItem('nullroom_move_mode',mode)}catch(e){}syncMoveModeLabel()};
  document.querySelector('#settingsClose').onclick=()=>{settingsPanel.style.display='none'};
