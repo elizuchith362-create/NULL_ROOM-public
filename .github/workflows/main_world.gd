@@ -375,9 +375,8 @@ func _setup_imported_bookshelf_book_stack() -> void:
 	if bookshelf == null:
 		push_warning("Antique book stack cannot be fitted because the original bookshelf body is missing.")
 		return
-	_hide_procedural_bookshelf_book_visuals(bookshelf)
 	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
-		push_warning("Antique book stack model is not installed. Copy the optimized user GLB to res://assets/furniture/antique_book_stack.glb; the shelf will remain empty until it is installed.")
+		push_warning("Antique book stack model is not installed. Install antique_book_stack_mobile_optimized.glb at res://assets/furniture/antique_book_stack_mobile_optimized.glb; procedural books remain visible until the imported model is ready.")
 		return
 	var packed_scene := load(BOOK_STACK_MODEL_PATH) as PackedScene
 	if packed_scene == null:
