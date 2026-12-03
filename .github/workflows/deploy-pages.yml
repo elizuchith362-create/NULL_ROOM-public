@@ -1,8 +1,10 @@
 name: Build and Deploy NULL ROOM Web
 
 on:
-  # Publishing is an explicit action. Do not rebuild and redeploy the full
-  # Godot Web project on every source snapshot; game-tests.yml owns push CI.
+  # Deploy the browser-playable build whenever the verified public main branch changes.
+  push:
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
