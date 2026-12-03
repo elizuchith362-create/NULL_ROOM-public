@@ -115,6 +115,10 @@ jobs:
             local log_file="/tmp/null-room-${group_name}.log"
             (
               set -e
+              if [ "$group_name" = core ]; then
+                echo "===== native title screen startup ====="
+                godot --headless --audio-driver Dummy --path .github/workflows --quit-after 2
+              fi
               for test_name in "$@"; do
                 echo "===== ${test_name} ====="
                 godot --headless --audio-driver Dummy --path .github/workflows --script "res://tests/godot/${test_name}.gd"
