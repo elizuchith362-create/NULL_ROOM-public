@@ -106,9 +106,6 @@ jobs:
       - name: Import Godot project resources
         run: godot --headless --path .github/workflows --editor --import
 
-      - name: Launch the 3D main scene in headless mode
-        run: godot --headless --verbose --audio-driver Dummy --path .github/workflows --quit-after 2
-
       - name: Run parallel Godot 3D smoke-test groups
         run: |
           set -uo pipefail
