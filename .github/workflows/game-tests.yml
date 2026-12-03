@@ -6,6 +6,7 @@ on:
     branches:
       - main
       - fix/footsteps-computer-title-screen-2026-12-02
+      - fix/restore-original-room-audio-2026-12-03
   workflow_dispatch:
     inputs:
       test_level:

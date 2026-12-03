@@ -12,9 +12,10 @@ REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck")
 # The four legacy WAVs were deliberately removed after their runtime references
 # were replaced with the restored original recordings.
 REQUIRED_AUDIO = (
-    "freesound_community-room-tone-with-computer-noise-33598.mp3",
-    "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
-    "kuzu420-opening-closing-wardrobe-v1-402296.mp3",
+    "ambient_night_room_loop.wav",
+    "footstep_wood_01.wav",
+    "footstep_wood_02.wav",
+    "door_wood_creak.wav",
     "sfxmint-keys-jingling-01.mp3",
     "lamp_switch_soft.wav",
     "koiroylers-classic-clock-ticking-351986.mp3",
@@ -150,8 +151,9 @@ def validate_export() -> None:
         f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes"
     )
     print(
-        "Main scene, script, imported textures, short gameplay WAVs, and the clock "
-        "loop are present; all eight original MP3 source recordings are retained and decodable."
+        "Main scene, script, imported textures, restored room ambience, alternating "
+        "wooden-floor footsteps, wardrobe creak, door/lamp/clock effects are present; "
+        "all eight original MP3 source recordings are retained and decodable."
     )
 
 
