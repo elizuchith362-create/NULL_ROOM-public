@@ -347,7 +347,7 @@ func _setup_imported_bookshelf_visual() -> void:
 	shelf_collision.shape = fitted_collision
 
 	# Only hide the old visual meshes. StaticBody3D, resized collider and interaction stay.
-	_set_mesh_visibility_recursive_except(bookshelf, false, fitted_bookshelf)
+	_set_bookshelf_structure_visibility_except(bookshelf, false, fitted_bookshelf)
 	print("Optimized bookshelf accepted: %d triangles, %d material surfaces." % [
 		triangle_count, material_count
 	])
@@ -366,6 +366,22 @@ func _hide_procedural_bookshelf_book_visuals(bookshelf: Node3D) -> void:
 	var standalone_decor_book := get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
 	if standalone_decor_book != null:
 		standalone_decor_book.visible = false
+
+
+func _set_bookshelf_structure_visibility_except(node: Node, is_visible: bool, preserved_subtree: Node) -> void:
+	if node == preserved_subtree:
+		return
+	if node is MeshInstance3D:
+		var mesh_name := str(node.name)
+		var is_procedural_book := (
+			mesh_name.begins_with("Book")
+			or mesh_name.begins_with("LowerBook")
+			or mesh_name.begins_with("UpperBook")
+		)
+		if not is_procedural_book:
+			(node as MeshInstance3D).visible = is_visible
+	for child in node.get_children():
+		_set_bookshelf_structure_visibility_except(child, is_visible, preserved_subtree)
 
 
 func _setup_imported_bookshelf_book_stack() -> void:
@@ -392,10 +408,17 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		push_warning("Antique book stack has no triangle ArrayMesh; keeping the existing shelf books.")
 		return
 
+	# Include the GLB root as well as descendants. Some single-mesh exports
+	# place the only MeshInstance3D directly on the scene root.
+	var book_mesh_nodes: Array[Node] = []
+	if book_stack is MeshInstance3D:
+		book_mesh_nodes.append(book_stack)
+	book_mesh_nodes.append_array(book_stack.find_children("*", "MeshInstance3D", true, false))
+
 	# Keep this small mobile prop within a predictable geometry budget. An
 	# unoptimized source export can exceed 400k triangles and is rejected safely.
 	var book_stack_triangle_count := 0
-	for mesh_node in book_stack.find_children("*", "MeshInstance3D", true, false):
+	for mesh_node in book_mesh_nodes:
 		var mesh_instance := mesh_node as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
@@ -425,17 +448,16 @@ func _setup_imported_bookshelf_book_stack() -> void:
 
 	# Its source uses metallicFactor=1 for worn leather and paper. In the room,
 	# remap that to a mostly dielectric book surface while retaining all textures.
-	var mesh_nodes := book_stack.find_children("*", "MeshInstance3D", true, false)
 	var material_count := 0
-	for mesh_node in mesh_nodes:
+	for mesh_node in book_mesh_nodes:
 		var mesh_instance := mesh_node as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var source_material := mesh_instance.get_active_material(surface_index) as StandardMaterial3D
+			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
 			if source_material == null:
 				continue
-			var book_material := source_material.duplicate() as StandardMaterial3D
+			var book_material := source_material.duplicate() as BaseMaterial3D
 			if book_material == null:
 				continue
 			book_material.metallic = 0.0
