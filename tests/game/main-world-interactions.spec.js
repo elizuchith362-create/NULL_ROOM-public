@@ -349,7 +349,7 @@ test('Godot wall clock loads its imported model, preserves articulated hands, an
   }
   expect(clockSetup).toContain('hands_root.position = Vector3.ZERO');
   expect(clockSetup).toContain('wall_clock.mesh = body_mesh');
-  expect(smoke).toContain('clock_event_completed');
+  expect(script).toContain('clock_event_completed = true');
   expect(script).toContain('func _start_clock_chapter_event() -> void:');
   expect(script).toContain('func _play_clock_mechanism_sequence() -> void:');
 });
