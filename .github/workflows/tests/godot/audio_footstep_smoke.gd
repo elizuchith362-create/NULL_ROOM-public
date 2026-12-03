@@ -49,7 +49,14 @@ func _run() -> void:
 	if cutoff_timer == null or cutoff_timer.is_stopped():
 		_fail("Footstep one-shot cutoff timer did not start")
 		return
-	await cutoff_timer.timeout
+	# Poll the timer state with a watchdog instead of awaiting the same timeout
+	# signal whose callback stops the timer. This keeps the smoke test bounded.
+	var cutoff_watchdog := create_timer(maxf(clip_seconds * 4.0, 2.0))
+	while not cutoff_timer.is_stopped() and cutoff_watchdog.time_left > 0.0:
+		await process_frame
+	if not cutoff_timer.is_stopped():
+		_fail("Footstep cutoff timer did not expire before the watchdog")
+		return
 	if footsteps.playing:
 		_fail("Footstep clip continued beyond its one-shot cutoff")
 		return
