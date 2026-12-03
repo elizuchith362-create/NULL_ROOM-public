@@ -134,6 +134,10 @@ jobs:
         with:
           path: build/godot
 
+      # Pages artifact metadata can lag behind the successful blob upload briefly.
+      - name: Wait for Pages artifact indexing
+        run: sleep 12
+
       - name: Deploy browser-playable build
         id: deployment
         uses: actions/deploy-pages@v4
