@@ -167,7 +167,7 @@ test('Godot bedroom scene wires every existing interactable and keeps the single
   }
 
   expect((scene.match(/\[node name="BedsideLampLight" type="OmniLight3D"/g) || []).length).toBe(1);
-  expect(scene).toContain('[node name="CeilingAmbientLight" type="OmniLight3D" parent="Room"]');
+  expect(scene).not.toContain('[node name="CeilingAmbientLight" type="OmniLight3D" parent="Room"]');
   expect(scene).toContain('fog_mode = 1');
   expect(scene).not.toContain('VolumetricFog');
 });
@@ -345,7 +345,7 @@ test('Godot wall clock loads its imported model, preserves articulated hands, an
   for (const node of ['ClockFace', 'ClockHands', 'HourHandPivot', 'MinuteHandPivot', 'SecondHandPivot']) {
     expect(scene).toContain('[node name="' + node + '"');
   }
-  expect(smoke).toContain('Clock second hand jumped away from its authored angle');
+  expect(smoke).toContain('Clock pointer mesh pivots must share the source dial\'s centre and depth');
   expect(smoke).toContain('clock_event_completed');
   expect(script).toContain('func _start_clock_chapter_event() -> void:');
   expect(script).toContain('func _play_clock_mechanism_sequence() -> void:');
@@ -637,7 +637,7 @@ test('window wall aperture, imported frame and interaction hitbox use one enlarg
 
   expect(script).not.toContain('fitted_window_area_shape');
   expect(smoke).toContain('Window glass is hidden inside the wall');
-  expect(smoke).toContain('window_area_box.size.x * absf(window_area_scale.x) - measured_opening_width');
+  expect(smoke).toContain('is_equal_approx(window_area_box.size.x * absf(window_area_scale.x), measured_opening_width)');
 });
 
 test('computer desktop compatibility callbacks do not play invented keyboard sounds', async () => {
