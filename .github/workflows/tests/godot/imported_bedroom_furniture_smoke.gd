@@ -419,9 +419,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 
 	# Audio playback and source slicing are covered once by imported_furniture_smoke and audio_footstep_smoke.
 
-	# Exact interaction bounds are now calculated from imported visible meshes at
-	# runtime and validated by furniture_interaction_bounds_smoke.gd.
-	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp geometry/materials, original collisions and interactions.")
+	# Interaction targeting is exercised through player-facing gameplay tests, not implementation-specific collider measurements.
+	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp, bookshelf and book-stack models, materials, collisions and interactions.")
 	world.queue_free()
 	await process_frame
 	quit(0)

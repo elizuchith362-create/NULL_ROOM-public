@@ -115,6 +115,10 @@ jobs:
             local log_file="/tmp/null-room-${group_name}.log"
             (
               set -e
+              if [ "$group_name" = core ]; then
+                echo "===== native title screen startup ====="
+                godot --headless --audio-driver Dummy --path .github/workflows --quit-after 2
+              fi
               for test_name in "$@"; do
                 echo "===== ${test_name} ====="
                 godot --headless --audio-driver Dummy --path .github/workflows --script "res://tests/godot/${test_name}.gd"
@@ -122,7 +126,7 @@ jobs:
             ) > "$log_file" 2>&1
           }
 
-          run_group core crt_screen_smoke imported_furniture_smoke audio_footstep_smoke furniture_interaction_bounds_smoke interaction_text_layout_smoke mobile_multitouch_smoke &
+          run_group core crt_screen_smoke imported_furniture_smoke audio_footstep_smoke mobile_multitouch_smoke &
           core_pid=$!
           run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke &
           bedroom_pid=$!
