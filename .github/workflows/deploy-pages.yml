@@ -9,7 +9,6 @@ on:
       # CI/test-only edits never change the player-facing browser build.
       - .github/workflows/game-tests.yml
       - .github/workflows/snapshot-sync.yml
-      - .github/workflows/deploy-pages.yml
       - .github/workflows/tests/**
       - tests/**
       - playwright.config.js
@@ -124,6 +123,10 @@ jobs:
 
       - name: Import Godot project resources
         run: godot --headless --path .github/workflows --editor --import
+
+      - name: Smoke-test native title scene startup
+        run: godot --headless --audio-driver Dummy --path .github/workflows --quit-after 2
+
 
       - name: Smoke-test CRT and computer interactions
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/crt_screen_smoke.gd
