@@ -4,7 +4,8 @@ module.exports = defineConfig({
   testDir: './tests',
   testMatch: [
     '**/main-world-interactions.spec.js',
-    '**/live-gameplay.spec.js'
+    '**/live-gameplay.spec.js',
+    '**/title-screen.spec.js'
   ],
   timeout: 30000,
   retries: 0,
