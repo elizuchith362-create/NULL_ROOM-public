@@ -332,7 +332,9 @@ test('Godot object inspection uses temporary bottom subtitles without modal dial
 test('Godot wall clock loads its imported model, preserves articulated hands, and stays non-emissive', async () => {
   const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
   const scene = fs.readFileSync(SCENE_PATH, 'utf8');
-  const smoke = fs.readFileSync(path.resolve(__dirname, '../../.github/workflows/tests/godot/imported_furniture_smoke.gd'), 'utf8');
+  const clockSetupStart = script.indexOf('func _setup_imported_wall_clock_visual(');
+  const clockSetupEnd = script.indexOf('func _setup_wall_clock_visual()', clockSetupStart);
+  const clockSetup = script.slice(clockSetupStart, clockSetupEnd);
   const clockAssetPath = path.resolve(__dirname, '../../.github/workflows/assets/furniture/wall_clock.glb');
 
   expect(fs.existsSync(clockAssetPath), 'clock GLB is committed').toBeTruthy();
@@ -345,7 +347,8 @@ test('Godot wall clock loads its imported model, preserves articulated hands, an
   for (const node of ['ClockFace', 'ClockHands', 'HourHandPivot', 'MinuteHandPivot', 'SecondHandPivot']) {
     expect(scene).toContain('[node name="' + node + '"');
   }
-  expect(smoke).toContain('Clock pointer mesh pivots must share the source dial\'s centre and depth');
+  expect(clockSetup).toContain('hands_root.position = Vector3.ZERO');
+  expect(clockSetup).toContain('wall_clock.mesh = body_mesh');
   expect(smoke).toContain('clock_event_completed');
   expect(script).toContain('func _start_clock_chapter_event() -> void:');
   expect(script).toContain('func _play_clock_mechanism_sequence() -> void:');
