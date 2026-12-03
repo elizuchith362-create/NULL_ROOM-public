@@ -169,7 +169,7 @@ button:active{background:#555b5e}
  <div class="settingRow"><span>重置存档</span><button id="resetSaveBtn" style="border-color:#9b5555;color:#e2bcbc">重置存档</button></div>
  <div style="text-align:right;margin-top:20px"><button id="settingsClose">返回</button></div>
 </div>
-<div id="exitPanel" role="dialog" aria-modal="true" aria-labelledby="exitPanelTitle">
+<div id="exitPanel" hidden aria-hidden="true" role="dialog" aria-modal="true" aria-labelledby="exitPanelTitle">
  <h2 id="exitPanelTitle">离开 NULL ROOM</h2>
  <p>浏览器不会允许网页直接关闭当前标签页。你可以手动关闭页面，或返回标题界面。</p>
  <div style="text-align:right"><button id="exitReturnBtn" type="button">返回标题</button></div>
@@ -933,6 +933,9 @@ function switchScene(scene){
  // Android 浏览器通常要求先有一次用户手势，才能请求全屏和锁定屏幕方向。
  // 因此在玩家点击“开始新游戏”或“继续游戏”时立即尝试进入横屏全屏。
  async function requestImmersiveMode(){
+  // Fullscreen is a mobile interaction affordance; avoid trapping desktop CI browsers.
+  const touchDevice = navigator.maxTouchPoints > 0 || window.matchMedia('(pointer: coarse)').matches;
+  if(!touchDevice)return;
   try{
    if(!document.fullscreenElement){
     const root=document.documentElement;
@@ -977,9 +980,9 @@ function switchScene(scene){
  const settingsMoveMode=document.querySelector('#settingsMoveMode');
  function syncMoveModeLabel(){let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad'}catch(e){}if(settingsMoveMode)settingsMoveMode.textContent=mode==='joystick'?'虚拟摇杆':'空心十字键';}
  document.querySelector('#settingsBtn').onclick=()=>{settingsPanel.style.display='block';syncAudioLabels();syncMoveModeLabel()};
- document.querySelector('#quitBtn').onclick=()=>{document.querySelector('#exitPanel').style.display='block';};
+ document.querySelector('#quitBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.hidden=false;exitPanel.setAttribute('aria-hidden','false');exitPanel.style.display='block';};
  document.querySelector('#titleAudioBtn').onclick=()=>{roomAudioOn=!roomAudioOn;syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
- document.querySelector('#exitReturnBtn').onclick=()=>{document.querySelector('#exitPanel').style.display='none';};
+ document.querySelector('#exitReturnBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.style.display='none';exitPanel.hidden=true;exitPanel.setAttribute('aria-hidden','true');};
  settingsMoveMode.onclick=()=>{let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad';mode=mode==='dpad'?'joystick':'dpad';localStorage.setItem('nullroom_move_mode',mode)}catch(e){}syncMoveModeLabel()};
  document.querySelector('#settingsClose').onclick=()=>{settingsPanel.style.display='none'};
  document.querySelector('#resetSaveBtn').onclick=()=>{
