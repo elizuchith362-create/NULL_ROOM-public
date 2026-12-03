@@ -1,5 +1,7 @@
 name: Sync private NULL_ROOM snapshot
 
+# Drop the redundant standalone main-scene launch; every smoke test loads the real scene itself.
+
 # Remove the duplicate footsteps probe from the broader room-audio smoke.
 
 # Sync the bookshelf smoke script parse fix from the private source branch.
