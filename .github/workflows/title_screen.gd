@@ -43,6 +43,7 @@ func _ready() -> void:
 	quit_requested.connect(_quit_game)
 	sound_enabled_changed.connect(_set_master_audio_enabled)
 	settings_requested.connect(_show_settings)
+	_load_audio_settings()
 	get_viewport().size_changed.connect(_apply_responsive_layout)
 	_apply_responsive_layout()
 
@@ -324,12 +325,44 @@ func _on_sound_toggle_pressed() -> void:
 	sound_button.text = "声音" if sound_enabled else "静音"
 	sound_button.tooltip_text = "声音：开" if sound_enabled else "声音：关"
 	sound_enabled_changed.emit(sound_enabled)
+	_save_audio_setting("enabled", sound_enabled)
 
 
 func _set_master_audio_enabled(enabled: bool) -> void:
 	var master_bus := AudioServer.get_bus_index("Master")
 	if master_bus >= 0:
 		AudioServer.set_bus_mute(master_bus, not enabled)
+
+
+func _load_audio_settings() -> void:
+	var settings := ConfigFile.new()
+	var settings_loaded := settings.load("user://nullroom_settings.cfg") == OK
+	if settings_loaded:
+		sound_enabled = bool(settings.get_value("audio", "enabled", true))
+
+	var master_bus := AudioServer.get_bus_index("Master")
+	var volume_percent := 100.0
+	if master_bus >= 0:
+		volume_percent = clampf(db_to_linear(AudioServer.get_bus_volume_db(master_bus)) * 100.0, 0.0, 100.0)
+	if settings_loaded:
+		volume_percent = clampf(float(settings.get_value("audio", "master_volume_percent", volume_percent)), 0.0, 100.0)
+
+	if master_bus >= 0:
+		AudioServer.set_bus_mute(master_bus, not sound_enabled)
+		AudioServer.set_bus_volume_db(master_bus, -80.0 if volume_percent <= 0.0 else linear_to_db(volume_percent / 100.0))
+
+	if is_instance_valid(sound_button):
+		sound_button.text = "声音" if sound_enabled else "静音"
+		sound_button.tooltip_text = "声音：开" if sound_enabled else "声音：关"
+
+
+func _save_audio_setting(setting_name: String, value: Variant) -> void:
+	var settings := ConfigFile.new()
+	settings.load("user://nullroom_settings.cfg")
+	settings.set_value("audio", setting_name, value)
+	var error := settings.save("user://nullroom_settings.cfg")
+	if error != OK:
+		push_warning("NULL ROOM could not save audio setting %s (error %d)." % [setting_name, error])
 
 
 func _show_settings() -> void:
@@ -442,12 +475,7 @@ func _on_master_volume_changed(value: float) -> void:
 	if master_bus >= 0:
 		AudioServer.set_bus_volume_db(master_bus, -80.0 if value <= 0.0 else linear_to_db(value / 100.0))
 
-	var settings := ConfigFile.new()
-	settings.load("user://nullroom_settings.cfg")
-	settings.set_value("audio", "master_volume_percent", value)
-	var error := settings.save("user://nullroom_settings.cfg")
-	if error != OK:
-		push_warning("NULL ROOM could not save the master volume setting (error %d)." % error)
+	_save_audio_setting("master_volume_percent", value)
 
 
 func _close_settings() -> void:
