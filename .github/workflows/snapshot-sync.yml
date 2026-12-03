@@ -1,5 +1,7 @@
 name: Sync private NULL_ROOM snapshot
 
+# Remove clock and mirror duplicates already covered by the imported-furniture smoke.
+
 # Drop the redundant standalone main-scene launch; every smoke test loads the real scene itself.
 
 # Remove the duplicate footsteps probe from the broader room-audio smoke.
