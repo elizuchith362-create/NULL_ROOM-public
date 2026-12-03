@@ -113,7 +113,7 @@ jobs:
           path: |
             .github/workflows/.godot/imported
             .github/workflows/.godot/shader_cache
-          key: godot-import-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.import', '.github/workflows/**/*.glb', '.github/workflows/**/*.gltf', '.github/workflows/**/*.png', '.github/workflows/**/*.jpg', '.github/workflows/**/*.jpeg', '.github/workflows/**/*.webp', '.github/workflows/**/*.svg', '.github/workflows/**/*.tres', '.github/workflows/**/*.res', '.github/workflows/**/*.wav', '.github/workflows/**/*.ogg', '.github/workflows/**/*.mp3', '.github/workflows/**/*.ttf', '.github/workflows/**/*.otf', '.github/workflows/**/*.mp4') }}
+          key: godot-import-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.import', '.github/workflows/**/*.glb', '.github/workflows/**/*.gltf', '.github/workflows/**/*.png', '.github/workflows/**/*.jpg', '.github/workflows/**/*.jpeg', '.github/workflows/**/*.webp', '.github/workflows/**/*.svg', '.github/workflows/**/*.tres', '.github/workflows/**/*.res', '.github/workflows/**/*.wav', '.github/workflows/**/*.ogg', '.github/workflows/**/*.mp3', '.github/workflows/**/*.ttf', '.github/workflows/**/*.otf') }}
           restore-keys: |
             godot-import-${{ runner.os }}-4.7.2-
 
@@ -193,11 +193,6 @@ jobs:
       - name: Validate exported PCK, engine and bundled audio
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: python3 scripts/validate_godot_web_export.py
-      - name: Validate clock CG MP4 container and decode
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
-        run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
-          ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
 
       - name: Cache npm and Playwright downloads
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'

@@ -35,7 +35,12 @@ async function request(method, endpoint, body) {
   return data;
 }
 async function main() {
-  if (!token) throw new Error('GITHUB_REPORT_TOKEN is missing in CircleCI Project Settings → Environment Variables.');
+  // Report publication is optional. Missing a project-level token must never
+  // turn an otherwise successful source-test job into a failed CI build.
+  if (!token) {
+    console.warn('GITHUB_REPORT_TOKEN is not configured; skipping optional GitHub report publication.');
+    return;
+  }
   const report = readJson('test-results/results.json');
   const failures = [], skipped = [], flaky = [];
   if (report) for (const suite of report.suites || []) collect(suite, failures, skipped, flaky);

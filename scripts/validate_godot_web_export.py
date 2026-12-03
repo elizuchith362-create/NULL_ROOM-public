@@ -47,6 +47,12 @@ def validate_export() -> None:
         )
 
     html = (ROOT / "index.html").read_text(encoding="utf-8")
+    assert "NULL_ROOM: route direct Godot launches through the title shell" in html, (
+        "Direct Godot Web entry can bypass the title screen shell"
+    )
+    assert "window.top !== window.self" in html and "params.get('e2e') === '1'" in html, (
+        "Title-shell entry guard must preserve embedded and explicit E2E runtime access"
+    )
     assert "NULL_ROOM: keep multi-touch gestures inside the game canvas" in html, (
         "Web export is missing browser multitouch hardening"
     )
@@ -128,7 +134,7 @@ def validate_export() -> None:
     assert not missing_audio, f"Room audio missing from Web PCK: {missing_audio}"
 
     # Validate the original recordings themselves, not just their filenames or
-    # imported PCK entries. ffmpeg is installed by the public CI workflow.
+    # imported PCK entries. ffmpeg is installed by the CI workflow.
     for filename in REQUIRED_ROOM_AUDIO_MP3:
         source = ROOM_AUDIO_SOURCE / filename
         assert source.is_file() and source.stat().st_size > 1000, (

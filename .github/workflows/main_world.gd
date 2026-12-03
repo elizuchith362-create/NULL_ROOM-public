@@ -76,7 +76,6 @@ var clock_event_completed := false
 @onready var clock_hour_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/HourHandPivot
 @onready var clock_minute_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/MinuteHandPivot
 @onready var clock_second_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/SecondHandPivot
-@onready var clock_camera_light: OmniLight3D = $Room/CeilingAmbientLight
 var lamp_tween: Tween
 var imported_lamp_material: BaseMaterial3D
 var subtitle_tween: Tween
@@ -127,10 +126,10 @@ const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
-const FOOTSTEP_CLIP_SECONDS: float = 0.28
-const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.44
-const FOOTSTEP_INTERVAL_MIN: float = 0.38
-const FOOTSTEP_INTERVAL_MAX: float = 0.54
+const FOOTSTEP_CLIP_SECONDS: float = 0.34
+const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.48
+const FOOTSTEP_INTERVAL_MIN: float = 0.42
+const FOOTSTEP_INTERVAL_MAX: float = 0.56
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
@@ -2552,9 +2551,13 @@ func _physics_process(delta: float) -> void:
 		player.velocity = Vector3.ZERO
 		player.reset_physics_interpolation()
 	if computer_transition_active or (clock_event_active and clock_event_page == 0):
+		_stop_footstep_clip()
+		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
 		return
 	if player_is_seated_at_computer:
+		_stop_footstep_clip()
+		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
 		if not _is_modal_open():
 			var seated_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") + touch_move
@@ -2562,6 +2565,8 @@ func _physics_process(delta: float) -> void:
 				_stand_from_computer_chair()
 		return
 	if _is_modal_open():
+		_stop_footstep_clip()
+		footstep_timer = 0.0
 		player.velocity.x = 0.0
 		player.velocity.z = 0.0
 		if not player.is_on_floor():
@@ -3183,7 +3188,7 @@ func _init_room_audio() -> void:
 
 	var volume_by_name := {
 		"ambient": -22.0,
-		"footsteps": -7.0,
+		"footsteps": -10.0,
 		"wardrobe": -12.0,
 		"door_lock": -14.0,
 		"lamp_switch": -15.0,
@@ -3590,7 +3595,7 @@ func _play_clock_mechanism_sequence() -> void:
 	# 先让秒针倒退，再让分针和时针出现迟滞，最后急速追赶并定格。
 	var camera_start := view_camera.position
 	var camera_fov := view_camera.fov
-	var light_energy := clock_camera_light.light_energy
+	var light_energy := bedside_lamp_light.light_energy
 	var first := create_tween()
 	first.set_trans(Tween.TRANS_SINE)
 	first.set_ease(Tween.EASE_IN_OUT)
@@ -3615,7 +3620,7 @@ func _play_clock_mechanism_sequence() -> void:
 	surge.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees + 1080.0, 1.55)
 	surge.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees + 360.0, 1.55)
 	surge.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", clock_hour_base_degrees + 360.0, 1.55)
-	surge.parallel().tween_property(clock_camera_light, "light_energy", light_energy * 0.18, 0.45)
+	surge.parallel().tween_property(bedside_lamp_light, "light_energy", light_energy * 0.18, 0.45)
 	await surge.finished
 
 	var snap := create_tween()
@@ -3624,7 +3629,7 @@ func _play_clock_mechanism_sequence() -> void:
 	snap.tween_property(clock_second_hand, "rotation_degrees:y", clock_second_base_degrees, 0.24)
 	snap.parallel().tween_property(clock_minute_hand, "rotation_degrees:y", clock_minute_base_degrees, 0.32)
 	snap.parallel().tween_property(clock_hour_hand, "rotation_degrees:y", clock_hour_base_degrees, 0.36)
-	snap.parallel().tween_property(clock_camera_light, "light_energy", light_energy, 0.55)
+	snap.parallel().tween_property(bedside_lamp_light, "light_energy", light_energy, 0.55)
 	snap.parallel().tween_property(view_camera, "fov", camera_fov, 0.65)
 	snap.parallel().tween_property(view_camera, "position", camera_start, 0.65)
 	await snap.finished
