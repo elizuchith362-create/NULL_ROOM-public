@@ -2,8 +2,12 @@
 (() => {
   'use strict';
 
+  // Title-menu browser tests exercise the legacy HTML shell and opening dialogue,
+  // not the embedded 3D renderer. Keeping Godot out of those isolated tests avoids
+  // WebGL teardown stalls while the dedicated 3D/Web tests still boot the real world.
+  const TITLE_TEST_MODE = new URLSearchParams(window.location.search).get('title-test') === '1';
   const CONFIG = Object.freeze({
-    enabled: true,
+    enabled: !TITLE_TEST_MODE,
     exportUrl: 'godot/index.html',
     startupTimeoutMs: 90000
   });

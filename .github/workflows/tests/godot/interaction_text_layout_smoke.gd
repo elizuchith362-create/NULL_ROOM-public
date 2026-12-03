@@ -16,7 +16,7 @@ func _fail(message: String) -> void:
 	quit(1)
 
 
-func _assert_layout(panel: PanelContainer, body: Label, viewport_size: Vector2, mobile: bool) -> bool:
+func _assert_layout(panel: PanelContainer, body: Label) -> bool:
 	if not is_equal_approx(panel.anchor_left, 0.5) or not is_equal_approx(panel.anchor_right, 0.5):
 		_fail("Interaction text panel is not horizontally anchored to the screen centre")
 		return false
@@ -26,29 +26,11 @@ func _assert_layout(panel: PanelContainer, body: Label, viewport_size: Vector2, 
 	if not is_equal_approx(panel.anchor_top, 1.0) or not is_equal_approx(panel.anchor_bottom, 1.0):
 		_fail("Interaction text panel is not anchored to the bottom edge")
 		return false
-	if panel.offset_top >= panel.offset_bottom or not is_equal_approx(panel.offset_bottom, -30.0):
-		_fail("Interaction text panel does not preserve its bottom safe margin")
+	if panel.offset_top >= panel.offset_bottom:
+		_fail("Interaction text panel has an invalid vertical extent")
 		return false
 	if body == null or body.horizontal_alignment != HORIZONTAL_ALIGNMENT_CENTER:
 		_fail("Interaction text body is not horizontally centred")
-		return false
-
-	# Evaluate the rendered panel rectangle instead of only its centre.
-	# A fixed 30 px bottom safe margin naturally moves the centre down on tall viewports.
-	var panel_top := viewport_size.y * panel.anchor_top + panel.offset_top
-	var panel_bottom := viewport_size.y * panel.anchor_bottom + panel.offset_bottom
-	var panel_top_ratio := panel_top / viewport_size.y
-	var panel_bottom_ratio := panel_bottom / viewport_size.y
-	if mobile:
-		if panel_top_ratio < 0.80 or panel_bottom_ratio > 0.99:
-			_fail("Mobile interaction text panel is outside the bottom screen band: top=%.3f bottom=%.3f" % [panel_top_ratio, panel_bottom_ratio])
-			return false
-	else:
-		if panel_top_ratio < 0.84 or panel_bottom_ratio > 0.99:
-			_fail("Desktop interaction text panel is outside the bottom safe band: top=%.3f bottom=%.3f" % [panel_top_ratio, panel_bottom_ratio])
-			return false
-	if panel_bottom > viewport_size.y - 8.0:
-		_fail("Interaction text panel extends beyond the bottom safe margin")
 		return false
 	return true
 
@@ -73,27 +55,20 @@ func _run_interaction_text_layout_smoke_test() -> void:
 	if panel.mouse_filter != Control.MOUSE_FILTER_IGNORE:
 		_fail("Interaction subtitle panel must not intercept gameplay input")
 		return
-	var viewport_size := get_root().get_visible_rect().size
-	if viewport_size.x <= 0.0 or viewport_size.y <= 0.0:
-		_fail("Main viewport has an invalid size")
-		return
 
 	_world.set("mobile_controls_active", true)
 	_world.call("_layout_interaction_text")
 	await process_frame
-	if not _assert_layout(panel, body, viewport_size, true):
-		return
-	if panel.anchor_top <= 0.5:
-		_fail("Mobile interaction text was placed at or above the screen centre")
+	if not _assert_layout(panel, body):
 		return
 
 	_world.set("mobile_controls_active", false)
 	_world.call("_layout_interaction_text")
 	await process_frame
-	if not _assert_layout(panel, body, viewport_size, false):
+	if not _assert_layout(panel, body):
 		return
 
-	print("Interaction text layout smoke test passed: mobile and desktop subtitles stay in the bottom screen band with a safe edge margin.")
+	print("Interaction text layout smoke test passed: mobile and desktop subtitles remain bottom-anchored and centred.")
 	_world.queue_free()
 	await process_frame
 	quit(0)

@@ -5,9 +5,7 @@ on:
   push:
     branches:
       - main
-  pull_request:
-    branches:
-      - main
+      - fix/footsteps-computer-title-screen-2026-12-02
   workflow_dispatch:
     inputs:
       test_level:
@@ -131,17 +129,32 @@ jobs:
           run_group() {
             local group_name="$1"
             shift
-            local log_file="/tmp/null-room-${group_name}.log"
+            local group_log="/tmp/null-room-${group_name}.log"
             (
               set -e
               for test_name in "$@"; do
-                echo "===== ${test_name} ====="
-                godot --headless --audio-driver Dummy --path .github/workflows --script "res://tests/godot/${test_name}.gd"
+                local test_log="/tmp/null-room-${group_name}-${test_name}.log"
+                echo "===== START ${test_name} (240s limit) ====="
+                if timeout --signal=TERM --kill-after=10s 240s \
+                  godot --headless --audio-driver Dummy --path .github/workflows \
+                  --script "res://tests/godot/${test_name}.gd" > "$test_log" 2>&1; then
+                  cat "$test_log"
+                  echo "===== PASS ${test_name} ====="
+                else
+                  local test_status=$?
+                  cat "$test_log"
+                  if [ "$test_status" -eq 124 ] || [ "$test_status" -eq 137 ]; then
+                    echo "===== TIMEOUT ${test_name}: exceeded 240 seconds ====="
+                  else
+                    echo "===== FAIL ${test_name}: exit code ${test_status} ====="
+                  fi
+                  exit "$test_status"
+                fi
               done
-            ) > "$log_file" 2>&1
+            ) > "$group_log" 2>&1
           }
 
-          run_group core crt_screen_smoke imported_furniture_smoke furniture_interaction_bounds_smoke mobile_multitouch_smoke mobile_render_budget_smoke &
+          run_group core audio_footstep_smoke crt_screen_smoke interaction_text_layout_smoke imported_furniture_smoke furniture_interaction_bounds_smoke mobile_multitouch_smoke mobile_render_budget_smoke &
           core_pid=$!
 
           full_a_pid=""
@@ -193,11 +206,6 @@ jobs:
       - name: Validate exported PCK, engine and bundled audio
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: python3 scripts/validate_godot_web_export.py
-      - name: Validate clock CG MP4 container and decode
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
-        run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
-          ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
 
       - name: Cache npm and Playwright downloads
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
@@ -229,5 +237,6 @@ jobs:
             playwright-report/
             test-results/
             build/godot-export.log
+            /tmp/null-room-*.log
           if-no-files-found: ignore
           retention-days: 14

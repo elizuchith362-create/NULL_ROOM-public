@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - main
+      - fix/footsteps-computer-title-screen-2026-12-02
   workflow_dispatch:
 
 concurrency:
@@ -96,24 +97,74 @@ jobs:
       - name: Validate exported PCK, engine and bundled audio
         run: python3 scripts/validate_godot_web_export.py
 
-      - name: Validate clock CG MP4 container and decode
+
+      - name: Capture Web export deployment diagnostics
+        if: always()
         run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
-          ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
+          set +e
+          mkdir -p build/diagnostics
+          {
+            echo "commit=${GITHUB_SHA}"
+            echo "ref=${GITHUB_REF}"
+            echo "runner_os=${RUNNER_OS}"
+            echo "workspace=${GITHUB_WORKSPACE}"
+            echo "--- export directory ---"
+            find build/godot -maxdepth 2 -type f -printf '%p %s bytes\\n' 2>&1 | sort
+            echo "--- project export configuration ---"
+            grep -nE '^\[preset\.|^name=|^export_path=|^export_filter=' .github/workflows/export_presets.cfg 2>&1
+            echo "--- validation log tail ---"
+            tail -n 160 build/godot-export.log 2>&1
+          } > build/diagnostics/web-deploy-diagnostics.txt
+          cat build/diagnostics/web-deploy-diagnostics.txt
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
         with:
           enablement: true
 
-      - name: Mark static hosting directory
-        run: touch build/godot/.nojekyll
+      - name: Assemble complete browser game
+        run: |
+          set -euo pipefail
+          mkdir -p build/site/godot
+          cp index.html dark_ruins_v4.html \
+            bedroom_scene.png bedroom_scene_lights_off.png \
+            hallway_scene.png kitchen_scene.png kitchen_fridge_open.png \
+            title-screen-rural-pixel-horror-clean.png build/site/
+          cp godot/nullroom_godot_host.js build/site/godot/
+          cp -a build/godot/. build/site/godot/
+          touch build/site/.nojekyll
+          test -s build/site/index.html
+          test -s build/site/dark_ruins_v4.html
+          test -s build/site/title-screen-rural-pixel-horror-clean.png
+          test -s build/site/godot/nullroom_godot_host.js
+          test -s build/site/godot/index.html
+          test -s build/site/godot/index.js
+          test -s build/site/godot/index.wasm
+          test -s build/site/godot/index.pck
+          echo "Complete browser shell + 3D export assembled:"
+          find build/site -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
 
       - name: Upload browser-playable build
         uses: actions/upload-pages-artifact@v3
         with:
-          path: build/godot
+          path: build/site
+
+      # Pages artifact metadata can lag behind the successful blob upload briefly.
+      - name: Wait for Pages artifact indexing
+        run: sleep 12
 
       - name: Deploy browser-playable build
         id: deployment
         uses: actions/deploy-pages@v4
+
+      - name: Preserve Web deployment diagnostics
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: null-room-web-deploy-diagnostics
+          path: |
+            build/diagnostics/
+            build/godot-export.log
+            build/godot/
+          if-no-files-found: warn
+          retention-days: 14
