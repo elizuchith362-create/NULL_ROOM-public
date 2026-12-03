@@ -19,6 +19,7 @@ on:
   workflow_dispatch:
 
 permissions:
+  actions: read
   contents: read
   pages: write
   id-token: write
@@ -215,6 +216,31 @@ jobs:
         uses: actions/upload-pages-artifact@v4
         with:
           path: site
+
+      # The artifact API can briefly lag behind a successful upload. Wait for
+      # the run-scoped artifact to become visible before deploy-pages queries it.
+      - name: Wait for GitHub Pages artifact indexing
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          ARTIFACTS_URL="https://api.github.com/repos/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}/artifacts?per_page=100"
+          for attempt in $(seq 1 10); do
+            if artifact_json="$(curl --fail --silent --show-error \
+              -H "Accept: application/vnd.github+json" \
+              -H "Authorization: Bearer ${GH_TOKEN}" \
+              -H "X-GitHub-Api-Version: 2022-11-28" \
+              "${ARTIFACTS_URL}")"; then
+              if jq --exit-status 'any(.artifacts[]?; .name == "github-pages" and (.expired | not))' <<< "${artifact_json}" >/dev/null; then
+                echo "GitHub Pages artifact is indexed and ready for deployment."
+                exit 0
+              fi
+            fi
+            echo "GitHub Pages artifact is not indexed yet (attempt ${attempt}/10)."
+            sleep 2
+          done
+          echo "::error::GitHub Pages artifact did not become visible after upload."
+          exit 1
 
       - name: Deploy GitHub Pages
         id: deployment
