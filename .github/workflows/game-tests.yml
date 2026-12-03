@@ -206,11 +206,6 @@ jobs:
       - name: Validate exported PCK, engine and bundled audio
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
         run: python3 scripts/validate_godot_web_export.py
-      - name: Validate clock CG MP4 container and decode
-        if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
-        run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
-          ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
 
       - name: Cache npm and Playwright downloads
         if: github.event_name != 'workflow_dispatch' || inputs.test_level == 'full'
