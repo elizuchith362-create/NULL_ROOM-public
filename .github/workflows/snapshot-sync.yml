@@ -78,8 +78,8 @@ jobs:
           if expected_header not in text:
               raise SystemExit("Source test workflow is not configured for the public snapshot.")
 
-          if text.count("      - main") < 2:
-              raise SystemExit("Source test workflow branch filters are not aligned to main.")
+          if "pull_request:" not in text or "      - main" not in text:
+              raise SystemExit("Public test workflow must retain its main-branch PR gate.")
 
           readme = Path("README.md")
           if readme.exists():
