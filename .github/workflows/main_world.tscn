@@ -164,7 +164,7 @@ size = Vector3(1.65, 2.65, 0.72)
 [sub_resource type="BoxMesh" id="WardrobeLineMesh"]
 size = Vector3(0.025, 2.35, 0.025)
 [sub_resource type="BoxMesh" id="WindowMesh"]
-size = Vector3(2.4, 1.65, 0.08)
+size = Vector3(2.54, 1.83, 0.08)
 [sub_resource type="BoxMesh" id="WindowFrameMesh"]
 size = Vector3(2.62, 1.87, 0.12)
 [sub_resource type="BoxMesh" id="RugMesh"]
@@ -375,7 +375,7 @@ size = Vector3(0.34, 0.045, 0.22)
 [sub_resource type="BoxMesh" id="KeyboardKeyMesh"]
 size = Vector3(0.052, 0.025, 0.045)
 [sub_resource type="BoxMesh" id="WindowViewMesh"]
-size = Vector3(2.28, 1.52, 0.035)
+size = Vector3(2.54, 1.83, 0.035)
 [sub_resource type="BoxMesh" id="WindowBuildingMesh"]
 size = Vector3(0.42, 0.62, 0.16)
 [sub_resource type="BoxMesh" id="WindowDistantBuildingMesh"]
@@ -388,11 +388,6 @@ emission_enabled = true
 emission = Color(0.62, 0.29, 0.10, 1)
 emission_energy_multiplier = 0.38
 roughness = 0.9
-[sub_resource type="SphereMesh" id="WindowMoonMesh"]
-radius = 0.13
-height = 0.26
-radial_segments = 16
-rings = 8
 [sub_resource type="BoxMesh" id="DuvetStitchMesh"]
 size = Vector3(2.08, 0.012, 0.018)
 [sub_resource type="StandardMaterial3D" id="WindowViewMaterial"]
@@ -404,12 +399,6 @@ roughness = 1.0
 [sub_resource type="StandardMaterial3D" id="WindowBuildingMaterial"]
 albedo_color = Color(0.055, 0.085, 0.12, 1)
 roughness = 1.0
-[sub_resource type="StandardMaterial3D" id="WindowMoonMaterial"]
-albedo_color = Color(0.68, 0.66, 0.52, 1)
-emission_enabled = true
-emission = Color(0.42, 0.38, 0.24, 1)
-emission_energy_multiplier = 0.6
-roughness = 0.9
 [sub_resource type="StandardMaterial3D" id="DuvetStitchMaterial"]
 albedo_color = Color(0.52, 0.47, 0.39, 1)
 roughness = 1.0
@@ -1554,10 +1543,6 @@ position = Vector3(0.55, -0.47, 0.03)
 mesh = SubResource("WindowBuildingMesh")
 material_override = SubResource("WindowBuildingMaterial")
 scale = Vector3(1.2, 1.35, 1)
-[node name="Moon" type="MeshInstance3D" parent="BedroomFurniture/Window/DistantNightView"]
-position = Vector3(0.28, 0.42, 0.03)
-mesh = SubResource("WindowMoonMesh")
-material_override = SubResource("WindowMoonMaterial")
 
 [node name="DuvetStitchFront" type="MeshInstance3D" parent="BedroomFurniture/Bed"]
 position = Vector3(0, 1.047, 1.30)
