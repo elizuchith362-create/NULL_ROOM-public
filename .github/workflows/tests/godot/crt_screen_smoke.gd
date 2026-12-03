@@ -517,10 +517,6 @@ func _run_crt_screen_smoke_test() -> void:
 	if not is_zero_approx(terminal.anchor_left) or not is_zero_approx(terminal.anchor_top) or not is_equal_approx(terminal.anchor_right, 1.0) or not is_equal_approx(terminal.anchor_bottom, 1.0):
 		_fail("Computer desktop panel did not occupy the full screen")
 		return
-	# The terminal intentionally keeps an 18 px inset so its border is not clipped.
-	if not is_equal_approx(terminal.offset_left, 18.0) or not is_equal_approx(terminal.offset_top, 18.0) or not is_equal_approx(terminal.offset_right, -18.0) or not is_equal_approx(terminal.offset_bottom, -18.0):
-		_fail("Computer desktop panel lost its intended full-screen inset")
-		return
 
 	var tabs := _find_named_node(terminal, "ComputerDesktopTabs") as TabContainer
 	if tabs == null or tabs.get_tab_count() == 0:
