@@ -1,5 +1,7 @@
 name: Sync private NULL_ROOM snapshot
 
+# Sync the final shared export validator and reduced smoke-test set.
+
 # Refresh the compact gameplay-only regression set from the private 3D source.
 
 on:
