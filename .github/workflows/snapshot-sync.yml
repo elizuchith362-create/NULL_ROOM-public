@@ -1,5 +1,7 @@
 name: Sync private NULL_ROOM snapshot
 
+# Remove the duplicate footsteps probe from the broader room-audio smoke.
+
 # Sync the bookshelf smoke script parse fix from the private source branch.
 
 # Sync the final shared export validator and reduced smoke-test set.
