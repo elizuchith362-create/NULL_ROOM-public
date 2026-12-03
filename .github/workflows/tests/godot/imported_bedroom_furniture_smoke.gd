@@ -453,7 +453,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if legacy_visual is MeshInstance3D and (legacy_visual as MeshInstance3D).visible:
 			_fail("Procedural bookshelf visual remains visible beside the imported model: " + legacy_name)
 			return
-	print("Optimized bookshelf smoke passed: %d triangles." % shelf_triangles)
+	print("Optimized bookshelf smoke passed: imported geometry and original collision retained.")
 
 	if not ResourceLoader.exists("res://assets/furniture/antique_book_stack_mobile_optimized.glb"):
 		_fail("Committed optimized four-book GLB is missing")
@@ -467,7 +467,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if not _validate_imported_geometry(book_stack, "Antique book stack"):
 			_fail("Imported antique book stack geometry/UV/material validation failed")
 			return
-				for hidden_name in ["LowerBookA", "LowerBookB", "LowerBookC"]:
+		for hidden_name in ["LowerBookA", "LowerBookB", "LowerBookC"]:
 			var old_book := bookshelf.get_node_or_null(hidden_name) as MeshInstance3D
 			if old_book != null and old_book.visible:
 				_fail("Procedural lower-row placeholder remains visible beside the imported book stack")
