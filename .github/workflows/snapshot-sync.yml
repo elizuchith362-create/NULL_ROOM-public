@@ -6,6 +6,8 @@ name: Sync private NULL_ROOM snapshot
 
 # Sync removal of the obsolete standalone legacy 2D event test dashboard.
 
+# Sync the bookshelf model fallback correction from the private 3D branch.
+
 # Sync simplified browser assertions without triggering a Pages rebuild.
 
 # Remove clock and mirror duplicates already covered by the imported-furniture smoke.
