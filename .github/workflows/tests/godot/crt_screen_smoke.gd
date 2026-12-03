@@ -199,7 +199,15 @@ func _run_crt_screen_smoke_test() -> void:
 	if interrupted_shutdown_tween == null:
 		_fail("Interrupted CRT shutdown tween was not created")
 		return
-	await interrupted_shutdown_tween.finished
+	# The shader fade and screen-light fade are separate tweens with different durations.
+	# Wait for both to settle; awaiting only the shader tween races the light fade.
+	var interrupted_light_tween := world.get("computer_screen_light_tween") as Tween
+	var shutdown_watchdog := create_timer(1.0)
+	while (interrupted_shutdown_tween.is_running() or (interrupted_light_tween != null and interrupted_light_tween.is_running())) and shutdown_watchdog.time_left > 0.0:
+		await process_frame
+	if interrupted_shutdown_tween.is_running() or (interrupted_light_tween != null and interrupted_light_tween.is_running()):
+		_fail("Interrupted CRT shutdown did not finish before the watchdog")
+		return
 	if not is_zero_approx(float(screen_material.get_shader_parameter("crt_power"))) or not is_zero_approx(screen_light.light_energy):
 		_fail("Interrupted CRT boot did not shut down cleanly")
 		return
