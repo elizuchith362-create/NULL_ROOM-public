@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
 test('NULL ROOM title artwork loads and its four menu hotspots are wired', async ({ page, request }) => {
-  await page.goto('http://127.0.0.1:4173/index.html');
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
 
   const title = page.locator('#titleScreen');
   await expect(title).toBeVisible();
@@ -32,12 +32,15 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
   await page.locator('#exitReturnBtn').click();
   await expect(page.locator('#exitPanel')).toBeHidden();
   await expect(title).toBeVisible();
+  expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(false);
 });
 
 test('new-game hotspot leaves the title screen and enters the opening flow', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173/index.html');
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
   await page.locator('#newGameBtn').click();
   await expect(page.locator('#titleScreen')).toBeHidden();
+  await expect(page.locator('#dialogueOverlay')).toBeVisible();
+  await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');
 });
 
 test('continue hotspot is enabled by an existing save and enters the room', async ({ page }) => {
@@ -47,7 +50,7 @@ test('continue hotspot is enabled by an existing save and enters the room', asyn
       opening_story_seen: true
     }));
   });
-  await page.goto('http://127.0.0.1:4173/index.html');
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
   await expect(page.locator('#continueBtn')).toBeEnabled();
   await page.locator('#continueBtn').click();
   await expect(page.locator('#titleScreen')).toBeHidden();
