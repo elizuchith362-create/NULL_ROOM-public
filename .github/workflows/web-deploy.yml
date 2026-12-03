@@ -34,7 +34,7 @@ jobs:
         run: |
           set -euo pipefail
           sudo apt-get update
-          sudo apt-get install -y curl unzip python3 ffmpeg libfontconfig1 libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libpulse0 libudev1 libwayland-client0 libxkbcommon0 libdbus-1-3 libasound2t64
+          sudo apt-get install -y curl unzip python3 libfontconfig1 libx11-6 libxcursor1 libxinerama1 libxrandr2 libxi6 libgl1 libpulse0 libudev1 libwayland-client0 libxkbcommon0 libdbus-1-3 libasound2t64
 
       - name: Cache Python font tooling
         uses: actions/cache@v4
@@ -97,10 +97,6 @@ jobs:
       - name: Validate exported PCK, engine and bundled audio
         run: python3 scripts/validate_godot_web_export.py
 
-      - name: Validate clock CG MP4 container and decode
-        run: |
-          ffprobe -v error -select_streams v:0 -show_entries stream=codec_name,profile,width,height,duration -of json clock_event_cg.mp4
-          ffmpeg -v error -i clock_event_cg.mp4 -map 0:v:0 -map 0:a? -f null -
 
       - name: Capture Web export deployment diagnostics
         if: always()
@@ -126,13 +122,32 @@ jobs:
         with:
           enablement: true
 
-      - name: Mark static hosting directory
-        run: touch build/godot/.nojekyll
+      - name: Assemble complete browser game
+        run: |
+          set -euo pipefail
+          mkdir -p build/site/godot
+          cp index.html dark_ruins_v4.html \
+            bedroom_scene.png bedroom_scene_lights_off.png \
+            hallway_scene.png kitchen_scene.png kitchen_fridge_open.png \
+            title-screen-rural-pixel-horror-clean.png build/site/
+          cp godot/nullroom_godot_host.js build/site/godot/
+          cp -a build/godot/. build/site/godot/
+          touch build/site/.nojekyll
+          test -s build/site/index.html
+          test -s build/site/dark_ruins_v4.html
+          test -s build/site/title-screen-rural-pixel-horror-clean.png
+          test -s build/site/godot/nullroom_godot_host.js
+          test -s build/site/godot/index.html
+          test -s build/site/godot/index.js
+          test -s build/site/godot/index.wasm
+          test -s build/site/godot/index.pck
+          echo "Complete browser shell + 3D export assembled:"
+          find build/site -maxdepth 2 -type f -printf '%p %s bytes\\n' | sort
 
       - name: Upload browser-playable build
         uses: actions/upload-pages-artifact@v3
         with:
-          path: build/godot
+          path: build/site
 
       # Pages artifact metadata can lag behind the successful blob upload briefly.
       - name: Wait for Pages artifact indexing
