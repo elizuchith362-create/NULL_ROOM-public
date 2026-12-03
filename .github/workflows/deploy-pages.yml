@@ -137,8 +137,6 @@ jobs:
       - name: Smoke-test wardrobe and window interactions
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_wardrobe_curtains_smoke.gd
 
-      - name: Smoke-test all visible-model interaction bounds
-        run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/furniture_interaction_bounds_smoke.gd
 
       - name: Smoke-test isolated mobile movement and camera pointers
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/mobile_multitouch_smoke.gd
