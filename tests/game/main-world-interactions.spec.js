@@ -833,8 +833,22 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   });
   await page.goto('http://127.0.0.1:4173/index.html?e2e=1');
   await expect(page.locator('#continueBtn')).toBeEnabled();
+  const worldWasStillStarting = await page.evaluate(() =>
+    !!window.NULLROOM_GODOT_HOST?.enabled && window.NULLROOM_GODOT_HOST.ready !== true
+  );
   await page.locator('#continueBtn').click();
-  await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
+
+  // Continue is allowed before the embedded Godot world is ready. In that
+  // case the title remains as a loading shell until world-ready resumes it.
+  if (worldWasStillStarting) {
+    await expect(page.locator('#titleLoading')).toHaveClass(/show/);
+    await expect(page.locator('#titleLoading')).toContainText('正在初始化 3D 卧室');
+  }
+  await expect.poll(() => page.evaluate(() => {
+    const hostReady = window.NULLROOM_GODOT_HOST?.ready === true;
+    const titleHidden = getComputedStyle(document.querySelector('#titleScreen')).display === 'none';
+    return hostReady && titleHidden;
+  }), { timeout: 120000, intervals: [500, 1000, 2000], message: 'Continue did not wait for the real 3D world and enter the room' }).toBe(true);
 
   const gameFrame = page.locator('#gameFrame');
   await page.evaluate(() => {

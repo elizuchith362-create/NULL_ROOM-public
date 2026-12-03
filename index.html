@@ -1536,6 +1536,9 @@ window.NULLROOM_LEGACY_ROOM = Object.freeze({
   postGameActive(true);
   gameFrameEl.style.display = 'block';
   gameExitEl.style.display = 'block';
+  // Move keyboard focus into the legacy game iframe so it receives native
+  // keydown/keyup events even when the launch originated from the 3D host.
+  gameFrameEl.focus({ preventScroll: true });
   mobileEl.style.display = 'none';
   return true;
  },

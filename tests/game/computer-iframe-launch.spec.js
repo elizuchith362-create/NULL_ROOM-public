@@ -14,10 +14,9 @@ test('电脑启动后小游戏 iframe 可见、获得焦点并能实际响应移
   expect(opened).toBe(true);
   await expect(frame).toBeVisible();
   await expect(page.locator('#gameExit')).toBeVisible();
-
   await expect.poll(() => page.evaluate(() =>
     document.activeElement && document.activeElement.id === 'gameFrame'
-  )).toBe(true);
+  ), { timeout: 3000, message: 'Opening DARK RUINS did not transfer keyboard focus into its iframe' }).toBe(true);
 
   await frame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
   await expect.poll(() => frame.evaluate(el =>
