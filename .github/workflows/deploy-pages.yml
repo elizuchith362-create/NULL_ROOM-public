@@ -8,6 +8,7 @@ on:
     paths-ignore:
       - .github/workflows/game-tests.yml
       - .github/workflows/snapshot-sync.yml
+      - .github/workflows/deploy-pages.yml
       - README.md
   workflow_dispatch:
 
@@ -72,9 +73,6 @@ jobs:
           path: build/font-tools
           key: fonttools-${{ runner.os }}-4.63.0
 
-
-      - name: Prepare Python font tooling
-        run: python3 -m pip --version || (sudo apt-get update && sudo apt-get install -y python3-pip)
 
       - name: Build embedded CJK UI font subset
         run: |
