@@ -201,3 +201,5 @@ jobs:
 # Trigger source snapshot for the current private release/3d-latest revision 2026-12-04-continue
 
 # Trigger snapshot for corrected mobile export filters and mirror budget validation 2026-12-04
+
+# Trigger deployment using the clean import-cache policy 2026-12-04
