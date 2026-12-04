@@ -116,14 +116,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
-	# The uploaded GLB is the closed-state exterior. It is one merged mesh,
-	# so the open state reveals the existing two-leaf hinge assembly.
+	# The uploaded GLB is split into a permanent carcass and two independently hinged leaves.
 	var wardrobe := world.get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	var wardrobe_model := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
 	var wardrobe_collision := world.get_node_or_null("BedroomFurniture/Wardrobe/CollisionShape3D") as CollisionShape3D
 	var wardrobe_area := world.get_node_or_null("BedroomFurniture/WardrobeInteraction") as Area3D
 	var wardrobe_body := world.get_node_or_null("BedroomFurniture/Wardrobe/Body") as MeshInstance3D
-	var wardrobe_interior := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeAnimatedInterior") as Node3D
+	var wardrobe_carcass := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/ImportedWardrobeCarcass") as MeshInstance3D
 	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeLeftDoorPivot") as Node3D
 	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeRightDoorPivot") as Node3D
 	if not ResourceLoader.exists("res://assets/furniture/Double_Door_Wardrobe-1.glb"):
@@ -135,8 +134,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not _has_valid_imported_geometry(wardrobe_model, "Uploaded wardrobe"):
 		_fail("Uploaded wardrobe geometry/UV/material validation failed")
 		return
-	if wardrobe_body == null or wardrobe_body.visible or wardrobe_interior == null or wardrobe_interior.visible:
-		_fail("Open-state wardrobe interior must be prepared but hidden while closed")
+	if wardrobe_body == null or wardrobe_body.visible or wardrobe_carcass == null or not wardrobe_carcass.visible:
+		_fail("Legacy wardrobe body must be hidden while the uploaded carcass remains visible")
 		return
 	if left_pivot == null or right_pivot == null:
 		_fail("Independent left/right wardrobe hinge pivots are missing")
@@ -182,8 +181,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	await opening_tween.finished
 	var opened_left_angle := left_pivot.rotation_degrees.y
 	var opened_right_angle := right_pivot.rotation_degrees.y
-	if wardrobe_model.visible or not wardrobe_interior.visible:
-		_fail("Opening must reveal the articulated wardrobe after hiding its closed-state GLB")
+	if not wardrobe_model.visible or not wardrobe_carcass.visible:
+		_fail("Opening must keep the uploaded wardrobe carcass visible")
+		return
+	var opened_left_leaf := left_pivot.get_node("WardrobeDoorLeft") as MeshInstance3D
+	var opened_right_leaf := right_pivot.get_node("WardrobeDoorRight") as MeshInstance3D
+	if opened_left_leaf == null or opened_right_leaf == null or not opened_left_leaf.visible or not opened_right_leaf.visible:
+		_fail("Both uploaded wardrobe door leaves must remain visible while open")
 		return
 	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
 		_fail("Wardrobe leaves did not animate in opposing directions")
@@ -205,8 +209,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if bool(world.get("wardrobe_is_open")) or absf(left_pivot.rotation_degrees.y) >= absf(opened_left_angle) or absf(right_pivot.rotation_degrees.y) >= absf(opened_right_angle):
 		_fail("Wardrobe did not return both hinged leaves toward their closed positions")
 		return
-	if not wardrobe_model.visible or wardrobe_interior.visible:
-		_fail("Closing did not restore the uploaded wardrobe GLB")
+	if not wardrobe_model.visible or not wardrobe_carcass.visible:
+		_fail("Closing did not retain the uploaded wardrobe carcass")
 		return
 	if not subtitle_body.text.contains("柜门"):
 		_fail("Wardrobe close feedback did not update the bottom subtitle")

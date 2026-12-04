@@ -880,7 +880,7 @@ func _setup_imported_wardrobe_visual() -> void:
 	wardrobe_imported_closed_model.add_child(wardrobe_right_door_pivot)
 
 	var left_door := MeshInstance3D.new()
-	left_door.name = "ImportedLeftWardrobeDoor"
+	left_door.name = "WardrobeDoorLeft"
 	left_door.mesh = left_door_mesh
 	left_door.scale = WARDROBE_MODEL_SCALE
 	left_door.position = Vector3(
@@ -890,7 +890,7 @@ func _setup_imported_wardrobe_visual() -> void:
 	)
 	wardrobe_left_door_pivot.add_child(left_door)
 	var right_door := MeshInstance3D.new()
-	right_door.name = "ImportedRightWardrobeDoor"
+	right_door.name = "WardrobeDoorRight"
 	right_door.mesh = right_door_mesh
 	right_door.scale = WARDROBE_MODEL_SCALE
 	right_door.position = Vector3(
