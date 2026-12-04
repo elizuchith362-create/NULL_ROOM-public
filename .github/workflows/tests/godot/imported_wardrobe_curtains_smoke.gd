@@ -264,29 +264,38 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			_fail("Legacy curtain panel remains visible beside the imported model: " + legacy_panel_name)
 			return
 
-	var curtain_mesh_count := 0
-	for curtain_node in curtains.find_children("*", "MeshInstance3D", true, false):
-		var curtain_mesh := curtain_node as MeshInstance3D
-		if curtain_mesh == null or curtain_mesh.mesh == null or not curtain_mesh.visible:
+	var imported_cloth_mesh_count := 0
+	for curtain_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
+		var cloth_mesh := curtain_node as MeshInstance3D
+		if cloth_mesh == null or cloth_mesh.mesh == null or not cloth_mesh.visible:
 			continue
-		curtain_mesh_count += 1
-		for surface_index in range(curtain_mesh.mesh.get_surface_count()):
-			var cloth_material := curtain_mesh.get_active_material(surface_index) as StandardMaterial3D
+		imported_cloth_mesh_count += 1
+		for surface_index in range(cloth_mesh.mesh.get_surface_count()):
+			var cloth_material := cloth_mesh.get_active_material(surface_index) as StandardMaterial3D
 			if cloth_material == null:
-				_fail("Visible curtain surfaces must use StandardMaterial3D")
+				_fail("Imported curtain surfaces must use StandardMaterial3D")
 				return
 			if cloth_material.roughness < 0.99 or cloth_material.metallic != 0.0 or cloth_material.metallic_specular != 0.0:
-				_fail("Curtain cloth must be fully matte and non-metallic")
+				_fail("Imported curtain cloth must be fully matte and non-metallic")
 				return
 			if cloth_material.cull_mode != BaseMaterial3D.CULL_DISABLED or not cloth_material.backlight_enabled or cloth_material.backlight.is_equal_approx(Color.BLACK):
-				_fail("Curtain cloth must render both sides and use subtle backlight")
+				_fail("Imported curtain cloth must render both sides and use subtle backlight")
 				return
 			if cloth_material.normal_enabled or cloth_material.texture_filter != BaseMaterial3D.TEXTURE_FILTER_NEAREST:
-				_fail("Curtain cloth must have no normal map and use nearest texture filtering")
+				_fail("Imported curtain cloth must have no normal map and use nearest texture filtering")
 				return
-	if curtain_mesh_count == 0:
-		_fail("No visible imported curtain, rod or tie geometry remains")
+	if imported_cloth_mesh_count == 0:
+		_fail("No visible imported cloth mesh remains")
 		return
+	for hardware_name in ["CurtainRod", "CurtainTieLeft", "CurtainTieRight"]:
+		var hardware_mesh := curtains.get_node_or_null(hardware_name) as MeshInstance3D
+		if hardware_mesh == null or not hardware_mesh.visible:
+			_fail("Curtain brass hardware must remain visible: " + hardware_name)
+			return
+		var hardware_material := hardware_mesh.get_active_material(0) as StandardMaterial3D
+		if hardware_material == null or hardware_material.metallic <= 0.0:
+			_fail("Curtain brass hardware lost its original metallic material: " + hardware_name)
+			return
 
 	var imported_frame := window_root.get_node_or_null("ImportedWindowFrameFit") as Node3D
 	var frame_asset_available := ResourceLoader.exists("res://assets/furniture/optimized_window_frame.glb")

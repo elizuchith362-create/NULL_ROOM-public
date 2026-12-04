@@ -927,9 +927,20 @@ func _remove_window_moon_geometry() -> void:
 func _apply_curtain_surface_materials(root: Node3D, compatibility_renderer: bool) -> void:
 	if root == null:
 		return
+	var legacy_cloth_mesh_names := [
+		"LeftCurtain", "RightCurtain",
+		"LeftCurtainPleatA", "LeftCurtainPleatB",
+		"RightCurtainPleatA", "RightCurtainPleatB",
+		"LeftCurtainHem", "RightCurtainHem"
+	]
+	var is_imported_cloth_root := root.name == "ImportedCurtainsFit"
 	for candidate in root.find_children("*", "MeshInstance3D", true, false):
 		var curtain_mesh := candidate as MeshInstance3D
 		if curtain_mesh == null or curtain_mesh.mesh == null:
+			continue
+		# Brass rod/ties keep their original metal materials; only fabric meshes
+		# receive the matte double-sided cloth treatment.
+		if not is_imported_cloth_root and not legacy_cloth_mesh_names.has(curtain_mesh.name):
 			continue
 		for surface_index in range(curtain_mesh.mesh.get_surface_count()):
 			var source_material := curtain_mesh.get_active_material(surface_index) as StandardMaterial3D
@@ -952,7 +963,10 @@ func _apply_curtain_surface_materials(root: Node3D, compatibility_renderer: bool
 			else:
 				cloth_material.emission_enabled = false
 				cloth_material.emission_energy_multiplier = 0.0
-			curtain_mesh.set_surface_override_material(surface_index, cloth_material)
+			if curtain_mesh.material_override != null:
+				curtain_mesh.material_override = cloth_material
+			else:
+				curtain_mesh.set_surface_override_material(surface_index, cloth_material)
 
 
 func _setup_imported_curtains_visual() -> void:

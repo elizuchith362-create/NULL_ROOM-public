@@ -30,63 +30,65 @@ func _mesh_vertex_count(mesh_instance: MeshInstance3D) -> int:
 
 
 func _mesh_triangle_count(mesh_instance: MeshInstance3D) -> int:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return 0
 	var total := 0
-	var mesh := mesh_instance.mesh as ArrayMesh
+	var mesh := mesh_instance.mesh
 	for surface_index in range(mesh.get_surface_count()):
 		var arrays: Array = mesh.surface_get_arrays(surface_index)
-		if arrays.size() > Mesh.ARRAY_INDEX and typeof(arrays[Mesh.ARRAY_INDEX]) == TYPE_PACKED_INT32_ARRAY:
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if arrays.size() <= Mesh.ARRAY_VERTEX:
+			continue
+		var indices = arrays[Mesh.ARRAY_INDEX]
+		if indices is PackedInt32Array and not indices.is_empty():
 			total += int(indices.size() / 3)
-		elif typeof(arrays[Mesh.ARRAY_VERTEX]) == TYPE_PACKED_VECTOR3_ARRAY:
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			total += int(vertices.size() / 3)
+		else:
+			var vertices = arrays[Mesh.ARRAY_VERTEX]
+			if vertices is PackedVector3Array:
+				total += int(vertices.size() / 3)
 	return total
 
 
 func _mesh_has_matching_uvs(mesh_instance: MeshInstance3D) -> bool:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return false
-	var mesh := mesh_instance.mesh as ArrayMesh
+	var mesh := mesh_instance.mesh
 	var found_uvs := false
 	for surface_index in range(mesh.get_surface_count()):
 		var arrays: Array = mesh.surface_get_arrays(surface_index)
 		if arrays.size() <= Mesh.ARRAY_TEX_UV or typeof(arrays[Mesh.ARRAY_TEX_UV]) != TYPE_PACKED_VECTOR2_ARRAY:
 			return false
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var vertices = arrays[Mesh.ARRAY_VERTEX]
 		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-		if vertices.size() != uvs.size():
+		if not (vertices is PackedVector3Array) or vertices.size() != uvs.size():
 			return false
 		found_uvs = true
 	return found_uvs
 
 
 func _mesh_has_normals(mesh_instance: MeshInstance3D) -> bool:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return false
-	var mesh := mesh_instance.mesh as ArrayMesh
+	var mesh := mesh_instance.mesh
 	var found_normals := false
 	for surface_index in range(mesh.get_surface_count()):
 		var arrays: Array = mesh.surface_get_arrays(surface_index)
 		if arrays.size() <= Mesh.ARRAY_NORMAL or typeof(arrays[Mesh.ARRAY_NORMAL]) != TYPE_PACKED_VECTOR3_ARRAY:
 			return false
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var vertices = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		if vertices.size() != normals.size():
+		if not (vertices is PackedVector3Array) or vertices.size() != normals.size():
 			return false
 		found_normals = true
 	return found_normals
 
 
 func _mesh_has_surface_material(mesh_instance: MeshInstance3D) -> bool:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return false
-	var mesh := mesh_instance.mesh as ArrayMesh
-	if mesh.get_surface_count() == 0:
+	if mesh_instance.mesh.get_surface_count() == 0:
 		return false
-	for surface_index in range(mesh.get_surface_count()):
-		if mesh.surface_get_material(surface_index) == null:
+	for surface_index in range(mesh_instance.mesh.get_surface_count()):
+		if mesh_instance.get_active_material(surface_index) == null:
 			return false
 	return true
 
