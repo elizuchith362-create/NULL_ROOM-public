@@ -184,3 +184,4 @@ jobs:
 # Trigger private release/3d-latest snapshot sync: imported wardrobe hinge regression alignment.
 
 # Trigger private snapshot sync: correct nested imported wardrobe hinge test paths.
+# Trigger private snapshot sync 2026-12-04 wardrobe grounding and mirror fallback fix
