@@ -314,6 +314,18 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if imported_crt_overlay == null or imported_crt_overlay.mesh == null or not imported_crt_overlay.visible:
 		_fail("Uploaded computer CRT surface was not isolated for the interactive screen")
 		return
+	var imported_crt_material := imported_crt_overlay.material_override as ShaderMaterial
+	if imported_crt_material == null:
+		_fail("Uploaded computer CRT overlay has no controllable screen material")
+		return
+	world.call("_set_computer_screen_power", true, false)
+	if float(imported_crt_material.get_shader_parameter("crt_power")) < 0.99:
+		_fail("Uploaded computer CRT did not power on through the screen controller")
+		return
+	world.call("_set_computer_screen_power", false, false)
+	if float(imported_crt_material.get_shader_parameter("crt_power")) > 0.01:
+		_fail("Uploaded computer CRT did not power off through the screen controller")
+		return
 
 	# Bedside lamp: imported PBR materials must support the same animated switch
 	# while the original OmniLight3D and LampInteraction remain active.
