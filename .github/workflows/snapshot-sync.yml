@@ -135,3 +135,4 @@ jobs:
 # Sync curtain regression assertions for the imported curtain model and hidden legacy panels.
 # Keep brass curtain hardware metallic and support primitive clock-hand meshes in smoke tests.
 # Sync the glass-pane overlap that closes measured wall-aperture edge gaps.
+# Exclude desktop-only oversized furniture from mobile/Web PCK while retaining optimized computer GLB.
