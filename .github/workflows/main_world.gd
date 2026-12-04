@@ -1286,9 +1286,9 @@ func _setup_imported_window_visual() -> void:
 		return
 	# The room shell and furniture intentionally use different parent scales.
 	# Transform every collision half-extent into world space before measuring the
-	# opening. The side-wall segments describe the rough wall cut-out, but the
-	# sill and header define the actual framed window width. Using the distance
-	# between the side-wall segments overestimated this window by more than 1 m.
+	# opening. The side-wall segments and the sill/header must describe the same
+	# span; use the common sill/header span and reject a mismatch instead of
+	# stretching the uploaded frame to fit inconsistent wall geometry.
 	var rear_world_scale := rear_wall_collision.global_transform.basis.get_scale()
 	var front_world_scale := front_wall_collision.global_transform.basis.get_scale()
 	var sill_world_scale := sill_collision.global_transform.basis.get_scale()
@@ -1308,9 +1308,13 @@ func _setup_imported_window_visual() -> void:
 	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_world_scale.y) * 0.5
 	var opening_width := opening_far_z - opening_near_z
 	var opening_height := opening_top_y - opening_bottom_y
-	if opening_width <= 0.25 or opening_height <= 0.25 or opening_near_z < wall_cutout_near_z - 0.02 or opening_far_z > wall_cutout_far_z + 0.02:
+	var aperture_edge_mismatch := maxf(
+		absf(opening_near_z - wall_cutout_near_z),
+		absf(opening_far_z - wall_cutout_far_z)
+	)
+	if opening_width <= 0.25 or opening_height <= 0.25 or aperture_edge_mismatch > 0.02:
 		imported_window.free()
-		push_error("Measured window aperture is invalid or outside the wall cut-out (%s x %s); obsolete window visuals remain disabled." % [opening_width, opening_height])
+		push_error("Measured window supports do not align with the wall cut-out (%.3f m edge mismatch; aperture %s x %s); obsolete window visuals remain disabled." % [aperture_edge_mismatch, opening_width, opening_height])
 		return
 	var opening_center_world := Vector3(
 		rear_wall_collision.global_position.x,
