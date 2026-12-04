@@ -1381,7 +1381,7 @@ func _setup_imported_window_visual() -> void:
 		window_frame_size_local,
 		"OptimizedWindowFrameModel",
 		false,
-		true
+		false
 	)
 	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), window_frame_size_local])
 	if fitted_window_frame == null:
@@ -1420,47 +1420,8 @@ func _setup_imported_window_visual() -> void:
 			])
 			return
 
-	# Preserve the uploaded frame's width/height ratio. The source frame is
-	# narrower than this wall aperture, so add matching wooden side jambs rather
-	# than stretching the imported frame horizontally and distorting its rails.
-	var imported_frame_bounds := _get_imported_scene_bounds(imported_window)
-	var fitted_frame_width := imported_frame_bounds.size.x * fitted_window_frame.scale.x
-	var side_fill_width := maxf(0.0, (window_frame_size_local.x - fitted_frame_width) * 0.5)
-	if side_fill_width > 0.001:
-		var frame_material: Material = null
-		var frame_material_source := _find_imported_array_mesh(imported_window)
-		if frame_material_source != null and frame_material_source.mesh != null and frame_material_source.mesh.get_surface_count() > 0:
-			frame_material = frame_material_source.get_active_material(0)
-		if frame_material == null:
-			var fallback_wood := StandardMaterial3D.new()
-			fallback_wood.albedo_color = Color(0.42, 0.27, 0.16)
-			fallback_wood.roughness = 0.84
-			frame_material = fallback_wood
-		var side_fill_root := Node3D.new()
-		side_fill_root.name = "WindowFrameSideFillers"
-		# The fitted wrapper is translated by the imported mesh's source-bounds
-		# centre so the GLB itself is centred on the aperture. Compensate that
-		# translation for generated jambs; otherwise they inherit the wrapper's
-		# negative Y offset and extend below the wall opening.
-		side_fill_root.position.y = imported_frame_bounds.position.y + imported_frame_bounds.size.y * 0.5
-		fitted_window_frame.add_child(side_fill_root)
-		var side_mesh := BoxMesh.new()
-		side_mesh.size = Vector3(
-			side_fill_width / maxf(fitted_window_frame.scale.x, 0.0001),
-			window_frame_size_local.y / maxf(fitted_window_frame.scale.y, 0.0001),
-			window_frame_size_local.z / maxf(fitted_window_frame.scale.z, 0.0001)
-		)
-		for side_index in range(2):
-			var side_piece := MeshInstance3D.new()
-			side_piece.name = "LeftWoodJamb" if side_index == 0 else "RightWoodJamb"
-			side_piece.mesh = side_mesh
-			side_piece.material_override = frame_material
-			side_piece.position.x = (-1.0 if side_index == 0 else 1.0) * (
-				fitted_frame_width * 0.5 + side_fill_width * 0.5
-			) / maxf(fitted_window_frame.scale.x, 0.0001)
-			side_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-			side_fill_root.add_child(side_piece)
-
+	# Do not generate additional wooden side fillers. The imported frame itself
+	# is fitted to the measured aperture so it cannot receive doubled edge bars.
 	# The uploaded GLB is the independent wooden window frame. Keep it separate
 	# from the roller blind; the latter is generated as a simple mobile-friendly
 	# cylinder and a lowered cloth panel.
