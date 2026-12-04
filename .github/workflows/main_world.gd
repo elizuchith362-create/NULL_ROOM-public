@@ -28,9 +28,9 @@ const BED_MODEL_PATH: String = "res://assets/bed/20261203170524_b269ac59.glb"
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Double_Door_Wardrobe-1.glb"
-# The uploaded merged wardrobe is used as the closed-state exterior. Its two
-# leaves are one mesh, so the open state switches to the existing articulated
-# interior/hinge assembly rather than rotating the entire imported cabinet.
+# The uploaded wardrobe is partitioned into a fixed carcass and two
+# independently hinged door leaves. Only the extracted leaves rotate; the
+# imported carcass remains stationary in both open and closed states.
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 3.01, 1.70)
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
@@ -1299,7 +1299,10 @@ func _setup_imported_window_visual() -> void:
 	roller_material.roughness = 0.82
 	roller.material_override = roller_material
 	roller.rotation.z = PI * 0.5
-	roller.position = Vector3(-0.035, opening_height * 0.46, 0.0)
+	# Curtains is rotated 90 degrees around Y, so local X is the window
+	# width axis. Keep the roller centred across the aperture; its depth is
+	# controlled by local Z, not by shifting it sideways along the window.
+	roller.position = Vector3(0.0, opening_height * 0.46, 0.0)
 	roller_root.add_child(roller)
 	var blind := MeshInstance3D.new()
 	blind.name = "DroppedBlindCloth"
@@ -1310,7 +1313,7 @@ func _setup_imported_window_visual() -> void:
 	blind_material.albedo_color = Color(0.43, 0.37, 0.29)
 	blind_material.roughness = 0.94
 	blind.material_override = blind_material
-	blind.position = Vector3(-0.035, opening_height * 0.02, 0.0)
+	blind.position = Vector3(0.0, opening_height * 0.02, 0.0)
 	roller_root.add_child(blind)
 	# Do not add a second set of dark edge bars over the uploaded frame.
 	# The imported frame already closes the aperture; extra boxes were producing
