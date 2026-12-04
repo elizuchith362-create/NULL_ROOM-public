@@ -167,3 +167,5 @@ jobs:
 # Sync desk-chair replacement with legacy visual removal on import failure.
 # Sync early removal of legacy lamp and bedside cabinet visuals.
 # Sync bed replacement with obsolete visual removal before validation.
+
+# Sync runtime assertions for the uploaded bed, bedside cabinet and bedside lamp GLBs.
