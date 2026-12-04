@@ -535,7 +535,7 @@ func _setup_imported_desk_chair_set_visual() -> void:
 # Collect the imported mesh bounds in the GLB scene-root coordinate space.
 # This lets optional furniture assets fit the existing visual footprint without
 # hard-coding a source-export scale that may change when the model is re-exported.
-func _get_imported_scene_bounds(root: Node3D) -> AABB:
+func _get_imported_scene_bounds(root: Node3D, include_root_transform: bool = true) -> AABB:
 	var mesh_nodes: Array[Node] = []
 	if root is MeshInstance3D:
 		mesh_nodes.append(root)
@@ -563,6 +563,8 @@ func _get_imported_scene_bounds(root: Node3D) -> AABB:
 
 		var root_relative_transform := Transform3D.IDENTITY
 		for part in transform_chain:
+			if part == root and not include_root_transform:
+				continue
 			root_relative_transform = root_relative_transform * part.transform
 		for corner_index in range(8):
 			var point := root_relative_transform * local_bounds.get_endpoint(corner_index)
@@ -1096,7 +1098,7 @@ func _setup_imported_curtains_visual() -> void:
 		print("New window frame GLB is not installed yet; keeping the existing frame.")
 
 	# Preserve the existing two curtain panels and fit them independently to the aperture.
-	var curtain_bounds := _get_imported_scene_bounds(curtains)
+	var curtain_bounds := _get_imported_scene_bounds(curtains, false)
 	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
 	if curtain_bounds.size.x > 0.001 and curtain_bounds.size.y > 0.001:
 		curtains.scale.x = opening_width / maxf(curtain_bounds.size.x * absf(furniture_parent_scale.z), 0.0001)
