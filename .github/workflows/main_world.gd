@@ -3420,7 +3420,8 @@ func _init_room_audio() -> void:
 
 	var volume_by_name := {
 		"ambient": -22.0,
-		"footsteps": -10.0,
+		"footsteps_a": -10.0,
+		"footsteps_b": -10.0,
 		"wardrobe": -12.0,
 		"door_lock": -14.0,
 		"lamp_switch": -15.0,
@@ -3548,6 +3549,8 @@ func _play_footstep() -> void:
 		return
 	footstep_variant = (footstep_variant + 1) % 2
 	var audio_key := "footsteps_a" if footstep_variant == 1 else "footsteps_b"
+	var previous_key := "footsteps_b" if audio_key == "footsteps_a" else "footsteps_a"
+	_stop_room_sound(previous_key)
 	var footsteps_player := room_audio_players.get(audio_key) as AudioStreamPlayer
 	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
 		push_warning("Wooden footstep clip is unavailable: " + audio_key)
