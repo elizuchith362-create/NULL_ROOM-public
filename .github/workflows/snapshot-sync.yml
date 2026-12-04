@@ -148,3 +148,5 @@ jobs:
 # Trigger snapshot for the newly uploaded mobile desk-chair asset and latest private source revision.
 
 # Re-trigger source snapshot after correcting deployment checkout to latest public main.
+
+# Sync latest model-enforcement and lamp-off visibility fixes from private 3D latest.
