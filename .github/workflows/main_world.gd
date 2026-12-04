@@ -641,7 +641,8 @@ func _attach_fitted_imported_scene(
 	imported_root: Node3D,
 	target_size: Vector3,
 	wrapper_name: String,
-	preserve_proportions: bool = true
+	preserve_proportions: bool = true,
+	preserve_xy_proportions: bool = false
 ) -> Node3D:
 	var source_bounds := _get_imported_scene_bounds(imported_root)
 	if (
@@ -663,7 +664,13 @@ func _attach_fitted_imported_scene(
 		return null
 
 	var fitted_scale := Vector3.ONE * uniform_scale
-	if not preserve_proportions:
+	if preserve_xy_proportions:
+		# Window frames must retain their authored width/height ratio. Depth is
+		# a separate wall-clearance dimension and may be fitted independently.
+		var xy_scale := minf(fit_x, fit_y)
+		var depth_scale := target_size.z / source_bounds.size.z if source_bounds.size.z > 0.001 else xy_scale
+		fitted_scale = Vector3(xy_scale, xy_scale, depth_scale)
+	elif not preserve_proportions:
 		var axis_fit_z := target_size.z / source_bounds.size.z if source_bounds.size.z > 0.001 else uniform_scale
 		fitted_scale = Vector3(fit_x, fit_y, axis_fit_z)
 	if fitted_scale.x <= 0.000001 or fitted_scale.y <= 0.000001 or fitted_scale.z <= 0.000001:
@@ -1351,13 +1358,50 @@ func _setup_imported_window_visual() -> void:
 		imported_window,
 		window_frame_size_local,
 		"OptimizedWindowFrameModel",
-		false
+		false,
+		true
 	)
 	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), window_frame_size_local])
 	if fitted_window_frame == null:
 		imported_window.free()
 		push_error("Optimized independent window frame has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
 		return
+
+	# Preserve the uploaded frame's width/height ratio. The source frame is
+	# narrower than this wall aperture, so add matching wooden side jambs rather
+	# than stretching the imported frame horizontally and distorting its rails.
+	var imported_frame_bounds := _get_imported_scene_bounds(imported_window)
+	var fitted_frame_width := imported_frame_bounds.size.x * fitted_window_frame.scale.x
+	var side_fill_width := maxf(0.0, (window_frame_size_local.x - fitted_frame_width) * 0.5)
+	if side_fill_width > 0.001:
+		var frame_material: Material = null
+		var frame_material_source := _find_imported_array_mesh(imported_window)
+		if frame_material_source != null and frame_material_source.mesh != null and frame_material_source.mesh.get_surface_count() > 0:
+			frame_material = frame_material_source.get_active_material(0)
+		if frame_material == null:
+			var fallback_wood := StandardMaterial3D.new()
+			fallback_wood.albedo_color = Color(0.42, 0.27, 0.16)
+			fallback_wood.roughness = 0.84
+			frame_material = fallback_wood
+		var side_fill_root := Node3D.new()
+		side_fill_root.name = "WindowFrameSideFillers"
+		fitted_window_frame.add_child(side_fill_root)
+		var side_mesh := BoxMesh.new()
+		side_mesh.size = Vector3(
+			side_fill_width / maxf(fitted_window_frame.scale.x, 0.0001),
+			window_frame_size_local.y / maxf(fitted_window_frame.scale.y, 0.0001),
+			window_frame_size_local.z / maxf(fitted_window_frame.scale.z, 0.0001)
+		)
+		for side_index in range(2):
+			var side_piece := MeshInstance3D.new()
+			side_piece.name = "LeftWoodJamb" if side_index == 0 else "RightWoodJamb"
+			side_piece.mesh = side_mesh
+			side_piece.material_override = frame_material
+			side_piece.position.x = (-1.0 if side_index == 0 else 1.0) * (
+				fitted_frame_width * 0.5 + side_fill_width * 0.5
+			) / maxf(fitted_window_frame.scale.x, 0.0001)
+			side_piece.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+			side_fill_root.add_child(side_piece)
 
 	# The uploaded GLB is the independent wooden window frame. Keep it separate
 	# from the roller blind; the latter is generated as a simple mobile-friendly

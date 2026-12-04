@@ -399,7 +399,16 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	if not is_equal_approx(imported_window_bounds.size.z, measured_opening_width) or not is_equal_approx(imported_window_bounds.size.y, measured_opening_height):
-		_fail("Imported window frame bounds do not match the fitted wall opening")
+		_fail("Imported window frame assembly bounds do not match the fitted wall opening")
+		return
+	if not is_equal_approx(curtains_model.scale.x, curtains_model.scale.y):
+		_fail("Uploaded window frame width/height proportions were distorted during fitting")
+		return
+	var side_fill_root := curtains_model.get_node_or_null("WindowFrameSideFillers") as Node3D
+	var left_jamb := side_fill_root.get_node_or_null("LeftWoodJamb") as MeshInstance3D if side_fill_root != null else null
+	var right_jamb := side_fill_root.get_node_or_null("RightWoodJamb") as MeshInstance3D if side_fill_root != null else null
+	if left_jamb == null or right_jamb == null or left_jamb.mesh == null or right_jamb.mesh == null:
+		_fail("Proportion-preserving window fit is missing its two aperture side jambs")
 		return
 	if imported_window_bounds.position.x > wall_inner_face_x + 0.01 or imported_window_bounds.end.x < wall_inner_face_x + 0.08:
 		_fail("Imported window frame is buried in the wall or does not protrude into the room")
