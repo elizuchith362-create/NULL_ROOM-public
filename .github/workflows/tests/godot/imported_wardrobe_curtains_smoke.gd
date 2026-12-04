@@ -244,7 +244,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
 	var window_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if curtains == null or curtains_model == null or window_root == null or window_glass == null or night_view == null or window_area == null:
-		_fail("Window frame, glass, curtain root, night backdrop or interaction area is missing")
+		_fail("Window nodes missing: Curtains=%s, ImportedWindowFrame=%s, Window=%s, Glass=%s, NightView=%s, Interaction=%s" % [
+			curtains != null, curtains_model != null, window_root != null,
+			window_glass != null, night_view != null, window_area != null
+		])
 		return
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
