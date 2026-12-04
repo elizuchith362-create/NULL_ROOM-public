@@ -45,6 +45,16 @@ func _mesh_triangle_count(mesh_instance: MeshInstance3D) -> int:
 	return total
 
 
+func _first_visible_mesh(root: Node) -> MeshInstance3D:
+	if root is MeshInstance3D and (root as MeshInstance3D).is_visible_in_tree():
+		return root as MeshInstance3D
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.is_visible_in_tree():
+			return mesh_instance
+	return null
+
+
 func _mesh_has_matching_uvs(mesh_instance: MeshInstance3D) -> bool:
 	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
 		return false
@@ -139,6 +149,59 @@ func _run_imported_furniture_smoke_test() -> void:
 	if window_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or window_material.metallic > 0.001 or window_material.roughness > 0.12 or window_material.albedo_color.a < 0.12 or window_material.albedo_color.a > 0.20:
 		_fail("Window glass must use subtle alpha, low roughness, and zero metallic")
 		return
+
+	# The uploaded bed, bedside cabinet and lamp must be the live visuals.
+	# Their original physics/interaction nodes remain the authoritative gameplay targets.
+	var bed_body := world.get_node_or_null("BedroomFurniture/Bed") as StaticBody3D
+	var imported_bed := bed_body.get_node_or_null("OptimizedBedModel") as Node3D if bed_body != null else null
+	var bed_collision := bed_body.get_node_or_null("CollisionShape3D") as CollisionShape3D if bed_body != null else null
+	var bed_interaction := world.get_node_or_null("BedroomFurniture/BedInteraction") as Area3D
+	var bed_mesh := _first_visible_mesh(imported_bed) if imported_bed != null else null
+	if imported_bed == null or not imported_bed.is_visible_in_tree() or _mesh_triangle_count(bed_mesh) <= 0:
+		_fail("Uploaded bed GLB is not the visible live bed model")
+		return
+	if bed_collision == null or bed_collision.shape == null or bed_interaction == null or not bed_interaction.input_ray_pickable or not bed_interaction.is_in_group("bed_interaction"):
+		_fail("Bed visual replacement removed the original collision or ray interaction")
+		return
+	for child in bed_body.get_children():
+		if child is MeshInstance3D and (child as MeshInstance3D).visible:
+			_fail("Legacy procedural bed visual remains visible: " + str(child.name))
+			return
+
+	var nightstand_body := world.get_node_or_null("BedroomFurniture/BedsideTableCollision") as StaticBody3D
+	var imported_nightstand := world.get_node_or_null("BedroomFurniture/OptimizedNightstandModel") as Node3D
+	var nightstand_collision := nightstand_body.get_node_or_null("CollisionShape3D") as CollisionShape3D if nightstand_body != null else null
+	var nightstand_interaction := world.get_node_or_null("BedroomFurniture/NightstandInteraction") as Area3D
+	var nightstand_mesh := _first_visible_mesh(imported_nightstand) if imported_nightstand != null else null
+	if imported_nightstand == null or not imported_nightstand.is_visible_in_tree() or _mesh_triangle_count(nightstand_mesh) <= 0:
+		_fail("Uploaded bedside cabinet GLB is not the visible live nightstand")
+		return
+	if nightstand_collision == null or nightstand_collision.shape == null or nightstand_interaction == null or not nightstand_interaction.input_ray_pickable or not nightstand_interaction.is_in_group("nightstand_interaction"):
+		_fail("Nightstand visual replacement removed the original collision or ray interaction")
+		return
+	for child in world.get_node("BedroomFurniture").get_children():
+		if child is MeshInstance3D:
+			var legacy_name := str(child.name)
+			if (legacy_name.begins_with("BedsideTable") or legacy_name.begins_with("Nightstand")) and (child as MeshInstance3D).visible:
+				_fail("Legacy procedural nightstand visual remains visible: " + legacy_name)
+				return
+
+	var imported_lamp := world.get_node_or_null("BedroomFurniture/ImportedBedsideLampModel") as Node3D
+	var lamp_mesh := _first_visible_mesh(imported_lamp) if imported_lamp != null else null
+	var lamp_light := world.get_node_or_null("BedsideLampLight") as OmniLight3D
+	var lamp_interaction := world.get_node_or_null("BedroomFurniture/LampInteraction") as Area3D
+	var lamp_bulb := world.get_node_or_null("BedsideLampBulbGlow") as MeshInstance3D
+	if imported_lamp == null or not imported_lamp.is_visible_in_tree() or _mesh_triangle_count(lamp_mesh) <= 0:
+		_fail("Uploaded bedside lamp GLB is not the visible live lamp")
+		return
+	if lamp_light == null or lamp_interaction == null or not lamp_interaction.input_ray_pickable or not lamp_interaction.is_in_group("lamp_interaction") or lamp_bulb == null or lamp_bulb.mesh == null:
+		_fail("Imported bedside lamp lost its original light, bulb glow, or interaction target")
+		return
+	for legacy_lamp_name in ["LampBase", "LampStem", "LampShade"]:
+		var legacy_lamp := world.get_node_or_null("BedroomFurniture/" + legacy_lamp_name) as MeshInstance3D
+		if legacy_lamp != null and legacy_lamp.visible:
+			_fail("Legacy procedural bedside lamp remains visible: " + legacy_lamp_name)
+			return
 
 	# Uploaded bookshelf and book-stack GLBs must be the visible runtime assets,
 	# not merely files present in the repository while old placeholder meshes remain.
