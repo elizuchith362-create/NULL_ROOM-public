@@ -398,6 +398,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Window interaction target is not aligned just inside the window frame")
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
+	print("Window assembly bounds diagnostic: bounds=%s expected width=%s height=%s wrapper_scale=%s curtains_global_scale=%s" % [
+		str(imported_window_bounds),
+		str(measured_opening_width),
+		str(measured_opening_height),
+		str(curtains_model.scale),
+		str(curtains.global_transform.basis.get_scale())
+	])
 	if not is_equal_approx(imported_window_bounds.size.z, measured_opening_width) or not is_equal_approx(imported_window_bounds.size.y, measured_opening_height):
 		_fail("Imported window frame assembly bounds do not match the fitted wall opening")
 		return
