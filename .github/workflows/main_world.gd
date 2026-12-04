@@ -731,7 +731,7 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		return
 	var mirror_scene := load(FULL_LENGTH_MIRROR_MODEL_PATH) as PackedScene
 	if mirror_scene == null:
-		push_error("Optimized full-length mirror could not be loaded; obsolete mirror visuals remain disabled.")
+		push_error("Optimized full-length mirror could not be loaded; original mirror visuals remain visible.")
 		return
 	var imported_mirror := mirror_scene.instantiate() as Node3D
 	if imported_mirror == null:
@@ -741,7 +741,7 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	var mirror_surface := imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
 	if ornate_frame == null or ornate_frame.mesh == null:
 		imported_mirror.free()
-		push_error("Optimized mirror has no valid OrnateFrame mesh; obsolete mirror visuals remain disabled.")
+		push_error("Optimized mirror has no valid OrnateFrame mesh; original mirror visuals remain visible.")
 		return
 	var source_bounds := _get_imported_scene_bounds(imported_mirror)
 	if source_bounds.size.y <= 0.1 or source_bounds.size.x <= 0.1:
@@ -756,7 +756,7 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	var fitted_mirror_material := source_mirror_material.duplicate() as StandardMaterial3D
 	if fitted_mirror_material == null:
 		imported_mirror.free()
-		push_error("Mirror surface material could not be duplicated; obsolete mirror visuals remain disabled.")
+		push_error("Mirror surface material could not be duplicated; original mirror visuals remain visible.")
 		return
 
 	# Some supplied mirror GLBs contain only the ornate frame. In that case,
@@ -867,8 +867,11 @@ func _setup_imported_wardrobe_visual() -> void:
 	# The uploaded GLB uses its floor/base as local Y=0, while the retired
 	# placeholder cabinet was centred at Y=1.296. Cancel that legacy centre
 	# offset so the imported cabinet stands on the room floor instead of floating.
-	wardrobe_imported_closed_model.position.y = -wardrobe.position.y
 	wardrobe.add_child(wardrobe_imported_closed_model)
+	# Resolve the final world-space floor contact after all parent transforms
+	# (the furniture group and wardrobe body have independent scales/rotation).
+	# The room floor is Y=0; local cancellation alone was insufficient on mobile.
+	wardrobe_imported_closed_model.global_position.y = 0.0
 	var body_visual := MeshInstance3D.new()
 	body_visual.name = "ImportedWardrobeCarcass"
 	body_visual.mesh = body_mesh
@@ -1096,10 +1099,8 @@ func _setup_imported_curtains_visual() -> void:
 		push_error("Optimized window assembly requires the preserved glass and night-view layers.")
 		return
 
-	# Disable obsolete frame and curtain geometry before loading the new asset.
-	# Keep the glass, night sky, collision and interaction nodes intact.
-	_set_mesh_visibility_recursive_except(curtains, false, null)
-	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
+	# Keep the previous window and curtain visible until the replacement has
+	# loaded, passed geometry fitting, and been attached successfully.
 	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
 		push_error("Required optimized curtain model is missing: " + WINDOW_CURTAINS_MODEL_PATH)
 		return
@@ -3638,7 +3639,8 @@ func _show_wardrobe_panel() -> void:
 func _toggle_wardrobe_interaction() -> void:
 	wardrobe_is_open = not wardrobe_is_open
 	_play_room_sound("wardrobe")
-	_set_legacy_wardrobe_state(wardrobe_is_open)
+	# The 3D wardrobe owns its own state and animation; do not delegate this
+	# interaction to the embedded legacy 2D story bridge.
 	_set_wardrobe_visual_state(wardrobe_is_open, true)
 	_show_wardrobe_panel()
 
