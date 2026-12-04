@@ -23,7 +23,7 @@ const BOOK_STACK_MAX_TRIANGLES: int = 110000
 const BOOKSHELF_MODEL_PATH: String = "res://assets/furniture/bookshelf_optimized_mobile.glb"
 const BOOKSHELF_MAX_TRIANGLES: int = 170000
 const BOOKSHELF_TARGET_SIZE := Vector3(1.85, 1.22, 0.48)
-const BED_MODEL_PATH: String = "res://assets/bed/optimized_bed.glb"
+const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
@@ -38,7 +38,7 @@ const DESK_CHAIR_SET_MODEL_PATH: String = "res://assets/furniture/desk_chair_set
 # Parent Desk scale 0.85 and BedroomFurniture X/Z scale 0.8 are included in these dimensions.
 const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
-const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_computer_set.glb"
+const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/computer_set.glb"
 # The model is scaled to fit the desk while retaining its original screen-facing +Z orientation.
 const COMPUTER_SET_SCALE := Vector3(0.875, 0.875, 0.875)
 const COMPUTER_SET_TABLETOP_Y: float = 0.89
@@ -46,10 +46,9 @@ const COMPUTER_SET_TABLETOP_Y: float = 0.89
 const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
 
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
-const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/optimized_wall_clock.glb"
+const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"
+const WARDROBE_MODEL_PATH: String = "res://assets/furniture/wardrobe_optimized.glb"
 const WINDOW_CURTAINS_MODEL_PATH: String = "res://assets/furniture/window_curtains_optimized.glb"
-const WINDOW_CURTAINS_MAX_TRIANGLES: int = 90000
-const WINDOW_FRAME_MODEL_PATH: String = "res://assets/furniture/optimized_window_frame.glb"
 const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"
 const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 # The optimized door is centred at X=0 with its base at Y=0. These dimensions
@@ -57,6 +56,8 @@ const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 const REAR_DOOR_MODEL_SCALE := Vector3(2.46, 1.90, 1.40)
 const REAR_DOOR_FRAME_CENTER_X: float = 0.525
 const REAR_DOOR_FRAME_CENTER_Y: float = -1.025
+const WALL_CLOCK_CENTER_Y: float = 0.575
+const WALL_CLOCK_DEPTH_SCALE: float = 0.60
 var clock_hour_base_degrees: float = 25.0
 var clock_minute_base_degrees: float = -60.0
 var clock_second_base_degrees: float = 0.0
@@ -131,7 +132,7 @@ const FOOTSTEP_INTERVAL_MIN: float = 0.42
 const FOOTSTEP_INTERVAL_MAX: float = 0.56
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
-const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
+const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 200000
 const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
 const ROOM_SFX_MAX_DURATION := {
 	"wardrobe": 0.95,
@@ -168,7 +169,7 @@ const ROOM_AUDIO_FILES := {
 }
 
 func _setup_imported_bed_visual() -> void:
-	# Keep the current procedural bed as a safe fallback until optimized_bed.glb is present
+	# Keep the current procedural bed as a safe fallback until bed.glb is present
 	# and successfully imported by Godot.
 	if not ResourceLoader.exists(BED_MODEL_PATH):
 		return
@@ -533,7 +534,7 @@ func _setup_imported_desk_chair_set_visual() -> void:
 # Collect the imported mesh bounds in the GLB scene-root coordinate space.
 # This lets optional furniture assets fit the existing visual footprint without
 # hard-coding a source-export scale that may change when the model is re-exported.
-func _get_imported_scene_bounds(root: Node3D, include_root_transform: bool = true) -> AABB:
+func _get_imported_scene_bounds(root: Node3D) -> AABB:
 	var mesh_nodes: Array[Node] = []
 	if root is MeshInstance3D:
 		mesh_nodes.append(root)
@@ -561,8 +562,6 @@ func _get_imported_scene_bounds(root: Node3D, include_root_transform: bool = tru
 
 		var root_relative_transform := Transform3D.IDENTITY
 		for part in transform_chain:
-			if part == root and not include_root_transform:
-				continue
 			root_relative_transform = root_relative_transform * part.transform
 		for corner_index in range(8):
 			var point := root_relative_transform * local_bounds.get_endpoint(corner_index)
@@ -653,10 +652,11 @@ func _should_use_mobile_asset_budget() -> bool:
 
 
 func _setup_imported_full_length_mirror_visual() -> void:
-	# The optimized GLB is ~192k triangles. Skip loading it entirely on mobile/Web;
-	# keeping the procedural frame avoids both GPU cost and startup texture import.
+	# The supplied mirror is already the optimized mobile GLB. Its ornate frame is
+	# 191,950 triangles, so allow this single focal asset within a dedicated ceiling.
+	# Do not silently fall back to the visibly incorrect procedural frame on phones.
 	if _should_use_mobile_asset_budget() and 191950 > MOBILE_MIRROR_TRIANGLE_BUDGET:
-		print("Mobile render budget: using the procedural mirror; optimized mirror source is 191,950 triangles.")
+		push_warning("Optimized mirror exceeds the mobile mirror ceiling; keeping the imported frame disabled.")
 		return
 	# Replace only the old placeholder visuals. Keep FullLengthMirror's transform,
 	# the interaction Area3D, and the room reflection probe intact.
@@ -748,15 +748,36 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	])
 
 
-func _setup_animated_wardrobe_visual() -> void:
-	# The supplied wardrobe GLB is a single merged, closed mesh. It cannot
-	# expose independently hinged leaves, so it was only loaded invisibly as
-	# a reference. Keep the actual hollow, animated cabinet and drop that
-	# unused source asset entirely.
+func _setup_imported_wardrobe_visual() -> void:
 	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	if wardrobe == null:
 		push_warning("Wardrobe body is missing; hinged wardrobe setup was skipped.")
 		return
+
+	# The supplied optimized GLB is one merged surface with no movable leaves.
+	# Keep it imported for reference, but use the hinged cabinet below so its
+	# permanently closed front cannot cover the opening animation.
+	if ResourceLoader.exists(WARDROBE_MODEL_PATH):
+		var wardrobe_scene := load(WARDROBE_MODEL_PATH) as PackedScene
+		if wardrobe_scene != null:
+			var imported_wardrobe := wardrobe_scene.instantiate() as Node3D
+			if imported_wardrobe != null:
+				imported_wardrobe.name = "WardrobeOptimizedSource"
+				var fitted_wardrobe := _attach_fitted_imported_scene(
+					wardrobe,
+					imported_wardrobe,
+					Vector3(1.65, 2.65, 0.72),
+					"OptimizedWardrobeModel",
+					false
+				)
+				if fitted_wardrobe != null:
+					fitted_wardrobe.visible = false
+				else:
+					imported_wardrobe.free()
+					push_warning("Optimized wardrobe has invalid bounds; using the hinged procedural cabinet.")
+		else:
+			push_warning("Optimized wardrobe GLB could not be loaded; using the hinged procedural cabinet.")
+
 	_setup_animated_wardrobe_cabinet(wardrobe)
 
 func _add_wardrobe_box(
@@ -920,87 +941,27 @@ func _remove_window_moon_geometry() -> void:
 				remove_nodes.append(sphere_node)
 	for unwanted_node in remove_nodes:
 		if is_instance_valid(unwanted_node):
-			print("Removed moon/sphere geometry from window assembly: %s" % unwanted_node.name)
+			print("Removed moon-like window prop: " + str(unwanted_node.name))
 			unwanted_node.queue_free()
 
 
-func _apply_curtain_surface_materials(root: Node3D, compatibility_renderer: bool) -> void:
-	if root == null:
-		return
-	var legacy_cloth_mesh_names := [
-		"LeftCurtain", "RightCurtain",
-		"LeftCurtainPleatA", "LeftCurtainPleatB",
-		"RightCurtainPleatA", "RightCurtainPleatB",
-		"LeftCurtainHem", "RightCurtainHem"
-	]
-	var is_imported_cloth_root := root.name == "ImportedCurtainsFit"
-	for candidate in root.find_children("*", "MeshInstance3D", true, false):
-		var curtain_mesh := candidate as MeshInstance3D
-		if curtain_mesh == null or curtain_mesh.mesh == null:
-			continue
-		# Brass rod/ties keep their original metal materials; only fabric meshes
-		# receive the matte double-sided cloth treatment.
-		if not is_imported_cloth_root and not legacy_cloth_mesh_names.has(curtain_mesh.name):
-			continue
-		for surface_index in range(curtain_mesh.mesh.get_surface_count()):
-			var source_material := curtain_mesh.get_active_material(surface_index) as StandardMaterial3D
-			var cloth_material := source_material.duplicate() as StandardMaterial3D if source_material != null else StandardMaterial3D.new()
-			if cloth_material == null:
-				continue
-			cloth_material.metallic = 0.0
-			cloth_material.roughness = 1.0
-			cloth_material.metallic_specular = 0.0
-			cloth_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-			cloth_material.backlight_enabled = true
-			cloth_material.backlight = Color(0.42, 0.29, 0.13, 1.0)
-			cloth_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-			cloth_material.normal_enabled = false
-			cloth_material.normal_texture = null
-			if compatibility_renderer:
-				cloth_material.emission_enabled = true
-				cloth_material.emission = Color(0.12, 0.075, 0.025, 1.0)
-				cloth_material.emission_energy_multiplier = 0.12
-			else:
-				cloth_material.emission_enabled = false
-				cloth_material.emission_energy_multiplier = 0.0
-			if curtain_mesh.material_override != null:
-				curtain_mesh.material_override = cloth_material
-			else:
-				curtain_mesh.set_surface_override_material(surface_index, cloth_material)
-
-
 func _setup_imported_curtains_visual() -> void:
+	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
+		return
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if curtains == null or window_root == null or window_area == null:
-		push_warning("Window, curtain or interaction nodes are missing; keeping the current scene fallback.")
+		push_warning("Optimized window assembly exists, but the original window/curtain/interaction nodes are missing.")
 		return
 	var window_glass := window_root.get_node_or_null("Glass") as MeshInstance3D
 	var night_view := window_root.get_node_or_null("DistantNightView") as Node3D
-	var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
-	if window_glass == null or night_view == null or legacy_window_frame == null:
-		push_warning("Window glass, frame or night-view layer is missing; keeping the current scene fallback.")
+	if window_glass == null or night_view == null:
+		push_warning("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
 		return
 
-	# The pane remains a regular StandardMaterial3D: no screen-space reflection,
-	# blur shader or expensive layered material. Its alpha keeps the night view legible.
-	var glass_material := StandardMaterial3D.new()
-	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	glass_material.albedo_color = Color(0.667, 0.769, 0.847, 0.16)
-	glass_material.roughness = 0.08
-	glass_material.metallic = 0.0
-	glass_material.metallic_specular = 0.8
-	glass_material.emission_enabled = false
-	window_glass.material_override = glass_material
-	window_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-
-	# Curtains are separate from the new frame. Keep their original maps, but
-	# make both the fallback and imported cloth double-sided, matte and readable.
-	var compatibility_renderer := str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile")) == "gl_compatibility"
-	_apply_curtain_surface_materials(curtains, compatibility_renderer)
-
-	# The old bright block props would cover the low night-road backdrop.
+	# The imported frame has a deeper sill. Hide old block-shaped city props that
+	# otherwise poke through its lower panes.
 	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
 		var scenery_mesh := scenery_node as MeshInstance3D
 		if scenery_mesh != null and (
@@ -1010,22 +971,55 @@ func _setup_imported_curtains_visual() -> void:
 		):
 			scenery_mesh.visible = false
 
-	# Measure the real wall aperture from the four collision solids instead of
-	# trusting a hard-coded frame size. This keeps the new frame aligned to the cut-out.
+	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
+	if curtains_scene == null:
+		push_warning("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
+		return
+	var imported_curtains := curtains_scene.instantiate() as Node3D
+	if imported_curtains == null:
+		push_warning("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
+		return
+	imported_curtains.name = "WindowCurtainsOptimizedSource"
+	# Prevent harsh white mobile specular hotspots while retaining source textures.
+	for mesh_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			if source_material == null:
+				continue
+			var matte_material := source_material.duplicate() as BaseMaterial3D
+			if matte_material == null:
+				continue
+			matte_material.metallic = 0.0
+			matte_material.roughness = maxf(matte_material.roughness, 0.88)
+			matte_material.metallic_specular = 0.16
+			mesh_instance.set_surface_override_material(surface_index, matte_material)
+
+
+	# Measure the real wall aperture from the four collision solids. The old
+	# fixed 2.62 x 1.87 fit was unrelated to the opening and caused the frame to
+	# overlap the wall or float beyond it whenever the wall layout changed.
 	var rear_wall_collision := get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
 	var front_wall_collision := get_node_or_null("Room/LeftWallFront/Collision") as CollisionShape3D
 	var sill_collision := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
 	var header_collision := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
 	if rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
-		push_warning("Window aperture collision solids are incomplete; retaining the existing frame.")
+		imported_curtains.free()
+		push_warning("Window aperture collision solids are incomplete; keeping the original window assembly.")
 		return
 	var rear_shape := rear_wall_collision.shape as BoxShape3D
 	var front_shape := front_wall_collision.shape as BoxShape3D
 	var sill_shape := sill_collision.shape as BoxShape3D
 	var header_shape := header_collision.shape as BoxShape3D
 	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
-		push_warning("Window aperture collision solids are not BoxShape3D; retaining the existing frame.")
+		imported_curtains.free()
+		push_warning("Window aperture collision solids are not BoxShape3D; keeping the original window assembly.")
 		return
+	# The room shell and furniture intentionally use different parent scales.
+	# Transform every collision half-extent into world space before measuring the
+	# opening; using raw BoxShape3D.size made the imported window far too narrow.
 	var rear_world_scale := rear_wall_collision.global_transform.basis.get_scale()
 	var front_world_scale := front_wall_collision.global_transform.basis.get_scale()
 	var sill_world_scale := sill_collision.global_transform.basis.get_scale()
@@ -1037,7 +1031,8 @@ func _setup_imported_curtains_visual() -> void:
 	var opening_width := opening_far_z - opening_near_z
 	var opening_height := opening_top_y - opening_bottom_y
 	if opening_width <= 0.25 or opening_height <= 0.25:
-		push_warning("Measured window aperture is invalid (%s x %s); retaining the existing frame." % [opening_width, opening_height])
+		imported_curtains.free()
+		push_warning("Measured window aperture is invalid (%s x %s); keeping the original window assembly." % [opening_width, opening_height])
 		return
 	var opening_center_world := Vector3(
 		rear_wall_collision.global_position.x,
@@ -1045,32 +1040,40 @@ func _setup_imported_curtains_visual() -> void:
 		(opening_near_z + opening_far_z) * 0.5
 	)
 	var curtains_parent := curtains.get_parent() as Node3D
-	var window_root_parent := window_root.get_parent() as Node3D
-	if curtains_parent == null or window_root_parent == null:
-		push_warning("Window assembly parent is missing; retaining the existing frame.")
+	if curtains_parent == null:
+		imported_curtains.free()
+		push_warning("Window assembly parent is missing; keeping the original window assembly.")
 		return
-
-	# Place the pane on the inner wall face, leaving the road and sky behind it.
+	# The room shell is scaled to 0.68 on X, while furniture is scaled to
+	# 0.8. The wall's centre is therefore not the visible window plane. Put the
+	# glass at the inner wall face and move the frame/curtains into the room;
+	# centring the whole assembly inside the wall buries the frame in plaster.
 	var wall_thickness_world := rear_shape.size.x * absf(rear_world_scale.x)
 	var wall_inner_face_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
-	var legacy_frame_bounds := legacy_window_frame.get_aabb()
-	var window_parent_scale := window_root_parent.global_transform.basis.get_scale()
-	if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
-		window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.z), 0.0001)
-		window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
+	# Resize the preserved glass and night-sky backdrop to the measured opening.
+	var legacy_window_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
+	var window_root_parent := window_root.get_parent() as Node3D
+	if legacy_window_frame != null and legacy_window_frame.mesh != null and window_root_parent != null:
+		var legacy_frame_bounds := legacy_window_frame.get_aabb()
+		var window_parent_scale := window_root_parent.global_transform.basis.get_scale()
+		if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
+			window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
+			window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
 	var glass_offset_world := 0.055 * absf(window_root.global_transform.basis.get_scale().z)
 	var glass_center_world := opening_center_world
 	glass_center_world.x = wall_inner_face_x - glass_offset_world
 	window_root.global_position = glass_center_world
 
+	# The legacy frame mesh is larger than its glass insert. Scaling only the
+	# parent to the outer frame left a visible plaster gap around the pane.
+	# Expand the glass and night-sky layer independently so both cover the full
+	# measured aperture, with a tiny overlap hidden beneath the wooden frame.
 	var glass_mesh_bounds := window_glass.get_aabb()
 	var glass_world_width := glass_mesh_bounds.size.x * window_glass.global_transform.basis.x.length()
 	var glass_world_height := glass_mesh_bounds.size.y * window_glass.global_transform.basis.y.length()
 	if glass_world_width > 0.001 and glass_world_height > 0.001:
-		# Extend the pane slightly behind the wooden frame so no hairline gaps
-		# remain at the aperture edges after mobile floating-point transforms.
-		window_glass.scale.x *= opening_width * 1.005 / glass_world_width
-		window_glass.scale.y *= opening_height * 1.005 / glass_world_height
+		window_glass.scale.x *= opening_width * 1.02 / glass_world_width
+		window_glass.scale.y *= opening_height * 1.02 / glass_world_height
 	var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D
 	if night_sky != null and night_sky.mesh != null:
 		var sky_mesh_bounds := night_sky.get_aabb()
@@ -1080,147 +1083,44 @@ func _setup_imported_curtains_visual() -> void:
 			night_view.scale.x *= opening_width * 1.02 / sky_world_width
 			night_view.scale.y *= opening_height * 1.02 / sky_world_height
 
-	# Fit the separate window-frame GLB to the old frame envelope. If the new
-	# file has not yet been copied into the project, the old frame remains visible.
-	var imported_frame_wrapper: Node3D
-	if ResourceLoader.exists(WINDOW_FRAME_MODEL_PATH):
-		var frame_scene := load(WINDOW_FRAME_MODEL_PATH) as PackedScene
-		if frame_scene != null:
-			var imported_frame := frame_scene.instantiate() as Node3D
-			if imported_frame != null:
-				imported_frame.name = "ImportedWindowFrameSource"
-				imported_frame_wrapper = _attach_fitted_imported_scene(
-					window_root,
-					imported_frame,
-					legacy_frame_bounds.size,
-					"ImportedWindowFrameFit",
-					false
-				)
-				if imported_frame_wrapper != null:
-					legacy_window_frame.visible = false
-					for mullion_name in ["WindowMullionLeft", "WindowMullionCenter"]:
-						var old_mullion := window_root.get_node_or_null(mullion_name) as MeshInstance3D
-						if old_mullion != null:
-							old_mullion.visible = false
-				else:
-					imported_frame.free()
-					push_warning("New window frame GLB has invalid bounds; retaining the previous frame.")
-		else:
-			push_warning("New window frame GLB could not be loaded; retaining the previous frame.")
-	else:
-		print("New window frame GLB is not installed yet; keeping the existing frame.")
-
-	# Preserve the existing two curtain panels and fit them independently to the aperture.
-	var curtain_bounds := _get_imported_scene_bounds(curtains, false)
-	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
-	if curtain_bounds.size.x > 0.001 and curtain_bounds.size.y > 0.001:
-		curtains.scale.x = opening_width / maxf(curtain_bounds.size.x * absf(furniture_parent_scale.z), 0.0001)
-		curtains.scale.y = opening_height / maxf(curtain_bounds.size.y * absf(furniture_parent_scale.y), 0.0001)
+	# Fit the imported frame to the opening, but position its depth envelope on
+	# the room side of the wall instead of burying it at the wall centre.
+	var fitted_window_height := opening_height
 	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	var fitted_window_center := opening_center_world
 	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
 
-	# The optimized curtain GLB was present in the project but never instantiated.
-	# Fit it to the existing curtain envelope only after its mesh bounds and mobile
-	# triangle budget have been checked; otherwise keep every legacy panel visible.
-	if ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
-		var curtain_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
-		if curtain_scene != null:
-			var imported_curtains := curtain_scene.instantiate() as Node3D
-			if imported_curtains != null:
-				var curtain_mesh_nodes: Array[Node] = []
-				if imported_curtains is MeshInstance3D:
-					curtain_mesh_nodes.append(imported_curtains)
-				curtain_mesh_nodes.append_array(imported_curtains.find_children("*", "MeshInstance3D", true, false))
-				var curtain_triangle_count := 0
-				for mesh_node in curtain_mesh_nodes:
-					var mesh_instance := mesh_node as MeshInstance3D
-					if mesh_instance == null or mesh_instance.mesh == null:
-						continue
-					for surface_index in range(mesh_instance.mesh.get_surface_count()):
-						var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-						if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
-							continue
-						var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
-						if surface_indices is PackedInt32Array and not surface_indices.is_empty():
-							curtain_triangle_count += int(surface_indices.size() / 3)
-						else:
-							var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
-							curtain_triangle_count += int(surface_vertices.size() / 3)
-				var imported_curtain_bounds := _get_imported_scene_bounds(imported_curtains)
-				if (
-					curtain_triangle_count > 0
-					and curtain_triangle_count <= WINDOW_CURTAINS_MAX_TRIANGLES
-					and imported_curtain_bounds.size.x > 0.001
-					and imported_curtain_bounds.size.y > 0.001
-					and curtain_bounds.size.x > 0.001
-					and curtain_bounds.size.y > 0.001
-				):
-					var fitted_curtains := _attach_fitted_imported_scene(
-						curtains,
-						imported_curtains,
-						curtain_bounds.size,
-						"ImportedCurtainsFit",
-						false
-					)
-					if fitted_curtains != null:
-						_apply_curtain_surface_materials(fitted_curtains, compatibility_renderer)
-						for legacy_panel_name in [
-							"LeftCurtain", "RightCurtain",
-							"LeftCurtainPleatA", "LeftCurtainPleatB",
-							"RightCurtainPleatA", "RightCurtainPleatB",
-							"LeftCurtainHem", "RightCurtainHem"
-						]:
-							var legacy_panel := curtains.get_node_or_null(legacy_panel_name) as MeshInstance3D
-							if legacy_panel != null:
-								legacy_panel.visible = false
-						print("Optimized curtains accepted: %d triangles fitted to the measured window opening." % curtain_triangle_count)
-					else:
-						imported_curtains.free()
-						push_warning("Optimized curtain bounds could not be fitted; keeping the procedural curtains.")
-				else:
-					imported_curtains.free()
-					push_warning("Optimized curtains exceed the mobile budget or have invalid geometry (%d / %d triangles); keeping the procedural curtains." % [
-						curtain_triangle_count, WINDOW_CURTAINS_MAX_TRIANGLES
-					])
-			else:
-				push_warning("Optimized curtain GLB has no Node3D root; keeping the procedural curtains.")
-		else:
-			push_warning("Optimized curtain GLB could not be loaded; keeping the procedural curtains.")
-	else:
-		print("Optimized curtain GLB is missing; keeping the procedural curtains.")
-
+	# The ray target begins at the room-side wall face and extends inward.
 	var area_depth_world := 0.36 * absf(window_area.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5
 	window_area.global_position = window_area_center
 	window_area.global_rotation = window_root.global_rotation
-	print("Window aperture fit: centre=%s, opening=%s, glass alpha=0.16, cloth=matte double-sided." % [
-		str(opening_center_world),
-		str(Vector2(opening_width, opening_height))
-	])
+	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
+	var aperture_size_local := Vector3(
+		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
+		fitted_window_height / maxf(absf(furniture_parent_scale.y), 0.0001),
+		aperture_depth_world / maxf(absf(furniture_parent_scale.z), 0.0001)
+	)
+	var fitted_curtains := _attach_fitted_imported_scene(
+		curtains,
+		imported_curtains,
+		aperture_size_local,
+		"OptimizedWindowCurtainsModel",
+		false
+	)
+	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), aperture_size_local])
+	if fitted_curtains == null:
+		imported_curtains.free()
+		push_warning("Optimized window assembly has no valid mesh bounds; keeping the procedural window and curtains.")
+		return
 
-	# Keep the newly imported frame visible; if it could not be loaded, keep
-	# the legacy frame instead. The pane and night-road backdrop are always kept.
-	var preserved_window_visuals: Array = [window_glass, night_view]
-	if imported_frame_wrapper != null:
-		preserved_window_visuals.append(imported_frame_wrapper)
-	else:
-		preserved_window_visuals.append(legacy_window_frame)
-	# These are wall-opening finish pieces, not obsolete window-frame geometry.
-	# Keep them around the fitted GLB so the aperture still meets the plaster wall.
-	for detail_name in [
-		"WindowSillDetail",
-		"WindowInnerHeaderTrim",
-		"WindowInnerLeftTrim",
-		"WindowInnerRightTrim"
-	]:
-		var detail_mesh := window_root.get_node_or_null(detail_name) as MeshInstance3D
-		if detail_mesh != null:
-			preserved_window_visuals.append(detail_mesh)
-	_set_mesh_visibility_recursive_except_many(window_root, false, preserved_window_visuals)
+	# The imported GLB replaces the old curtain rod/tie-backs/cloth and the old
+	# window frame/mullions/sill. Preserve only the glass and night scenery behind it.
+	_set_mesh_visibility_recursive_except(curtains, false, fitted_curtains)
+	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
 
 
 func _setup_legacy_computer_screen() -> void:
@@ -1308,7 +1208,7 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				if absf(face_normal.z) < 0.78:
 					continue
 				var center := (vertex_a + vertex_b + vertex_c) / 3.0
-				# Keep the measured CRT-glass region of the committed optimized_computer_set.glb.
+				# Keep the measured CRT-glass region of the committed computer_set.glb.
 				if center.x < -0.275 or center.x > 0.025:
 					continue
 				if center.y < 0.245 or center.y > 0.475 or center.z < 0.06:
@@ -1451,16 +1351,11 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 
 
 func _setup_imported_computer_set_visual() -> void:
-	# The older computer GLB was ~493k triangles. Use the optimized replacement
-	# on mobile without accidentally loading the old heavyweight file before the
-	# asset swap. Its compact texture/geometry package is below this size ceiling.
-	var computer_source_bytes := 0
-	var computer_source_file := FileAccess.open(COMPUTER_SET_MODEL_PATH, FileAccess.READ)
-	if computer_source_file != null:
-		computer_source_bytes = int(computer_source_file.get_length())
-		computer_source_file.close()
-	if _should_use_mobile_asset_budget() and computer_source_bytes > 5500000:
-		print("Mobile render budget: using the procedural computer; source GLB is %d bytes." % computer_source_bytes)
+	# The supplied one-mesh computer is ~493k triangles and embeds 3 textures.
+	# Do not even load that GLB in the mobile/Web profile; the procedural CRT
+	# remains fully interactive and keeps the exported PCK smaller.
+	if _should_use_mobile_asset_budget() and 492630 > MOBILE_COMPUTER_TRIANGLE_BUDGET:
+		print("Mobile render budget: using the procedural computer; optimized source is 492,630 triangles.")
 		return
 	# Optional retro computer assembly. Keep the original desk equipment as a
 	# fallback until the GLB is present and successfully instantiated.
@@ -1528,6 +1423,68 @@ func _find_imported_array_mesh(root: Node3D) -> MeshInstance3D:
 	return null
 
 
+func _clock_hand_direction(hand_name: String) -> Vector2:
+	# Principal axes measured from the optimized pointer geometry; this keeps
+	# the separated hands exactly aligned with their baked, textured positions.
+	match hand_name:
+		"clock_hour":
+			return Vector2(-0.81649591, 0.57735121).normalized()
+		"clock_minute":
+			return Vector2(0.85303149, 0.52185944).normalized()
+		"clock_second":
+			return Vector2(-0.58898266, -0.80814567).normalized()
+	return Vector2.ZERO
+
+
+func _clock_hand_length(hand_name: String) -> float:
+	match hand_name:
+		"clock_hour":
+			return 0.244
+		"clock_minute":
+			return 0.463
+		"clock_second":
+			return 0.272
+	return 0.0
+
+
+func _clock_hand_width(hand_name: String) -> float:
+	match hand_name:
+		"clock_hour":
+			return 0.050
+		"clock_minute":
+			return 0.045
+		"clock_second":
+			return 0.025
+	return 0.0
+
+
+func _clock_hand_rest_angle(hand_name: String) -> float:
+	var direction := _clock_hand_direction(hand_name)
+	# Normalize the equivalent signed atan2 result into [0, 360) so every
+	# imported hand uses the same positive-degree representation.
+	return fposmod(rad_to_deg(atan2(-direction.x, direction.y)), 360.0)
+
+
+func _classify_clock_hand_triangle(center: Vector3, face_normal: Vector3) -> String:
+	# The imported clock is one mesh. Select the raised front/side faces and
+	# the downward-facing back caps of each hand, but leave the dial surface.
+	var is_front_or_side := center.z > 0.065
+	# Godot's imported GLB ArrayMesh has the cap winding reversed relative to
+	# the raw glTF triangle order. The back caps therefore face +Z at runtime.
+	# Use the actual imported triangle winding, including valid very small caps.
+	var is_hand_backface := center.z > 0.055 and face_normal.z > 0.0
+	if not is_front_or_side and not is_hand_backface:
+		return ""
+	var relative := Vector2(center.x, center.y - WALL_CLOCK_CENTER_Y)
+	for hand_name in ["clock_hour", "clock_minute", "clock_second"]:
+		var direction := _clock_hand_direction(hand_name)
+		var along := relative.dot(direction)
+		var across := absf(relative.x * direction.y - relative.y * direction.x)
+		if along > 0.035 and along < _clock_hand_length(hand_name) + 0.035 and across < _clock_hand_width(hand_name):
+			return hand_name
+	return ""
+
+
 func _compact_imported_vertex_array(source_array: Variant, used_vertices: PackedInt32Array, source_vertex_count: int) -> Variant:
 	# Compact per-vertex attributes as well as POSITION. Without this, each
 	# split mesh would retain a duplicate of the whole source vertex/UV buffers.
@@ -1593,10 +1550,11 @@ func _compact_imported_vertex_array(source_array: Variant, used_vertices: Packed
 			return compact_colors
 	return source_array
 
-func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -> ArrayMesh:
-	# The rear door is one merged GLB. Split its fixed casing from the moving
-	# leaf while retaining UVs, normals, tangents and the original PBR materials.
+func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, partition: String) -> ArrayMesh:
 	var output_mesh := ArrayMesh.new()
+	var hand_rest_angle := _clock_hand_rest_angle(partition) if partition.begins_with("clock_") and partition != "clock_body" else 0.0
+	var inverse_hand_basis := Basis(Vector3.UP, deg_to_rad(-hand_rest_angle))
+	var wardrobe_bounds := source_mesh.get_aabb()
 	for surface_index in range(source_mesh.get_surface_count()):
 		if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 			continue
@@ -1620,9 +1578,37 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -
 			var index_c: int = source_indices[triangle_start + 2] if not source_indices.is_empty() else triangle_start + 2
 			if index_a < 0 or index_b < 0 or index_c < 0 or index_a >= source_vertices.size() or index_b >= source_vertices.size() or index_c >= source_vertices.size():
 				continue
-			var triangle_center := (source_vertices[index_a] + source_vertices[index_b] + source_vertices[index_c]) / 3.0
-			var is_leaf := absf(triangle_center.x) < 0.195 and triangle_center.y > 0.06 and triangle_center.y < 1.03
-			var selected := is_leaf if partition == "door_leaf" else not is_leaf
+			var vertex_a := source_vertices[index_a]
+			var vertex_b := source_vertices[index_b]
+			var vertex_c := source_vertices[index_c]
+			var triangle_center := (vertex_a + vertex_b + vertex_c) / 3.0
+			var selected := false
+			if model_kind == "door":
+				var is_leaf := absf(triangle_center.x) < 0.195 and triangle_center.y > 0.06 and triangle_center.y < 1.03
+				selected = is_leaf if partition == "door_leaf" else not is_leaf
+			elif model_kind == "clock":
+				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
+				# Preserve the winding of very small bevel triangles too. A fixed
+				# 1e-12 area-squared cutoff erased a valid minute-hand cap face.
+				var face_normal := face_cross.normalized() if face_cross.length_squared() > 0.0 else Vector3.ZERO
+				var detected_hand := _classify_clock_hand_triangle(triangle_center, face_normal)
+				selected = detected_hand == partition if partition != "clock_body" else detected_hand.is_empty()
+			elif model_kind == "wardrobe":
+				var normalized_x := (triangle_center.x - wardrobe_bounds.position.x) / maxf(wardrobe_bounds.size.x, 0.0001)
+				var normalized_y := (triangle_center.y - wardrobe_bounds.position.y) / maxf(wardrobe_bounds.size.y, 0.0001)
+				var normalized_z := (triangle_center.z - wardrobe_bounds.position.z) / maxf(wardrobe_bounds.size.z, 0.0001)
+				# The source wardrobe faces +Z. Restrict the split to its front band,
+				# excluding the side stiles, centre stile and top/bottom rails.
+				var in_leaf_height := normalized_y > 0.035 and normalized_y < 0.965
+				var in_front_band := normalized_z > 0.78
+				var is_left_leaf := in_leaf_height and in_front_band and normalized_x > 0.07 and normalized_x < 0.485
+				var is_right_leaf := in_leaf_height and in_front_band and normalized_x > 0.515 and normalized_x < 0.93
+				if partition == "wardrobe_left_door":
+					selected = is_left_leaf
+				elif partition == "wardrobe_right_door":
+					selected = is_right_leaf
+				else:
+					selected = not (is_left_leaf or is_right_leaf)
 			if selected:
 				kept_indices.append(index_a)
 				kept_indices.append(index_b)
@@ -1630,7 +1616,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -
 		if kept_indices.is_empty():
 			continue
 
-		# Compact each split part instead of retaining a duplicate of the full source buffers.
+		# Re-index only vertices referenced by this partition. This avoids four
+		# copies of the clock's full 76k-vertex source buffer.
 		var source_to_compact: Dictionary = {}
 		var used_vertices := PackedInt32Array()
 		var compact_indices := PackedInt32Array()
@@ -1655,11 +1642,24 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -
 		transformed_vertices.resize(used_vertices.size())
 		for compact_vertex_index in range(used_vertices.size()):
 			var source_vertex := source_vertices[used_vertices[compact_vertex_index]]
-			transformed_vertices[compact_vertex_index] = Vector3(
-				source_vertex.x * REAR_DOOR_MODEL_SCALE.x + REAR_DOOR_FRAME_CENTER_X,
-				source_vertex.y * REAR_DOOR_MODEL_SCALE.y + REAR_DOOR_FRAME_CENTER_Y,
-				source_vertex.z * REAR_DOOR_MODEL_SCALE.z
-			)
+			var transformed_vertex: Vector3
+			if model_kind == "door":
+				transformed_vertex = Vector3(
+					source_vertex.x * REAR_DOOR_MODEL_SCALE.x + REAR_DOOR_FRAME_CENTER_X,
+					source_vertex.y * REAR_DOOR_MODEL_SCALE.y + REAR_DOOR_FRAME_CENTER_Y,
+					source_vertex.z * REAR_DOOR_MODEL_SCALE.z
+				)
+			elif model_kind == "clock":
+				transformed_vertex = Vector3(
+					source_vertex.x,
+					source_vertex.z * WALL_CLOCK_DEPTH_SCALE,
+					-(source_vertex.y - WALL_CLOCK_CENTER_Y)
+				)
+				if partition != "clock_body":
+					transformed_vertex = inverse_hand_basis * transformed_vertex
+			else:
+				transformed_vertex = source_vertex
+			transformed_vertices[compact_vertex_index] = transformed_vertex
 		transformed_arrays[Mesh.ARRAY_VERTEX] = transformed_vertices
 
 		if transformed_arrays.size() > Mesh.ARRAY_NORMAL and typeof(transformed_arrays[Mesh.ARRAY_NORMAL]) == TYPE_PACKED_VECTOR3_ARRAY:
@@ -1669,11 +1669,24 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -
 				transformed_normals.resize(source_normals.size())
 				for normal_index in range(source_normals.size()):
 					var source_normal := source_normals[normal_index]
-					transformed_normals[normal_index] = Vector3(
-						source_normal.x / REAR_DOOR_MODEL_SCALE.x,
-						source_normal.y / REAR_DOOR_MODEL_SCALE.y,
-						source_normal.z / REAR_DOOR_MODEL_SCALE.z
-					).normalized()
+					var transformed_normal: Vector3
+					if model_kind == "door":
+						transformed_normal = Vector3(
+							source_normal.x / REAR_DOOR_MODEL_SCALE.x,
+							source_normal.y / REAR_DOOR_MODEL_SCALE.y,
+							source_normal.z / REAR_DOOR_MODEL_SCALE.z
+						).normalized()
+					elif model_kind == "clock":
+						transformed_normal = Vector3(
+							source_normal.x,
+							source_normal.z / WALL_CLOCK_DEPTH_SCALE,
+							-source_normal.y
+						).normalized()
+						if partition != "clock_body":
+							transformed_normal = (inverse_hand_basis * transformed_normal).normalized()
+					else:
+						transformed_normal = source_normal
+					transformed_normals[normal_index] = transformed_normal
 				transformed_arrays[Mesh.ARRAY_NORMAL] = transformed_normals
 
 		if transformed_arrays.size() > Mesh.ARRAY_TANGENT and typeof(transformed_arrays[Mesh.ARRAY_TANGENT]) == TYPE_PACKED_FLOAT32_ARRAY:
@@ -1684,11 +1697,19 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -
 				for tangent_index in range(used_vertices.size()):
 					var tangent_offset := tangent_index * 4
 					var source_tangent := Vector3(source_tangents[tangent_offset], source_tangents[tangent_offset + 1], source_tangents[tangent_offset + 2])
-					var transformed_tangent := Vector3(
-						source_tangent.x * REAR_DOOR_MODEL_SCALE.x,
-						source_tangent.y * REAR_DOOR_MODEL_SCALE.y,
-						source_tangent.z * REAR_DOOR_MODEL_SCALE.z
-					).normalized()
+					var transformed_tangent: Vector3
+					if model_kind == "door":
+						transformed_tangent = Vector3(
+							source_tangent.x * REAR_DOOR_MODEL_SCALE.x,
+							source_tangent.y * REAR_DOOR_MODEL_SCALE.y,
+							source_tangent.z * REAR_DOOR_MODEL_SCALE.z
+						).normalized()
+					elif model_kind == "clock":
+						transformed_tangent = Vector3(source_tangent.x, source_tangent.z * WALL_CLOCK_DEPTH_SCALE, -source_tangent.y).normalized()
+						if partition != "clock_body":
+							transformed_tangent = (inverse_hand_basis * transformed_tangent).normalized()
+					else:
+						transformed_tangent = source_tangent
 					transformed_tangents[tangent_offset] = transformed_tangent.x
 					transformed_tangents[tangent_offset + 1] = transformed_tangent.y
 					transformed_tangents[tangent_offset + 2] = transformed_tangent.z
@@ -1710,7 +1731,6 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -
 	if output_mesh.get_surface_count() > 0:
 		output_mesh.regen_normal_maps()
 	return output_mesh
-
 
 func _setup_imported_rear_door_visual() -> void:
 	var door_root := get_node_or_null("BedroomFurniture/RearDoor") as Node3D
@@ -1740,8 +1760,8 @@ func _setup_imported_rear_door_visual() -> void:
 			var active_material := source_instance.get_active_material(surface_index)
 			if active_material != null:
 				source_mesh.surface_set_material(surface_index, active_material)
-	var frame_mesh := _build_imported_mesh_partition(source_mesh, "door_frame")
-	var leaf_mesh := _build_imported_mesh_partition(source_mesh, "door_leaf")
+	var frame_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_frame")
+	var leaf_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_leaf")
 	imported_root.free()
 	if frame_mesh.get_surface_count() == 0 or leaf_mesh.get_surface_count() == 0:
 		push_warning("Rear door mesh separation failed; keeping the fitted procedural door.")
@@ -1916,67 +1936,53 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 		imported_root.free()
 		push_warning("Wall clock GLB has no triangle ArrayMesh; keeping the procedural clock fallback.")
 		return false
-
-	# The optimized clock is one textured case/dial mesh. Its hands are not
-	# separate geometry in this export, so do not run the old coordinate-based
-	# splitter (which only extracted a few rim triangles). Keep the scene's three
-	# independent animated hand meshes and use the imported GLB for the body.
 	var source_mesh := (source_instance.mesh as ArrayMesh).duplicate() as ArrayMesh
+	# GLB materials can live on the MeshInstance override rather than ArrayMesh surfaces.
 	for surface_index in range(source_mesh.get_surface_count()):
 		if source_mesh.surface_get_material(surface_index) == null:
 			var active_material := source_instance.get_active_material(surface_index)
 			if active_material != null:
 				source_mesh.surface_set_material(surface_index, active_material)
-	if source_mesh.get_surface_count() == 0:
-		imported_root.free()
-		push_warning("Wall clock GLB has no renderable surfaces; keeping the procedural clock fallback.")
-		return false
-
-	var source_bounds := source_mesh.get_aabb()
-	if source_bounds.size.x <= 0.001 or source_bounds.size.y <= 0.001 or source_bounds.size.z <= 0.001:
-		imported_root.free()
-		push_warning("Wall clock GLB bounds are invalid; keeping the procedural clock fallback.")
-		return false
-	var target_size := Vector3(0.84, 0.84, 0.08)
-	if wall_clock.mesh != null:
-		var legacy_body_bounds := wall_clock.mesh.get_aabb()
-		if legacy_body_bounds.size.x > 0.001 and legacy_body_bounds.size.y > 0.001 and legacy_body_bounds.size.z > 0.001:
-			# The legacy CylinderMesh is Y-axis aligned (X/Z face plane). The GLB
-			# is already XY-facing, so reorder the old dimensions into GLB axes.
-			target_size = Vector3(legacy_body_bounds.size.x, legacy_body_bounds.size.z, legacy_body_bounds.size.y)
-	var fitted_scale := target_size / source_bounds.size
-	var source_center := source_bounds.position + source_bounds.size * 0.5
-	_tune_imported_clock_mesh_materials(source_mesh)
-
-	var imported_body := MeshInstance3D.new()
-	imported_body.name = "ImportedClockBody"
-	imported_body.mesh = source_mesh
-	# WallClock is rotated 90 degrees to orient its legacy CylinderMesh. Counter-
-	# rotate the upright GLB so its face remains vertical and points into the room.
-	var body_rotation := Basis(Vector3.RIGHT, deg_to_rad(-90.0))
-	imported_body.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
-	imported_body.scale = fitted_scale
-	imported_body.position = -(body_rotation * (source_center * fitted_scale))
-	wall_clock.mesh = null
-	wall_clock.material_override = null
-	wall_clock.add_child(imported_body)
-
-	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
-	if legacy_face != null:
-		legacy_face.visible = false
-	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
-		var hand_visual := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
-		if hand_visual != null:
-			hand_visual.visible = true
+	var body_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_body")
+	var hour_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_hour")
+	var minute_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_minute")
+	var second_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_second")
+	var part_meshes: Array[ArrayMesh] = [body_mesh, hour_mesh, minute_mesh, second_mesh]
+	for part_mesh in part_meshes:
+		if part_mesh == null or part_mesh.get_surface_count() == 0:
+			imported_root.free()
+			push_warning("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
+			return false
+	for part_mesh in part_meshes:
+		_tune_imported_clock_mesh_materials(part_mesh)
 	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
-		imported_body.queue_free()
 		imported_root.free()
-		push_warning("Clock hand pivots are missing; keeping the procedural clock fallback.")
+		push_warning("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
 		return false
 
-	# Preserve the existing 11:10 starting pose and keep the three hands
-	# independently animated in front of the imported dial.
-	hands_root.position = Vector3(0.0, 0.067, 0.0)
+	# The source GLB retains its textured case, dial, engraved numerals and
+	# ornamentation. Only the three pointer corridors become separate meshes.
+	wall_clock.mesh = body_mesh
+	wall_clock.material_override = null
+	hands_root.position = Vector3.ZERO
+	clock_hour_hand.position = Vector3.ZERO
+	clock_minute_hand.position = Vector3.ZERO
+	clock_second_hand.position = Vector3.ZERO
+
+	var pivot_nodes: Array[Node3D] = [clock_hour_hand, clock_minute_hand, clock_second_hand]
+	var pointer_meshes: Array[ArrayMesh] = [hour_mesh, minute_mesh, second_mesh]
+	var pointer_names: Array[String] = ["ImportedHourHand", "ImportedMinuteHand", "ImportedSecondHand"]
+	for pointer_index in range(pivot_nodes.size()):
+		var legacy_pointer := pivot_nodes[pointer_index].get_node_or_null(pointer_names[pointer_index])
+		if legacy_pointer != null:
+			legacy_pointer.queue_free()
+		var pointer_visual := MeshInstance3D.new()
+		pointer_visual.name = pointer_names[pointer_index]
+		pointer_visual.mesh = pointer_meshes[pointer_index]
+		pivot_nodes[pointer_index].add_child(pointer_visual)
+
+	# The splitter rotates each pointer mesh back around its own hub, so these
+	# pivots preserve the established 11:10 display and remain independently animated.
 	clock_hour_base_degrees = 25.0
 	clock_minute_base_degrees = -60.0
 	clock_second_base_degrees = 0.0
@@ -1984,9 +1990,21 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
 	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
 
-	var triangle_count := int(source_mesh.get_faces().size() / 3)
+	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
+	if legacy_face != null:
+		legacy_face.visible = false
+	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
+		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
+		if legacy_hand != null:
+			legacy_hand.visible = false
+
+	var triangle_counts: Array[int] = []
+	for part_mesh in part_meshes:
+		triangle_counts.append(int(part_mesh.get_faces().size() / 3))
 	imported_root.free()
-	print("Textured wall clock body loaded: %d triangles; original animated hand pivots retained." % triangle_count)
+	print("Textured wall clock loaded: body=%d triangles, hour=%d, minute=%d, second=%d" % [
+		triangle_counts[0], triangle_counts[1], triangle_counts[2], triangle_counts[3]
+	])
 	return true
 
 
@@ -2425,7 +2443,7 @@ func _ready() -> void:
 	_setup_imported_desk_chair_set_visual()
 	_setup_imported_rear_door_visual()
 	_setup_wall_clock_visual()
-	_setup_animated_wardrobe_visual()
+	_setup_imported_wardrobe_visual()
 	_setup_imported_curtains_visual()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()

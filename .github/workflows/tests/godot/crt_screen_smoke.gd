@@ -20,7 +20,7 @@ func _run_crt_screen_smoke_test() -> void:
 
 	var overlay := _find_named_node(world, "ImportedCRTGlassOverlay") as MeshInstance3D
 	if overlay == null or not (overlay.mesh is ArrayMesh):
-		_fail("CRT glass overlay was not generated from optimized_computer_set.glb")
+		_fail("CRT glass overlay was not generated from computer_set.glb")
 		return
 
 	var mesh := overlay.mesh as ArrayMesh
