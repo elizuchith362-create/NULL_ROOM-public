@@ -205,3 +205,5 @@ jobs:
 # Trigger deployment using the clean import-cache policy 2026-12-04
 
 # Sync the exact-basename Web PCK validator correction from private 3D release
+
+# Sync the computer-model runtime assertion in the focused bedroom smoke test
