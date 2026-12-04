@@ -132,7 +132,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if wardrobe == null or wardrobe_model == null or not wardrobe_model.visible:
 		_fail("Uploaded wardrobe GLB is not visible in the closed state")
 		return
-	if not _validate_imported_geometry(wardrobe_model, "Uploaded wardrobe"):
+	if not _has_valid_imported_geometry(wardrobe_model, "Uploaded wardrobe"):
 		_fail("Uploaded wardrobe geometry/UV/material validation failed")
 		return
 	if wardrobe_body == null or wardrobe_body.visible or wardrobe_interior == null or wardrobe_interior.visible:
