@@ -406,6 +406,28 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		str(curtains.global_transform.basis.get_scale())
 	])
 	if not is_equal_approx(imported_window_bounds.size.z, measured_opening_width) or not is_equal_approx(imported_window_bounds.size.y, measured_opening_height):
+		# Report each contributor separately. The combined AABB alone cannot tell
+		# whether the uploaded GLB or generated wooden side jambs exceed the aperture.
+		for mesh_node in _mesh_instances(curtains_model):
+			if mesh_node.mesh == null:
+				continue
+			var mesh_bounds := AABB()
+			var has_mesh_bounds := false
+			var local_mesh_bounds := mesh_node.get_aabb()
+			for corner_index in range(8):
+				var world_point := mesh_node.global_transform * local_mesh_bounds.get_endpoint(corner_index)
+				if not has_mesh_bounds:
+					mesh_bounds = AABB(world_point, Vector3.ZERO)
+					has_mesh_bounds = true
+				else:
+					mesh_bounds = mesh_bounds.expand(world_point)
+			print("Window assembly contributor: path=%s visible=%s local_scale=%s global_scale=%s world_bounds=%s" % [
+				str(mesh_node.get_path()),
+				str(mesh_node.visible),
+				str(mesh_node.scale),
+				str(mesh_node.global_transform.basis.get_scale()),
+				str(mesh_bounds)
+			])
 		_fail("Imported window frame assembly bounds do not match the fitted wall opening")
 		return
 	if not is_equal_approx(curtains_model.scale.x, curtains_model.scale.y):
