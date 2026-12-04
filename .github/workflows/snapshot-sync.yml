@@ -165,3 +165,4 @@ jobs:
 # Sync disable legacy window, bookshelf and book-stack visuals on failed imports.
 # Sync strict optimized mirror visibility and validation.
 # Sync desk-chair replacement with legacy visual removal on import failure.
+# Sync early removal of legacy lamp and bedside cabinet visuals.
