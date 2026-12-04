@@ -1419,10 +1419,21 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 
 func _setup_imported_computer_set_visual() -> void:
 	# The supplied one-mesh computer is ~493k triangles and embeds 3 textures.
-	# Do not even load that GLB in the mobile/Web profile; the procedural CRT
-	# remains fully interactive and keeps the exported PCK smaller.
+	# Do not even load that GLB in the mobile/Web profile; explicitly restore the
+	# scene-authored CRT fallback so a previous visibility edit cannot make it vanish.
 	if _should_use_mobile_asset_budget() and 492630 > MOBILE_COMPUTER_TRIANGLE_BUDGET:
-		print("Mobile render budget: using the procedural computer; optimized source is 492,630 triangles.")
+		var mobile_desk := get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
+		if mobile_desk != null:
+			var mobile_monitor := mobile_desk.get_node_or_null("ComputerMonitor") as Node3D
+			if mobile_monitor != null:
+				mobile_monitor.visible = true
+				var mobile_screen := mobile_monitor.get_node_or_null("Screen") as MeshInstance3D
+				if mobile_screen != null:
+					mobile_screen.visible = true
+			var mobile_keyboard := mobile_desk.get_node_or_null("Keyboard") as MeshInstance3D
+			if mobile_keyboard != null:
+				mobile_keyboard.visible = true
+		print("Mobile render budget: using the procedural computer; restored scene CRT and keyboard. Source is 492,630 triangles.")
 		return
 	# Optional retro computer assembly. Keep the original desk equipment as a
 	# fallback until the GLB is present and successfully instantiated.
