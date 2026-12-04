@@ -2203,20 +2203,22 @@ func _setup_wall_clock_visual() -> void:
 
 
 func _setup_imported_bedside_lamp_visual() -> void:
-	# Keep the procedural lamp if the optional GLB is missing or cannot be prepared.
+	# The uploaded bedside lamp is the active visual source; never silently
+	# display the obsolete procedural lamp if this required asset is unavailable.
 	if not ResourceLoader.exists(BEDSIDE_LAMP_MODEL_PATH):
+		push_error("Required bedside lamp model is missing: " + BEDSIDE_LAMP_MODEL_PATH)
 		return
 	var furniture := get_node_or_null("BedroomFurniture") as Node3D
 	if furniture == null:
-		push_warning("Bedside lamp model was found, but BedroomFurniture is missing.")
+		push_error("Bedside lamp model exists, but BedroomFurniture is missing.")
 		return
 	var lamp_scene := load(BEDSIDE_LAMP_MODEL_PATH) as PackedScene
 	if lamp_scene == null:
-		push_warning("Bedside lamp model could not be loaded; keeping the existing lamp.")
+		push_error("Required bedside lamp model could not be loaded: " + BEDSIDE_LAMP_MODEL_PATH)
 		return
 	var lamp_model := lamp_scene.instantiate() as Node3D
 	if lamp_model == null:
-		push_warning("Bedside lamp scene has no Node3D root; keeping the existing lamp.")
+		push_error("Required bedside lamp model has no Node3D root: " + BEDSIDE_LAMP_MODEL_PATH)
 		return
 	lamp_model.name = "ImportedBedsideLampModel"
 	lamp_model.position = Vector3(-1.6625, 0.578, -0.3125)
@@ -2243,7 +2245,7 @@ func _setup_imported_bedside_lamp_visual() -> void:
 			mesh_instance.set_surface_override_material(surface_index, lamp_material)
 			material_count += 1
 	if material_count == 0:
-		push_warning("Bedside lamp has no compatible PBR material; keeping the existing lamp.")
+		push_error("Bedside lamp has no compatible PBR material; refusing legacy lamp fallback.")
 		return
 
 	# A small separate bulb is the only emissive part. This keeps the shade's
