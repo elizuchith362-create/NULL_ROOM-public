@@ -36,7 +36,8 @@ jobs:
       - name: Checkout public snapshot
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          # Deploy the latest published snapshot, not the older commit that triggered the sync workflow.
+          ref: main
           fetch-depth: 2
 
       - name: Configure GitHub Pages
