@@ -882,13 +882,21 @@ func _setup_imported_wardrobe_visual() -> void:
 	left_door.name = "ImportedLeftWardrobeDoor"
 	left_door.mesh = left_door_mesh
 	left_door.scale = WARDROBE_MODEL_SCALE
-	left_door.position = Vector3(-left_hinge_x, 0.0, -front_hinge_z)
+	left_door.position = Vector3(
+		-left_hinge_x * WARDROBE_MODEL_SCALE.x,
+		0.0,
+		-front_hinge_z * WARDROBE_MODEL_SCALE.z
+	)
 	wardrobe_left_door_pivot.add_child(left_door)
 	var right_door := MeshInstance3D.new()
 	right_door.name = "ImportedRightWardrobeDoor"
 	right_door.mesh = right_door_mesh
 	right_door.scale = WARDROBE_MODEL_SCALE
-	right_door.position = Vector3(-right_hinge_x, 0.0, -front_hinge_z)
+	right_door.position = Vector3(
+		-right_hinge_x * WARDROBE_MODEL_SCALE.x,
+		0.0,
+		-front_hinge_z * WARDROBE_MODEL_SCALE.z
+	)
 	wardrobe_right_door_pivot.add_child(right_door)
 	_set_wardrobe_visual_state(wardrobe_is_open, false)
 	print("Imported wardrobe split: body=%d, left door=%d, right door=%d triangles; independent source-model door leaves enabled." % [
