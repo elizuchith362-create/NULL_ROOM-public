@@ -720,10 +720,11 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	if mirror_root == null or legacy_frame == null or legacy_glass == null:
 		push_error("Optimized mirror integration requires the original mirror root, frame and glass nodes.")
 		return
-	legacy_frame.visible = false
-	legacy_glass.visible = false
+	# Keep the original mirror visible until the replacement has passed every
+	# load/budget/geometry check. A mobile-budget rejection must never leave a
+	# blank wall where the mirror used to be.
 	if _should_use_mobile_asset_budget() and 191950 > MOBILE_MIRROR_TRIANGLE_BUDGET:
-		push_error("Optimized mirror exceeds the mobile mirror ceiling; obsolete mirror visuals remain disabled.")
+		push_warning("Optimized mirror exceeds the mobile mirror ceiling; keeping the original mirror visible.")
 		return
 	if not ResourceLoader.exists(FULL_LENGTH_MIRROR_MODEL_PATH):
 		push_error("Required optimized full-length mirror model is missing: " + FULL_LENGTH_MIRROR_MODEL_PATH)
@@ -791,6 +792,9 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	mirror_root.add_child(fit_wrapper)
 	fit_wrapper.add_child(imported_mirror)
 
+	# Only retire the placeholder after the imported replacement is complete.
+	legacy_frame.visible = false
+	legacy_glass.visible = false
 	# The pane's +Z normal faces into the room after the mirror's existing
 	# -90 degree Y rotation. Layer 2 is sampled by BedroomReflectionProbe.
 	mirror_surface.material_override = fitted_mirror_material
@@ -860,6 +864,10 @@ func _setup_imported_wardrobe_visual() -> void:
 			(child as MeshInstance3D).visible = false
 	wardrobe_imported_closed_model = Node3D.new()
 	wardrobe_imported_closed_model.name = "OptimizedWardrobeModel"
+	# The uploaded GLB uses its floor/base as local Y=0, while the retired
+	# placeholder cabinet was centred at Y=1.296. Cancel that legacy centre
+	# offset so the imported cabinet stands on the room floor instead of floating.
+	wardrobe_imported_closed_model.position.y = -wardrobe.position.y
 	wardrobe.add_child(wardrobe_imported_closed_model)
 	var body_visual := MeshInstance3D.new()
 	body_visual.name = "ImportedWardrobeCarcass"

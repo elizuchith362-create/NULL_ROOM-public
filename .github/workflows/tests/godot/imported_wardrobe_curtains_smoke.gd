@@ -134,6 +134,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not _has_valid_imported_geometry(wardrobe_model, "Uploaded wardrobe"):
 		_fail("Uploaded wardrobe geometry/UV/material validation failed")
 		return
+
+	# The imported wardrobe source has its base at local Y=0. It must be grounded
+	# even though the retired placeholder body was centred at Y=1.296.
+	var imported_wardrobe_bounds := _global_root_mesh_bounds(wardrobe_model)
+	if absf(imported_wardrobe_bounds.position.y) > 0.05:
+		_fail("Imported wardrobe is floating above the floor: base Y=%.3f m" % imported_wardrobe_bounds.position.y)
+		return
 	if wardrobe_body == null or wardrobe_body.visible or wardrobe_carcass == null or not wardrobe_carcass.visible:
 		_fail("Legacy wardrobe body must be hidden while the uploaded carcass remains visible")
 		return
