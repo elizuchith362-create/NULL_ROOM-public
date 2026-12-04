@@ -1078,7 +1078,7 @@ function switchScene(scene){
    const step=event.key==='ArrowRight'?1:-1;
    selectTitleMenu(titleMenuIndex<0?(step>0?0:titleMenuButtons.length-1):titleMenuIndex+step);
    titleMenuButtons[titleMenuIndex]?.focus({preventScroll:true});
-  }else if(event.key==='Enter'&&titleMenuIndex>=0){
+  }else if(event.key==='Enter'&&titleMenuIndex>=0&&!titleMenuButtons.includes(document.activeElement)){
    const button=titleMenuButtons[titleMenuIndex];
    if(button&&!button.disabled){event.preventDefault();button.click();}
   }

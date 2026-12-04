@@ -36,6 +36,40 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
 });
 
 
+test('title menu hover stays visual-only and selection moves a single glowing dot', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
+  const newGame = page.locator('#newGameBtn');
+  const settings = page.locator('#settingsBtn');
+
+  await newGame.hover();
+  await expect.poll(() => newGame.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('0');
+
+  await settings.click();
+  await expect.poll(() => settings.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('1');
+  await newGame.hover();
+  await expect.poll(() => newGame.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('0');
+  await expect.poll(() => settings.evaluate(el => getComputedStyle(el, '::before').opacity)).toBe('1');
+  await page.locator('#settingsClose').click();
+});
+
+test('keyboard Enter activates a focused title button exactly once', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
+  await page.evaluate(() => {
+    window.__settingsActivationCount = 0;
+    document.querySelector('#settingsBtn').addEventListener('click', () => {
+      window.__settingsActivationCount += 1;
+    });
+  });
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#settingsBtn')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#settingsPanel')).toBeVisible();
+  expect(await page.evaluate(() => window.__settingsActivationCount)).toBe(1);
+});
+
 test('direct Godot export URL routes players through the real title shell', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/godot/index.html?entry-test=1', {
     waitUntil: 'domcontentloaded'
