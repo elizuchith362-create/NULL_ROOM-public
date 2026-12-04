@@ -1429,6 +1429,11 @@ func _setup_imported_window_visual() -> void:
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
 	var roller_root := Node3D.new()
 	roller_root.name = "NewRollerBlind"
+	# Keep the roller cylinder fully on the room-facing side of the imported frame.
+	# Curtains local +Z maps to world +X. Account for the parent scale, the 3.5 cm
+	# roller radius, and a small air gap so the cylinder cannot intersect the wood.
+	var curtains_depth_scale := maxf(curtains.global_transform.basis.z.length(), 0.0001)
+	roller_root.position.z = aperture_depth_world * 0.5 / curtains_depth_scale + 0.035 + 0.01 / curtains_depth_scale
 	curtains.add_child(roller_root)
 	var roller := MeshInstance3D.new()
 	roller.name = "RollerCylinder"
