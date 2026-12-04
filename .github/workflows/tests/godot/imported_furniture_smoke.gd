@@ -264,6 +264,22 @@ func _run_imported_furniture_smoke_test() -> void:
 	if desk_chair_triangles <= 0:
 		_fail("Uploaded desk/chair GLB has no visible renderable geometry")
 		return
+	# A mobile build intentionally skips the 493k-triangle computer GLB, so
+	# the original CRT/keyboard must remain visible. Desktop may use the imported
+	# computer set instead. In neither path may the tabletop be left empty.
+	var imported_computer := desk.get_node_or_null("ImportedVintageComputerSet") as Node3D
+	var legacy_monitor := desk.get_node_or_null("ComputerMonitor") as Node3D
+	var legacy_keyboard := desk.get_node_or_null("Keyboard") as MeshInstance3D
+	if imported_computer == null:
+		var legacy_screen := desk.get_node_or_null("ComputerMonitor/Screen") as MeshInstance3D
+		var legacy_monitor_body := desk.get_node_or_null("ComputerMonitor/MonitorBody") as MeshInstance3D
+		if legacy_monitor == null or not legacy_monitor.visible or legacy_screen == null or not legacy_screen.visible or legacy_monitor_body == null or not legacy_monitor_body.visible or legacy_keyboard == null or not legacy_keyboard.visible:
+			_fail("Mobile computer fallback was hidden by the desk/chair visual replacement")
+			return
+	else:
+		if not imported_computer.is_visible_in_tree() or _first_visible_mesh(imported_computer) == null:
+			_fail("Imported computer GLB is present but has no visible renderable mesh")
+			return
 	var desk_collision := desk.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	var chair_seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
 	var chair_back_collision := chair.get_node_or_null("BackCollision") as CollisionShape3D

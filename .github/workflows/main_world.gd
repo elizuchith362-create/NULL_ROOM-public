@@ -497,12 +497,22 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	if desk == null or chair == null:
 		push_error("Desk/chair integration requires the original desk and chair physics bodies.")
 		return
-	for body in [desk, chair]:
-		for mesh_node in body.find_children("*", "MeshInstance3D", true, false):
-			(mesh_node as MeshInstance3D).visible = false
-		for child in body.get_children():
-			if child is MeshInstance3D:
-				(child as MeshInstance3D).visible = false
+	# Replace only the desk/chair furniture geometry. The computer is a
+	# separate gameplay object mounted on the desk, not part of the desk model.
+	# Hiding every MeshInstance3D below Desk also hid ComputerMonitor/Screen and
+	# Keyboard; on mobile the high-poly computer GLB is intentionally skipped,
+	# which left the tabletop completely empty.
+	for desk_visual_name in ["Top", "LegFrontLeft", "LegFrontRight", "LegBackLeft", "LegBackRight"]:
+		var desk_visual := desk.get_node_or_null(desk_visual_name) as MeshInstance3D
+		if desk_visual != null:
+			desk_visual.visible = false
+	# Chair visuals are replaced by the combined desk/chair export. Keep the
+	# Seat marker hidden, but preserve all physics and interaction nodes.
+	for chair_visual in chair.find_children("*", "MeshInstance3D", true, false):
+		(chair_visual as MeshInstance3D).visible = false
+	for chair_child in chair.get_children():
+		if chair_child is MeshInstance3D:
+			(chair_child as MeshInstance3D).visible = false
 	if not ResourceLoader.exists(selected_model_path):
 		push_error("Required desk/chair model is missing: " + selected_model_path + ". Legacy visuals remain disabled.")
 		return
@@ -1761,6 +1771,39 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 		output_mesh.regen_normal_maps()
 	return output_mesh
 
+func _brighten_imported_door_materials(mesh: ArrayMesh) -> void:
+	if mesh == null:
+		return
+	for surface_index in range(mesh.get_surface_count()):
+		var source_material := mesh.surface_get_material(surface_index) as BaseMaterial3D
+		if source_material == null:
+			continue
+		var readable_material := source_material.duplicate() as BaseMaterial3D
+		if readable_material == null:
+			continue
+		# The uploaded door's baked wood reads almost black in the mobile room.
+		# Lift the texture and warm the material without turning the door emissive.
+		var source_color := readable_material.albedo_color
+		readable_material.albedo_color = Color(
+			minf(1.0, maxf(source_color.r * 1.45, 0.48)),
+			minf(1.0, maxf(source_color.g * 1.32, 0.30)),
+			minf(1.0, maxf(source_color.b * 1.18, 0.19)),
+			source_color.a
+		)
+		var source_texture := readable_material.albedo_texture as Texture2D
+		if source_texture != null:
+			var source_image := source_texture.get_image()
+			if source_image != null and not source_image.is_empty():
+				if source_image.is_compressed():
+					source_image.decompress()
+				source_image.adjust_bcs(1.55, 0.92, 1.0)
+				readable_material.albedo_texture = ImageTexture.create_from_image(source_image)
+		readable_material.metallic = 0.0
+		readable_material.roughness = maxf(readable_material.roughness, 0.78)
+		readable_material.metallic_specular = 0.12
+		mesh.surface_set_material(surface_index, readable_material)
+
+
 func _setup_imported_rear_door_visual() -> void:
 	var door_root := get_node_or_null("BedroomFurniture/RearDoor") as Node3D
 	# Hide obsolete visuals before loading; preserve collision and interaction.
@@ -1796,6 +1839,7 @@ func _setup_imported_rear_door_visual() -> void:
 			var active_material := source_instance.get_active_material(surface_index)
 			if active_material != null:
 				source_mesh.surface_set_material(surface_index, active_material)
+	_brighten_imported_door_materials(source_mesh)
 	var frame_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_frame")
 	var leaf_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_leaf")
 	imported_root.free()
