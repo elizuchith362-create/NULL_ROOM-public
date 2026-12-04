@@ -12,9 +12,11 @@ on:
       - .github/workflows/main_world.gd
       - .github/workflows/main_world.tscn
       - .github/workflows/project.godot
+      - .github/workflows/export_presets.cfg
       - .github/workflows/assets/**
       - .github/workflows/tests/godot/**
       - .github/workflows/scripts/**
+      - scripts/**
   pull_request:
     branches:
       - main
