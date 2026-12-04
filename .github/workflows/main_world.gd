@@ -957,17 +957,18 @@ func _remove_window_moon_geometry() -> void:
 
 func _setup_imported_curtains_visual() -> void:
 	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
+		push_error("Required optimized curtain model is missing: " + WINDOW_CURTAINS_MODEL_PATH)
 		return
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if curtains == null or window_root == null or window_area == null:
-		push_warning("Optimized window assembly exists, but the original window/curtain/interaction nodes are missing.")
+		push_error("Optimized window assembly exists, but the original window/curtain/interaction nodes are missing.")
 		return
 	var window_glass := window_root.get_node_or_null("Glass") as MeshInstance3D
 	var night_view := window_root.get_node_or_null("DistantNightView") as Node3D
 	if window_glass == null or night_view == null:
-		push_warning("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
+		push_error("Optimized window assembly cannot replace the legacy frame because its glass or night-view layer is missing.")
 		return
 
 	# The imported frame has a deeper sill. Hide old block-shaped city props that
@@ -983,11 +984,11 @@ func _setup_imported_curtains_visual() -> void:
 
 	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
 	if curtains_scene == null:
-		push_warning("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
+		push_error("Optimized window assembly could not be loaded; keeping the procedural window and curtains.")
 		return
 	var imported_curtains := curtains_scene.instantiate() as Node3D
 	if imported_curtains == null:
-		push_warning("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
+		push_error("Optimized window scene has no Node3D root; keeping the procedural window and curtains.")
 		return
 	imported_curtains.name = "WindowCurtainsOptimizedSource"
 	# Prevent harsh white mobile specular hotspots while retaining source textures.
@@ -1017,7 +1018,7 @@ func _setup_imported_curtains_visual() -> void:
 	var header_collision := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
 	if rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
 		imported_curtains.free()
-		push_warning("Window aperture collision solids are incomplete; keeping the original window assembly.")
+		push_error("Window aperture collision solids are incomplete; keeping the original window assembly.")
 		return
 	var rear_shape := rear_wall_collision.shape as BoxShape3D
 	var front_shape := front_wall_collision.shape as BoxShape3D
@@ -1025,7 +1026,7 @@ func _setup_imported_curtains_visual() -> void:
 	var header_shape := header_collision.shape as BoxShape3D
 	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
 		imported_curtains.free()
-		push_warning("Window aperture collision solids are not BoxShape3D; keeping the original window assembly.")
+		push_error("Window aperture collision solids are not BoxShape3D; keeping the original window assembly.")
 		return
 	# The room shell and furniture intentionally use different parent scales.
 	# Transform every collision half-extent into world space before measuring the
@@ -1042,7 +1043,7 @@ func _setup_imported_curtains_visual() -> void:
 	var opening_height := opening_top_y - opening_bottom_y
 	if opening_width <= 0.25 or opening_height <= 0.25:
 		imported_curtains.free()
-		push_warning("Measured window aperture is invalid (%s x %s); keeping the original window assembly." % [opening_width, opening_height])
+		push_error("Measured window aperture is invalid (%s x %s); keeping the original window assembly." % [opening_width, opening_height])
 		return
 	var opening_center_world := Vector3(
 		rear_wall_collision.global_position.x,
@@ -1052,7 +1053,7 @@ func _setup_imported_curtains_visual() -> void:
 	var curtains_parent := curtains.get_parent() as Node3D
 	if curtains_parent == null:
 		imported_curtains.free()
-		push_warning("Window assembly parent is missing; keeping the original window assembly.")
+		push_error("Window assembly parent is missing; keeping the original window assembly.")
 		return
 	# The room shell is scaled to 0.68 on X, while furniture is scaled to
 	# 0.8. The wall's centre is therefore not the visible window plane. Put the
@@ -1124,7 +1125,7 @@ func _setup_imported_curtains_visual() -> void:
 	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), aperture_size_local])
 	if fitted_curtains == null:
 		imported_curtains.free()
-		push_warning("Optimized window assembly has no valid mesh bounds; keeping the procedural window and curtains.")
+		push_error("Optimized window assembly has no valid mesh bounds; keeping the procedural window and curtains.")
 		return
 
 	# The imported GLB replaces the old curtain rod/tie-backs/cloth and the old
