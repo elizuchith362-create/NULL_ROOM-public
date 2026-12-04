@@ -1745,6 +1745,12 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 
 func _setup_imported_rear_door_visual() -> void:
 	var door_root := get_node_or_null("BedroomFurniture/RearDoor") as Node3D
+	# Hide obsolete visuals before loading; preserve collision and interaction.
+	if door_root != null:
+		for legacy_path in ["Frame", "Hinge/Panel", "Hinge/Handle"]:
+			var legacy_visual := door_root.get_node_or_null(legacy_path) as MeshInstance3D
+			if legacy_visual != null:
+				legacy_visual.visible = false
 	var hinge := get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D
 	if door_root == null or hinge == null:
 		push_error("Rear door hierarchy is missing; keeping the structural opening fallback.")
@@ -2024,18 +2030,19 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 func _setup_wall_clock_visual() -> void:
 	var wall_clock := get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
 	if wall_clock == null:
+		push_error("Wall clock scene node is missing; optimized clock cannot be mounted.")
 		return
 
 	var hands_root := get_node_or_null("BedroomFurniture/WallClock/ClockHands") as Node3D
 	if hands_root == null or clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
-		push_warning("Wall clock pivots are missing; keeping the original clock fallback.")
-		return
-	if _setup_imported_wall_clock_visual(wall_clock, hands_root):
+		push_error("Wall clock animation pivots are missing; refusing procedural clock fallback.")
+		wall_clock.mesh = null
 		return
 
-	# Fallback only: when the textured source model cannot be loaded or split,
-	# keep the scene's original procedural clock so interaction/story logic survives.
+	# The uploaded textured GLB is the only accepted clock visual. Disable all
+	# obsolete scene geometry before validation so a failed import is obvious.
 	wall_clock.mesh = null
+	wall_clock.material_override = null
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null:
 		legacy_face.visible = false
@@ -2044,164 +2051,9 @@ func _setup_wall_clock_visual() -> void:
 		if legacy_hand != null:
 			legacy_hand.visible = false
 
-	var casing_material := StandardMaterial3D.new()
-	casing_material.albedo_color = Color(0.025, 0.032, 0.040, 1.0)
-	casing_material.metallic = 0.48
-	casing_material.roughness = 0.34
-
-	var bezel_material := StandardMaterial3D.new()
-	bezel_material.albedo_color = Color(0.12, 0.14, 0.16, 1.0)
-	bezel_material.metallic = 0.58
-	bezel_material.roughness = 0.27
-
-	var dial_material := StandardMaterial3D.new()
-	dial_material.albedo_color = Color(0.91, 0.89, 0.82, 1.0)
-	dial_material.roughness = 0.82
-
-	var marker_material := StandardMaterial3D.new()
-	marker_material.albedo_color = Color(0.045, 0.052, 0.058, 1.0)
-	marker_material.roughness = 0.68
-
-	var hand_material := StandardMaterial3D.new()
-	hand_material.albedo_color = Color(0.025, 0.032, 0.040, 1.0)
-	hand_material.metallic = 0.24
-	hand_material.roughness = 0.38
-
-	var second_hand_material := StandardMaterial3D.new()
-	second_hand_material.albedo_color = Color(0.42, 0.095, 0.075, 1.0)
-	second_hand_material.metallic = 0.18
-	second_hand_material.roughness = 0.42
-
-	# CylinderMesh is aligned on local Y. The WallClock scene node rotates that
-	# axis toward the room, so the visible face remains flush with the back wall.
-	var casing_mesh := CylinderMesh.new()
-	casing_mesh.top_radius = 0.44
-	casing_mesh.bottom_radius = 0.44
-	casing_mesh.height = 0.072
-	casing_mesh.radial_segments = 96
-	var casing := MeshInstance3D.new()
-	casing.name = "ClockCasing"
-	casing.mesh = casing_mesh
-	casing.material_override = casing_material
-	wall_clock.add_child(casing)
-
-	var bezel_mesh := CylinderMesh.new()
-	bezel_mesh.top_radius = 0.418
-	bezel_mesh.bottom_radius = 0.418
-	bezel_mesh.height = 0.012
-	bezel_mesh.radial_segments = 96
-	var bezel := MeshInstance3D.new()
-	bezel.name = "ClockBezel"
-	bezel.mesh = bezel_mesh
-	bezel.position.y = 0.040
-	bezel.material_override = bezel_material
-	wall_clock.add_child(bezel)
-
-	var dial_mesh := CylinderMesh.new()
-	dial_mesh.top_radius = 0.397
-	dial_mesh.bottom_radius = 0.397
-	dial_mesh.height = 0.010
-	dial_mesh.radial_segments = 96
-	var dial := MeshInstance3D.new()
-	dial.name = "ClockDial"
-	dial.mesh = dial_mesh
-	dial.position.y = 0.050
-	dial.material_override = dial_material
-	wall_clock.add_child(dial)
-
-	var ticks_root := Node3D.new()
-	ticks_root.name = "ClockMinuteMarkers"
-	wall_clock.add_child(ticks_root)
-	for tick_index in range(60):
-		var is_hour_marker := tick_index % 5 == 0
-		var tick_length := 0.024 if is_hour_marker else 0.010
-		var tick_width := 0.009 if is_hour_marker else 0.004
-		var angle := TAU * float(tick_index) / 60.0
-		var tick_mesh := BoxMesh.new()
-		tick_mesh.size = Vector3(tick_width, 0.003, tick_length)
-		var tick := MeshInstance3D.new()
-		if is_hour_marker:
-			tick.name = "HourMark_%02d" % tick_index
-		else:
-			tick.name = "MinuteMark_%02d" % tick_index
-		tick.mesh = tick_mesh
-		tick.material_override = marker_material
-		tick.position = Vector3(sin(angle) * 0.365, 0.057, -cos(angle) * 0.365)
-		tick.rotation.y = angle
-		ticks_root.add_child(tick)
-
-	var numbers_root := Node3D.new()
-	numbers_root.name = "ClockNumbers"
-	wall_clock.add_child(numbers_root)
-	var clock_numbers_font := _get_cjk_ui_font()
-	for hour_index in range(12):
-		var angle := TAU * float(hour_index) / 12.0
-		var hour_number := 12 if hour_index == 0 else hour_index
-		var number_label := Label3D.new()
-		number_label.name = "HourNumber_%02d" % hour_number
-		number_label.text = str(hour_number)
-		number_label.font_size = 64
-		number_label.pixel_size = 0.0010
-		number_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-		number_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-		number_label.modulate = Color(0.045, 0.052, 0.058, 1.0)
-		number_label.rotation_degrees.x = -90.0
-		number_label.position = Vector3(sin(angle) * 0.313, 0.058, -cos(angle) * 0.313)
-		if clock_numbers_font != null:
-			number_label.font = clock_numbers_font
-		numbers_root.add_child(number_label)
-
-	# Reuse the existing pivots so the chapter-event and ticking tweens remain
-	# independent, but give each hand its own simple low-poly mesh.
-	hands_root.position = Vector3(0.0, 0.067, 0.0)
-	clock_hour_base_degrees = 25.0
-	clock_minute_base_degrees = -60.0
-	clock_second_base_degrees = 0.0
-	clock_hour_hand.position = Vector3.ZERO
-	clock_minute_hand.position = Vector3.ZERO
-	clock_second_hand.position = Vector3.ZERO
-	clock_hour_hand.rotation_degrees = Vector3(0.0, clock_hour_base_degrees, 0.0)
-	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
-	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
-
-	var hour_hand_mesh := BoxMesh.new()
-	hour_hand_mesh.size = Vector3(0.026, 0.008, 0.188)
-	var hour_hand := MeshInstance3D.new()
-	hour_hand.name = "ProceduralHourHand"
-	hour_hand.mesh = hour_hand_mesh
-	hour_hand.position = Vector3(0.0, 0.003, -0.094)
-	hour_hand.material_override = hand_material
-	clock_hour_hand.add_child(hour_hand)
-
-	var minute_hand_mesh := BoxMesh.new()
-	minute_hand_mesh.size = Vector3(0.015, 0.006, 0.278)
-	var minute_hand := MeshInstance3D.new()
-	minute_hand.name = "ProceduralMinuteHand"
-	minute_hand.mesh = minute_hand_mesh
-	minute_hand.position = Vector3(0.0, 0.008, -0.139)
-	minute_hand.material_override = hand_material
-	clock_minute_hand.add_child(minute_hand)
-
-	var second_hand_mesh := BoxMesh.new()
-	second_hand_mesh.size = Vector3(0.006, 0.004, 0.326)
-	var second_hand := MeshInstance3D.new()
-	second_hand.name = "ProceduralSecondHand"
-	second_hand.mesh = second_hand_mesh
-	second_hand.position = Vector3(0.0, 0.013, -0.163)
-	second_hand.material_override = second_hand_material
-	clock_second_hand.add_child(second_hand)
-
-	var hub_mesh := SphereMesh.new()
-	hub_mesh.radius = 0.022
-	hub_mesh.height = 0.022
-	hub_mesh.radial_segments = 20
-	hub_mesh.rings = 10
-	var hub := MeshInstance3D.new()
-	hub.name = "ClockCenterHub"
-	hub.mesh = hub_mesh
-	hub.position.y = 0.085
-	hub.material_override = bezel_material
-	wall_clock.add_child(hub)
+	if not _setup_imported_wall_clock_visual(wall_clock, hands_root):
+		push_error("Optimized wall clock integration failed; obsolete procedural clock visuals remain disabled.")
+		return
 
 
 func _setup_imported_bedside_lamp_visual() -> void:
