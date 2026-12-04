@@ -15,6 +15,15 @@ on:
       - package.json
       - scripts/validate_godot_web_export.py
       - README.md
+  # Snapshot sync uses GITHUB_TOKEN, whose push does not start other workflows.
+  # Chain deployment from its successful completion so the live site follows the private source.
+  workflow_run:
+    workflows:
+      - Sync private NULL_ROOM snapshot
+    types:
+      - completed
+    branches:
+      - main
   workflow_dispatch:
 
 permissions:
@@ -30,7 +39,7 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success')
     runs-on: ubuntu-24.04
     timeout-minutes: 60
     environment:
