@@ -1286,20 +1286,31 @@ func _setup_imported_window_visual() -> void:
 		return
 	# The room shell and furniture intentionally use different parent scales.
 	# Transform every collision half-extent into world space before measuring the
-	# opening; using raw BoxShape3D.size made the imported window far too narrow.
+	# opening. The side-wall segments describe the rough wall cut-out, but the
+	# sill and header define the actual framed window width. Using the distance
+	# between the side-wall segments overestimated this window by more than 1 m.
 	var rear_world_scale := rear_wall_collision.global_transform.basis.get_scale()
 	var front_world_scale := front_wall_collision.global_transform.basis.get_scale()
 	var sill_world_scale := sill_collision.global_transform.basis.get_scale()
 	var header_world_scale := header_collision.global_transform.basis.get_scale()
-	var opening_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_world_scale.z) * 0.5
-	var opening_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_world_scale.z) * 0.5
+	var wall_cutout_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_world_scale.z) * 0.5
+	var wall_cutout_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_world_scale.z) * 0.5
+	var sill_near_z := sill_collision.global_position.z - sill_shape.size.z * absf(sill_world_scale.z) * 0.5
+	var sill_far_z := sill_collision.global_position.z + sill_shape.size.z * absf(sill_world_scale.z) * 0.5
+	var header_near_z := header_collision.global_position.z - header_shape.size.z * absf(header_world_scale.z) * 0.5
+	var header_far_z := header_collision.global_position.z + header_shape.size.z * absf(header_world_scale.z) * 0.5
+	# Use the common span of sill and header so a mismatch cannot stretch the
+	# frame beyond either support. Verify that this span remains inside the
+	# larger opening left by the two side-wall collision solids.
+	var opening_near_z := maxf(sill_near_z, header_near_z)
+	var opening_far_z := minf(sill_far_z, header_far_z)
 	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_world_scale.y) * 0.5
 	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_world_scale.y) * 0.5
 	var opening_width := opening_far_z - opening_near_z
 	var opening_height := opening_top_y - opening_bottom_y
-	if opening_width <= 0.25 or opening_height <= 0.25:
+	if opening_width <= 0.25 or opening_height <= 0.25 or opening_near_z < wall_cutout_near_z - 0.02 or opening_far_z > wall_cutout_far_z + 0.02:
 		imported_window.free()
-		push_error("Measured window aperture is invalid (%s x %s); obsolete window visuals remain disabled." % [opening_width, opening_height])
+		push_error("Measured window aperture is invalid or outside the wall cut-out (%s x %s); obsolete window visuals remain disabled." % [opening_width, opening_height])
 		return
 	var opening_center_world := Vector3(
 		rear_wall_collision.global_position.x,
