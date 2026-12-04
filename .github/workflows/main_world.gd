@@ -859,7 +859,7 @@ func _setup_imported_wardrobe_visual() -> void:
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).visible = false
 	wardrobe_imported_closed_model = Node3D.new()
-	wardrobe_imported_closed_model.name = "OptimizedWardrobeBody"
+	wardrobe_imported_closed_model.name = "OptimizedWardrobeModel"
 	wardrobe.add_child(wardrobe_imported_closed_model)
 	var body_visual := MeshInstance3D.new()
 	body_visual.name = "ImportedWardrobeCarcass"
@@ -873,11 +873,11 @@ func _setup_imported_wardrobe_visual() -> void:
 	wardrobe_left_door_pivot = Node3D.new()
 	wardrobe_left_door_pivot.name = "WardrobeLeftDoorPivot"
 	wardrobe_left_door_pivot.position = Vector3(left_hinge_x * WARDROBE_MODEL_SCALE.x, 0.0, front_hinge_z * WARDROBE_MODEL_SCALE.z)
-	wardrobe.add_child(wardrobe_left_door_pivot)
+	wardrobe_imported_closed_model.add_child(wardrobe_left_door_pivot)
 	wardrobe_right_door_pivot = Node3D.new()
 	wardrobe_right_door_pivot.name = "WardrobeRightDoorPivot"
 	wardrobe_right_door_pivot.position = Vector3(right_hinge_x * WARDROBE_MODEL_SCALE.x, 0.0, front_hinge_z * WARDROBE_MODEL_SCALE.z)
-	wardrobe.add_child(wardrobe_right_door_pivot)
+	wardrobe_imported_closed_model.add_child(wardrobe_right_door_pivot)
 
 	var left_door := MeshInstance3D.new()
 	left_door.name = "ImportedLeftWardrobeDoor"
