@@ -139,7 +139,7 @@ const FOOTSTEP_CLIP_SECONDS: float = 0.34
 const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.48
 const FOOTSTEP_INTERVAL_MIN: float = 0.42
 const FOOTSTEP_INTERVAL_MAX: float = 0.56
-const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
+const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 550000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 200000
 const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
@@ -1301,10 +1301,10 @@ func _setup_imported_window_visual() -> void:
 	blocker_root.name = "WindowDarkEdgeBlockers"
 	window_root.add_child(blocker_root)
 	for blocker_spec in [
-		{"size": Vector3(0.035, opening_height, 0.035), "offset": Vector3(0.0, 0.0, -opening_width * 0.5)},
-		{"size": Vector3(0.035, opening_height, 0.035), "offset": Vector3(0.0, 0.0, opening_width * 0.5)},
-		{"size": Vector3(0.035, 0.035, opening_width), "offset": Vector3(0.0, opening_height * 0.5, 0.0)},
-		{"size": Vector3(0.035, 0.035, opening_width), "offset": Vector3(0.0, -opening_height * 0.5, 0.0)}
+		{"size": Vector3(0.035, opening_height, 0.035), "offset": Vector3(-opening_width * 0.5, 0.0, 0.0)},
+		{"size": Vector3(0.035, opening_height, 0.035), "offset": Vector3(opening_width * 0.5, 0.0, 0.0)},
+		{"size": Vector3(opening_width, 0.035, 0.035), "offset": Vector3(0.0, opening_height * 0.5, 0.0)},
+		{"size": Vector3(opening_width, 0.035, 0.035), "offset": Vector3(0.0, -opening_height * 0.5, 0.0)}
 	]:
 		var blocker := MeshInstance3D.new()
 		var blocker_mesh := BoxMesh.new()
