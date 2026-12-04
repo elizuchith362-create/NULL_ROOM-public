@@ -35,6 +35,9 @@ const BEDSIDE_LAMP_MODEL_PATH: String = "res://assets/furniture/bedside_lamp.glb
 # 63.45 x 100 x 62.87 source units become about 30.4 x 48 x 30.2 cm in the room.
 const BEDSIDE_LAMP_MODEL_SCALE := Vector3(0.006, 0.006, 0.006)
 const DESK_CHAIR_SET_MODEL_PATH: String = "res://assets/furniture/desk_chair_set.glb"
+# A genuinely simplified mobile export is kept separate from the desktop source.
+# Until that asset is committed, mobile/Web deliberately retain the lightweight fallback.
+const DESK_CHAIR_SET_MOBILE_MODEL_PATH: String = "res://assets/furniture/desk_chair_set_mobile_optimized.glb"
 # Parent Desk scale 0.85 and BedroomFurniture X/Z scale 0.8 are included in these dimensions.
 const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
@@ -476,21 +479,22 @@ func _setup_imported_bookshelf_book_stack() -> void:
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
-	# The supplied desk/chair GLB is ~402k triangles. Keep the procedural set on
-	# mobile/Web so it does not need to be loaded and discarded at scene startup.
-	if _should_use_mobile_asset_budget() and 402204 > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
-		print("Mobile render budget: using the procedural desk/chair; optimized source is 402,204 triangles.")
+	# Never load the 402k-triangle desktop source on mobile/Web. A separate,
+	# explicitly simplified export must exist before the imported set is enabled there.
+	var use_mobile_asset := _should_use_mobile_asset_budget()
+	var selected_model_path := DESK_CHAIR_SET_MOBILE_MODEL_PATH if use_mobile_asset else DESK_CHAIR_SET_MODEL_PATH
+	if not ResourceLoader.exists(selected_model_path):
+		if use_mobile_asset:
+			print("Mobile render budget: simplified desk/chair export is absent; retaining the lightweight procedural fallback.")
 		return
 	# The supplied GLB is a combined desk-and-chair assembly. Keep the existing
-	# desk/chair meshes as a safe fallback and preserve their physics/interactions.
-	if not ResourceLoader.exists(DESK_CHAIR_SET_MODEL_PATH):
-		return
+	# desk/chair physics/interactions and validate the actual selected export.
 	var desk := get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
 	var chair := get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
 	if desk == null or chair == null:
 		push_warning("Desk-chair set was found, but the original desk/chair nodes are missing.")
 		return
-	var set_scene := load(DESK_CHAIR_SET_MODEL_PATH) as PackedScene
+	var set_scene := load(selected_model_path) as PackedScene
 	if set_scene == null:
 		push_warning("Desk-chair set could not be loaded; keeping the original furniture visuals.")
 		return
@@ -498,6 +502,32 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	if imported_set == null:
 		push_warning("Desk-chair set has no Node3D root; keeping the original furniture visuals.")
 		return
+	if use_mobile_asset:
+		var mobile_triangle_count := 0
+		var mobile_mesh_nodes: Array[Node] = []
+		if imported_set is MeshInstance3D:
+			mobile_mesh_nodes.append(imported_set)
+		mobile_mesh_nodes.append_array(imported_set.find_children("*", "MeshInstance3D", true, false))
+		for mesh_node in mobile_mesh_nodes:
+			var mesh_instance := mesh_node as MeshInstance3D
+			if mesh_instance == null or mesh_instance.mesh == null:
+				continue
+			for surface_index in range(mesh_instance.mesh.get_surface_count()):
+				var arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+				if arrays.size() <= Mesh.ARRAY_VERTEX:
+					continue
+				var indices = arrays[Mesh.ARRAY_INDEX]
+				if indices is PackedInt32Array and not indices.is_empty():
+					mobile_triangle_count += int(indices.size() / 3)
+				else:
+					var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+					mobile_triangle_count += int(vertices.size() / 3)
+		if mobile_triangle_count <= 0 or mobile_triangle_count > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
+			imported_set.free()
+			push_warning("Simplified mobile desk/chair export rejected by geometry budget (%d / %d triangles)." % [
+				mobile_triangle_count, MOBILE_DESK_CHAIR_TRIANGLE_BUDGET
+			])
+			return
 	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
 	if seat_marker == null or seat_marker.mesh == null:
 		push_warning("Original chair seat marker is missing; keeping the original furniture visuals.")
