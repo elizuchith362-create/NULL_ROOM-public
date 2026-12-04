@@ -172,21 +172,22 @@ const ROOM_AUDIO_FILES := {
 }
 
 func _setup_imported_bed_visual() -> void:
-	# Keep the current procedural bed as a safe fallback until bed.glb is present
-	# and successfully imported by Godot.
+	# The uploaded bed GLB is the active visual source; fail loudly rather than
+	# silently presenting the outdated procedural bed if the asset is unavailable.
 	if not ResourceLoader.exists(BED_MODEL_PATH):
+		push_error("Required bed model is missing: " + BED_MODEL_PATH)
 		return
 	var bed := get_node_or_null("BedroomFurniture/Bed") as StaticBody3D
 	if bed == null:
-		push_warning("Optimized bed model was found, but BedroomFurniture/Bed is missing.")
+		push_error("Bed model exists, but BedroomFurniture/Bed is missing.")
 		return
 	var bed_scene := load(BED_MODEL_PATH) as PackedScene
 	if bed_scene == null:
-		push_warning("Optimized bed model could not be loaded; keeping the existing bed visuals.")
+		push_error("Required bed model could not be loaded: " + BED_MODEL_PATH)
 		return
 	var imported_model := bed_scene.instantiate() as Node3D
 	if imported_model == null:
-		push_warning("Optimized bed scene has no Node3D root; keeping the existing bed visuals.")
+		push_error("Required bed model has no Node3D root: " + BED_MODEL_PATH)
 		return
 	imported_model.name = "OptimizedBedModel"
 	imported_model.position = Vector3.ZERO
@@ -201,22 +202,23 @@ func _setup_imported_bed_visual() -> void:
 
 
 func _setup_imported_nightstand_visual() -> void:
-	# Optional custom cabinet: keep the procedural fallback if the GLB is absent
-	# or fails to import, and preserve the existing collision/interaction nodes.
+	# The uploaded bedside cabinet is the active visual source. Do not silently
+	# fall back to the obsolete hand-built cabinet when this asset is unavailable.
 	if not ResourceLoader.exists(NIGHTSTAND_MODEL_PATH):
+		push_error("Required bedside cabinet model is missing: " + NIGHTSTAND_MODEL_PATH)
 		return
 	var furniture := get_node_or_null("BedroomFurniture") as Node3D
 	var collision_body := get_node_or_null("BedroomFurniture/BedsideTableCollision") as StaticBody3D
 	if furniture == null or collision_body == null:
-		push_warning("Bedside cabinet model was found, but its furniture/collision nodes are missing.")
+		push_error("Bedside cabinet model exists, but its furniture/collision nodes are missing.")
 		return
 	var cabinet_scene := load(NIGHTSTAND_MODEL_PATH) as PackedScene
 	if cabinet_scene == null:
-		push_warning("Bedside cabinet model could not be loaded; keeping the existing bedside table.")
+		push_error("Required bedside cabinet model could not be loaded: " + NIGHTSTAND_MODEL_PATH)
 		return
 	var cabinet := cabinet_scene.instantiate() as Node3D
 	if cabinet == null:
-		push_warning("Bedside cabinet scene has no Node3D root; keeping the existing bedside table.")
+		push_error("Required bedside cabinet model has no Node3D root: " + NIGHTSTAND_MODEL_PATH)
 		return
 	cabinet.name = "OptimizedNightstandModel"
 	cabinet.position = Vector3(-1.55, 0.0, -0.3125)
@@ -437,7 +439,7 @@ func _setup_imported_bookshelf_book_stack() -> void:
 				book_stack_triangle_count += int(surface_vertices.size() / 3)
 	if book_stack_triangle_count <= 0 or book_stack_triangle_count > BOOK_STACK_MAX_TRIANGLES:
 		book_stack.free()
-		push_warning("Antique book stack exceeds the mobile geometry budget (%d / %d triangles); keeping the procedural books." % [
+		push_error("Antique book stack exceeds the mobile geometry budget (%d / %d triangles)." % [
 			book_stack_triangle_count, BOOK_STACK_MAX_TRIANGLES
 		])
 		return
@@ -469,7 +471,7 @@ func _setup_imported_bookshelf_book_stack() -> void:
 			material_count += 1
 	if material_count == 0:
 		book_stack.free()
-		push_warning("Antique book stack has no compatible PBR materials; keeping the existing shelf books.")
+		push_error("Antique book stack has no compatible PBR materials; refusing legacy book fallback.")
 		return
 
 	bookshelf.add_child(book_stack)
