@@ -262,9 +262,6 @@ func _setup_imported_nightstand_visual() -> void:
 		lamp_light.position.y += 0.08
 
 func _setup_imported_bookshelf_visual() -> void:
-	if not ResourceLoader.exists(BOOKSHELF_MODEL_PATH):
-		push_error("Required optimized bookshelf model is missing: " + BOOKSHELF_MODEL_PATH)
-		return
 	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf == null:
 		push_error("Optimized bookshelf model exists, but the original StaticBody3D/collider is missing.")
@@ -272,6 +269,9 @@ func _setup_imported_bookshelf_visual() -> void:
 	# Do not let old placeholder geometry survive a failed optimized import.
 	_set_bookshelf_structure_visibility_except(bookshelf, false, null)
 	_hide_procedural_bookshelf_book_visuals(bookshelf)
+	if not ResourceLoader.exists(BOOKSHELF_MODEL_PATH):
+		push_error("Required optimized bookshelf model is missing: " + BOOKSHELF_MODEL_PATH)
+		return
 	var bookshelf_scene := load(BOOKSHELF_MODEL_PATH) as PackedScene
 	if bookshelf_scene == null:
 		push_error("Required optimized bookshelf GLB could not be loaded: " + BOOKSHELF_MODEL_PATH)
@@ -688,50 +688,50 @@ func _should_use_mobile_asset_budget() -> bool:
 
 
 func _setup_imported_full_length_mirror_visual() -> void:
-	# The supplied mirror is already the optimized mobile GLB. Its ornate frame is
-	# 191,950 triangles, so allow this single focal asset within a dedicated ceiling.
-	# Do not silently fall back to the visibly incorrect procedural frame on phones.
-	if _should_use_mobile_asset_budget() and 191950 > MOBILE_MIRROR_TRIANGLE_BUDGET:
-		push_warning("Optimized mirror exceeds the mobile mirror ceiling; keeping the imported frame disabled.")
-		return
-	# Replace only the old placeholder visuals. Keep FullLengthMirror's transform,
-	# the interaction Area3D, and the room reflection probe intact.
-	if not ResourceLoader.exists(FULL_LENGTH_MIRROR_MODEL_PATH):
-		return
+	# Disable the obsolete placeholder first. Keep the mirror root, interaction
+	# area and reflection probe; only the visual meshes are replaced.
 	var mirror_root := get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
 	var legacy_frame := get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
 	var legacy_glass := get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
 	if mirror_root == null or legacy_frame == null or legacy_glass == null:
-		push_warning("Optimized mirror exists, but the original mirror/frame/glass nodes are missing.")
+		push_error("Optimized mirror integration requires the original mirror root, frame and glass nodes.")
+		return
+	legacy_frame.visible = false
+	legacy_glass.visible = false
+	if _should_use_mobile_asset_budget() and 191950 > MOBILE_MIRROR_TRIANGLE_BUDGET:
+		push_error("Optimized mirror exceeds the mobile mirror ceiling; obsolete mirror visuals remain disabled.")
+		return
+	if not ResourceLoader.exists(FULL_LENGTH_MIRROR_MODEL_PATH):
+		push_error("Required optimized full-length mirror model is missing: " + FULL_LENGTH_MIRROR_MODEL_PATH)
 		return
 	var mirror_scene := load(FULL_LENGTH_MIRROR_MODEL_PATH) as PackedScene
 	if mirror_scene == null:
-		push_warning("Optimized full-length mirror could not be loaded; keeping the procedural mirror.")
+		push_error("Optimized full-length mirror could not be loaded; obsolete mirror visuals remain disabled.")
 		return
 	var imported_mirror := mirror_scene.instantiate() as Node3D
 	if imported_mirror == null:
-		push_warning("Optimized full-length mirror has no Node3D root; keeping the procedural mirror.")
+		push_error("Optimized full-length mirror has no Node3D root; obsolete mirror visuals remain disabled.")
 		return
 	var ornate_frame := imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D
 	var mirror_surface := imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D
 	if ornate_frame == null or ornate_frame.mesh == null:
 		imported_mirror.free()
-		push_warning("Optimized mirror has no valid OrnateFrame mesh; keeping the procedural mirror.")
+		push_error("Optimized mirror has no valid OrnateFrame mesh; obsolete mirror visuals remain disabled.")
 		return
 	var source_bounds := _get_imported_scene_bounds(imported_mirror)
 	if source_bounds.size.y <= 0.1 or source_bounds.size.x <= 0.1:
 		imported_mirror.free()
-		push_warning("Optimized mirror has invalid mesh bounds; keeping the procedural mirror.")
+		push_error("Optimized mirror has invalid mesh bounds; obsolete mirror visuals remain disabled.")
 		return
 	var source_mirror_material := legacy_glass.material_override as StandardMaterial3D
 	if source_mirror_material == null:
 		imported_mirror.free()
-		push_warning("Original mirror surface material is missing; keeping the procedural mirror.")
+		push_error("Original mirror surface material is missing; obsolete mirror visuals remain disabled.")
 		return
 	var fitted_mirror_material := source_mirror_material.duplicate() as StandardMaterial3D
 	if fitted_mirror_material == null:
 		imported_mirror.free()
-		push_warning("Mirror surface material could not be duplicated; keeping the procedural mirror.")
+		push_error("Mirror surface material could not be duplicated; obsolete mirror visuals remain disabled.")
 		return
 
 	# Some supplied mirror GLBs contain only the ornate frame. In that case,
@@ -962,9 +962,6 @@ func _remove_window_moon_geometry() -> void:
 
 
 func _setup_imported_curtains_visual() -> void:
-	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
-		push_error("Required optimized curtain model is missing: " + WINDOW_CURTAINS_MODEL_PATH)
-		return
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
@@ -981,6 +978,9 @@ func _setup_imported_curtains_visual() -> void:
 	# Keep the glass, night sky, collision and interaction nodes intact.
 	_set_mesh_visibility_recursive_except(curtains, false, null)
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
+	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
+		push_error("Required optimized curtain model is missing: " + WINDOW_CURTAINS_MODEL_PATH)
+		return
 
 	# The imported frame has a deeper sill. Hide old block-shaped city props that
 	# otherwise poke through its lower panes.
