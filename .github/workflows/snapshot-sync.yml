@@ -1,6 +1,7 @@
 name: Sync private NULL_ROOM snapshot
 
 # Sync the cleaned runtime-focused Playwright assertions.
+# Sync the desk/chair imported-visual and seating-collision regression coverage.
 
 # Sync consolidated title entry checks and remove duplicate host readiness wait.
 
