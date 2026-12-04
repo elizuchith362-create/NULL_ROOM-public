@@ -221,3 +221,5 @@ jobs:
 # Snapshot refresh: diagnose window assembly bounds after proportional frame fit 2026-12-05
 
 # Snapshot refresh: normalize imported window GLB root transform from scene-space bounds 2026-12-05
+
+# Snapshot refresh: normalize window GLB root scale before fit wrapper 2026-12-05
