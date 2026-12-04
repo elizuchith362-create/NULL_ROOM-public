@@ -1747,22 +1747,23 @@ func _setup_imported_rear_door_visual() -> void:
 	var door_root := get_node_or_null("BedroomFurniture/RearDoor") as Node3D
 	var hinge := get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D
 	if door_root == null or hinge == null:
-		push_warning("Rear door hierarchy is missing; keeping the structural opening fallback.")
+		push_error("Rear door hierarchy is missing; keeping the structural opening fallback.")
 		return
 	if not ResourceLoader.exists(REAR_DOOR_MODEL_PATH):
+		push_error("Required rear door model is missing: " + REAR_DOOR_MODEL_PATH)
 		return
 	var packed_scene := load(REAR_DOOR_MODEL_PATH) as PackedScene
 	if packed_scene == null:
-		push_warning("Rear door GLB could not be loaded; keeping the fitted procedural door.")
+		push_error("Rear door GLB could not be loaded; keeping the fitted procedural door.")
 		return
 	var imported_root := packed_scene.instantiate() as Node3D
 	if imported_root == null:
-		push_warning("Rear door GLB has no Node3D root; keeping the fitted procedural door.")
+		push_error("Rear door GLB has no Node3D root; keeping the fitted procedural door.")
 		return
 	var source_instance := _find_imported_array_mesh(imported_root)
 	if source_instance == null:
 		imported_root.free()
-		push_warning("Rear door GLB has no ArrayMesh; keeping the fitted procedural door.")
+		push_error("Rear door GLB has no ArrayMesh; keeping the fitted procedural door.")
 		return
 
 	var source_mesh := (source_instance.mesh as ArrayMesh).duplicate() as ArrayMesh
@@ -1775,7 +1776,7 @@ func _setup_imported_rear_door_visual() -> void:
 	var leaf_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_leaf")
 	imported_root.free()
 	if frame_mesh.get_surface_count() == 0 or leaf_mesh.get_surface_count() == 0:
-		push_warning("Rear door mesh separation failed; keeping the fitted procedural door.")
+		push_error("Rear door mesh separation failed; keeping the fitted procedural door.")
 		return
 
 	# Derive the frame transform from the actual structural gap. This avoids
@@ -1784,13 +1785,13 @@ func _setup_imported_rear_door_visual() -> void:
 	var right_wall_collision := get_node_or_null("Room/BackWallRight/Collision") as CollisionShape3D
 	var header_collision := get_node_or_null("Room/DoorHeader/Collision") as CollisionShape3D
 	if left_wall_collision == null or right_wall_collision == null or header_collision == null:
-		push_warning("Door aperture wall segments are missing; using the scene fallback transform.")
+		push_error("Door aperture wall segments are missing; using the scene fallback transform.")
 		return
 	var left_shape := left_wall_collision.shape as BoxShape3D
 	var right_shape := right_wall_collision.shape as BoxShape3D
 	var header_shape := header_collision.shape as BoxShape3D
 	if left_shape == null or right_shape == null or header_shape == null:
-		push_warning("Door aperture collision shapes are invalid; using the scene fallback transform.")
+		push_error("Door aperture collision shapes are invalid; using the scene fallback transform.")
 		return
 	# Collision dimensions are local to Room, which is intentionally scaled
 	# differently from BedroomFurniture. Convert each half-extent to world units
@@ -1807,11 +1808,11 @@ func _setup_imported_rear_door_visual() -> void:
 	var target_center_world := Vector3((opening_left + opening_right) * 0.5, opening_top * 0.5, opening_center_z)
 	var frame_bounds := frame_mesh.get_aabb()
 	if frame_bounds.size.x <= 0.001 or frame_bounds.size.y <= 0.001 or frame_bounds.size.z <= 0.001:
-		push_warning("Imported rear door frame bounds are invalid; keeping the procedural fallback.")
+		push_error("Imported rear door frame bounds are invalid; keeping the procedural fallback.")
 		return
 	var parent := door_root.get_parent() as Node3D
 	if parent == null:
-		push_warning("Rear door parent transform is missing; keeping the procedural fallback.")
+		push_error("Rear door parent transform is missing; keeping the procedural fallback.")
 		return
 	var parent_scale := parent.global_transform.basis.get_scale()
 	var local_target_size := Vector3(
@@ -1933,19 +1934,20 @@ func _tune_imported_clock_mesh_materials(mesh: ArrayMesh) -> void:
 
 func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: Node3D) -> bool:
 	if not ResourceLoader.exists(WALL_CLOCK_MODEL_PATH):
+		push_error("Required optimized wall clock model is missing: " + WALL_CLOCK_MODEL_PATH)
 		return false
 	var packed_scene := load(WALL_CLOCK_MODEL_PATH) as PackedScene
 	if packed_scene == null:
-		push_warning("Wall clock GLB could not be loaded; keeping the procedural clock fallback.")
+		push_error("Wall clock GLB could not be loaded; keeping the procedural clock fallback.")
 		return false
 	var imported_root := packed_scene.instantiate() as Node3D
 	if imported_root == null:
-		push_warning("Wall clock GLB has no Node3D root; keeping the procedural clock fallback.")
+		push_error("Wall clock GLB has no Node3D root; keeping the procedural clock fallback.")
 		return false
 	var source_instance := _find_imported_array_mesh(imported_root)
 	if source_instance == null:
 		imported_root.free()
-		push_warning("Wall clock GLB has no triangle ArrayMesh; keeping the procedural clock fallback.")
+		push_error("Wall clock GLB has no triangle ArrayMesh; keeping the procedural clock fallback.")
 		return false
 	var source_mesh := (source_instance.mesh as ArrayMesh).duplicate() as ArrayMesh
 	# GLB materials can live on the MeshInstance override rather than ArrayMesh surfaces.
@@ -1962,13 +1964,13 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	for part_mesh in part_meshes:
 		if part_mesh == null or part_mesh.get_surface_count() == 0:
 			imported_root.free()
-			push_warning("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
+			push_error("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
 			return false
 	for part_mesh in part_meshes:
 		_tune_imported_clock_mesh_materials(part_mesh)
 	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
 		imported_root.free()
-		push_warning("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
+		push_error("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
 		return false
 
 	# The source GLB retains its textured case, dial, engraved numerals and
