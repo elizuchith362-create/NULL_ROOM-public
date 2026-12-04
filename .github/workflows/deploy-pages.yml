@@ -57,6 +57,21 @@ jobs:
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
 
+      - name: Compute Godot project fingerprint from Git tree objects
+        id: project_fingerprint
+        shell: bash
+        run: |
+          set -euo pipefail
+          FINGERPRINT="$(
+            git ls-tree HEAD:.github/workflows |
+              awk '$4 != "deploy-pages.yml" && $4 != "snapshot-sync.yml" && $4 != "game-tests.yml" { print $3, $4 }' |
+              LC_ALL=C sort |
+              sha256sum |
+              cut -d' ' -f1
+          )"
+          echo "value=$FINGERPRINT" >> "$GITHUB_OUTPUT"
+          echo "Godot project fingerprint: $FINGERPRINT"
+
       - name: Classify changed files for fast title-only deployment
         id: build_mode
         shell: bash
@@ -90,7 +105,7 @@ jobs:
         uses: actions/cache@v4
         with:
           path: build/godot
-          key: godot-web-export-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.gd', '.github/workflows/**/*.tscn', '.github/workflows/**/*.import', '.github/workflows/assets/**') }}
+          key: godot-web-export-${{ runner.os }}-4.7.2-${{ steps.project_fingerprint.outputs.value }}
 
       - name: Setup Node.js
         uses: actions/setup-node@v4
@@ -168,7 +183,7 @@ jobs:
           path: |
             .github/workflows/.godot/imported
             .github/workflows/.godot/shader_cache
-          key: godot-import-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.import', '.github/workflows/**/*.glb', '.github/workflows/**/*.gltf', '.github/workflows/**/*.png', '.github/workflows/**/*.jpg', '.github/workflows/**/*.jpeg', '.github/workflows/**/*.webp', '.github/workflows/**/*.svg', '.github/workflows/**/*.tres', '.github/workflows/**/*.res', '.github/workflows/**/*.wav', '.github/workflows/**/*.ogg', '.github/workflows/**/*.mp3', '.github/workflows/**/*.ttf', '.github/workflows/**/*.otf') }}
+          key: godot-import-${{ runner.os }}-4.7.2-${{ steps.project_fingerprint.outputs.value }}
           restore-keys: |
             godot-import-${{ runner.os }}-4.7.2-
 
