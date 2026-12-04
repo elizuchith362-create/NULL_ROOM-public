@@ -1247,6 +1247,11 @@ func _setup_imported_window_visual() -> void:
 		push_error("Optimized window scene has no Node3D root; obsolete window and curtain visuals remain disabled.")
 		return
 	imported_window.name = "ImportedWindowFrameSource"
+	# The uploaded GLB root carries an unintended 1.5x vertical scale. The
+	# mesh bounds helper measures child mesh AABBs before the root transform is
+	# propagated, so fitting first and correcting afterwards double-scales Y.
+	# Normalize this known root transform before calculating the fit wrapper.
+	imported_window.scale.y = 1.0
 	# Prevent harsh white mobile specular hotspots while retaining source textures.
 	for mesh_node in imported_window.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := mesh_node as MeshInstance3D
@@ -1388,22 +1393,6 @@ func _setup_imported_window_visual() -> void:
 		imported_window.free()
 		push_error("Optimized independent window frame has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
 		return
-
-	# Correct any transforms baked into the GLB root using the actual scene-space
-	# mesh bounds. Some imported roots carry an extra vertical/depth scale that
-	# is not represented consistently by their authored child mesh bounds.
-	var actual_frame_bounds := _get_global_mesh_bounds(imported_window)
-	if actual_frame_bounds.size.y > 0.001 and actual_frame_bounds.size.x > 0.001:
-		imported_window.scale.y *= fitted_window_height / actual_frame_bounds.size.y
-		imported_window.scale.z *= aperture_depth_world / actual_frame_bounds.size.x
-		var corrected_frame_bounds := _get_global_mesh_bounds(imported_window)
-		imported_window.global_position += opening_center_world - corrected_frame_bounds.get_center()
-		print("Window GLB root transform normalized from actual bounds: before=%s after=%s target_height=%s target_depth=%s" % [
-			str(actual_frame_bounds.size),
-			str(_get_global_mesh_bounds(imported_window).size),
-			str(fitted_window_height),
-			str(aperture_depth_world)
-		])
 
 	# Preserve the uploaded frame's width/height ratio. The source frame is
 	# narrower than this wall aperture, so add matching wooden side jambs rather
