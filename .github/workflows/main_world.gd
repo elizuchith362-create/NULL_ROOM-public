@@ -55,7 +55,7 @@ const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
 
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
 const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"
-const WINDOW_CURTAINS_MODEL_PATH: String = "res://assets/furniture/window_curtains_optimized.glb"
+const WINDOW_FRAME_MODEL_PATH: String = "res://assets/furniture/20261203203413_990d241e.glb"
 const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"
 const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 # The optimized door is centred at X=0 with its base at Y=0. These dimensions
@@ -1086,23 +1086,23 @@ func _remove_window_moon_geometry() -> void:
 			unwanted_node.queue_free()
 
 
-func _setup_imported_curtains_visual() -> void:
+func _setup_imported_window_visual() -> void:
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if curtains == null or window_root == null or window_area == null:
-		push_error("Optimized window assembly exists, but the original window/curtain/interaction nodes are missing.")
+		push_error("Optimized independent window frame exists, but the original window/curtain/interaction nodes are missing.")
 		return
 	var window_glass := window_root.get_node_or_null("Glass") as MeshInstance3D
 	var night_view := window_root.get_node_or_null("DistantNightView") as Node3D
 	if window_glass == null or night_view == null:
-		push_error("Optimized window assembly requires the preserved glass and night-view layers.")
+		push_error("Optimized independent window frame requires the preserved glass and night-view layers.")
 		return
 
 	# Keep the previous window and curtain visible until the replacement has
 	# loaded, passed geometry fitting, and been attached successfully.
-	if not ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
-		push_error("Required optimized curtain model is missing: " + WINDOW_CURTAINS_MODEL_PATH)
+	if not ResourceLoader.exists(WINDOW_FRAME_MODEL_PATH):
+		push_error("Required independent window frame model is missing: " + WINDOW_FRAME_MODEL_PATH)
 		return
 
 	# The imported frame has a deeper sill. Hide old block-shaped city props that
@@ -1116,17 +1116,17 @@ func _setup_imported_curtains_visual() -> void:
 		):
 			scenery_mesh.visible = false
 
-	var curtains_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
-	if curtains_scene == null:
-		push_error("Optimized window assembly could not be loaded; obsolete window and curtain visuals remain disabled.")
+	var window_scene := load(WINDOW_FRAME_MODEL_PATH) as PackedScene
+	if window_scene == null:
+		push_error("Optimized independent window frame could not be loaded; obsolete window and curtain visuals remain disabled.")
 		return
-	var imported_curtains := curtains_scene.instantiate() as Node3D
-	if imported_curtains == null:
+	var imported_window := window_scene.instantiate() as Node3D
+	if imported_window == null:
 		push_error("Optimized window scene has no Node3D root; obsolete window and curtain visuals remain disabled.")
 		return
-	imported_curtains.name = "WindowCurtainsOptimizedSource"
+	imported_window.name = "ImportedWindowFrameSource"
 	# Prevent harsh white mobile specular hotspots while retaining source textures.
-	for mesh_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
+	for mesh_node in imported_window.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := mesh_node as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
@@ -1151,7 +1151,7 @@ func _setup_imported_curtains_visual() -> void:
 	var sill_collision := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
 	var header_collision := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
 	if rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
-		imported_curtains.free()
+		imported_window.free()
 		push_error("Window aperture collision solids are incomplete; obsolete window visuals remain disabled.")
 		return
 	var rear_shape := rear_wall_collision.shape as BoxShape3D
@@ -1159,7 +1159,7 @@ func _setup_imported_curtains_visual() -> void:
 	var sill_shape := sill_collision.shape as BoxShape3D
 	var header_shape := header_collision.shape as BoxShape3D
 	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
-		imported_curtains.free()
+		imported_window.free()
 		push_error("Window aperture collision solids are not BoxShape3D; obsolete window visuals remain disabled.")
 		return
 	# The room shell and furniture intentionally use different parent scales.
@@ -1176,7 +1176,7 @@ func _setup_imported_curtains_visual() -> void:
 	var opening_width := opening_far_z - opening_near_z
 	var opening_height := opening_top_y - opening_bottom_y
 	if opening_width <= 0.25 or opening_height <= 0.25:
-		imported_curtains.free()
+		imported_window.free()
 		push_error("Measured window aperture is invalid (%s x %s); obsolete window visuals remain disabled." % [opening_width, opening_height])
 		return
 	var opening_center_world := Vector3(
@@ -1184,9 +1184,9 @@ func _setup_imported_curtains_visual() -> void:
 		(opening_bottom_y + opening_top_y) * 0.5,
 		(opening_near_z + opening_far_z) * 0.5
 	)
-	var curtains_parent := curtains.get_parent() as Node3D
-	if curtains_parent == null:
-		imported_curtains.free()
+	var window_frame_parent := curtains.get_parent() as Node3D
+	if window_frame_parent == null:
+		imported_window.free()
 		push_error("Window assembly parent is missing; obsolete window visuals remain disabled.")
 		return
 	# The room shell is scaled to 0.68 on X, while furniture is scaled to
@@ -1243,29 +1243,79 @@ func _setup_imported_curtains_visual() -> void:
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5
 	window_area.global_position = window_area_center
 	window_area.global_rotation = window_root.global_rotation
-	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
-	var aperture_size_local := Vector3(
+	var furniture_parent_scale := window_frame_parent.global_transform.basis.get_scale()
+	var window_frame_size_local := Vector3(
 		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
 		fitted_window_height / maxf(absf(furniture_parent_scale.y), 0.0001),
 		aperture_depth_world / maxf(absf(furniture_parent_scale.z), 0.0001)
 	)
-	var fitted_curtains := _attach_fitted_imported_scene(
+	var fitted_window_frame := _attach_fitted_imported_scene(
 		curtains,
-		imported_curtains,
-		aperture_size_local,
-		"OptimizedWindowCurtainsModel",
+		imported_window,
+		window_frame_size_local,
+		"OptimizedWindowFrameModel",
 		false
 	)
-	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), aperture_size_local])
-	if fitted_curtains == null:
-		imported_curtains.free()
-		push_error("Optimized window assembly has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
+	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), window_frame_size_local])
+	if fitted_window_frame == null:
+		imported_window.free()
+		push_error("Optimized independent window frame has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
 		return
 
-	# The imported GLB replaces the old curtain rod/tie-backs/cloth and the old
-	# window frame/mullions/sill. Preserve only the glass and night scenery behind it.
-	_set_mesh_visibility_recursive_except(curtains, false, fitted_curtains)
+	# The uploaded GLB is the independent wooden window frame. Keep it separate
+	# from the roller blind; the latter is generated as a simple mobile-friendly
+	# cylinder and a lowered cloth panel.
+	_set_mesh_visibility_recursive_except(curtains, false, fitted_window_frame)
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
+	var roller_root := Node3D.new()
+	roller_root.name = "NewRollerBlind"
+	curtains.add_child(roller_root)
+	var roller := MeshInstance3D.new()
+	roller.name = "RollerCylinder"
+	var roller_mesh := CylinderMesh.new()
+	roller_mesh.top_radius = 0.035
+	roller_mesh.bottom_radius = 0.035
+	roller_mesh.height = maxf(opening_width * 0.92, 0.3)
+	roller.mesh = roller_mesh
+	var roller_material := StandardMaterial3D.new()
+	roller_material.albedo_color = Color(0.32, 0.25, 0.19)
+	roller_material.roughness = 0.82
+	roller.material_override = roller_material
+	roller.rotation.z = PI * 0.5
+	roller.position = Vector3(-0.035, opening_height * 0.46, 0.0)
+	roller_root.add_child(roller)
+	var blind := MeshInstance3D.new()
+	blind.name = "DroppedBlindCloth"
+	var blind_mesh := BoxMesh.new()
+	blind_mesh.size = Vector3(maxf(opening_width * 0.88, 0.25), opening_height * 0.76, 0.018)
+	blind.mesh = blind_mesh
+	var blind_material := StandardMaterial3D.new()
+	blind_material.albedo_color = Color(0.43, 0.37, 0.29)
+	blind_material.roughness = 0.94
+	blind.material_override = blind_material
+	blind.position = Vector3(-0.035, opening_height * 0.02, 0.0)
+	roller_root.add_child(blind)
+	# Four dark inserts sit behind the pane edges so the outside reads as a
+	# dim, indistinct night view rather than a broad grey wall.
+	var blocker_root := Node3D.new()
+	blocker_root.name = "WindowDarkEdgeBlockers"
+	window_root.add_child(blocker_root)
+	for blocker_spec in [
+		{"size": Vector3(0.035, opening_height, 0.035), "offset": Vector3(0.0, 0.0, -opening_width * 0.5)},
+		{"size": Vector3(0.035, opening_height, 0.035), "offset": Vector3(0.0, 0.0, opening_width * 0.5)},
+		{"size": Vector3(0.035, 0.035, opening_width), "offset": Vector3(0.0, opening_height * 0.5, 0.0)},
+		{"size": Vector3(0.035, 0.035, opening_width), "offset": Vector3(0.0, -opening_height * 0.5, 0.0)}
+	]:
+		var blocker := MeshInstance3D.new()
+		var blocker_mesh := BoxMesh.new()
+		blocker_mesh.size = blocker_spec["size"]
+		blocker.mesh = blocker_mesh
+		var dark_material := StandardMaterial3D.new()
+		dark_material.albedo_color = Color(0.012, 0.015, 0.022)
+		dark_material.roughness = 1.0
+		blocker.material_override = dark_material
+		blocker.position = blocker_spec["offset"]
+		blocker_root.add_child(blocker)
 
 
 func _setup_legacy_computer_screen() -> void:
@@ -2458,7 +2508,7 @@ func _fit_furniture_interaction_bounds() -> void:
 	# frame is already fitted to the measured wall aperture, so this keeps the
 	# interaction ray target exact while preserving the shared bounds diagnostics.
 	# WindowInteraction is positioned explicitly on the room side of the wall in
-	# _setup_imported_curtains_visual(). Do not refit it from the visual bounds:
+	# _setup_imported_window_visual(). Do not refit it from the visual bounds:
 	# that helper recentres the ray volume at the wall centre and buries it again.
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/NightstandInteraction",
@@ -2500,7 +2550,7 @@ func _ready() -> void:
 	_setup_imported_rear_door_visual()
 	_setup_wall_clock_visual()
 	_setup_imported_wardrobe_visual()
-	_setup_imported_curtains_visual()
+	_setup_imported_window_visual()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
 	_setup_legacy_computer_screen()
