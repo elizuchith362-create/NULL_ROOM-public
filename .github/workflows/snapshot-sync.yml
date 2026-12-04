@@ -214,3 +214,4 @@ jobs:
 
 # Snapshot refresh: verify actual wardrobe leaf world-space swing 2026-12-04
 # Snapshot refresh: verify wardrobe leaves return to their closed world-space positions 2026-12-04
+# Snapshot refresh: bake imported wardrobe node transforms before hinge partitioning 2026-12-05
