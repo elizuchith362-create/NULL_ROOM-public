@@ -1441,6 +1441,11 @@ func _setup_imported_window_visual() -> void:
 			frame_material = fallback_wood
 		var side_fill_root := Node3D.new()
 		side_fill_root.name = "WindowFrameSideFillers"
+		# The fitted wrapper is translated by the imported mesh's source-bounds
+		# centre so the GLB itself is centred on the aperture. Compensate that
+		# translation for generated jambs; otherwise they inherit the wrapper's
+		# negative Y offset and extend below the wall opening.
+		side_fill_root.position.y = imported_frame_bounds.position.y + imported_frame_bounds.size.y * 0.5
 		fitted_window_frame.add_child(side_fill_root)
 		var side_mesh := BoxMesh.new()
 		side_mesh.size = Vector3(
