@@ -80,10 +80,11 @@ emission = Color(1, 0.48, 0.16, 1)
 emission_energy_multiplier = 0.55
 
 [sub_resource type="StandardMaterial3D" id="WindowGlass"]
-albedo_color = Color(0.025, 0.045, 0.065, 0.24)
+albedo_color = Color(0.667, 0.769, 0.847, 0.16)
 transparency = 1
-metallic = 0.15
-roughness = 0.25
+metallic = 0.0
+metallic_specular = 0.8
+roughness = 0.08
 
 [sub_resource type="StandardMaterial3D" id="MirrorSurfaceMaterial"]
 albedo_color = Color(0.28, 0.34, 0.39, 1)
