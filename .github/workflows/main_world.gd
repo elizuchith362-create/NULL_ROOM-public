@@ -23,10 +23,15 @@ const BOOK_STACK_MAX_TRIANGLES: int = 110000
 const BOOKSHELF_MODEL_PATH: String = "res://assets/furniture/bookshelf_optimized_mobile.glb"
 const BOOKSHELF_MAX_TRIANGLES: int = 170000
 const BOOKSHELF_TARGET_SIZE := Vector3(1.85, 1.22, 0.48)
-const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
+const BED_MODEL_PATH: String = "res://assets/bed/20261203170524_b269ac59.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
+const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Double_Door_Wardrobe-1.glb"
+# The uploaded merged wardrobe is used as the closed-state exterior. Its two
+# leaves are one mesh, so the open state switches to the existing articulated
+# interior/hinge assembly rather than rotating the entire imported cabinet.
+const WARDROBE_MODEL_SCALE := Vector3(1.90, 3.01, 1.70)
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.
@@ -70,6 +75,8 @@ var wardrobe_is_open := false
 var wardrobe_left_door_pivot: Node3D
 var wardrobe_right_door_pivot: Node3D
 var wardrobe_tween: Tween
+var wardrobe_imported_closed_model: Node3D
+var wardrobe_animated_interior: Node3D
 var door_frame_local_center := Vector3(0.525, 0.0, 0.0)
 var clock_checked_count := 0
 var clock_event_active := false
@@ -804,14 +811,30 @@ func _setup_imported_full_length_mirror_visual() -> void:
 func _setup_imported_wardrobe_visual() -> void:
 	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	if wardrobe == null:
-		push_warning("Wardrobe body is missing; hinged wardrobe setup was skipped.")
+		push_warning("Wardrobe body is missing; imported wardrobe setup was skipped.")
 		return
+	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
+		push_error("Uploaded wardrobe model is missing: " + WARDROBE_MODEL_PATH)
+		return
+	var wardrobe_scene := load(WARDROBE_MODEL_PATH) as PackedScene
+	if wardrobe_scene == null:
+		push_error("Uploaded wardrobe model could not be loaded: " + WARDROBE_MODEL_PATH)
+		return
+	wardrobe_imported_closed_model = wardrobe_scene.instantiate() as Node3D
+	if wardrobe_imported_closed_model == null:
+		push_error("Uploaded wardrobe model has no Node3D root: " + WARDROBE_MODEL_PATH)
+		return
+	wardrobe_imported_closed_model.name = "OptimizedWardrobeModel"
+	wardrobe_imported_closed_model.position = Vector3.ZERO
+	wardrobe_imported_closed_model.scale = WARDROBE_MODEL_SCALE
+	wardrobe.add_child(wardrobe_imported_closed_model)
 
-	# The uploaded wardrobe GLB is a merged, non-articulated mesh. Loading and
-	# immediately hiding it wasted memory without contributing any visible detail.
-	# Keep the animated cabinet as the sole wardrobe visual until a split-door
-	# export is supplied; never instantiate the hidden merged source at runtime.
+	# This GLB contains one merged mesh: it cannot provide independent hinges.
+	# Use the actual uploaded model while closed, then reveal the existing hollow
+	# cabinet and two animated leaves while open. Collision, interaction and audio
+	# remain on the original scene nodes.
 	_setup_animated_wardrobe_cabinet(wardrobe)
+	_set_wardrobe_visual_state(wardrobe_is_open, false)
 
 func _add_wardrobe_box(
 	parent: Node3D,
@@ -860,6 +883,7 @@ func _setup_animated_wardrobe_cabinet(wardrobe: StaticBody3D) -> void:
 		interior.queue_free()
 	interior = Node3D.new()
 	interior.name = "WardrobeAnimatedInterior"
+	wardrobe_animated_interior = interior
 	wardrobe.add_child(interior)
 
 	var walnut := StandardMaterial3D.new()
@@ -931,8 +955,12 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	wardrobe_tween = null
 	var left_target := -118.0 if is_open else 0.0
 	var right_target := 118.0 if is_open else 0.0
-	wardrobe_left_door_pivot.visible = true
-	wardrobe_right_door_pivot.visible = true
+	wardrobe_left_door_pivot.visible = is_open
+	wardrobe_right_door_pivot.visible = is_open
+	if wardrobe_animated_interior != null:
+		wardrobe_animated_interior.visible = is_open
+	if wardrobe_imported_closed_model != null:
+		wardrobe_imported_closed_model.visible = not is_open
 	if not animate:
 		wardrobe_left_door_pivot.rotation_degrees.y = left_target
 		wardrobe_right_door_pivot.rotation_degrees.y = right_target

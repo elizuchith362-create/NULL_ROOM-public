@@ -212,6 +212,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 
 	# Bed: imported linen/wood visuals replace the old meshes, never the player collider.
+	if not ResourceLoader.exists("res://assets/bed/20261203170524_b269ac59.glb"):
+		_fail("Uploaded bed GLB is missing at its original filename")
+		return
 	var bed := world.get_node_or_null("BedroomFurniture/Bed") as StaticBody3D
 	var bed_model := world.get_node_or_null("BedroomFurniture/Bed/OptimizedBedModel") as Node3D
 	var bed_collision := world.get_node_or_null("BedroomFurniture/Bed/CollisionShape3D") as CollisionShape3D
