@@ -2,6 +2,9 @@ name: NULL ROOM 3D Regression Tests
 
 # Public snapshot CI: run the 3D regression and web-export checks on main.
 on:
+  push:
+    branches:
+      - main
   pull_request:
     branches:
       - main
@@ -185,7 +188,7 @@ jobs:
         run: npx playwright install chromium
 
       - name: Run game tests
-        run: npm test
+        run: npm run test:3d
 
       - name: Upload test and export reports
         if: always()
