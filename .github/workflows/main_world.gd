@@ -36,7 +36,7 @@ const BEDSIDE_LAMP_MODEL_PATH: String = "res://assets/furniture/bedside_lamp.glb
 const BEDSIDE_LAMP_MODEL_SCALE := Vector3(0.006, 0.006, 0.006)
 const DESK_CHAIR_SET_MODEL_PATH: String = "res://assets/furniture/desk_chair_set.glb"
 # A genuinely simplified mobile export is kept separate from the desktop source.
-# Until that asset is committed, mobile/Web deliberately retain the lightweight fallback.
+# The optimized mobile asset is required for mobile/Web; missing imports are reported.
 const DESK_CHAIR_SET_MOBILE_MODEL_PATH: String = "res://assets/furniture/desk_chair_set_mobile_optimized.glb"
 # Parent Desk scale 0.85 and BedroomFurniture X/Z scale 0.8 are included in these dimensions.
 const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
@@ -484,8 +484,7 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	var use_mobile_asset := _should_use_mobile_asset_budget()
 	var selected_model_path := DESK_CHAIR_SET_MOBILE_MODEL_PATH if use_mobile_asset else DESK_CHAIR_SET_MODEL_PATH
 	if not ResourceLoader.exists(selected_model_path):
-		if use_mobile_asset:
-			print("Mobile render budget: simplified desk/chair export is absent; retaining the lightweight procedural fallback.")
+		push_error("Required desk/chair model is missing: " + selected_model_path + ". Do not silently reuse the procedural placeholder.")
 		return
 	# The supplied GLB is a combined desk-and-chair assembly. Keep the existing
 	# desk/chair physics/interactions and validate the actual selected export.
@@ -496,11 +495,11 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		return
 	var set_scene := load(selected_model_path) as PackedScene
 	if set_scene == null:
-		push_warning("Desk-chair set could not be loaded; keeping the original furniture visuals.")
+		push_error("Required desk/chair model could not be loaded: " + selected_model_path)
 		return
 	var imported_set := set_scene.instantiate() as Node3D
 	if imported_set == null:
-		push_warning("Desk-chair set has no Node3D root; keeping the original furniture visuals.")
+		push_error("Required desk/chair model has no Node3D root: " + selected_model_path)
 		return
 	if use_mobile_asset:
 		var mobile_triangle_count := 0
