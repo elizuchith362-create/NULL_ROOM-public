@@ -132,6 +132,52 @@ func _run_imported_furniture_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
+	# Keep the bedroom window translucent, light blue-grey, and non-metallic.
+	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
+	var window_material := window_glass.material_override as StandardMaterial3D if window_glass != null else null
+	if window_material == null:
+		_fail("Window glass is missing its StandardMaterial3D override")
+		return
+	if window_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or window_material.metallic > 0.001 or window_material.roughness > 0.12 or window_material.albedo_color.a < 0.12 or window_material.albedo_color.a > 0.20:
+		_fail("Window glass must use subtle alpha, low roughness, and zero metallic")
+		return
+
+	# Uploaded bookshelf and book-stack GLBs must be the visible runtime assets,
+	# not merely files present in the repository while old placeholder meshes remain.
+	var bookshelf := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
+	var imported_shelf: Node3D
+	var imported_book_stack: Node3D
+	if bookshelf != null:
+		imported_shelf = bookshelf.get_node_or_null("OptimizedBookshelfModel") as Node3D
+		imported_book_stack = bookshelf.get_node_or_null("ImportedBookStack") as Node3D
+	if bookshelf == null or imported_shelf == null or imported_book_stack == null:
+		_fail("Optimized bookshelf and antique book-stack GLBs must both load into the live bookshelf")
+		return
+	if not imported_shelf.is_visible_in_tree() or not imported_book_stack.is_visible_in_tree():
+		_fail("Imported bookshelf or antique book stack is hidden; runtime fell back to procedural placeholders")
+		return
+	var imported_shelf_mesh := imported_shelf as MeshInstance3D
+	if imported_shelf_mesh == null:
+		var shelf_meshes := imported_shelf.find_children("*", "MeshInstance3D", true, false)
+		if not shelf_meshes.is_empty():
+			imported_shelf_mesh = shelf_meshes[0] as MeshInstance3D
+	var imported_book_mesh := imported_book_stack as MeshInstance3D
+	if imported_book_mesh == null:
+		var book_meshes := imported_book_stack.find_children("*", "MeshInstance3D", true, false)
+		if not book_meshes.is_empty():
+			imported_book_mesh = book_meshes[0] as MeshInstance3D
+	if _mesh_vertex_count(imported_shelf_mesh) == 0 or _mesh_vertex_count(imported_book_mesh) == 0:
+		_fail("Imported bookshelf or antique book stack has no renderable mesh")
+		return
+	var legacy_shelf_carcass := bookshelf.get_node_or_null("Carcass") as MeshInstance3D
+	var legacy_upper_book := bookshelf.get_node_or_null("Books/BookA") as MeshInstance3D
+	var legacy_lower_book := bookshelf.get_node_or_null("LowerBookA") as MeshInstance3D
+	var legacy_decor_book := world.get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
+	for legacy_mesh in [legacy_shelf_carcass, legacy_upper_book, legacy_lower_book, legacy_decor_book]:
+		if legacy_mesh != null and legacy_mesh.visible:
+			_fail("Legacy procedural bookshelf/book placeholder remains visible: " + str(legacy_mesh.name))
+			return
+
 	# The door casing is fixed, while the separate leaf stays under the original hinge.
 	var door_root := world.get_node_or_null("BedroomFurniture/RearDoor") as Node3D
 	var hinge := world.get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D
