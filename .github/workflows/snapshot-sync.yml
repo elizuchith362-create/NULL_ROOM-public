@@ -150,3 +150,5 @@ jobs:
 # Re-trigger source snapshot after correcting deployment checkout to latest public main.
 
 # Sync latest model-enforcement and lamp-off visibility fixes from private 3D latest.
+
+# Trigger sync for hidden-asset and legacy-visual fallback cleanup.
