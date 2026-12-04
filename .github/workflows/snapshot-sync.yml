@@ -199,3 +199,5 @@ jobs:
 # sync-trigger: align rotated window edge blockers and activate uploaded computer GLB 20261204-8
 
 # Trigger source snapshot for the current private release/3d-latest revision 2026-12-04-continue
+
+# Trigger snapshot for corrected mobile export filters and mirror budget validation 2026-12-04
