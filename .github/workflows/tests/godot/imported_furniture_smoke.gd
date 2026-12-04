@@ -276,44 +276,51 @@ func _run_imported_furniture_smoke_test() -> void:
 			return
 		audio_player.stop()
 	print("Room audio smoke passed: ambience, wardrobe, lamp and clock playback started.")
-	# The clock keeps its original textured case/dial and only separates the three
-	# pointers into independently animated meshes.
+	# The imported GLB supplies the textured case/dial. The original three
+	# scene hand meshes remain independent so the clock keeps its animation.
 	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
+	var clock_body := world.get_node_or_null("BedroomFurniture/WallClock/ImportedClockBody") as MeshInstance3D
 	var hour_pivot := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/HourHandPivot") as Node3D
 	var minute_pivot := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/MinuteHandPivot") as Node3D
 	var second_pivot := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/SecondHandPivot") as Node3D
 	var hands_root := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands") as Node3D
-	var hour_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/HourHandPivot/ImportedHourHand") as MeshInstance3D
-	var minute_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/MinuteHandPivot/ImportedMinuteHand") as MeshInstance3D
-	var second_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/SecondHandPivot/ImportedSecondHand") as MeshInstance3D
+	var hour_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/HourHandPivot/HourHand") as MeshInstance3D
+	var minute_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/MinuteHandPivot/MinuteHand") as MeshInstance3D
+	var second_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/SecondHandPivot/SecondHand") as MeshInstance3D
 	var clock_area := world.get_node_or_null("BedroomFurniture/ClockInteraction") as Area3D
-	if wall_clock == null or not (wall_clock.mesh is ArrayMesh):
-		_fail("Original textured wall clock body did not load as an ArrayMesh")
+	if wall_clock == null or clock_body == null or not (clock_body.mesh is ArrayMesh) or not clock_body.visible:
+		_fail("Textured clock GLB body did not load as a visible ArrayMesh")
+		return
+	if wall_clock.mesh != null:
+		_fail("Legacy procedural cylinder is still rendering behind the imported clock body")
 		return
 	if hour_pivot == null or minute_pivot == null or second_pivot == null or hands_root == null:
 		_fail("Original clock hand pivots or shared hand root are missing")
 		return
 	if hour_mesh == null or minute_mesh == null or second_mesh == null:
-		_fail("One or more imported clock pointer meshes are missing")
+		_fail("One or more original animated clock hands are missing")
 		return
-	var body_triangles := _mesh_triangle_count(wall_clock)
+	if not hour_mesh.visible or not minute_mesh.visible or not second_mesh.visible:
+		_fail("Original clock hands must remain visible over the imported dial")
+		return
+	var body_triangles := _mesh_triangle_count(clock_body)
 	var hour_triangles := _mesh_triangle_count(hour_mesh)
 	var minute_triangles := _mesh_triangle_count(minute_mesh)
 	var second_triangles := _mesh_triangle_count(second_mesh)
 	if body_triangles <= 0 or hour_triangles <= 0 or minute_triangles <= 0 or second_triangles <= 0:
-		_fail("Imported clock body or hands contain no renderable triangles")
+		_fail("Imported clock body or original hands contain no renderable triangles")
 		return
 	if hour_mesh.mesh == minute_mesh.mesh or hour_mesh.mesh == second_mesh.mesh or minute_mesh.mesh == second_mesh.mesh:
 		_fail("Clock hands must each use their own independent mesh resource")
 		return
 	for pointer_mesh in [hour_mesh, minute_mesh, second_mesh]:
 		if not _mesh_has_matching_uvs(pointer_mesh) or not _mesh_has_normals(pointer_mesh) or not _mesh_has_surface_material(pointer_mesh):
-			_fail("An imported clock pointer lost its UVs, normals, or source material")
+			_fail("An original clock hand lost its UVs, normals, or material")
 			return
-	if not _mesh_has_matching_uvs(wall_clock) or not _mesh_has_normals(wall_clock) or not _mesh_has_surface_material(wall_clock):
+	if not _mesh_has_matching_uvs(clock_body) or not _mesh_has_normals(clock_body) or not _mesh_has_surface_material(clock_body):
 		_fail("Textured clock body lost UVs, smooth normals, or the imported PBR material")
 		return
-	var clock_material := wall_clock.get_active_material(0) as StandardMaterial3D
+	var clock_material := clock_body.get_active_material(0) as StandardMaterial3D
 	if clock_material == null or clock_material.albedo_texture == null or clock_material.normal_texture == null:
 		_fail("Clock body did not retain its embedded base-color and normal textures")
 		return
@@ -326,15 +333,15 @@ func _run_imported_furniture_smoke_test() -> void:
 	if wall_clock.material_override != null:
 		_fail("Legacy DarkWood material override is hiding the imported clock's own PBR surface")
 		return
-	var clock_bounds := wall_clock.get_aabb()
+	var clock_bounds := clock_body.get_aabb()
 	if clock_bounds.size.x <= 0.0 or clock_bounds.size.y <= 0.0 or clock_bounds.size.z <= 0.0:
 		_fail("Imported clock body bounds are too small or have lost its rim depth")
 		return
-	if not hands_root.position.is_zero_approx():
-		_fail("Imported clock pointer mesh pivots must share the source dial's centre and depth")
+	if hands_root.position.y <= 0.0:
+		_fail("Animated clock hands must sit in front of the imported dial")
 		return
 	if hour_mesh.get_parent() != hour_pivot or minute_mesh.get_parent() != minute_pivot or second_mesh.get_parent() != second_pivot:
-		_fail("Imported clock hands are not children of their independent animation pivots")
+		_fail("Clock hands are not children of their independent animation pivots")
 		return
 	if clock_area == null or not clock_area.input_ray_pickable or not clock_area.is_in_group("clock_interaction"):
 		_fail("Original ClockInteraction area or interaction group was lost")
@@ -342,11 +349,10 @@ func _run_imported_furniture_smoke_test() -> void:
 	if wall_clock.get_node_or_null("ClockAccentLight") != null:
 		_fail("Clock face must not use a local accent light to fake material brightness")
 		return
-	for legacy_path in ["ClockFace", "ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
-		var legacy_visual := wall_clock.get_node_or_null(legacy_path) as MeshInstance3D
-		if legacy_visual != null and legacy_visual.visible:
-			_fail("Legacy placeholder clock geometry remains visible: " + legacy_path)
-			return
+	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
+	if legacy_face != null and legacy_face.visible:
+		_fail("Legacy placeholder clock face remains visible behind the imported dial")
+		return
 
 	# The optimized GLB must provide independent ornate-frame and mirror-pane meshes.
 	# The pane receives the existing opaque reflective material and remains on the

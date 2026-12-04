@@ -57,8 +57,6 @@ const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 const REAR_DOOR_MODEL_SCALE := Vector3(2.46, 1.90, 1.40)
 const REAR_DOOR_FRAME_CENTER_X: float = 0.525
 const REAR_DOOR_FRAME_CENTER_Y: float = -1.025
-const WALL_CLOCK_CENTER_Y: float = 0.5942086
-const WALL_CLOCK_DEPTH_SCALE: float = 0.60
 var clock_hour_base_degrees: float = 25.0
 var clock_minute_base_degrees: float = -60.0
 var clock_second_base_degrees: float = 0.0
@@ -1515,66 +1513,6 @@ func _find_imported_array_mesh(root: Node3D) -> MeshInstance3D:
 	return null
 
 
-func _clock_hand_direction(hand_name: String) -> Vector2:
-	# Principal axes measured from the optimized pointer geometry; this keeps
-	# the separated hands exactly aligned with their baked, textured positions.
-	match hand_name:
-		"clock_hour":
-			return Vector2(0.34202014, 0.93969262).normalized()
-		"clock_minute":
-			return Vector2(0.86602540, 0.50000000).normalized()
-		"clock_second":
-			return Vector2(-0.34202014, -0.93969262).normalized()
-	return Vector2.ZERO
-
-
-func _clock_hand_length(hand_name: String) -> float:
-	match hand_name:
-		"clock_hour":
-			return 0.12
-		"clock_minute":
-			return 0.43
-		"clock_second":
-			return 0.47
-	return 0.0
-
-
-func _clock_hand_width(hand_name: String) -> float:
-	match hand_name:
-		"clock_hour":
-			return 0.025
-		"clock_minute":
-			return 0.025
-		"clock_second":
-			return 0.025
-	return 0.0
-
-
-func _clock_hand_rest_angle(hand_name: String) -> float:
-	var direction := _clock_hand_direction(hand_name)
-	# Normalize the equivalent signed atan2 result into [0, 360) so every
-	# imported hand uses the same positive-degree representation.
-	return fposmod(rad_to_deg(atan2(-direction.x, direction.y)), 360.0)
-
-
-func _classify_clock_hand_triangle(center: Vector3, face_normal: Vector3) -> String:
-	# The mobile-optimized clock is exported with its hand faces at local Z
-	# ~= 0.02-0.034 m; the previous 0.065 threshold only matched the outer rim.
-	# Select the raised hand faces and their front-facing bevels, not the dial.
-	var is_front_or_side := center.z > 0.018
-	var is_hand_backface := center.z > 0.015 and face_normal.z > 0.0
-	if not is_front_or_side and not is_hand_backface:
-		return ""
-	var relative := Vector2(center.x, center.y - WALL_CLOCK_CENTER_Y)
-	for hand_name in ["clock_hour", "clock_minute", "clock_second"]:
-		var direction := _clock_hand_direction(hand_name)
-		var along := relative.dot(direction)
-		var across := absf(relative.x * direction.y - relative.y * direction.x)
-		if along > 0.025 and along < _clock_hand_length(hand_name) + 0.04 and across < _clock_hand_width(hand_name):
-			return hand_name
-	return ""
-
-
 func _compact_imported_vertex_array(source_array: Variant, used_vertices: PackedInt32Array, source_vertex_count: int) -> Variant:
 	# Compact per-vertex attributes as well as POSITION. Without this, each
 	# split mesh would retain a duplicate of the whole source vertex/UV buffers.
@@ -1640,11 +1578,10 @@ func _compact_imported_vertex_array(source_array: Variant, used_vertices: Packed
 			return compact_colors
 	return source_array
 
-func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, partition: String) -> ArrayMesh:
+func _build_imported_mesh_partition(source_mesh: ArrayMesh, partition: String) -> ArrayMesh:
+	# The rear door is one merged GLB. Split its fixed casing from the moving
+	# leaf while retaining UVs, normals, tangents and the original PBR materials.
 	var output_mesh := ArrayMesh.new()
-	var hand_rest_angle := _clock_hand_rest_angle(partition) if partition.begins_with("clock_") and partition != "clock_body" else 0.0
-	var inverse_hand_basis := Basis(Vector3.UP, deg_to_rad(-hand_rest_angle))
-	var wardrobe_bounds := source_mesh.get_aabb()
 	for surface_index in range(source_mesh.get_surface_count()):
 		if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 			continue
@@ -1668,37 +1605,9 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 			var index_c: int = source_indices[triangle_start + 2] if not source_indices.is_empty() else triangle_start + 2
 			if index_a < 0 or index_b < 0 or index_c < 0 or index_a >= source_vertices.size() or index_b >= source_vertices.size() or index_c >= source_vertices.size():
 				continue
-			var vertex_a := source_vertices[index_a]
-			var vertex_b := source_vertices[index_b]
-			var vertex_c := source_vertices[index_c]
-			var triangle_center := (vertex_a + vertex_b + vertex_c) / 3.0
-			var selected := false
-			if model_kind == "door":
-				var is_leaf := absf(triangle_center.x) < 0.195 and triangle_center.y > 0.06 and triangle_center.y < 1.03
-				selected = is_leaf if partition == "door_leaf" else not is_leaf
-			elif model_kind == "clock":
-				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
-				# Preserve the winding of very small bevel triangles too. A fixed
-				# 1e-12 area-squared cutoff erased a valid minute-hand cap face.
-				var face_normal := face_cross.normalized() if face_cross.length_squared() > 0.0 else Vector3.ZERO
-				var detected_hand := _classify_clock_hand_triangle(triangle_center, face_normal)
-				selected = detected_hand == partition if partition != "clock_body" else detected_hand.is_empty()
-			elif model_kind == "wardrobe":
-				var normalized_x := (triangle_center.x - wardrobe_bounds.position.x) / maxf(wardrobe_bounds.size.x, 0.0001)
-				var normalized_y := (triangle_center.y - wardrobe_bounds.position.y) / maxf(wardrobe_bounds.size.y, 0.0001)
-				var normalized_z := (triangle_center.z - wardrobe_bounds.position.z) / maxf(wardrobe_bounds.size.z, 0.0001)
-				# The source wardrobe faces +Z. Restrict the split to its front band,
-				# excluding the side stiles, centre stile and top/bottom rails.
-				var in_leaf_height := normalized_y > 0.035 and normalized_y < 0.965
-				var in_front_band := normalized_z > 0.78
-				var is_left_leaf := in_leaf_height and in_front_band and normalized_x > 0.07 and normalized_x < 0.485
-				var is_right_leaf := in_leaf_height and in_front_band and normalized_x > 0.515 and normalized_x < 0.93
-				if partition == "wardrobe_left_door":
-					selected = is_left_leaf
-				elif partition == "wardrobe_right_door":
-					selected = is_right_leaf
-				else:
-					selected = not (is_left_leaf or is_right_leaf)
+			var triangle_center := (source_vertices[index_a] + source_vertices[index_b] + source_vertices[index_c]) / 3.0
+			var is_leaf := absf(triangle_center.x) < 0.195 and triangle_center.y > 0.06 and triangle_center.y < 1.03
+			var selected := is_leaf if partition == "door_leaf" else not is_leaf
 			if selected:
 				kept_indices.append(index_a)
 				kept_indices.append(index_b)
@@ -1706,8 +1615,7 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 		if kept_indices.is_empty():
 			continue
 
-		# Re-index only vertices referenced by this partition. This avoids four
-		# copies of the clock's full 76k-vertex source buffer.
+		# Compact each split part instead of retaining a duplicate of the full source buffers.
 		var source_to_compact: Dictionary = {}
 		var used_vertices := PackedInt32Array()
 		var compact_indices := PackedInt32Array()
@@ -1732,24 +1640,11 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 		transformed_vertices.resize(used_vertices.size())
 		for compact_vertex_index in range(used_vertices.size()):
 			var source_vertex := source_vertices[used_vertices[compact_vertex_index]]
-			var transformed_vertex: Vector3
-			if model_kind == "door":
-				transformed_vertex = Vector3(
-					source_vertex.x * REAR_DOOR_MODEL_SCALE.x + REAR_DOOR_FRAME_CENTER_X,
-					source_vertex.y * REAR_DOOR_MODEL_SCALE.y + REAR_DOOR_FRAME_CENTER_Y,
-					source_vertex.z * REAR_DOOR_MODEL_SCALE.z
-				)
-			elif model_kind == "clock":
-				transformed_vertex = Vector3(
-					source_vertex.x,
-					source_vertex.z * WALL_CLOCK_DEPTH_SCALE,
-					-(source_vertex.y - WALL_CLOCK_CENTER_Y)
-				)
-				if partition != "clock_body":
-					transformed_vertex = inverse_hand_basis * transformed_vertex
-			else:
-				transformed_vertex = source_vertex
-			transformed_vertices[compact_vertex_index] = transformed_vertex
+			transformed_vertices[compact_vertex_index] = Vector3(
+				source_vertex.x * REAR_DOOR_MODEL_SCALE.x + REAR_DOOR_FRAME_CENTER_X,
+				source_vertex.y * REAR_DOOR_MODEL_SCALE.y + REAR_DOOR_FRAME_CENTER_Y,
+				source_vertex.z * REAR_DOOR_MODEL_SCALE.z
+			)
 		transformed_arrays[Mesh.ARRAY_VERTEX] = transformed_vertices
 
 		if transformed_arrays.size() > Mesh.ARRAY_NORMAL and typeof(transformed_arrays[Mesh.ARRAY_NORMAL]) == TYPE_PACKED_VECTOR3_ARRAY:
@@ -1759,24 +1654,11 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 				transformed_normals.resize(source_normals.size())
 				for normal_index in range(source_normals.size()):
 					var source_normal := source_normals[normal_index]
-					var transformed_normal: Vector3
-					if model_kind == "door":
-						transformed_normal = Vector3(
-							source_normal.x / REAR_DOOR_MODEL_SCALE.x,
-							source_normal.y / REAR_DOOR_MODEL_SCALE.y,
-							source_normal.z / REAR_DOOR_MODEL_SCALE.z
-						).normalized()
-					elif model_kind == "clock":
-						transformed_normal = Vector3(
-							source_normal.x,
-							source_normal.z / WALL_CLOCK_DEPTH_SCALE,
-							-source_normal.y
-						).normalized()
-						if partition != "clock_body":
-							transformed_normal = (inverse_hand_basis * transformed_normal).normalized()
-					else:
-						transformed_normal = source_normal
-					transformed_normals[normal_index] = transformed_normal
+					transformed_normals[normal_index] = Vector3(
+						source_normal.x / REAR_DOOR_MODEL_SCALE.x,
+						source_normal.y / REAR_DOOR_MODEL_SCALE.y,
+						source_normal.z / REAR_DOOR_MODEL_SCALE.z
+					).normalized()
 				transformed_arrays[Mesh.ARRAY_NORMAL] = transformed_normals
 
 		if transformed_arrays.size() > Mesh.ARRAY_TANGENT and typeof(transformed_arrays[Mesh.ARRAY_TANGENT]) == TYPE_PACKED_FLOAT32_ARRAY:
@@ -1787,19 +1669,11 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 				for tangent_index in range(used_vertices.size()):
 					var tangent_offset := tangent_index * 4
 					var source_tangent := Vector3(source_tangents[tangent_offset], source_tangents[tangent_offset + 1], source_tangents[tangent_offset + 2])
-					var transformed_tangent: Vector3
-					if model_kind == "door":
-						transformed_tangent = Vector3(
-							source_tangent.x * REAR_DOOR_MODEL_SCALE.x,
-							source_tangent.y * REAR_DOOR_MODEL_SCALE.y,
-							source_tangent.z * REAR_DOOR_MODEL_SCALE.z
-						).normalized()
-					elif model_kind == "clock":
-						transformed_tangent = Vector3(source_tangent.x, source_tangent.z * WALL_CLOCK_DEPTH_SCALE, -source_tangent.y).normalized()
-						if partition != "clock_body":
-							transformed_tangent = (inverse_hand_basis * transformed_tangent).normalized()
-					else:
-						transformed_tangent = source_tangent
+					var transformed_tangent := Vector3(
+						source_tangent.x * REAR_DOOR_MODEL_SCALE.x,
+						source_tangent.y * REAR_DOOR_MODEL_SCALE.y,
+						source_tangent.z * REAR_DOOR_MODEL_SCALE.z
+					).normalized()
 					transformed_tangents[tangent_offset] = transformed_tangent.x
 					transformed_tangents[tangent_offset + 1] = transformed_tangent.y
 					transformed_tangents[tangent_offset + 2] = transformed_tangent.z
@@ -1821,6 +1695,7 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 	if output_mesh.get_surface_count() > 0:
 		output_mesh.regen_normal_maps()
 	return output_mesh
+
 
 func _setup_imported_rear_door_visual() -> void:
 	var door_root := get_node_or_null("BedroomFurniture/RearDoor") as Node3D
@@ -1850,8 +1725,8 @@ func _setup_imported_rear_door_visual() -> void:
 			var active_material := source_instance.get_active_material(surface_index)
 			if active_material != null:
 				source_mesh.surface_set_material(surface_index, active_material)
-	var frame_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_frame")
-	var leaf_mesh := _build_imported_mesh_partition(source_mesh, "door", "door_leaf")
+	var frame_mesh := _build_imported_mesh_partition(source_mesh, "door_frame")
+	var leaf_mesh := _build_imported_mesh_partition(source_mesh, "door_leaf")
 	imported_root.free()
 	if frame_mesh.get_surface_count() == 0 or leaf_mesh.get_surface_count() == 0:
 		push_warning("Rear door mesh separation failed; keeping the fitted procedural door.")
@@ -2026,53 +1901,67 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 		imported_root.free()
 		push_warning("Wall clock GLB has no triangle ArrayMesh; keeping the procedural clock fallback.")
 		return false
+
+	# The optimized clock is one textured case/dial mesh. Its hands are not
+	# separate geometry in this export, so do not run the old coordinate-based
+	# splitter (which only extracted a few rim triangles). Keep the scene's three
+	# independent animated hand meshes and use the imported GLB for the body.
 	var source_mesh := (source_instance.mesh as ArrayMesh).duplicate() as ArrayMesh
-	# GLB materials can live on the MeshInstance override rather than ArrayMesh surfaces.
 	for surface_index in range(source_mesh.get_surface_count()):
 		if source_mesh.surface_get_material(surface_index) == null:
 			var active_material := source_instance.get_active_material(surface_index)
 			if active_material != null:
 				source_mesh.surface_set_material(surface_index, active_material)
-	var body_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_body")
-	var hour_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_hour")
-	var minute_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_minute")
-	var second_mesh := _build_imported_mesh_partition(source_mesh, "clock", "clock_second")
-	var part_meshes: Array[ArrayMesh] = [body_mesh, hour_mesh, minute_mesh, second_mesh]
-	for part_mesh in part_meshes:
-		if part_mesh == null or part_mesh.get_surface_count() == 0:
-			imported_root.free()
-			push_warning("Wall clock mesh separation was incomplete; keeping the procedural clock fallback.")
-			return false
-	for part_mesh in part_meshes:
-		_tune_imported_clock_mesh_materials(part_mesh)
-	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
+	if source_mesh.get_surface_count() == 0:
 		imported_root.free()
-		push_warning("Wall clock hand pivots are missing; keeping the procedural clock fallback.")
+		push_warning("Wall clock GLB has no renderable surfaces; keeping the procedural clock fallback.")
 		return false
 
-	# The source GLB retains its textured case, dial, engraved numerals and
-	# ornamentation. Only the three pointer corridors become separate meshes.
-	wall_clock.mesh = body_mesh
+	var source_bounds := source_mesh.get_aabb()
+	if source_bounds.size.x <= 0.001 or source_bounds.size.y <= 0.001 or source_bounds.size.z <= 0.001:
+		imported_root.free()
+		push_warning("Wall clock GLB bounds are invalid; keeping the procedural clock fallback.")
+		return false
+	var target_size := Vector3(0.84, 0.84, 0.08)
+	if wall_clock.mesh != null:
+		var legacy_body_bounds := wall_clock.mesh.get_aabb()
+		if legacy_body_bounds.size.x > 0.001 and legacy_body_bounds.size.y > 0.001 and legacy_body_bounds.size.z > 0.001:
+			# The legacy CylinderMesh is Y-axis aligned (X/Z face plane). The GLB
+			# is already XY-facing, so reorder the old dimensions into GLB axes.
+			target_size = Vector3(legacy_body_bounds.size.x, legacy_body_bounds.size.z, legacy_body_bounds.size.y)
+	var fitted_scale := target_size / source_bounds.size
+	var source_center := source_bounds.position + source_bounds.size * 0.5
+	_tune_imported_clock_mesh_materials(source_mesh)
+
+	var imported_body := MeshInstance3D.new()
+	imported_body.name = "ImportedClockBody"
+	imported_body.mesh = source_mesh
+	# WallClock is rotated 90 degrees to orient its legacy CylinderMesh. Counter-
+	# rotate the upright GLB so its face remains vertical and points into the room.
+	var body_rotation := Basis(Vector3.RIGHT, deg_to_rad(-90.0))
+	imported_body.rotation_degrees = Vector3(-90.0, 0.0, 0.0)
+	imported_body.scale = fitted_scale
+	imported_body.position = -(body_rotation * (source_center * fitted_scale))
+	wall_clock.mesh = null
 	wall_clock.material_override = null
-	hands_root.position = Vector3.ZERO
-	clock_hour_hand.position = Vector3.ZERO
-	clock_minute_hand.position = Vector3.ZERO
-	clock_second_hand.position = Vector3.ZERO
+	wall_clock.add_child(imported_body)
 
-	var pivot_nodes: Array[Node3D] = [clock_hour_hand, clock_minute_hand, clock_second_hand]
-	var pointer_meshes: Array[ArrayMesh] = [hour_mesh, minute_mesh, second_mesh]
-	var pointer_names: Array[String] = ["ImportedHourHand", "ImportedMinuteHand", "ImportedSecondHand"]
-	for pointer_index in range(pivot_nodes.size()):
-		var legacy_pointer := pivot_nodes[pointer_index].get_node_or_null(pointer_names[pointer_index])
-		if legacy_pointer != null:
-			legacy_pointer.queue_free()
-		var pointer_visual := MeshInstance3D.new()
-		pointer_visual.name = pointer_names[pointer_index]
-		pointer_visual.mesh = pointer_meshes[pointer_index]
-		pivot_nodes[pointer_index].add_child(pointer_visual)
+	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
+	if legacy_face != null:
+		legacy_face.visible = false
+	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
+		var hand_visual := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
+		if hand_visual != null:
+			hand_visual.visible = true
+	if clock_hour_hand == null or clock_minute_hand == null or clock_second_hand == null:
+		imported_body.queue_free()
+		imported_root.free()
+		push_warning("Clock hand pivots are missing; keeping the procedural clock fallback.")
+		return false
 
-	# The splitter rotates each pointer mesh back around its own hub, so these
-	# pivots preserve the established 11:10 display and remain independently animated.
+	# Preserve the existing 11:10 starting pose and keep the three hands
+	# independently animated in front of the imported dial.
+	hands_root.position = Vector3(0.0, 0.067, 0.0)
 	clock_hour_base_degrees = 25.0
 	clock_minute_base_degrees = -60.0
 	clock_second_base_degrees = 0.0
@@ -2080,21 +1969,9 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
 	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
 
-	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
-	if legacy_face != null:
-		legacy_face.visible = false
-	for hand_path in ["ClockHands/HourHandPivot/HourHand", "ClockHands/MinuteHandPivot/MinuteHand", "ClockHands/SecondHandPivot/SecondHand"]:
-		var legacy_hand := wall_clock.get_node_or_null(hand_path) as MeshInstance3D
-		if legacy_hand != null:
-			legacy_hand.visible = false
-
-	var triangle_counts: Array[int] = []
-	for part_mesh in part_meshes:
-		triangle_counts.append(int(part_mesh.get_faces().size() / 3))
+	var triangle_count := int(source_mesh.get_faces().size() / 3)
 	imported_root.free()
-	print("Textured wall clock loaded: body=%d triangles, hour=%d, minute=%d, second=%d" % [
-		triangle_counts[0], triangle_counts[1], triangle_counts[2], triangle_counts[3]
-	])
+	print("Textured wall clock body loaded: %d triangles; original animated hand pivots retained." % triangle_count)
 	return true
 
 
