@@ -133,3 +133,4 @@ jobs:
 # Sync optimized clock hand partition thresholds and axes from the private 3D branch.
 # Sync the clock-body-only integration and remove obsolete partition helpers.
 # Sync curtain regression assertions for the imported curtain model and hidden legacy panels.
+# Keep brass curtain hardware metallic and support primitive clock-hand meshes in smoke tests.
