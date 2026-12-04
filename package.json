@@ -2,7 +2,8 @@
   "name": "null-room-3d-regression",
   "private": true,
   "scripts": {
-    "test": "playwright test"
+    "test": "playwright test",
+    "test:3d": "playwright test --config=playwright.config.js"
   },
   "devDependencies": {
     "@playwright/test": "1.56.0"
