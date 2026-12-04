@@ -871,7 +871,7 @@ func _setup_imported_wardrobe_visual() -> void:
 	# Resolve the final world-space floor contact after all parent transforms
 	# (the furniture group and wardrobe body have independent scales/rotation).
 	# The room floor is Y=0; local cancellation alone was insufficient on mobile.
-	wardrobe_imported_closed_model.global_position.y = 0.0
+	wardrobe_imported_closed_model.global_position.y = -source_bounds.position.y * WARDROBE_MODEL_SCALE.y
 	var body_visual := MeshInstance3D.new()
 	body_visual.name = "ImportedWardrobeCarcass"
 	body_visual.mesh = body_mesh
