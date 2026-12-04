@@ -311,6 +311,10 @@ height = 2.95
 radial_segments = 16
 [sub_resource type="BoxMesh" id="CurtainTieMesh"]
 size = Vector3(0.42, 0.07, 0.07)
+[sub_resource type="BoxMesh" id="PictureFrameMesh"]
+size = Vector3(1.05, 0.72, 0.09)
+[sub_resource type="BoxMesh" id="PictureInsetMesh"]
+size = Vector3(0.88, 0.55, 0.025)
 [sub_resource type="StandardMaterial3D" id="AccentFabric"]
 albedo_color = Color(0.46, 0.32, 0.27, 1)
 roughness = 0.96
@@ -318,6 +322,11 @@ roughness = 0.96
 albedo_color = Color(0.48, 0.31, 0.13, 1)
 metallic = 0.62
 roughness = 0.34
+[sub_resource type="StandardMaterial3D" id="PictureArt"]
+albedo_color = Color(0.19, 0.25, 0.27, 1)
+roughness = 0.88
+
+
 [sub_resource type="BoxMesh" id="WardrobeDoorPanelMesh"]
 size = Vector3(0.78, 2.42, 0.055)
 [sub_resource type="BoxMesh" id="WardrobeHandleMesh"]
@@ -341,6 +350,24 @@ height = 0.08
 radial_segments = 24
 [sub_resource type="BoxMesh" id="DecorBookMesh"]
 size = Vector3(0.22, 0.055, 0.30)
+[sub_resource type="CylinderMesh" id="PlantPotMesh"]
+top_radius = 0.13
+bottom_radius = 0.10
+height = 0.20
+radial_segments = 16
+[sub_resource type="SphereMesh" id="PlantLeafMesh"]
+radius = 0.12
+height = 0.32
+radial_segments = 12
+rings = 8
+[sub_resource type="StandardMaterial3D" id="PlantGreen"]
+albedo_color = Color(0.22, 0.35, 0.23, 1)
+roughness = 0.92
+[sub_resource type="StandardMaterial3D" id="CeramicMaterial"]
+albedo_color = Color(0.62, 0.53, 0.41, 1)
+roughness = 0.38
+
+
 [sub_resource type="BoxMesh" id="MonitorStandNeckMesh"]
 size = Vector3(0.09, 0.18, 0.10)
 [sub_resource type="BoxMesh" id="MonitorStandFootMesh"]
@@ -395,6 +422,29 @@ size = Vector3(0.14, 0.12, 10.0)
 
 
 
+[sub_resource type="SphereMesh" id="PictureMoonMesh"]
+radius = 0.095
+height = 0.19
+radial_segments = 20
+rings = 10
+[sub_resource type="BoxMesh" id="PictureHorizonMesh"]
+size = Vector3(0.76, 0.105, 0.018)
+[sub_resource type="BoxMesh" id="PictureHillMesh"]
+size = Vector3(0.48, 0.16, 0.018)
+[sub_resource type="StandardMaterial3D" id="PictureMoonMaterial"]
+albedo_color = Color(0.78, 0.62, 0.39, 1)
+emission_enabled = true
+emission = Color(0.24, 0.12, 0.045, 1)
+emission_energy_multiplier = 0.12
+roughness = 0.85
+[sub_resource type="StandardMaterial3D" id="PictureHorizonMaterial"]
+albedo_color = Color(0.18, 0.27, 0.28, 1)
+roughness = 1.0
+[sub_resource type="StandardMaterial3D" id="PictureHillMaterial"]
+albedo_color = Color(0.29, 0.20, 0.17, 1)
+roughness = 1.0
+
+
 [sub_resource type="BoxMesh" id="WardrobePlinthMesh"]
 size = Vector3(1.72, 0.12, 0.78)
 [sub_resource type="BoxMesh" id="BookSpineBandMesh"]
@@ -426,6 +476,8 @@ size = Vector3(2.22, 0.014, 0.022)
 size = Vector3(0.022, 0.014, 2.08)
 [sub_resource type="BoxMesh" id="WindowMullionVerticalMesh"]
 size = Vector3(0.038, 1.58, 0.045)
+[sub_resource type="BoxMesh" id="WindowMullionHorizontalMesh"]
+size = Vector3(2.34, 0.038, 0.045)
 [sub_resource type="StandardMaterial3D" id="DuvetPipingMaterial"]
 albedo_color = Color(0.68, 0.62, 0.52, 1)
 roughness = 0.94

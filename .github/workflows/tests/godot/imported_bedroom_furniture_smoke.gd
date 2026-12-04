@@ -549,19 +549,13 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction_from_world(mobile_world, "BedroomFurniture/DeskInteraction", "desk_interaction") == null:
 		_fail("Mobile desk fallback lost its original interaction area")
 		return
-	var mobile_mirror_root := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
 	var mobile_mirror_frame := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
 	var mobile_mirror_glass := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
-	var mobile_imported_mirror := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit") as Node3D
-	if mobile_mirror_root == null or mobile_imported_mirror == null or not mobile_imported_mirror.is_visible_in_tree():
-		_fail("Mobile mirror did not load the optimized mirror model within its dedicated triangle budget")
+	if mobile_mirror_frame == null or not mobile_mirror_frame.visible or mobile_mirror_glass == null or not mobile_mirror_glass.visible:
+		_fail("Mobile budget fallback did not keep the procedural mirror frame and glass visible")
 		return
-	if mobile_mirror_frame == null or mobile_mirror_frame.visible or mobile_mirror_glass == null or mobile_mirror_glass.visible:
-		_fail("Mobile optimized mirror did not replace the legacy procedural frame and glass")
-		return
-	var mobile_imported_mirror_meshes := mobile_imported_mirror.find_children("*", "MeshInstance3D", true, false)
-	if mobile_imported_mirror_meshes.is_empty():
-		_fail("Mobile optimized mirror has no renderable mesh")
+	if mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit") != null:
+		_fail("Mobile budget fallback unexpectedly loaded the over-budget mirror GLB")
 		return
 	if _valid_interaction_from_world(mobile_world, "BedroomFurniture/MirrorInteraction", "mirror_interaction") == null:
 		_fail("Mobile mirror fallback lost its original interaction area")
