@@ -9,7 +9,12 @@ on:
       - main
     paths:
       - .github/workflows/game-tests.yml
+      - .github/workflows/main_world.gd
+      - .github/workflows/main_world.tscn
+      - .github/workflows/project.godot
+      - .github/workflows/assets/**
       - .github/workflows/tests/godot/**
+      - .github/workflows/scripts/**
   pull_request:
     branches:
       - main
