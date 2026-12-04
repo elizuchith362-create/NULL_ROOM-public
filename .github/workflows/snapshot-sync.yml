@@ -171,3 +171,4 @@ jobs:
 # Sync runtime assertions for the uploaded bed, bedside cabinet and bedside lamp GLBs.
 # Sync trigger: computer visibility + door material pass
 # Sync exact uploaded bed/wardrobe filenames and current runtime integration.
+# Sync fix for wardrobe smoke geometry validation helper.
