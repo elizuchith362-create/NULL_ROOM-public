@@ -133,8 +133,6 @@ const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
-const FOOTSTEP_CLIP_SECONDS: float = 0.34
-const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.48
 const FOOTSTEP_INTERVAL_MIN: float = 0.42
 const FOOTSTEP_INTERVAL_MAX: float = 0.56
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 550000
@@ -153,8 +151,6 @@ var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
 var room_audio_unlocked := false
 var footstep_timer := 0.0
-var footstep_source_position := 0.0
-var footstep_cutoff_timer: Timer
 var room_sfx_cutoff_timer: Timer
 var active_room_sfx_name := ""
 var footstep_variant := 0
@@ -164,11 +160,12 @@ const FALL_RECOVERY_Y := -3.0
 # Runtime effects use short clips matched to their interactions. The original
 # long MP3 recordings remain in the project as source material, not one-shot SFX.
 const ROOM_AUDIO_FILES := {
-	# Restore the original recordings supplied with the project. Long-form
-	# ambience and footsteps are looped as continuous layers, never fired as
-	# one-shot clips on every individual step.
+	# Keep the long room recording as ambience, but use the two supplied short
+	# wooden-step recordings as alternating one-shots. Slicing a long MP3 at
+	# fixed offsets made every step sound clipped and mechanically repetitive.
 	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
-	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
+	"footsteps_a": "res://footstep_wood_01.wav",
+	"footsteps_b": "res://footstep_wood_02.wav",
 	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
 	"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3",
 	"lamp_switch": "res://lamp_switch_soft.wav",
@@ -3449,12 +3446,6 @@ func _init_room_audio() -> void:
 		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
-	footstep_cutoff_timer = Timer.new()
-	footstep_cutoff_timer.name = "FootstepCutoffTimer"
-	footstep_cutoff_timer.one_shot = true
-	footstep_cutoff_timer.process_mode = Node.PROCESS_MODE_ALWAYS
-	footstep_cutoff_timer.timeout.connect(_stop_footstep_clip)
-	add_child(footstep_cutoff_timer)
 	room_sfx_cutoff_timer = Timer.new()
 	room_sfx_cutoff_timer.name = "RoomSfxCutoffTimer"
 	room_sfx_cutoff_timer.one_shot = true
@@ -3553,30 +3544,20 @@ func _stop_room_sound(audio_name: String) -> void:
 	audio_player.stop()
 
 func _play_footstep() -> void:
-	var footsteps_player: AudioStreamPlayer = room_audio_players.get("footsteps") as AudioStreamPlayer
-	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
-		push_warning("Original footsteps recording is unavailable.")
-		return
 	if not room_audio_unlocked and OS.has_feature("web"):
 		return
-	var clip_length := footsteps_player.stream.get_length()
-	var start_position := footstep_source_position
-	if clip_length > FOOTSTEP_CLIP_SECONDS + 0.05:
-		if start_position + FOOTSTEP_CLIP_SECONDS >= clip_length:
-			start_position = 0.0
-		footstep_source_position = start_position + FOOTSTEP_SOURCE_STEP_SECONDS
-	else:
-		footstep_source_position = 0.0
+	footstep_variant = (footstep_variant + 1) % 2
+	var audio_key := "footsteps_a" if footstep_variant == 1 else "footsteps_b"
+	var footsteps_player := room_audio_players.get(audio_key) as AudioStreamPlayer
+	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
+		push_warning("Wooden footstep clip is unavailable: " + audio_key)
+		return
 	footsteps_player.stream_paused = false
-	footsteps_player.stop()
-	footsteps_player.play(start_position)
-	if footstep_cutoff_timer != null and is_instance_valid(footstep_cutoff_timer):
-		footstep_cutoff_timer.start(FOOTSTEP_CLIP_SECONDS)
+	footsteps_player.play()
 
 func _stop_footstep_clip() -> void:
-	if footstep_cutoff_timer != null and is_instance_valid(footstep_cutoff_timer) and not footstep_cutoff_timer.is_stopped():
-		footstep_cutoff_timer.stop()
-	_stop_room_sound("footsteps")
+	for audio_key in ["footsteps_a", "footsteps_b"]:
+		_stop_room_sound(audio_key)
 
 func _update_footstep_audio(delta: float) -> void:
 	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
