@@ -1,21 +1,6 @@
 name: Build and Deploy NULL ROOM Web
 
 on:
-  # Deploy the browser-playable build whenever the verified public main branch changes.
-  push:
-    branches:
-      - main
-    paths-ignore:
-      # CI/test-only edits never change the player-facing browser build.
-      - .github/workflows/game-tests.yml
-      - .github/workflows/snapshot-sync.yml
-      - .github/workflows/deploy-pages.yml
-      - .github/workflows/tests/**
-      - tests/**
-      - playwright.config.js
-      - package.json
-      - scripts/validate_godot_web_export.py
-      - README.md
   # Snapshot sync uses GITHUB_TOKEN, whose push does not start other workflows.
   # Chain deployment from its successful completion so the live site follows the private source.
   workflow_run:
@@ -280,7 +265,7 @@ jobs:
 
       - name: Install locked project dependencies
         if: steps.node_cache.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium
