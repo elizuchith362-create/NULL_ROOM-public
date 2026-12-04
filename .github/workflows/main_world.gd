@@ -1933,8 +1933,8 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 				# appeared to twitch while most of each panel stayed fixed.
 				var in_leaf_height := normalized_y > 0.10 and normalized_y < 0.94
 				var in_front_band := normalized_z > 0.55
-				var is_left_leaf := in_leaf_height and in_front_band and normalized_x < 0.30
-				var is_right_leaf := in_leaf_height and in_front_band and normalized_x > 0.70
+				var is_left_leaf := in_leaf_height and in_front_band and normalized_x < 0.48
+				var is_right_leaf := in_leaf_height and in_front_band and normalized_x > 0.52
 				if partition == "wardrobe_left_door":
 					selected = is_left_leaf
 				elif partition == "wardrobe_right_door":
