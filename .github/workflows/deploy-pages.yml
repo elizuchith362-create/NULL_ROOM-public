@@ -88,7 +88,7 @@ jobs:
           FAST_TITLE_ONLY=true
           while IFS= read -r path; do
             case "$path" in
-              index.html|title-background.webp|tests/game/title-screen.spec.js|README.md) ;;
+              index.html|title-background.webp|tests/game/title-screen.spec.js|README.md|.github/workflows/snapshot-sync.yml) ;;
               *) FAST_TITLE_ONLY=false ;;
             esac
           done <<< "$CHANGED"
@@ -113,6 +113,7 @@ jobs:
           node-version: 22
 
       - name: Install build dependencies only when missing
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           required_packages=(
@@ -137,6 +138,7 @@ jobs:
           fi
 
       - name: Cache Python font tooling
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: build/font-tools
@@ -266,16 +268,19 @@ jobs:
             test -s "build/godot/$file" || { echo "::error::Cached Godot export is missing $file; refusing to publish an incomplete site."; exit 1; }
           done
 
-      - name: Cache npm and Playwright downloads
+      - name: Cache npm, node_modules and Playwright downloads
+        id: node_cache
         uses: actions/cache@v4
         with:
           path: |
             ~/.npm
+            node_modules
             ~/.cache/ms-playwright
-          key: node-playwright-${{ runner.os }}-node22-pw1.56.0-v1
+          key: node-playwright-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}-pw1.56.0-v1
 
       - name: Install locked project dependencies
-        run: npm install --no-audit --no-fund
+        if: steps.node_cache.outputs.cache-hit != 'true'
+        run: npm ci --no-audit --no-fund
 
       - name: Install Playwright Chromium
         run: npx playwright install chromium
