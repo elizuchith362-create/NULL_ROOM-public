@@ -20,10 +20,12 @@ REQUIRED_AUDIO = (
     "koiroylers-classic-clock-ticking-351986.mp3",
 )
 
+# The legacy computer and desktop-only desk/chair GLBs must stay out of mobile/Web.
+# The optimized mirror is intentionally included: its 191,950 triangles fit the
+# current 200,000-triangle mobile mirror budget and replace the old frame visually.
 MOBILE_EXCLUDED_ASSETS = (
     "computer_set.glb",
     "desk_chair_set.glb",
-    "full_length_mirror_optimized.glb",
 )
 
 REQUIRED_ROOM_AUDIO_MP3 = (
