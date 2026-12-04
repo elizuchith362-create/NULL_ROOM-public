@@ -240,31 +240,52 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Window glass must not cast shadows across the night-road lighting")
 		return
 
+	var imported_curtains := curtains.get_node_or_null("ImportedCurtainsFit") as Node3D
+	if imported_curtains == null or not ResourceLoader.exists("res://assets/furniture/window_curtains_optimized.glb"):
+		_fail("Optimized curtain GLB exists but was not fitted to the window opening")
+		return
+	var imported_curtain_visible := false
+	for curtain_node in imported_curtains.find_children("*", "MeshInstance3D", true, false):
+		var imported_panel := curtain_node as MeshInstance3D
+		if imported_panel != null and imported_panel.visible and imported_panel.mesh != null:
+			imported_curtain_visible = true
+			break
+	if not imported_curtain_visible:
+		_fail("Imported curtain GLB has no visible mesh geometry")
+		return
+	for legacy_panel_name in [
+		"LeftCurtain", "RightCurtain",
+		"LeftCurtainPleatA", "LeftCurtainPleatB",
+		"RightCurtainPleatA", "RightCurtainPleatB",
+		"LeftCurtainHem", "RightCurtainHem"
+	]:
+		var legacy_panel := curtains.get_node_or_null(legacy_panel_name) as MeshInstance3D
+		if legacy_panel != null and legacy_panel.visible:
+			_fail("Legacy curtain panel remains visible beside the imported model: " + legacy_panel_name)
+			return
+
 	var curtain_mesh_count := 0
 	for curtain_node in curtains.find_children("*", "MeshInstance3D", true, false):
 		var curtain_mesh := curtain_node as MeshInstance3D
-		if curtain_mesh == null or curtain_mesh.mesh == null:
+		if curtain_mesh == null or curtain_mesh.mesh == null or not curtain_mesh.visible:
 			continue
 		curtain_mesh_count += 1
-		if not curtain_mesh.visible:
-			_fail("A separate curtain/pleat mesh was unexpectedly hidden: " + str(curtain_mesh.name))
-			return
 		for surface_index in range(curtain_mesh.mesh.get_surface_count()):
 			var cloth_material := curtain_mesh.get_active_material(surface_index) as StandardMaterial3D
 			if cloth_material == null:
-				_fail("Curtain surfaces must use StandardMaterial3D")
+				_fail("Visible curtain surfaces must use StandardMaterial3D")
 				return
 			if cloth_material.roughness < 0.99 or cloth_material.metallic != 0.0 or cloth_material.metallic_specular != 0.0:
 				_fail("Curtain cloth must be fully matte and non-metallic")
 				return
-			if cloth_material.cull_mode != BaseMaterial3D.CULL_DISABLED or not cloth_material.backlight:
+			if cloth_material.cull_mode != BaseMaterial3D.CULL_DISABLED or not cloth_material.backlight_enabled or cloth_material.backlight.is_equal_approx(Color.BLACK):
 				_fail("Curtain cloth must render both sides and use subtle backlight")
 				return
 			if cloth_material.normal_enabled or cloth_material.texture_filter != BaseMaterial3D.TEXTURE_FILTER_NEAREST:
 				_fail("Curtain cloth must have no normal map and use nearest texture filtering")
 				return
 	if curtain_mesh_count == 0:
-		_fail("No separate curtain panels or pleats remain visible")
+		_fail("No visible imported curtain, rod or tie geometry remains")
 		return
 
 	var imported_frame := window_root.get_node_or_null("ImportedWindowFrameFit") as Node3D
