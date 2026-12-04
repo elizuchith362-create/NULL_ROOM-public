@@ -160,3 +160,4 @@ jobs:
 # Sync removal of the merged wardrobe GLB and its obsolete test expectations.
 # Trigger sync for Escape input queue fix.
 # Sync strict optimized curtain integration errors from the private 3D branch.
+# Sync strict rear-door and wall-clock model validation.
