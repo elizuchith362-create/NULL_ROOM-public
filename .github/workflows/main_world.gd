@@ -490,16 +490,23 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	# explicitly simplified export must exist before the imported set is enabled there.
 	var use_mobile_asset := _should_use_mobile_asset_budget()
 	var selected_model_path := DESK_CHAIR_SET_MOBILE_MODEL_PATH if use_mobile_asset else DESK_CHAIR_SET_MODEL_PATH
-	if not ResourceLoader.exists(selected_model_path):
-		push_error("Required desk/chair model is missing: " + selected_model_path + ". Do not silently reuse the procedural placeholder.")
-		return
-	# The supplied GLB is a combined desk-and-chair assembly. Keep the existing
-	# desk/chair physics/interactions and validate the actual selected export.
+	# Keep physics and seat interaction nodes, but disable every obsolete visual
+	# before checking the replacement. A failed import must never masquerade as success.
 	var desk := get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
 	var chair := get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
 	if desk == null or chair == null:
-		push_warning("Desk-chair set was found, but the original desk/chair nodes are missing.")
+		push_error("Desk/chair integration requires the original desk and chair physics bodies.")
 		return
+	for body in [desk, chair]:
+		for mesh_node in body.find_children("*", "MeshInstance3D", true, false):
+			(mesh_node as MeshInstance3D).visible = false
+		for child in body.get_children():
+			if child is MeshInstance3D:
+				(child as MeshInstance3D).visible = false
+	if not ResourceLoader.exists(selected_model_path):
+		push_error("Required desk/chair model is missing: " + selected_model_path + ". Legacy visuals remain disabled.")
+		return
+	# Keep the existing desk/chair physics/interactions and validate the selected export.
 	var set_scene := load(selected_model_path) as PackedScene
 	if set_scene == null:
 		push_error("Required desk/chair model could not be loaded: " + selected_model_path)
@@ -530,13 +537,13 @@ func _setup_imported_desk_chair_set_visual() -> void:
 					mobile_triangle_count += int(vertices.size() / 3)
 		if mobile_triangle_count <= 0 or mobile_triangle_count > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
 			imported_set.free()
-			push_warning("Simplified mobile desk/chair export rejected by geometry budget (%d / %d triangles)." % [
+			push_error("Simplified mobile desk/chair export rejected by geometry budget (%d / %d triangles); legacy visuals remain disabled." % [
 				mobile_triangle_count, MOBILE_DESK_CHAIR_TRIANGLE_BUDGET
 			])
 			return
 	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
 	if seat_marker == null or seat_marker.mesh == null:
-		push_warning("Original chair seat marker is missing; keeping the original furniture visuals.")
+		push_error("Original chair seat marker is missing; legacy visuals remain disabled.")
 		return
 
 	imported_set.name = "ImportedDeskChairSet"
