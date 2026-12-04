@@ -1,3 +1,4 @@
+# Snapshot refresh: correct window width from sill/header supports 2026-12-05
 # Re-sync the latest private 3D branch, including the current interactive title screen and background asset.
 # Include the latest title keyboard activation guard and its focused regression coverage.
 # Re-run snapshot sync after the deploy workflow's dependency-install fix.
