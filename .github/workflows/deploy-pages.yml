@@ -171,9 +171,7 @@ jobs:
           path: |
             .github/workflows/.godot/imported
             .github/workflows/.godot/shader_cache
-          key: godot-import-${{ runner.os }}-4.7.2-${{ steps.project_fingerprint.outputs.value }}
-          restore-keys: |
-            godot-import-${{ runner.os }}-4.7.2-
+          key: godot-import-clean-v2-${{ runner.os }}-4.7.2-${{ steps.project_fingerprint.outputs.value }}
 
 
       - name: Import Godot project resources
