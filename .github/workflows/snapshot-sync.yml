@@ -161,3 +161,4 @@ jobs:
 # Trigger sync for Escape input queue fix.
 # Sync strict optimized curtain integration errors from the private 3D branch.
 # Sync strict rear-door and wall-clock model validation.
+# Sync strict no-fallback clock and rear-door visuals.
