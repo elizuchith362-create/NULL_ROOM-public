@@ -337,8 +337,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var header_far_z := header_collision.global_position.z + header_shape.size.z * absf(header_scale.z) * 0.5
 	var opening_near_z := maxf(sill_near_z, header_near_z)
 	var opening_far_z := minf(sill_far_z, header_far_z)
-	if opening_near_z < wall_cutout_near_z - 0.02 or opening_far_z > wall_cutout_far_z + 0.02:
-		_fail("Measured window frame span exceeds the wall cut-out")
+	var aperture_edge_mismatch := maxf(
+		absf(opening_near_z - wall_cutout_near_z),
+		absf(opening_far_z - wall_cutout_far_z)
+	)
+	if aperture_edge_mismatch > 0.02:
+		_fail("Window sill/header supports do not align with the wall cut-out (%.3f m mismatch)" % aperture_edge_mismatch)
 		return
 	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_scale.y) * 0.5
 	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_scale.y) * 0.5
