@@ -1,4 +1,5 @@
 # Sync dedicated mobile desk/chair GLB selection and runtime triangle-budget validation.
+# Keep the mirror aligned with the private 3D latest branch.
 name: Sync private NULL_ROOM snapshot
 
 # Sync the cleaned runtime-focused Playwright assertions.
