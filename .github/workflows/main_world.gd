@@ -810,6 +810,81 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	])
 
 
+func _bake_imported_mesh_to_root_space(
+	source_mesh: ArrayMesh,
+	source_instance: MeshInstance3D,
+	imported_root: Node3D
+) -> ArrayMesh:
+	if source_mesh == null or source_instance == null or imported_root == null:
+		return source_mesh
+
+	var transform_chain: Array[Node3D] = []
+	var cursor: Node3D = source_instance
+	while cursor != null:
+		transform_chain.push_front(cursor)
+		if cursor == imported_root:
+			break
+		cursor = cursor.get_parent() as Node3D
+	if transform_chain.is_empty() or transform_chain[0] != imported_root:
+		push_error("Wardrobe mesh is not a descendant of its imported GLB root.")
+		return source_mesh.duplicate() as ArrayMesh
+
+	var root_relative_transform := Transform3D.IDENTITY
+	for part in transform_chain:
+		root_relative_transform = root_relative_transform * part.transform
+	if root_relative_transform.is_equal_approx(Transform3D.IDENTITY):
+		return source_mesh.duplicate() as ArrayMesh
+
+	var normal_transform := root_relative_transform.basis.inverse().transposed()
+	var tangent_handedness := -1.0 if root_relative_transform.basis.determinant() < 0.0 else 1.0
+	var baked_mesh := ArrayMesh.new()
+	for surface_index in range(source_mesh.get_surface_count()):
+		var arrays: Array = source_mesh.surface_get_arrays(surface_index).duplicate()
+		if arrays.size() > Mesh.ARRAY_VERTEX and typeof(arrays[Mesh.ARRAY_VERTEX]) == TYPE_PACKED_VECTOR3_ARRAY:
+			var source_vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var baked_vertices := PackedVector3Array()
+			baked_vertices.resize(source_vertices.size())
+			for vertex_index in range(source_vertices.size()):
+				baked_vertices[vertex_index] = root_relative_transform * source_vertices[vertex_index]
+			arrays[Mesh.ARRAY_VERTEX] = baked_vertices
+
+		if arrays.size() > Mesh.ARRAY_NORMAL and typeof(arrays[Mesh.ARRAY_NORMAL]) == TYPE_PACKED_VECTOR3_ARRAY:
+			var source_normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
+			var baked_normals := PackedVector3Array()
+			baked_normals.resize(source_normals.size())
+			for normal_index in range(source_normals.size()):
+				baked_normals[normal_index] = (normal_transform * source_normals[normal_index]).normalized()
+			arrays[Mesh.ARRAY_NORMAL] = baked_normals
+
+		if arrays.size() > Mesh.ARRAY_TANGENT and typeof(arrays[Mesh.ARRAY_TANGENT]) == TYPE_PACKED_FLOAT32_ARRAY:
+			var source_tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT]
+			if source_tangents.size() % 4 == 0:
+				var baked_tangents := PackedFloat32Array()
+				baked_tangents.resize(source_tangents.size())
+				for tangent_index in range(int(source_tangents.size() / 4)):
+					var offset := tangent_index * 4
+					var tangent := Vector3(
+						source_tangents[offset],
+						source_tangents[offset + 1],
+						source_tangents[offset + 2]
+					)
+					var baked_tangent := (root_relative_transform.basis * tangent).normalized()
+					baked_tangents[offset] = baked_tangent.x
+					baked_tangents[offset + 1] = baked_tangent.y
+					baked_tangents[offset + 2] = baked_tangent.z
+					baked_tangents[offset + 3] = source_tangents[offset + 3] * tangent_handedness
+				arrays[Mesh.ARRAY_TANGENT] = baked_tangents
+
+		baked_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), arrays)
+		var surface_material := source_mesh.surface_get_material(surface_index)
+		if surface_material == null:
+			surface_material = source_instance.get_active_material(surface_index)
+		if baked_mesh.get_surface_count() > surface_index and surface_material != null:
+			baked_mesh.surface_set_material(surface_index, surface_material)
+
+	return baked_mesh
+
+
 func _setup_imported_wardrobe_visual() -> void:
 	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	if wardrobe == null:
@@ -831,10 +906,15 @@ func _setup_imported_wardrobe_visual() -> void:
 		imported_root.free()
 		push_error("Uploaded wardrobe model has no ArrayMesh.")
 		return
-	var source_mesh := (source_instance.mesh as ArrayMesh).duplicate() as ArrayMesh
-	# The partitioned meshes keep source-mesh local coordinates. Use the same
-	# local AABB for the floor offset; the previous code referenced an
-	# undeclared scene-bounds variable and prevented the wardrobe setup compiling.
+	var source_mesh := _bake_imported_mesh_to_root_space(
+		source_instance.mesh as ArrayMesh,
+		source_instance,
+		imported_root
+	)
+	# Partition and pivot calculations must use the GLB scene-root coordinate
+	# space. Reading only Mesh.resource.get_aabb() discards the MeshInstance3D
+	# and imported-root transforms, which can shift the doors away from the
+	# carcass when the GLB contains a transformed child node.
 	var source_bounds := source_mesh.get_aabb()
 	if source_bounds.size.x <= 0.001 or source_bounds.size.y <= 0.001 or source_bounds.size.z <= 0.001:
 		imported_root.free()
