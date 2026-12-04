@@ -114,9 +114,7 @@ jobs:
           path: |
             .github/workflows/.godot/imported
             .github/workflows/.godot/shader_cache
-          key: godot-import-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.import', '.github/workflows/**/*.glb', '.github/workflows/**/*.gltf', '.github/workflows/**/*.png', '.github/workflows/**/*.jpg', '.github/workflows/**/*.jpeg', '.github/workflows/**/*.webp', '.github/workflows/**/*.svg', '.github/workflows/**/*.tres', '.github/workflows/**/*.res', '.github/workflows/**/*.wav', '.github/workflows/**/*.ogg', '.github/workflows/**/*.mp3', '.github/workflows/**/*.ttf', '.github/workflows/**/*.otf') }}
-          restore-keys: |
-            godot-import-${{ runner.os }}-4.7.2-
+          key: godot-import-clean-v2-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.import', '.github/workflows/**/*.glb', '.github/workflows/**/*.gltf', '.github/workflows/**/*.png', '.github/workflows/**/*.jpg', '.github/workflows/**/*.jpeg', '.github/workflows/**/*.webp', '.github/workflows/**/*.svg', '.github/workflows/**/*.tres', '.github/workflows/**/*.res', '.github/workflows/**/*.wav', '.github/workflows/**/*.ogg', '.github/workflows/**/*.mp3', '.github/workflows/**/*.ttf', '.github/workflows/**/*.otf') }}
 
       - name: Import Godot project resources
         run: godot --headless --path .github/workflows --editor --import
