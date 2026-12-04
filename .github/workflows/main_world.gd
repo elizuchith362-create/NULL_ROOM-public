@@ -57,7 +57,7 @@ const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 const REAR_DOOR_MODEL_SCALE := Vector3(2.46, 1.90, 1.40)
 const REAR_DOOR_FRAME_CENTER_X: float = 0.525
 const REAR_DOOR_FRAME_CENTER_Y: float = -1.025
-const WALL_CLOCK_CENTER_Y: float = 0.575
+const WALL_CLOCK_CENTER_Y: float = 0.5942086
 const WALL_CLOCK_DEPTH_SCALE: float = 0.60
 var clock_hour_base_degrees: float = 25.0
 var clock_minute_base_degrees: float = -60.0
@@ -1520,31 +1520,31 @@ func _clock_hand_direction(hand_name: String) -> Vector2:
 	# the separated hands exactly aligned with their baked, textured positions.
 	match hand_name:
 		"clock_hour":
-			return Vector2(-0.81649591, 0.57735121).normalized()
+			return Vector2(0.34202014, 0.93969262).normalized()
 		"clock_minute":
-			return Vector2(0.85303149, 0.52185944).normalized()
+			return Vector2(0.86602540, 0.50000000).normalized()
 		"clock_second":
-			return Vector2(-0.58898266, -0.80814567).normalized()
+			return Vector2(-0.34202014, -0.93969262).normalized()
 	return Vector2.ZERO
 
 
 func _clock_hand_length(hand_name: String) -> float:
 	match hand_name:
 		"clock_hour":
-			return 0.244
+			return 0.12
 		"clock_minute":
-			return 0.463
+			return 0.43
 		"clock_second":
-			return 0.272
+			return 0.47
 	return 0.0
 
 
 func _clock_hand_width(hand_name: String) -> float:
 	match hand_name:
 		"clock_hour":
-			return 0.050
+			return 0.025
 		"clock_minute":
-			return 0.045
+			return 0.025
 		"clock_second":
 			return 0.025
 	return 0.0
@@ -1558,13 +1558,11 @@ func _clock_hand_rest_angle(hand_name: String) -> float:
 
 
 func _classify_clock_hand_triangle(center: Vector3, face_normal: Vector3) -> String:
-	# The imported clock is one mesh. Select the raised front/side faces and
-	# the downward-facing back caps of each hand, but leave the dial surface.
-	var is_front_or_side := center.z > 0.065
-	# Godot's imported GLB ArrayMesh has the cap winding reversed relative to
-	# the raw glTF triangle order. The back caps therefore face +Z at runtime.
-	# Use the actual imported triangle winding, including valid very small caps.
-	var is_hand_backface := center.z > 0.055 and face_normal.z > 0.0
+	# The mobile-optimized clock is exported with its hand faces at local Z
+	# ~= 0.02-0.034 m; the previous 0.065 threshold only matched the outer rim.
+	# Select the raised hand faces and their front-facing bevels, not the dial.
+	var is_front_or_side := center.z > 0.018
+	var is_hand_backface := center.z > 0.015 and face_normal.z > 0.0
 	if not is_front_or_side and not is_hand_backface:
 		return ""
 	var relative := Vector2(center.x, center.y - WALL_CLOCK_CENTER_Y)
@@ -1572,7 +1570,7 @@ func _classify_clock_hand_triangle(center: Vector3, face_normal: Vector3) -> Str
 		var direction := _clock_hand_direction(hand_name)
 		var along := relative.dot(direction)
 		var across := absf(relative.x * direction.y - relative.y * direction.x)
-		if along > 0.035 and along < _clock_hand_length(hand_name) + 0.035 and across < _clock_hand_width(hand_name):
+		if along > 0.025 and along < _clock_hand_length(hand_name) + 0.04 and across < _clock_hand_width(hand_name):
 			return hand_name
 	return ""
 
