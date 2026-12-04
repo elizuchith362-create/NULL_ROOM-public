@@ -299,8 +299,20 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/DeskInteraction", "desk_interaction") == null:
 		_fail("Original desk interaction area was lost")
 		return
-	if _valid_interaction("BedroomFurniture/Desk/ComputerInteraction", "computer_interaction") == null:
-		_fail("Original computer interaction area was lost")
+	var computer_model := desk.get_node_or_null("ImportedVintageComputerSet") as Node3D
+	if computer_model == null or not computer_model.is_visible_in_tree():
+		_fail("Uploaded optimized computer GLB is not the visible live computer model")
+		return
+	if not _validate_imported_geometry(computer_model, "Uploaded computer"):
+		_fail("Uploaded computer geometry/UV/material validation failed")
+		return
+	var legacy_monitor := desk.get_node_or_null("ComputerMonitor") as Node3D
+	if legacy_monitor != null and legacy_monitor.visible:
+		_fail("Legacy procedural CRT remains visible beside the uploaded computer")
+		return
+	var imported_crt_overlay := computer_model.find_child("ImportedCRTGlassOverlay", true, false) as MeshInstance3D
+	if imported_crt_overlay == null or imported_crt_overlay.mesh == null or not imported_crt_overlay.visible:
+		_fail("Uploaded computer CRT surface was not isolated for the interactive screen")
 		return
 
 	# Bedside lamp: imported PBR materials must support the same animated switch
