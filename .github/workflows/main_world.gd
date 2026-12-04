@@ -868,7 +868,8 @@ func _setup_imported_wardrobe_visual() -> void:
 	wardrobe_imported_closed_model.add_child(body_visual)
 
 	wardrobe_animated_interior = null
-	wardrobe_imported_closed_model = null
+	# Keep the body reference: regression checks and state logic use it to ensure
+	# the uploaded carcass remains visible while only the two leaves rotate.
 	wardrobe_left_door_pivot = Node3D.new()
 	wardrobe_left_door_pivot.name = "WardrobeLeftDoorPivot"
 	wardrobe_left_door_pivot.position = Vector3(left_hinge_x * WARDROBE_MODEL_SCALE.x, 0.0, front_hinge_z * WARDROBE_MODEL_SCALE.z)
@@ -1029,8 +1030,6 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	wardrobe_right_door_pivot.visible = true
 	if wardrobe_animated_interior != null:
 		wardrobe_animated_interior.visible = is_open
-	if wardrobe_imported_closed_model != null:
-		wardrobe_imported_closed_model.visible = not is_open
 	if not animate:
 		wardrobe_left_door_pivot.rotation_degrees.y = left_target
 		wardrobe_right_door_pivot.rotation_degrees.y = right_target
