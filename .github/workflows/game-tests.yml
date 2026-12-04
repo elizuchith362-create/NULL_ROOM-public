@@ -1,4 +1,5 @@
 # Re-run the compact 3D regression suite after the mobile desk/chair asset gate update.
+# Include runtime source changes in the regression trigger.
 name: NULL ROOM 3D Regression Tests
 
 # Public snapshot CI: run the 3D regression and web-export checks on main.
