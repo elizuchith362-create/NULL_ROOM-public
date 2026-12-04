@@ -820,21 +820,82 @@ func _setup_imported_wardrobe_visual() -> void:
 	if wardrobe_scene == null:
 		push_error("Uploaded wardrobe model could not be loaded: " + WARDROBE_MODEL_PATH)
 		return
-	wardrobe_imported_closed_model = wardrobe_scene.instantiate() as Node3D
-	if wardrobe_imported_closed_model == null:
+	var imported_root := wardrobe_scene.instantiate() as Node3D
+	if imported_root == null:
 		push_error("Uploaded wardrobe model has no Node3D root: " + WARDROBE_MODEL_PATH)
 		return
-	wardrobe_imported_closed_model.name = "OptimizedWardrobeModel"
-	wardrobe_imported_closed_model.position = Vector3.ZERO
-	wardrobe_imported_closed_model.scale = WARDROBE_MODEL_SCALE
-	wardrobe.add_child(wardrobe_imported_closed_model)
+	var source_instance := _find_imported_array_mesh(imported_root)
+	if source_instance == null:
+		imported_root.free()
+		push_error("Uploaded wardrobe model has no ArrayMesh.")
+		return
+	var source_mesh := (source_instance.mesh as ArrayMesh).duplicate() as ArrayMesh
+	for surface_index in range(source_mesh.get_surface_count()):
+		if source_mesh.surface_get_material(surface_index) == null:
+			var active_material := source_instance.get_active_material(surface_index)
+			if active_material != null:
+				source_mesh.surface_set_material(surface_index, active_material)
+	var source_bounds := source_mesh.get_aabb()
+	var left_hinge_x := source_bounds.position.x
+	var right_hinge_x := source_bounds.position.x + source_bounds.size.x
+	var front_hinge_z := source_bounds.position.z + source_bounds.size.z
+	var body_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_body")
+	var left_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_left_door")
+	var right_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_right_door")
+	imported_root.free()
+	if body_mesh.get_surface_count() == 0 or left_door_mesh.get_surface_count() == 0 or right_door_mesh.get_surface_count() == 0:
+		push_error("Wardrobe mesh split failed (body=%d, left=%d, right=%d); keeping the uploaded closed model." % [
+			body_mesh.get_surface_count(), left_door_mesh.get_surface_count(), right_door_mesh.get_surface_count()
+		])
+		var fallback := wardrobe_scene.instantiate() as Node3D
+		if fallback != null:
+			fallback.name = "OptimizedWardrobeModel"
+			fallback.scale = WARDROBE_MODEL_SCALE
+			wardrobe.add_child(fallback)
+		return
 
-	# This GLB contains one merged mesh: it cannot provide independent hinges.
-	# Use the actual uploaded model while closed, then reveal the existing hollow
-	# cabinet and two animated leaves while open. Collision, interaction and audio
-	# remain on the original scene nodes.
-	_setup_animated_wardrobe_cabinet(wardrobe)
+	# Retire only old visual meshes. The original collision and interaction nodes stay intact.
+	for child in wardrobe.get_children():
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).visible = false
+	wardrobe_imported_closed_model = Node3D.new()
+	wardrobe_imported_closed_model.name = "OptimizedWardrobeBody"
+	wardrobe.add_child(wardrobe_imported_closed_model)
+	var body_visual := MeshInstance3D.new()
+	body_visual.name = "ImportedWardrobeCarcass"
+	body_visual.mesh = body_mesh
+	body_visual.scale = WARDROBE_MODEL_SCALE
+	wardrobe_imported_closed_model.add_child(body_visual)
+
+	wardrobe_animated_interior = null
+	wardrobe_imported_closed_model = null
+	wardrobe_left_door_pivot = Node3D.new()
+	wardrobe_left_door_pivot.name = "WardrobeLeftDoorPivot"
+	wardrobe_left_door_pivot.position = Vector3(left_hinge_x * WARDROBE_MODEL_SCALE.x, 0.0, front_hinge_z * WARDROBE_MODEL_SCALE.z)
+	wardrobe.add_child(wardrobe_left_door_pivot)
+	wardrobe_right_door_pivot = Node3D.new()
+	wardrobe_right_door_pivot.name = "WardrobeRightDoorPivot"
+	wardrobe_right_door_pivot.position = Vector3(right_hinge_x * WARDROBE_MODEL_SCALE.x, 0.0, front_hinge_z * WARDROBE_MODEL_SCALE.z)
+	wardrobe.add_child(wardrobe_right_door_pivot)
+
+	var left_door := MeshInstance3D.new()
+	left_door.name = "ImportedLeftWardrobeDoor"
+	left_door.mesh = left_door_mesh
+	left_door.scale = WARDROBE_MODEL_SCALE
+	left_door.position = Vector3(-left_hinge_x, 0.0, -front_hinge_z)
+	wardrobe_left_door_pivot.add_child(left_door)
+	var right_door := MeshInstance3D.new()
+	right_door.name = "ImportedRightWardrobeDoor"
+	right_door.mesh = right_door_mesh
+	right_door.scale = WARDROBE_MODEL_SCALE
+	right_door.position = Vector3(-right_hinge_x, 0.0, -front_hinge_z)
+	wardrobe_right_door_pivot.add_child(right_door)
 	_set_wardrobe_visual_state(wardrobe_is_open, false)
+	print("Imported wardrobe split: body=%d, left door=%d, right door=%d triangles; independent source-model door leaves enabled." % [
+		body_mesh.get_faces().size() / 3,
+		left_door_mesh.get_faces().size() / 3,
+		right_door_mesh.get_faces().size() / 3
+	])
 
 func _add_wardrobe_box(
 	parent: Node3D,
@@ -955,8 +1016,9 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	wardrobe_tween = null
 	var left_target := -118.0 if is_open else 0.0
 	var right_target := 118.0 if is_open else 0.0
-	wardrobe_left_door_pivot.visible = is_open
-	wardrobe_right_door_pivot.visible = is_open
+	# Keep both extracted leaves visible in both states; only their hinge angles change.
+	wardrobe_left_door_pivot.visible = true
+	wardrobe_right_door_pivot.visible = true
 	if wardrobe_animated_interior != null:
 		wardrobe_animated_interior.visible = is_open
 	if wardrobe_imported_closed_model != null:
@@ -1677,10 +1739,13 @@ func _build_imported_mesh_partition(source_mesh: ArrayMesh, model_kind: String, 
 				var normalized_z := (triangle_center.z - wardrobe_bounds.position.z) / maxf(wardrobe_bounds.size.z, 0.0001)
 				# The source wardrobe faces +Z. Restrict the split to its front band,
 				# excluding the side stiles, centre stile and top/bottom rails.
-				var in_leaf_height := normalized_y > 0.035 and normalized_y < 0.965
-				var in_front_band := normalized_z > 0.78
-				var is_left_leaf := in_leaf_height and in_front_band and normalized_x > 0.07 and normalized_x < 0.485
-				var is_right_leaf := in_leaf_height and in_front_band and normalized_x > 0.515 and normalized_x < 0.93
+				# Geometry inspection of the uploaded GLB shows the two door leaves
+				# occupy the outer X bands; the centre gap is unusually wide in source
+				# coordinates, so a symmetric 0.07..0.485 split misses the right leaf.
+				var in_leaf_height := normalized_y > 0.10 and normalized_y < 0.94
+				var in_front_band := normalized_z > 0.75
+				var is_left_leaf := in_leaf_height and in_front_band and normalized_x < 0.10
+				var is_right_leaf := in_leaf_height and in_front_band and normalized_x > 0.90
 				if partition == "wardrobe_left_door":
 					selected = is_left_leaf
 				elif partition == "wardrobe_right_door":
