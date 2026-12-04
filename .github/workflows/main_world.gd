@@ -940,8 +940,8 @@ func _apply_curtain_surface_materials(root: Node3D, compatibility_renderer: bool
 			cloth_material.roughness = 1.0
 			cloth_material.metallic_specular = 0.0
 			cloth_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-			cloth_material.backlight = true
-			cloth_material.backlight_color = Color(0.42, 0.29, 0.13, 1.0)
+			cloth_material.backlight_enabled = true
+			cloth_material.backlight = Color(0.42, 0.29, 0.13, 1.0)
 			cloth_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
 			cloth_material.normal_enabled = false
 			cloth_material.normal_texture = null
