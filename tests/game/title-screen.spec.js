@@ -11,11 +11,11 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
   const background = await page.locator('#titleArtwork').evaluate(element =>
     getComputedStyle(element).backgroundImage
   );
-  expect(background).toContain('title-screen-rural-pixel-horror-clean.png');
+  expect(background).toContain('title-background.webp');
 
-  const asset = await request.get('http://127.0.0.1:4173/title-screen-rural-pixel-horror-clean.png');
+  const asset = await request.get('http://127.0.0.1:4173/title-background.webp');
   expect(asset.ok()).toBeTruthy();
-  expect(asset.headers()['content-type']).toContain('image/png');
+  expect(asset.headers()['content-type']).toContain('image/webp');
   expect((await asset.body()).length).toBeGreaterThan(0);
 
   await expect(page.locator('#continueBtn')).toBeDisabled();
