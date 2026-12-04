@@ -182,3 +182,5 @@ jobs:
 # wardrobe-root-regression-sync-6614fcb
 
 # Trigger private release/3d-latest snapshot sync: imported wardrobe hinge regression alignment.
+
+# Trigger private snapshot sync: correct nested imported wardrobe hinge test paths.
