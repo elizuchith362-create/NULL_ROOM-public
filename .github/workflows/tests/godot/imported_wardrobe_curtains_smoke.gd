@@ -250,6 +250,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not subtitle_body.text.contains("柜门"):
 		_fail("Wardrobe close feedback did not update the bottom subtitle")
 		return
+	var closed_again_left_world_bounds := _global_root_mesh_bounds(left_pivot)
+	var closed_again_right_world_bounds := _global_root_mesh_bounds(right_pivot)
+	if closed_again_left_world_bounds.get_center().distance_to(closed_left_world_bounds.get_center()) > 0.02:
+		_fail("Left wardrobe leaf did not return to its original closed world-space placement")
+		return
+	if closed_again_right_world_bounds.get_center().distance_to(closed_right_world_bounds.get_center()) > 0.02:
+		_fail("Right wardrobe leaf did not return to its original closed world-space placement")
+		return
+	var closed_again_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
+	if closed_again_carcass_world_bounds.get_center().distance_to(closed_carcass_world_bounds.get_center()) > 0.001:
+		_fail("Wardrobe carcass moved during the open/close cycle")
+		return
 
 	# The rear door is a fixed architectural barrier, not an openable prop.
 	var rear_door := world.get_node_or_null("BedroomFurniture/RearDoor") as Node3D
