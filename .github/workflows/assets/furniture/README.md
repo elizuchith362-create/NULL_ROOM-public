@@ -1,36 +1,34 @@
-# Imported bedroom furniture
+# Current imported bedroom assets
 
-The imported furniture GLBs listed below load as visual replacements when present. The original scene collision bodies and interaction areas remain in place; the procedural meshes are kept as fallbacks. The rear door and wall clock are single-mesh source assets, so the runtime partitions their triangles into a fixed door frame/locked leaf and a clock shell/three independently animated hands.
+This inventory documents only the GLBs referenced by the active 3D runtime on `release/3d-latest`. Old asset names are intentionally omitted so they are not accidentally reintroduced. Original collision bodies and interaction areas remain in the scene; imported models replace visuals only.
 
-| Asset | File size | Runtime role |
+| Active asset | File size | Runtime role |
 |---|---:|---|
-| `bedside_cabinet.glb` | 2,659,444 bytes | Compact two-drawer nightstand; approximately 0.60 x 0.58 x 0.53 m after scene scaling |
-| `bedside_lamp.glb` | 6,582,112 bytes | Bedside lamp; approximately 0.30 x 0.48 x 0.30 m after scene scaling |
-| `desk_chair_set.glb` | 13,483,604 bytes | Combined desk-and-chair visual assembly; original desk and chair physics remain separate |
-| `computer_set.glb` | 21,120,968 bytes (20.14 MiB) | Retro CRT, tower, keyboard and mouse assembly; approximately 0.645 x 0.404 x 0.617 m after the 0.875 model scale and 0.85 desk-node scale |
-| `rear_door.glb` | 5,468,192 bytes (5.21 MiB) | Optimized wooden rear door; split at runtime so the casing remains fixed and the leaf/handle follow the original hinge animation |
-| `wall_clock.glb` | 5,887,560 bytes (5.62 MiB) | Optimized vintage wall clock; shell and three pointer meshes are separated at runtime so ticking and chapter-event animations remain active |
-| `wardrobe_optimized.glb` | 4,139,456 bytes (3.95 MiB) | Retained as a hidden source reference because it is one merged mesh; the visible hollow cabinet uses independent procedural left/right hinged leaves so the doors can actually open |
-| `window_curtains_optimized.glb` | 4,319,996 bytes (4.12 MiB) | Complete wooden window plus paired curtain visual; fitted to the measured wall aperture from the four window-opening collision solids while retaining the transparent glass, distant night view and interaction area |
-| `antique_book_stack_mobile_optimized.glb` | 4,312,696 bytes (4.11 MiB) | Four-book stack; 99,110 triangles and three embedded 1024 x 1024 JPEG textures, placed on the bookshelf lower tier |
+| `../bed/20261203170524_b269ac59.glb` | 4,795,796 bytes | Uploaded bed visual |
+| `bedside_cabinet.glb` | 2,659,444 bytes | Uploaded bedside cabinet |
+| `bedside_lamp.glb` | 6,582,112 bytes | Uploaded bedside lamp |
+| `desk_chair_set.glb` | 13,483,604 bytes | Desktop desk/chair visual |
+| `desk_chair_set_mobile_optimized.glb` | 6,127,068 bytes | Mobile/Web desk/chair visual |
+| `optimized_computer_set.glb` | 2,270,980 bytes | Current uploaded CRT, tower, keyboard and mouse; 48,910 triangles |
+| `rear_door.glb` | 5,468,192 bytes | Fixed rear-door casing and leaf; original locked-door collision remains |
+| `optimized_wall_clock.glb` | 1,915,148 bytes | Current clock shell; original three animated hand pivots remain |
+| `Double_Door_Wardrobe-1.glb` | 4,729,132 bytes | Current wardrobe mesh, split at runtime into carcass and two independently hinged door leaves |
+| `20261203203413_990d241e.glb` | 6,469,984 bytes | Newly uploaded independent wooden window frame; transparent glass, night view and interaction remain separate |
+| `full_length_mirror_optimized.glb` | 9,732,688 bytes | Ornate mirror frame; a glass surface is generated when the source contains frame only |
+| `bookshelf_optimized_mobile.glb` | 7,999,116 bytes | Uploaded bookshelf visual |
+| `antique_book_stack_mobile_optimized.glb` | 4,312,696 bytes | Four-book stack placed on the bookshelf |
 
-## Compatibility notes
+## Integration rules
 
-- The optimized four-book stack is committed as `antique_book_stack_mobile_optimized.glb` (4,312,696 bytes; 99,110 triangles; three embedded 1024 x 1024 JPEG textures). Runtime loads it from `res://assets/furniture/antique_book_stack_mobile_optimized.glb`.
-- `bookshelf_optimized_mobile.glb` is already committed at `.github/workflows/assets/furniture/bookshelf_optimized_mobile.glb` (7,999,116 bytes; 159,665 triangles; three 1024 x 1024 PBR maps). Runtime loads it from `res://assets/furniture/bookshelf_optimized_mobile.glb` and replaces the procedural carcass and shelf boards. It is fitted to a natural `1.85 x 1.22 x 0.48 m` envelope; the original StaticBody3D collision body is retained and refitted only after the imported model passes validation, and the BookshelfInteraction target is fitted from visible model bounds.
-- The four-book stack is not a bookshelf replacement. Once the separate bookshelf GLB is installed, the stack is positioned on its lower shelf; until then, it remains aligned with the procedural fallback shelf.
+- `optimized_computer_set.glb` is the active computer model. It is below the 550,000-triangle mobile budget and replaces the old monitor, keyboard and mouse visuals. The original ComputerInteraction area and seated/standing flow remain.
+- The desk/chair GLB is visual-only. The desk and chair retain separate collision bodies, the ComputerInteraction area, and the seat transition.
+- `Double_Door_Wardrobe-1.glb` is a single merged mesh. Runtime partitions its two door panels from the carcass, attaches each panel to its own hinge, and animates opposing swings. The original wardrobe collision and interaction group remain.
+- The new window GLB contains the independent frame. The original transparent pane, distant night scenery, and WindowInteraction area are retained; legacy window trim and curtain meshes are hidden to prevent doubled geometry. The roller blind is generated separately with lightweight primitives.
+- The rear door remains locked. Its uploaded casing/leaf are visual replacements; the original collision barrier is preserved.
+- The optimized clock shell is used with the existing hour, minute and second pivots, preserving ticking and story animation.
+- The bookshelf and four-book stack are separate assets. The book stack is not a replacement for the bookshelf.
+- Missing or invalid imported assets must never silently remove gameplay collision or interaction nodes. Fallback visuals should remain visible when an imported replacement fails validation.
 
-- The nightstand is the small two-drawer bedside cabinet, not the room's full-size wardrobe.
-- The desk/chair GLB is a combined visual model, but the scene retains separate desk and chair collision bodies, the computer interaction Area3D, and the seated/standing transition.
-- The computer is scaled to fit inside the existing 1.70 x 0.61 m tabletop footprint. Its screen faces the player seat, and the original `computer_interaction` group remains active.
-- The computer GLB's source bounds are offset toward +Z relative to its origin. The runtime applies a `-0.065` desk-local Z alignment so the assembly is centered on the tabletop depth.
-- The dimensions above are calculated from the GLB position accessor bounds. The measured depth is approximately 0.617 m, slightly greater than the documented 0.61 m tabletop depth; verify the imported tabletop edge clearance in the rendered scene before treating the fit as visually confirmed.
-- Missing or invalid optional furniture GLBs leave their procedural visuals visible. The four-book stack is loaded separately; its procedural book placeholders are hidden only after the imported stack passes validation and is attached to the original bookshelf. If the book-stack GLB is missing or invalid, the existing procedural books remain visible as the fallback.
-- The rear door GLB casing is fitted to the measured back-wall aperture using the left/right wall collision edges and header underside. Its fixed casing and leaf are separated from the single source mesh; the original DoorBody and CollisionShape3D remain fitted to the imported leaf bounds. The door is intentionally permanently locked and cannot swing open.
-- The wall-clock GLB is centred on the existing WallClock node. Its three source pointers are separated from the dial mesh and attached to the original HourHandPivot, MinuteHandPivot and SecondHandPivot nodes, preserving the existing story animation and ticking logic. Dark base-color textures are brightened at runtime; emission and local accent lights are disabled.
-- The optimized wardrobe GLB is instantiated and validated but kept hidden because it is a merged surface with no independently movable door leaves. The visible hollow cabinet has a fixed carcass/interior and separate left/right hinged doors, animated through 118-degree opposing swings. The original Wardrobe StaticBody3D, BoxShape3D collider and WardrobeInteraction Area3D/group remain unchanged.
-- The optimized window-and-curtain GLB contains the wooden frame, crossbars, rod, tie-backs and both cloth panels. Its target width/height and centre are measured at runtime from the rear/front wall segments, sill and header collision shapes, rather than using a hardcoded outer-frame guess. Legacy frame/trim/curtain hardware is hidden to prevent double geometry; the original transparent glass, distant night scenery, WindowInteraction Area3D and group remain active.
-- CircleCI and the public GitHub Actions workflow both run `imported_wardrobe_curtains_smoke.gd` after Godot imports the project. The dedicated test checks imported geometry, UVs/materials, legacy-mesh visibility and the original wardrobe/window interaction colliders.
-- CircleCI and the public GitHub Actions workflow run `imported_bedroom_furniture_smoke.gd`. It verifies that the bed, nightstand, desk/chair, lamp, bookshelf and four-book stack load with renderable geometry/materials while retaining the original collision and interaction nodes.
-- The runtime separates the clock's three hands including their back-facing caps, so the original pointer silhouettes are not left behind on the static dial. The current triangle partition is 80,739 clock-shell triangles plus 784 hour-hand, 1,291 minute-hand and 662 second-hand triangles (83,476 total). Split meshes compact their vertex/UV buffers instead of duplicating the full source mesh for every part.
-- These files are visual-only replacements; no imported model is allowed to silently replace or remove gameplay collision and interaction nodes.
+## Validation
+
+The current Godot smoke tests cover imported furniture geometry/materials, wardrobe open/close interaction, window aperture alignment, computer model visibility, original collision bodies, and mobile interaction input. Browser regression covers title entry, the live 3D room, room/computer interaction, and the embedded v4 game bridge.

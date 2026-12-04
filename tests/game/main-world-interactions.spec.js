@@ -64,7 +64,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.computer_panel_visible === true && state?.computer_launch_available === true &&
-      state?.computer_bridge_enabled === true;
+      state?.computer_bridge_enabled === true && state?.computer_model_loaded === true;
   }), { timeout: 15000 }).toBe(true);
 
   await worldFrame.evaluate(frame => {

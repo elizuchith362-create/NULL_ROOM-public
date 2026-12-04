@@ -147,8 +147,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if left_pivot == null or right_pivot == null:
 		_fail("Independent left/right wardrobe hinge pivots are missing")
 		return
-	if left_pivot.get_node_or_null("WardrobeDoorLeft") == null or right_pivot.get_node_or_null("WardrobeDoorRight") == null:
+	var left_leaf := left_pivot.get_node_or_null("WardrobeDoorLeft") as MeshInstance3D
+	var right_leaf := right_pivot.get_node_or_null("WardrobeDoorRight") as MeshInstance3D
+	if left_leaf == null or right_leaf == null or left_leaf.mesh == null or right_leaf.mesh == null:
 		_fail("Wardrobe leaves were not attached to their independent hinges")
+		return
+	var left_leaf_bounds := left_leaf.get_aabb()
+	var right_leaf_bounds := right_leaf.get_aabb()
+	if left_leaf_bounds.size.x < 0.18 or right_leaf_bounds.size.x < 0.18:
+		_fail("Wardrobe split produced narrow fragments instead of full door leaves")
+		return
+	if absf(left_pivot.position.z + left_leaf.position.z) > 0.001 or absf(right_pivot.position.z + right_leaf.position.z) > 0.001:
+		_fail("Each wardrobe leaf must be offset back from its own hinge pivot without sliding")
 		return
 	if wardrobe_collision == null or wardrobe_collision.shape == null or not (wardrobe_collision.shape is BoxShape3D):
 		_fail("Original wardrobe collision shape is missing")
@@ -236,7 +246,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 
 	# The uploaded GLB is an independent wooden window frame; the blind is generated separately.
-	# Verify the frame, roller, cloth, dark aperture edges, glass and preserved interaction.
+	# Verify the frame, roller, cloth, glass and preserved interaction without duplicate edge bars.
 	var curtains := world.get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var curtains_model := world.get_node_or_null("BedroomFurniture/Curtains/OptimizedWindowFrameModel") as Node3D
 	var window_root := world.get_node_or_null("BedroomFurniture/Window") as Node3D
@@ -252,12 +262,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
 	var blind := roller_root.get_node_or_null("DroppedBlindCloth") as MeshInstance3D if roller_root != null else null
-	var blockers := window_root.get_node_or_null("WindowDarkEdgeBlockers") as Node3D
 	if roller_root == null or roller == null or roller.mesh == null or blind == null or blind.mesh == null:
 		_fail("Independent roller blind assembly is missing its cylinder or lowered cloth")
 		return
-	if blockers == null or _mesh_instances(blockers).size() != 4:
-		_fail("Window aperture must have four dark edge blocker meshes")
+	if window_root.get_node_or_null("WindowDarkEdgeBlockers") != null:
+		_fail("Duplicate dark edge blocker bars must not overlap the uploaded wooden window frame")
 		return
 	if not (roller.mesh is CylinderMesh) or not (blind.mesh is BoxMesh):
 		_fail("Roller blind must use lightweight cylinder and box geometry")
@@ -433,5 +442,5 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	print("Window/curtain smoke: original interaction and glass checks passed; releasing world.")
 	world.queue_free()
 	await process_frame
-	print("Imported furniture smoke test passed: wardrobe collider/interaction plus independent window frame, roller blind, four aperture blockers, preserved glass/night scenery and original window interaction.")
+	print("Imported furniture smoke test passed: wardrobe collider/interaction plus independent window frame, roller blind, no duplicate aperture bars, preserved glass/night scenery and original window interaction.")
 	quit(0)
