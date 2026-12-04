@@ -171,14 +171,17 @@ const ROOM_AUDIO_FILES := {
 }
 
 func _setup_imported_bed_visual() -> void:
-	# The uploaded bed GLB is the active visual source; fail loudly rather than
-	# silently presenting the outdated procedural bed if the asset is unavailable.
-	if not ResourceLoader.exists(BED_MODEL_PATH):
-		push_error("Required bed model is missing: " + BED_MODEL_PATH)
-		return
+	# The uploaded bed GLB is the active visual source. Hide obsolete bed
+	# meshes immediately while preserving its StaticBody3D and collision shape.
 	var bed := get_node_or_null("BedroomFurniture/Bed") as StaticBody3D
 	if bed == null:
 		push_error("Bed model exists, but BedroomFurniture/Bed is missing.")
+		return
+	for child in bed.get_children():
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).visible = false
+	if not ResourceLoader.exists(BED_MODEL_PATH):
+		push_error("Required bed model is missing: " + BED_MODEL_PATH + ". Legacy bed visuals remain disabled.")
 		return
 	var bed_scene := load(BED_MODEL_PATH) as PackedScene
 	if bed_scene == null:
@@ -193,10 +196,6 @@ func _setup_imported_bed_visual() -> void:
 	imported_model.scale = BED_MODEL_SCALE
 	# Replace visible geometry only. The StaticBody3D, collision shape, and
 	# sibling BedInteraction Area3D remain untouched.
-	for child in bed.get_children():
-		if child is MeshInstance3D:
-			var visual_child := child as MeshInstance3D
-			visual_child.visible = false
 	bed.add_child(imported_model)
 
 
