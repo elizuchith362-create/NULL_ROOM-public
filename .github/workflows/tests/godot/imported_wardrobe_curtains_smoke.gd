@@ -157,6 +157,14 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if left_leaf_bounds.size.x < 0.18 or right_leaf_bounds.size.x < 0.18:
 		_fail("Wardrobe split produced narrow fragments instead of full door leaves")
 		return
+	var extracted_door_width := left_leaf_bounds.size.x + right_leaf_bounds.size.x
+	var carcass_bounds := wardrobe_carcass.get_aabb()
+	var full_model_min_x := minf(carcass_bounds.position.x, minf(left_leaf_bounds.position.x, right_leaf_bounds.position.x))
+	var full_model_max_x := maxf(carcass_bounds.position.x + carcass_bounds.size.x, maxf(left_leaf_bounds.position.x + left_leaf_bounds.size.x, right_leaf_bounds.position.x + right_leaf_bounds.size.x))
+	var full_model_width := full_model_max_x - full_model_min_x
+	if extracted_door_width < full_model_width * 0.82:
+		_fail("Wardrobe door partition leaves a large fixed strip across the cabinet front: doors cover %.1f%% of model width" % (extracted_door_width / maxf(full_model_width, 0.001) * 100.0))
+		return
 	if absf(left_pivot.position.z + left_leaf.position.z) > 0.001 or absf(right_pivot.position.z + right_leaf.position.z) > 0.001:
 		_fail("Each wardrobe leaf must be offset back from its own hinge pivot without sliding")
 		return
