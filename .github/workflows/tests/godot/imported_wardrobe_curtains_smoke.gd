@@ -123,8 +123,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var wardrobe_area := world.get_node_or_null("BedroomFurniture/WardrobeInteraction") as Area3D
 	var wardrobe_body := world.get_node_or_null("BedroomFurniture/Wardrobe/Body") as MeshInstance3D
 	var wardrobe_carcass := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/ImportedWardrobeCarcass") as MeshInstance3D
-	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeLeftDoorPivot") as Node3D
-	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeRightDoorPivot") as Node3D
+	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/WardrobeLeftDoorPivot") as Node3D
+	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/WardrobeRightDoorPivot") as Node3D
 	if not ResourceLoader.exists("res://assets/furniture/Double_Door_Wardrobe-1.glb"):
 		_fail("Uploaded wardrobe GLB is missing at its original filename")
 		return
