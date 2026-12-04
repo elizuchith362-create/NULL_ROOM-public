@@ -169,3 +169,4 @@ jobs:
 # Sync bed replacement with obsolete visual removal before validation.
 
 # Sync runtime assertions for the uploaded bed, bedside cabinet and bedside lamp GLBs.
+# Sync trigger: computer visibility + door material pass
