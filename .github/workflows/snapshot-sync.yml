@@ -217,3 +217,5 @@ jobs:
 # Snapshot refresh: bake imported wardrobe node transforms before hinge partitioning 2026-12-05
 
 # Snapshot refresh: preserve imported window proportions and fit side jambs 2026-12-05
+
+# Snapshot refresh: diagnose window assembly bounds after proportional frame fit 2026-12-05
