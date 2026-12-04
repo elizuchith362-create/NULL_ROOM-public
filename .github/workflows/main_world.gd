@@ -47,7 +47,6 @@ const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
 
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
 const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/optimized_wall_clock.glb"
-const WARDROBE_MODEL_PATH: String = "res://assets/furniture/wardrobe_optimized.glb"
 const WINDOW_CURTAINS_MODEL_PATH: String = "res://assets/furniture/window_curtains_optimized.glb"
 const WINDOW_CURTAINS_MAX_TRIANGLES: int = 90000
 const WINDOW_FRAME_MODEL_PATH: String = "res://assets/furniture/optimized_window_frame.glb"
@@ -749,36 +748,15 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	])
 
 
-func _setup_imported_wardrobe_visual() -> void:
+func _setup_animated_wardrobe_visual() -> void:
+	# The supplied wardrobe GLB is a single merged, closed mesh. It cannot
+	# expose independently hinged leaves, so it was only loaded invisibly as
+	# a reference. Keep the actual hollow, animated cabinet and drop that
+	# unused source asset entirely.
 	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	if wardrobe == null:
 		push_warning("Wardrobe body is missing; hinged wardrobe setup was skipped.")
 		return
-
-	# The supplied optimized GLB is one merged surface with no movable leaves.
-	# Keep it imported for reference, but use the hinged cabinet below so its
-	# permanently closed front cannot cover the opening animation.
-	if ResourceLoader.exists(WARDROBE_MODEL_PATH):
-		var wardrobe_scene := load(WARDROBE_MODEL_PATH) as PackedScene
-		if wardrobe_scene != null:
-			var imported_wardrobe := wardrobe_scene.instantiate() as Node3D
-			if imported_wardrobe != null:
-				imported_wardrobe.name = "WardrobeOptimizedSource"
-				var fitted_wardrobe := _attach_fitted_imported_scene(
-					wardrobe,
-					imported_wardrobe,
-					Vector3(1.65, 2.65, 0.72),
-					"OptimizedWardrobeModel",
-					false
-				)
-				if fitted_wardrobe != null:
-					fitted_wardrobe.visible = false
-				else:
-					imported_wardrobe.free()
-					push_warning("Optimized wardrobe has invalid bounds; using the hinged procedural cabinet.")
-		else:
-			push_warning("Optimized wardrobe GLB could not be loaded; using the hinged procedural cabinet.")
-
 	_setup_animated_wardrobe_cabinet(wardrobe)
 
 func _add_wardrobe_box(
@@ -2555,7 +2533,7 @@ func _ready() -> void:
 	_setup_imported_desk_chair_set_visual()
 	_setup_imported_rear_door_visual()
 	_setup_wall_clock_visual()
-	_setup_imported_wardrobe_visual()
+	_setup_animated_wardrobe_visual()
 	_setup_imported_curtains_visual()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
