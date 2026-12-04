@@ -176,6 +176,39 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Legacy procedural bookshelf/book placeholder remains visible: " + str(legacy_mesh.name))
 			return
 
+	# The combined desk/chair GLB must be the desktop visual while the original
+	# StaticBody3D collision and seat nodes remain available for interaction.
+	# Mobile/Web deliberately keep the lighter procedural fallback until a
+	# genuinely reduced GLB is supplied.
+	var desk := world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
+	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
+	if desk == null or chair == null:
+		_fail("Original desk/chair physics bodies are missing")
+		return
+	var imported_desk_chair := desk.get_node_or_null("ImportedDeskChairSet") as Node3D
+	if imported_desk_chair == null or not imported_desk_chair.is_visible_in_tree():
+		_fail("Desktop runtime did not activate the uploaded desk/chair GLB")
+		return
+	var desk_chair_meshes := imported_desk_chair.find_children("*", "MeshInstance3D", true, false)
+	var desk_chair_triangles := 0
+	for mesh_node in desk_chair_meshes:
+		desk_chair_triangles += _mesh_triangle_count(mesh_node as MeshInstance3D)
+	if desk_chair_triangles <= 0:
+		_fail("Uploaded desk/chair GLB has no visible renderable geometry")
+		return
+	var desk_collision := desk.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var chair_seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
+	var chair_back_collision := chair.get_node_or_null("BackCollision") as CollisionShape3D
+	var chair_seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
+	if desk_collision == null or desk_collision.shape == null or chair_seat_collision == null or chair_seat_collision.shape == null or chair_back_collision == null or chair_back_collision.shape == null or chair_seat_marker == null:
+		_fail("Imported desk/chair visual replacement removed original collision or seating nodes")
+		return
+	for legacy_node in [desk, chair]:
+		for child in legacy_node.get_children():
+			if child is MeshInstance3D and (child as MeshInstance3D).visible:
+				_fail("Legacy procedural desk/chair visual remains visible beside the imported GLB: " + str(child.name))
+				return
+
 	# The door casing is fixed, while the separate leaf stays under the original hinge.
 	var door_root := world.get_node_or_null("BedroomFurniture/RearDoor") as Node3D
 	var hinge := world.get_node_or_null("BedroomFurniture/RearDoor/Hinge") as Node3D
