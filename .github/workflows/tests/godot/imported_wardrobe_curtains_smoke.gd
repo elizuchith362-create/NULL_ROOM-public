@@ -329,8 +329,17 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var front_scale := front_wall_collision.global_transform.basis.get_scale()
 	var sill_scale := sill_collision.global_transform.basis.get_scale()
 	var header_scale := header_collision.global_transform.basis.get_scale()
-	var opening_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_scale.z) * 0.5
-	var opening_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_scale.z) * 0.5
+	var wall_cutout_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_scale.z) * 0.5
+	var wall_cutout_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_scale.z) * 0.5
+	var sill_near_z := sill_collision.global_position.z - sill_shape.size.z * absf(sill_scale.z) * 0.5
+	var sill_far_z := sill_collision.global_position.z + sill_shape.size.z * absf(sill_scale.z) * 0.5
+	var header_near_z := header_collision.global_position.z - header_shape.size.z * absf(header_scale.z) * 0.5
+	var header_far_z := header_collision.global_position.z + header_shape.size.z * absf(header_scale.z) * 0.5
+	var opening_near_z := maxf(sill_near_z, header_near_z)
+	var opening_far_z := minf(sill_far_z, header_far_z)
+	if opening_near_z < wall_cutout_near_z - 0.02 or opening_far_z > wall_cutout_far_z + 0.02:
+		_fail("Measured window frame span exceeds the wall cut-out")
+		return
 	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_scale.y) * 0.5
 	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_scale.y) * 0.5
 	var ceiling := world.get_node_or_null("Room/Ceiling") as MeshInstance3D
