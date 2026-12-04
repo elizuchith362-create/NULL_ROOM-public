@@ -152,3 +152,5 @@ jobs:
 # Sync latest model-enforcement and lamp-off visibility fixes from private 3D latest.
 
 # Trigger sync for hidden-asset and legacy-visual fallback cleanup.
+
+# Sync required bed, nightstand and antique-book asset enforcement from private 3D latest.
