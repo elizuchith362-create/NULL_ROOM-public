@@ -499,18 +499,19 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		if legacy_window_mesh != null and legacy_window_mesh.visible:
 			_fail("Legacy window frame detail remains visible beside the imported assembly: " + legacy_path)
 			return
-	# These four legacy trim meshes live directly under BedroomFurniture,
-	# outside Window/Curtains. They must be hidden separately or they draw a
-	# second sill/header/side border over the imported frame.
+	# These legacy trim meshes may be nested under Window or directly under
+	# BedroomFurniture depending on scene layout. Search the whole furniture
+	# subtree so the regression check catches both arrangements.
 	var furniture_root := world.get_node_or_null("BedroomFurniture") as Node3D
 	if furniture_root == null:
 		_fail("BedroomFurniture root is missing while checking legacy window trim overlays")
 		return
 	for overlay_name in ["WindowSillDetail", "WindowInnerHeaderTrim", "WindowInnerLeftTrim", "WindowInnerRightTrim"]:
-		var legacy_overlay := furniture_root.get_node_or_null(overlay_name) as MeshInstance3D
-		if legacy_overlay != null and legacy_overlay.visible:
-			_fail("Obsolete scene-level window trim remains visible over the imported frame: " + overlay_name)
-			return
+		for candidate in furniture_root.find_children(overlay_name, "MeshInstance3D", true, false):
+			var legacy_overlay := candidate as MeshInstance3D
+			if legacy_overlay != null and legacy_overlay.visible:
+				_fail("Obsolete window trim remains visible over the imported frame: " + overlay_name)
+				return
 	if window_area == null or not window_area.input_ray_pickable or not window_area.is_in_group("window_interaction"):
 		_fail("Original WindowInteraction ray-pick area or group was lost")
 		return
