@@ -50,6 +50,9 @@ jobs:
     steps:
       - name: Checkout public snapshot
         uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          fetch-depth: 2
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
@@ -59,7 +62,6 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          git fetch --no-tags --depth=2 origin main
           BASE="$(git rev-parse HEAD^ 2>/dev/null || true)"
           if [ -z "$BASE" ]; then
             echo "full_build=true" >> "$GITHUB_OUTPUT"
