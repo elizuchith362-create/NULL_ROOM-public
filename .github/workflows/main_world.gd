@@ -1427,6 +1427,7 @@ func _setup_imported_window_visual() -> void:
 	# cylinder and a lowered cloth panel.
 	_set_mesh_visibility_recursive_except(curtains, false, fitted_window_frame)
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
+	_hide_legacy_window_trim_overlays(window_frame_parent)
 	var roller_root := Node3D.new()
 	roller_root.name = "NewRollerBlind"
 	# Keep the roller cylinder fully on the room-facing side of the imported frame.
@@ -1463,12 +1464,6 @@ func _setup_imported_window_visual() -> void:
 	blind.material_override = blind_material
 	blind.position = Vector3(0.0, opening_height * 0.02, 0.0)
 	roller_root.add_child(blind)
-	# Remove old scene-level trim pieces as well as the hidden legacy window subtree.
-	# These four meshes sit directly under BedroomFurniture, outside Window/Curtains,
-	# so the recursive legacy-mesh cleanup above cannot reach them. Leaving them
-	# visible creates a second sill and three extra wooden borders over the GLB.
-	_hide_legacy_window_trim_overlays(window_frame_parent)
-
 	# Do not add a second set of dark edge bars over the uploaded frame.
 	# The imported frame already closes the aperture; extra boxes were producing
 	# a visibly doubled, nearly black border on top of the wooden mullions.
@@ -1486,9 +1481,12 @@ func _hide_legacy_window_trim_overlays(parent: Node3D) -> void:
 		"WindowInnerLeftTrim",
 		"WindowInnerRightTrim"
 	]:
-		var legacy_trim := parent.get_node_or_null(NodePath(node_name)) as MeshInstance3D
-		if legacy_trim != null:
-			legacy_trim.visible = false
+		# Scene variants place these meshes either under Window or directly
+		# under BedroomFurniture. Search the whole furniture subtree.
+		for candidate in parent.find_children(node_name, "MeshInstance3D", true, false):
+			var legacy_trim := candidate as MeshInstance3D
+			if legacy_trim != null:
+				legacy_trim.visible = false
 
 
 func _setup_legacy_computer_screen() -> void:
