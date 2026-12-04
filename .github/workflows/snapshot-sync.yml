@@ -128,3 +128,5 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Sync clean 3D snapshot from private development branch"
           git push origin HEAD:main
+
+# Sync the current private 3D branch after removing the unused merged wardrobe asset.
