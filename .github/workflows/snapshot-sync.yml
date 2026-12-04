@@ -174,3 +174,4 @@ jobs:
 # Sync fix for wardrobe smoke geometry validation helper.
 
 # Sync retired legacy bed removal and current uploaded bed asset documentation from private 3D latest.
+# Snapshot refresh: restore mobile CRT fallback visibility 2026-12-04
