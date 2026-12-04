@@ -115,9 +115,11 @@ def validate_export() -> None:
         "Imported textures are missing"
     )
 
+    # Compare exact resource basenames. A substring check incorrectly flags
+    # optimized_computer_set.glb as the retired computer_set.glb.
     included_mobile_heavy_assets = [
         asset for asset in MOBILE_EXCLUDED_ASSETS
-        if any(asset in name for name in paths)
+        if any(name.replace("\\\\", "/").rsplit("/", 1)[-1] == asset for name in paths)
     ]
     assert not included_mobile_heavy_assets, (
         "Mobile/Web PCK still contains oversized furniture GLBs: "
