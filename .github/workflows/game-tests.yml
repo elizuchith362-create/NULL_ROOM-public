@@ -2,12 +2,6 @@ name: NULL ROOM 3D Regression Tests
 
 # Public snapshot CI: run the 3D regression and web-export checks on main.
 on:
-  push:
-    branches:
-      - main
-    paths:
-      - .github/workflows/game-tests.yml
-      - .github/workflows/tests/godot/**
   pull_request:
     branches:
       - main

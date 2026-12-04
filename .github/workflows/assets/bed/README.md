@@ -1,6 +1,6 @@
 # Optimized bedroom bed
 
-Runtime path: `res://assets/bed/bed.glb`
+Runtime path: `res://assets/bed/optimized_bed.glb`
 
 Replace the original purple-textile version with the warm-cream recolor supplied for this integration.
 

@@ -274,7 +274,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 
 	var imported_frame := window_root.get_node_or_null("ImportedWindowFrameFit") as Node3D
-	var frame_asset_available := ResourceLoader.exists("res://assets/furniture/window_frame.glb")
+	var frame_asset_available := ResourceLoader.exists("res://assets/furniture/optimized_window_frame.glb")
 	if frame_asset_available and imported_frame == null:
 		_fail("The uploaded window-frame GLB exists but was not fitted into the wall opening")
 		return

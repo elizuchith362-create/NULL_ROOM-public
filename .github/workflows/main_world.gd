@@ -23,7 +23,7 @@ const BOOK_STACK_MAX_TRIANGLES: int = 110000
 const BOOKSHELF_MODEL_PATH: String = "res://assets/furniture/bookshelf_optimized_mobile.glb"
 const BOOKSHELF_MAX_TRIANGLES: int = 170000
 const BOOKSHELF_TARGET_SIZE := Vector3(1.85, 1.22, 0.48)
-const BED_MODEL_PATH: String = "res://assets/bed/bed.glb"
+const BED_MODEL_PATH: String = "res://assets/bed/optimized_bed.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
@@ -38,7 +38,7 @@ const DESK_CHAIR_SET_MODEL_PATH: String = "res://assets/furniture/desk_chair_set
 # Parent Desk scale 0.85 and BedroomFurniture X/Z scale 0.8 are included in these dimensions.
 const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
-const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/computer_set.glb"
+const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_computer_set.glb"
 # The model is scaled to fit the desk while retaining its original screen-facing +Z orientation.
 const COMPUTER_SET_SCALE := Vector3(0.875, 0.875, 0.875)
 const COMPUTER_SET_TABLETOP_Y: float = 0.89
@@ -46,10 +46,11 @@ const COMPUTER_SET_TABLETOP_Y: float = 0.89
 const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
 
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
-const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/wall_clock.glb"
+const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/optimized_wall_clock.glb"
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/wardrobe_optimized.glb"
 const WINDOW_CURTAINS_MODEL_PATH: String = "res://assets/furniture/window_curtains_optimized.glb"
-const WINDOW_FRAME_MODEL_PATH: String = "res://assets/furniture/window_frame.glb"
+const WINDOW_CURTAINS_MAX_TRIANGLES: int = 90000
+const WINDOW_FRAME_MODEL_PATH: String = "res://assets/furniture/optimized_window_frame.glb"
 const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"
 const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 # The optimized door is centred at X=0 with its base at Y=0. These dimensions
@@ -170,7 +171,7 @@ const ROOM_AUDIO_FILES := {
 }
 
 func _setup_imported_bed_visual() -> void:
-	# Keep the current procedural bed as a safe fallback until bed.glb is present
+	# Keep the current procedural bed as a safe fallback until optimized_bed.glb is present
 	# and successfully imported by Godot.
 	if not ResourceLoader.exists(BED_MODEL_PATH):
 		return
@@ -941,7 +942,42 @@ func _remove_window_moon_geometry() -> void:
 				remove_nodes.append(sphere_node)
 	for unwanted_node in remove_nodes:
 		if is_instance_valid(unwanted_node):
-			print("Removed mofunc _setup_imported_curtains_visual() -> void:
+			print("Removed moon/sphere geometry from window assembly: %s" % unwanted_node.name)
+			unwanted_node.queue_free()
+
+
+func _apply_curtain_surface_materials(root: Node3D, compatibility_renderer: bool) -> void:
+	if root == null:
+		return
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var curtain_mesh := candidate as MeshInstance3D
+		if curtain_mesh == null or curtain_mesh.mesh == null:
+			continue
+		for surface_index in range(curtain_mesh.mesh.get_surface_count()):
+			var source_material := curtain_mesh.get_active_material(surface_index) as StandardMaterial3D
+			var cloth_material := source_material.duplicate() as StandardMaterial3D if source_material != null else StandardMaterial3D.new()
+			if cloth_material == null:
+				continue
+			cloth_material.metallic = 0.0
+			cloth_material.roughness = 1.0
+			cloth_material.metallic_specular = 0.0
+			cloth_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+			cloth_material.backlight = true
+			cloth_material.backlight_color = Color(0.42, 0.29, 0.13, 1.0)
+			cloth_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
+			cloth_material.normal_enabled = false
+			cloth_material.normal_texture = null
+			if compatibility_renderer:
+				cloth_material.emission_enabled = true
+				cloth_material.emission = Color(0.12, 0.075, 0.025, 1.0)
+				cloth_material.emission_energy_multiplier = 0.12
+			else:
+				cloth_material.emission_enabled = false
+				cloth_material.emission_energy_multiplier = 0.0
+			curtain_mesh.set_surface_override_material(surface_index, cloth_material)
+
+
+func _setup_imported_curtains_visual() -> void:
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
@@ -967,41 +1003,10 @@ func _remove_window_moon_geometry() -> void:
 	window_glass.material_override = glass_material
 	window_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 
-	# Curtains are separate from the new frame. Keep their original meshes and
-	# maps, but make the cloth double-sided, fully matte and subtly backlit.
+	# Curtains are separate from the new frame. Keep their original maps, but
+	# make both the fallback and imported cloth double-sided, matte and readable.
 	var compatibility_renderer := str(ProjectSettings.get_setting("rendering/renderer/rendering_method", "mobile")) == "gl_compatibility"
-	var curtain_meshes: Array[MeshInstance3D] = []
-	if curtains is MeshInstance3D:
-		curtain_meshes.append(curtains as MeshInstance3D)
-	for candidate in curtains.find_children("*", "MeshInstance3D", true, false):
-		var curtain_mesh := candidate as MeshInstance3D
-		if curtain_mesh != null:
-			curtain_meshes.append(curtain_mesh)
-	for curtain_mesh in curtain_meshes:
-		if curtain_mesh.mesh == null:
-			continue
-		for surface_index in range(curtain_mesh.mesh.get_surface_count()):
-			var source_material := curtain_mesh.get_active_material(surface_index) as StandardMaterial3D
-			var cloth_material := source_material.duplicate() as StandardMaterial3D if source_material != null else StandardMaterial3D.new()
-			if cloth_material == null:
-				continue
-			cloth_material.metallic = 0.0
-			cloth_material.roughness = 1.0
-			cloth_material.metallic_specular = 0.0
-			cloth_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-			cloth_material.backlight = true
-			cloth_material.backlight_color = Color(0.42, 0.29, 0.13, 1.0)
-			cloth_material.texture_filter = BaseMaterial3D.TEXTURE_FILTER_NEAREST
-			cloth_material.normal_enabled = false
-			cloth_material.normal_texture = null
-			if compatibility_renderer:
-				cloth_material.emission_enabled = true
-				cloth_material.emission = Color(0.12, 0.075, 0.025, 1.0)
-				cloth_material.emission_energy_multiplier = 0.12
-			else:
-				cloth_material.emission_enabled = false
-				cloth_material.emission_energy_multiplier = 0.0
-			curtain_mesh.set_surface_override_material(surface_index, cloth_material)
+	_apply_curtain_surface_materials(curtains, compatibility_renderer)
 
 	# The old bright block props would cover the low night-road backdrop.
 	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
@@ -1059,7 +1064,7 @@ func _remove_window_moon_geometry() -> void:
 	var legacy_frame_bounds := legacy_window_frame.get_aabb()
 	var window_parent_scale := window_root_parent.global_transform.basis.get_scale()
 	if legacy_frame_bounds.size.x > 0.001 and legacy_frame_bounds.size.y > 0.001:
-		window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.x), 0.0001)
+		window_root.scale.x = opening_width / maxf(legacy_frame_bounds.size.x * absf(window_parent_scale.z), 0.0001)
 		window_root.scale.y = opening_height / maxf(legacy_frame_bounds.size.y * absf(window_parent_scale.y), 0.0001)
 	var glass_offset_world := 0.055 * absf(window_root.global_transform.basis.get_scale().z)
 	var glass_center_world := opening_center_world
@@ -1070,8 +1075,9 @@ func _remove_window_moon_geometry() -> void:
 	var glass_world_width := glass_mesh_bounds.size.x * window_glass.global_transform.basis.x.length()
 	var glass_world_height := glass_mesh_bounds.size.y * window_glass.global_transform.basis.y.length()
 	if glass_world_width > 0.001 and glass_world_height > 0.001:
-		window_glass.scale.x *= opening_width * 1.02 / glass_world_width
-		window_glass.scale.y *= opening_height * 1.02 / glass_world_height
+		# Keep the transparent pane just inside the measured opening; the wooden frame covers its edge.
+		window_glass.scale.x *= opening_width * 0.985 / glass_world_width
+		window_glass.scale.y *= opening_height * 0.985 / glass_world_height
 	var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D
 	if night_sky != null and night_sky.mesh != null:
 		var sky_mesh_bounds := night_sky.get_aabb()
@@ -1115,13 +1121,84 @@ func _remove_window_moon_geometry() -> void:
 	var curtain_bounds := _get_imported_scene_bounds(curtains)
 	var furniture_parent_scale := curtains_parent.global_transform.basis.get_scale()
 	if curtain_bounds.size.x > 0.001 and curtain_bounds.size.y > 0.001:
-		curtains.scale.x = opening_width / maxf(curtain_bounds.size.x * absf(furniture_parent_scale.x), 0.0001)
+		curtains.scale.x = opening_width / maxf(curtain_bounds.size.x * absf(furniture_parent_scale.z), 0.0001)
 		curtains.scale.y = opening_height / maxf(curtain_bounds.size.y * absf(furniture_parent_scale.y), 0.0001)
 	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	var fitted_window_center := opening_center_world
 	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
+
+	# The optimized curtain GLB was present in the project but never instantiated.
+	# Fit it to the existing curtain envelope only after its mesh bounds and mobile
+	# triangle budget have been checked; otherwise keep every legacy panel visible.
+	if ResourceLoader.exists(WINDOW_CURTAINS_MODEL_PATH):
+		var curtain_scene := load(WINDOW_CURTAINS_MODEL_PATH) as PackedScene
+		if curtain_scene != null:
+			var imported_curtains := curtain_scene.instantiate() as Node3D
+			if imported_curtains != null:
+				var curtain_mesh_nodes: Array[Node] = []
+				if imported_curtains is MeshInstance3D:
+					curtain_mesh_nodes.append(imported_curtains)
+				curtain_mesh_nodes.append_array(imported_curtains.find_children("*", "MeshInstance3D", true, false))
+				var curtain_triangle_count := 0
+				for mesh_node in curtain_mesh_nodes:
+					var mesh_instance := mesh_node as MeshInstance3D
+					if mesh_instance == null or mesh_instance.mesh == null:
+						continue
+					for surface_index in range(mesh_instance.mesh.get_surface_count()):
+						var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
+						if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
+							continue
+						var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
+						if surface_indices is PackedInt32Array and not surface_indices.is_empty():
+							curtain_triangle_count += int(surface_indices.size() / 3)
+						else:
+							var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
+							curtain_triangle_count += int(surface_vertices.size() / 3)
+				var imported_curtain_bounds := _get_imported_scene_bounds(imported_curtains)
+				if (
+					curtain_triangle_count > 0
+					and curtain_triangle_count <= WINDOW_CURTAINS_MAX_TRIANGLES
+					and imported_curtain_bounds.size.x > 0.001
+					and imported_curtain_bounds.size.y > 0.001
+					and curtain_bounds.size.x > 0.001
+					and curtain_bounds.size.y > 0.001
+				):
+					var fitted_curtains := _attach_fitted_imported_scene(
+						curtains,
+						imported_curtains,
+						curtain_bounds.size,
+						"ImportedCurtainsFit",
+						false
+					)
+					if fitted_curtains != null:
+						_apply_curtain_surface_materials(fitted_curtains, compatibility_renderer)
+						for legacy_panel_name in [
+							"LeftCurtain", "RightCurtain",
+							"LeftCurtainPleatA", "LeftCurtainPleatB",
+							"RightCurtainPleatA", "RightCurtainPleatB",
+							"LeftCurtainHem", "RightCurtainHem"
+						]:
+							var legacy_panel := curtains.get_node_or_null(legacy_panel_name) as MeshInstance3D
+							if legacy_panel != null:
+								legacy_panel.visible = false
+						print("Optimized curtains accepted: %d triangles fitted to the measured window opening." % curtain_triangle_count)
+					else:
+						imported_curtains.free()
+						push_warning("Optimized curtain bounds could not be fitted; keeping the procedural curtains.")
+				else:
+					imported_curtains.free()
+					push_warning("Optimized curtains exceed the mobile budget or have invalid geometry (%d / %d triangles); keeping the procedural curtains." % [
+						curtain_triangle_count, WINDOW_CURTAINS_MAX_TRIANGLES
+					])
+			else:
+				push_warning("Optimized curtain GLB has no Node3D root; keeping the procedural curtains.")
+		else:
+			push_warning("Optimized curtain GLB could not be loaded; keeping the procedural curtains.")
+	else:
+		print("Optimized curtain GLB is missing; keeping the procedural curtains.")
+
 	var area_depth_world := 0.36 * absf(window_area.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5
@@ -1132,7 +1209,25 @@ func _remove_window_moon_geometry() -> void:
 		str(Vector2(opening_width, opening_height))
 	])
 
-visibility_recursive_except_many(window_root, false, [window_glass, night_view])
+	# Keep the newly imported frame visible; if it could not be loaded, keep
+	# the legacy frame instead. The pane and night-road backdrop are always kept.
+	var preserved_window_visuals: Array = [window_glass, night_view]
+	if imported_frame_wrapper != null:
+		preserved_window_visuals.append(imported_frame_wrapper)
+	else:
+		preserved_window_visuals.append(legacy_window_frame)
+	# These are wall-opening finish pieces, not obsolete window-frame geometry.
+	# Keep them around the fitted GLB so the aperture still meets the plaster wall.
+	for detail_name in [
+		"WindowSillDetail",
+		"WindowInnerHeaderTrim",
+		"WindowInnerLeftTrim",
+		"WindowInnerRightTrim"
+	]:
+		var detail_mesh := window_root.get_node_or_null(detail_name) as MeshInstance3D
+		if detail_mesh != null:
+			preserved_window_visuals.append(detail_mesh)
+	_set_mesh_visibility_recursive_except_many(window_root, false, preserved_window_visuals)
 
 
 func _setup_legacy_computer_screen() -> void:
@@ -1220,7 +1315,7 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				if absf(face_normal.z) < 0.78:
 					continue
 				var center := (vertex_a + vertex_b + vertex_c) / 3.0
-				# Keep the measured CRT-glass region of the committed computer_set.glb.
+				# Keep the measured CRT-glass region of the committed optimized_computer_set.glb.
 				if center.x < -0.275 or center.x > 0.025:
 					continue
 				if center.y < 0.245 or center.y > 0.475 or center.z < 0.06:
