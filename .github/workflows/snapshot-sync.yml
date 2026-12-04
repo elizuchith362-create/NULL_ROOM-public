@@ -163,3 +163,4 @@ jobs:
 # Sync strict rear-door and wall-clock model validation.
 # Sync strict no-fallback clock and rear-door visuals.
 # Sync disable legacy window, bookshelf and book-stack visuals on failed imports.
+# Sync strict optimized mirror visibility and validation.
