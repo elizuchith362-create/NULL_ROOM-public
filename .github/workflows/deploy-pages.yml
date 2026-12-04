@@ -85,6 +85,13 @@ jobs:
             echo "Game/project change: running the complete Godot build and regression suite."
           fi
 
+      - name: Cache validated Godot Web export
+        id: export_cache
+        uses: actions/cache@v4
+        with:
+          path: build/godot
+          key: godot-web-export-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.gd', '.github/workflows/**/*.tscn', '.github/workflows/**/*.import', '.github/workflows/assets/**') }}
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
@@ -122,7 +129,7 @@ jobs:
 
 
       - name: Build embedded CJK UI font subset
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           if [ ! -d build/font-tools/fontTools ]; then
@@ -132,7 +139,7 @@ jobs:
           test -s .github/workflows/assets/fonts/null_room_cjk_ui_subset.ttf
 
       - name: Cache Godot runtime and Web export templates
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -141,7 +148,7 @@ jobs:
           key: godot-${{ runner.os }}-4.7.2-stable-web-templates-v1
 
       - name: Install Godot 4.7.2 headless runtime
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p "$HOME/.cache/null-room/godot-4.7.2"
@@ -155,7 +162,7 @@ jobs:
           "$HOME/.cache/null-room/godot-4.7.2/godot" --version
 
       - name: Cache Godot imported resources
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         uses: actions/cache@v4
         with:
           path: |
@@ -166,56 +173,49 @@ jobs:
             godot-import-${{ runner.os }}-4.7.2-
 
 
-      - name: Cache validated Godot Web export
-        if: steps.build_mode.outputs.full_build == 'true' || steps.build_mode.outputs.full_build == 'false'
-        uses: actions/cache@v4
-        with:
-          path: build/godot
-          key: godot-web-export-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.gd', '.github/workflows/**/*.tscn', '.github/workflows/**/*.import', '.github/workflows/assets/**') }}
-
       - name: Import Godot project resources
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --path .github/workflows --editor --import
 
       - name: Smoke-test native title scene startup
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --quit-after 2
 
       - name: Smoke-test embedded CJK UI font and required glyph coverage
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/cjk_font_smoke.gd
 
       - name: Smoke-test CRT and computer interactions
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/crt_screen_smoke.gd
 
       - name: Smoke-test imported bedroom lighting, lamp switching and picture clearance
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_bedroom_furniture_smoke.gd
 
       - name: Smoke-test door, clock, mirror and room interactions
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_furniture_smoke.gd
 
       - name: Smoke-test wardrobe and window interactions
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/imported_wardrobe_curtains_smoke.gd
 
 
       - name: Smoke-test isolated mobile movement and camera pointers
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/mobile_multitouch_smoke.gd
 
       - name: Smoke-test mobile centre-ray interaction priority
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/mobile_interaction_priority_smoke.gd
 
       - name: Smoke-test discrete original footsteps
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: godot --headless --audio-driver Dummy --path .github/workflows --script res://tests/godot/audio_footstep_smoke.gd
 
       - name: Install Godot Web export templates
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           TEMPLATE_DIR="$HOME/.local/share/godot/export_templates/4.7.2.stable"
@@ -229,22 +229,22 @@ jobs:
 
 
       - name: Export production Godot Web build
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: |
           set -euo pipefail
           mkdir -p build/godot
           godot --headless --verbose --path .github/workflows --export-release "Web" ../../build/godot/index.html 2>&1 | tee build/godot-export.log
 
       - name: Harden browser touch handling on the exported Web canvas
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: python3 scripts/harden_godot_web_touch.py
 
       - name: Validate exported Godot Web payload
-        if: steps.build_mode.outputs.full_build == 'true'
+        if: steps.build_mode.outputs.full_build == 'true' || steps.export_cache.outputs.cache-hit != 'true'
         run: python3 scripts/validate_godot_web_export.py
 
       - name: Verify cached Godot Web export for title-only deployment
-        if: steps.build_mode.outputs.full_build == 'false'
+        if: steps.build_mode.outputs.full_build == 'false' && steps.export_cache.outputs.cache-hit == 'true'
         run: |
           set -euo pipefail
           for file in index.html index.js index.wasm index.pck; do
