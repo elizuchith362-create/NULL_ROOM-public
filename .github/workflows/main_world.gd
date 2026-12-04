@@ -1438,7 +1438,6 @@ func _setup_imported_window_visual() -> void:
 	# cylinder and a lowered cloth panel.
 	_set_mesh_visibility_recursive_except(curtains, false, fitted_window_frame)
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
-	_hide_legacy_window_trim_overlays(window_frame_parent)
 	var roller_root := Node3D.new()
 	roller_root.name = "NewRollerBlind"
 	# Keep the roller cylinder fully on the room-facing side of the imported frame.
@@ -1481,23 +1480,6 @@ func _setup_imported_window_visual() -> void:
 	var old_blockers := window_root.get_node_or_null("WindowDarkEdgeBlockers")
 	if old_blockers != null:
 		old_blockers.queue_free()
-
-
-func _hide_legacy_window_trim_overlays(parent: Node3D) -> void:
-	if parent == null:
-		return
-	for node_name in [
-		"WindowSillDetail",
-		"WindowInnerHeaderTrim",
-		"WindowInnerLeftTrim",
-		"WindowInnerRightTrim"
-	]:
-		# Scene variants place these meshes either under Window or directly
-		# under BedroomFurniture. Search the whole furniture subtree.
-		for candidate in parent.find_children(node_name, "MeshInstance3D", true, false):
-			var legacy_trim := candidate as MeshInstance3D
-			if legacy_trim != null:
-				legacy_trim.visible = false
 
 
 func _setup_legacy_computer_screen() -> void:
