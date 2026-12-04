@@ -182,6 +182,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if wardrobe_audio == null or wardrobe_audio.stream == null:
 		_fail("Wardrobe creak audio player or stream is missing")
 		return
+	# Capture world-space geometry before interaction. Angle-only assertions can
+	# pass even when a partitioned leaf is detached, rotates around the wrong
+	# point, or leaves most of its visible geometry stuck on the carcass.
+	var closed_left_world_bounds := _global_root_mesh_bounds(left_pivot)
+	var closed_right_world_bounds := _global_root_mesh_bounds(right_pivot)
+	var closed_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
 	world.set("wardrobe_is_open", false)
 	world.call("_set_wardrobe_visual_state", false, false)
 	world.call("_toggle_wardrobe_interaction")
@@ -208,6 +214,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
 		_fail("Wardrobe leaves did not animate in opposing directions")
+		return
+	var opened_left_world_bounds := _global_root_mesh_bounds(left_pivot)
+	var opened_right_world_bounds := _global_root_mesh_bounds(right_pivot)
+	var opened_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
+	if closed_left_world_bounds.get_center().distance_to(opened_left_world_bounds.get_center()) < 0.08:
+		_fail("Left wardrobe leaf angle changed but its actual world-space geometry did not swing")
+		return
+	if closed_right_world_bounds.get_center().distance_to(opened_right_world_bounds.get_center()) < 0.08:
+		_fail("Right wardrobe leaf angle changed but its actual world-space geometry did not swing")
+		return
+	if closed_carcass_world_bounds.get_center().distance_to(opened_carcass_world_bounds.get_center()) > 0.001:
+		_fail("Wardrobe carcass moved while opening; only door leaves may rotate")
 		return
 	var subtitle_panel := world.get("subtitle_panel") as PanelContainer
 	var subtitle_body := world.get("subtitle_body") as Label
