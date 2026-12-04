@@ -197,3 +197,5 @@ jobs:
 # sync-trigger: window-regression-diagnostics-20261204-7
 
 # sync-trigger: align rotated window edge blockers and activate uploaded computer GLB 20261204-8
+
+# Trigger source snapshot for the current private release/3d-latest revision 2026-12-04-continue
