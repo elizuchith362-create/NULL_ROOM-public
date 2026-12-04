@@ -9,6 +9,7 @@ on:
       # CI/test-only edits never change the player-facing browser build.
       - .github/workflows/game-tests.yml
       - .github/workflows/snapshot-sync.yml
+      - .github/workflows/deploy-pages.yml
       - .github/workflows/tests/**
       - tests/**
       - playwright.config.js
@@ -67,7 +68,21 @@ jobs:
           CHANGED="$(git diff --name-only "$BASE" HEAD)"
           echo "Changed files:"
           printf '%s\\n' "$CHANGED"
-          if [ -n "$CHANGED" ] && ! grep -Ev '^(index\\.html|title-background\\.webp|tests/game/title-screen\\.spec\\.js|README\\.md)
+          FAST_TITLE_ONLY=true
+          while IFS= read -r path; do
+            case "$path" in
+              index.html|title-background.webp|tests/game/title-screen.spec.js|README.md) ;;
+              *) FAST_TITLE_ONLY=false ;;
+            esac
+          done <<< "$CHANGED"
+          if [ -n "$CHANGED" ] && [ "$FAST_TITLE_ONLY" = true ]; then
+            echo "full_build=false" >> "$GITHUB_OUTPUT"
+            echo "Title-only change: reusing the cached, previously validated Godot Web export."
+          else
+            echo "full_build=true" >> "$GITHUB_OUTPUT"
+            echo "Game/project change: running the complete Godot build and regression suite."
+          fi
+
       - name: Setup Node.js
         uses: actions/setup-node@v4
         with:
