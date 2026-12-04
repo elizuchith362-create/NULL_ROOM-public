@@ -166,3 +166,4 @@ jobs:
 # Sync strict optimized mirror visibility and validation.
 # Sync desk-chair replacement with legacy visual removal on import failure.
 # Sync early removal of legacy lamp and bedside cabinet visuals.
+# Sync bed replacement with obsolete visual removal before validation.
