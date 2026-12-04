@@ -262,7 +262,7 @@ func _setup_imported_nightstand_visual() -> void:
 
 func _setup_imported_bookshelf_visual() -> void:
 	if not ResourceLoader.exists(BOOKSHELF_MODEL_PATH):
-		push_warning("Optimized bookshelf model is not installed. Copy the mobile GLB to res://assets/furniture/bookshelf_optimized_mobile.glb; the procedural shelf remains visible until then.")
+		push_error("Required optimized bookshelf model is missing: " + BOOKSHELF_MODEL_PATH)
 		return
 	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf == null:
@@ -270,11 +270,11 @@ func _setup_imported_bookshelf_visual() -> void:
 		return
 	var bookshelf_scene := load(BOOKSHELF_MODEL_PATH) as PackedScene
 	if bookshelf_scene == null:
-		push_warning("Optimized bookshelf GLB could not be loaded; keeping the procedural bookshelf.")
+		push_error("Required optimized bookshelf GLB could not be loaded: " + BOOKSHELF_MODEL_PATH)
 		return
 	var imported_bookshelf := bookshelf_scene.instantiate() as Node3D
 	if imported_bookshelf == null:
-		push_warning("Optimized bookshelf scene has no Node3D root; keeping the procedural bookshelf.")
+		push_error("Required optimized bookshelf scene has no Node3D root: " + BOOKSHELF_MODEL_PATH)
 		return
 	imported_bookshelf.name = "BookshelfOptimizedSource"
 
@@ -299,7 +299,7 @@ func _setup_imported_bookshelf_visual() -> void:
 				triangle_count += int(vertices.size() / 3)
 	if triangle_count <= 0 or triangle_count > BOOKSHELF_MAX_TRIANGLES:
 		imported_bookshelf.free()
-		push_warning("Optimized bookshelf exceeds the mobile geometry budget (%d / %d triangles); keeping the procedural shelf." % [
+		push_error("Optimized bookshelf exceeds mobile geometry budget (%d / %d triangles)." % [
 			triangle_count, BOOKSHELF_MAX_TRIANGLES
 		])
 		return
@@ -313,7 +313,7 @@ func _setup_imported_bookshelf_visual() -> void:
 	)
 	if fitted_bookshelf == null:
 		imported_bookshelf.free()
-		push_warning("Optimized bookshelf has invalid mesh bounds; keeping the procedural shelf.")
+		push_error("Optimized bookshelf has invalid mesh bounds; refusing legacy visual fallback.")
 		return
 
 	var material_count := 0
@@ -337,13 +337,13 @@ func _setup_imported_bookshelf_visual() -> void:
 			material_count += 1
 	if material_count == 0:
 		fitted_bookshelf.queue_free()
-		push_warning("Optimized bookshelf has no compatible PBR materials; keeping the procedural shelf.")
+		push_error("Optimized bookshelf has no compatible PBR materials; refusing legacy visual fallback.")
 		return
 
 	var shelf_collision := bookshelf.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if shelf_collision == null or not (shelf_collision.shape is BoxShape3D):
 		fitted_bookshelf.queue_free()
-		push_warning("Original bookshelf BoxShape3D collider is missing; keeping the procedural shelf.")
+		push_error("Original bookshelf BoxShape3D collider is missing; cannot safely attach optimized visual.")
 		return
 	var fitted_collision := (shelf_collision.shape as BoxShape3D).duplicate() as BoxShape3D
 	fitted_collision.size = BOOKSHELF_TARGET_SIZE
@@ -395,20 +395,20 @@ func _setup_imported_bookshelf_book_stack() -> void:
 		push_warning("Antique book stack cannot be fitted because the original bookshelf body is missing.")
 		return
 	if not ResourceLoader.exists(BOOK_STACK_MODEL_PATH):
-		push_warning("Antique book stack model is not installed. Install antique_book_stack_mobile_optimized.glb at res://assets/furniture/antique_book_stack_mobile_optimized.glb; procedural books remain visible until the imported model is ready.")
+		push_error("Required optimized antique book stack is missing: " + BOOK_STACK_MODEL_PATH)
 		return
 	var packed_scene := load(BOOK_STACK_MODEL_PATH) as PackedScene
 	if packed_scene == null:
-		push_warning("Antique book stack could not be loaded; keeping the existing shelf books.")
+		push_error("Required optimized antique book stack could not be loaded: " + BOOK_STACK_MODEL_PATH)
 		return
 	var book_stack := packed_scene.instantiate() as Node3D
 	if book_stack == null:
-		push_warning("Antique book stack has no Node3D root; keeping the existing shelf books.")
+		push_error("Required optimized antique book stack has no Node3D root: " + BOOK_STACK_MODEL_PATH)
 		return
 	var source_mesh := _find_imported_array_mesh(book_stack)
 	if source_mesh == null:
 		book_stack.free()
-		push_warning("Antique book stack has no triangle ArrayMesh; keeping the existing shelf books.")
+		push_error("Required optimized antique book stack has no triangle ArrayMesh: " + BOOK_STACK_MODEL_PATH)
 		return
 
 	# Include the GLB root as well as descendants. Some single-mesh exports
@@ -783,30 +783,10 @@ func _setup_imported_wardrobe_visual() -> void:
 		push_warning("Wardrobe body is missing; hinged wardrobe setup was skipped.")
 		return
 
-	# The supplied optimized GLB is one merged surface with no movable leaves.
-	# Keep it imported for reference, but use the hinged cabinet below so its
-	# permanently closed front cannot cover the opening animation.
-	if ResourceLoader.exists(WARDROBE_MODEL_PATH):
-		var wardrobe_scene := load(WARDROBE_MODEL_PATH) as PackedScene
-		if wardrobe_scene != null:
-			var imported_wardrobe := wardrobe_scene.instantiate() as Node3D
-			if imported_wardrobe != null:
-				imported_wardrobe.name = "WardrobeOptimizedSource"
-				var fitted_wardrobe := _attach_fitted_imported_scene(
-					wardrobe,
-					imported_wardrobe,
-					Vector3(1.65, 2.65, 0.72),
-					"OptimizedWardrobeModel",
-					false
-				)
-				if fitted_wardrobe != null:
-					fitted_wardrobe.visible = false
-				else:
-					imported_wardrobe.free()
-					push_warning("Optimized wardrobe has invalid bounds; using the hinged procedural cabinet.")
-		else:
-			push_warning("Optimized wardrobe GLB could not be loaded; using the hinged procedural cabinet.")
-
+	# The uploaded wardrobe GLB is a merged, non-articulated mesh. Loading and
+	# immediately hiding it wasted memory without contributing any visible detail.
+	# Keep the animated cabinet as the sole wardrobe visual until a split-door
+	# export is supplied; never instantiate the hidden merged source at runtime.
 	_setup_animated_wardrobe_cabinet(wardrobe)
 
 func _add_wardrobe_box(
