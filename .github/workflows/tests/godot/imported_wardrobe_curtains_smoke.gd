@@ -235,16 +235,29 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Rear door must remain locked and must not animate open")
 		return
 
-	# The imported GLB contains a complete wooden window and its two curtains.
-	# Verify that only the scenery and glass remain from the old window assembly.
+	# The uploaded GLB is an independent wooden window frame; the blind is generated separately.
+	# Verify the frame, roller, cloth, dark aperture edges, glass and preserved interaction.
 	var curtains := world.get_node_or_null("BedroomFurniture/Curtains") as Node3D
-	var curtains_model := world.get_node_or_null("BedroomFurniture/Curtains/OptimizedWindowCurtainsModel") as Node3D
+	var curtains_model := world.get_node_or_null("BedroomFurniture/Curtains/OptimizedWindowFrameModel") as Node3D
 	var window_root := world.get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
 	var window_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if curtains == null or curtains_model == null or window_root == null or window_glass == null or night_view == null or window_area == null:
 		_fail("Window frame, glass, curtain root, night backdrop or interaction area is missing")
+		return
+	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
+	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
+	var blind := roller_root.get_node_or_null("DroppedBlindCloth") as MeshInstance3D if roller_root != null else null
+	var blockers := window_root.get_node_or_null("WindowDarkEdgeBlockers") as Node3D
+	if roller_root == null or roller == null or roller.mesh == null or blind == null or blind.mesh == null:
+		_fail("Independent roller blind assembly is missing its cylinder or lowered cloth")
+		return
+	if blockers == null or _mesh_instances(blockers).size() != 4:
+		_fail("Window aperture must have four dark edge blocker meshes")
+		return
+	if not (roller.mesh is CylinderMesh) or not (blind.mesh is BoxMesh):
+		_fail("Roller blind must use lightweight cylinder and box geometry")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
 	if moon != null and moon.visible:
@@ -417,5 +430,5 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	print("Window/curtain smoke: original interaction and glass checks passed; releasing world.")
 	world.queue_free()
 	await process_frame
-	print("Imported furniture smoke test passed: wardrobe collider/interaction plus complete window-and-curtain GLB, preserved glass/night scenery and original window interaction.")
+	print("Imported furniture smoke test passed: wardrobe collider/interaction plus independent window frame, roller blind, four aperture blockers, preserved glass/night scenery and original window interaction.")
 	quit(0)
