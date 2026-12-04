@@ -176,3 +176,4 @@ jobs:
 # Sync retired legacy bed removal and current uploaded bed asset documentation from private 3D latest.
 # Snapshot refresh: restore mobile CRT fallback visibility 2026-12-04
 # Snapshot refresh: real animated wardrobe door split 2026-12-04
+# Snapshot refresh: scale-correct wardrobe hinge offsets 2026-12-04
