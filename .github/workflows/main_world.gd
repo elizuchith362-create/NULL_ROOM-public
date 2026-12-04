@@ -1067,9 +1067,10 @@ func _setup_imported_curtains_visual() -> void:
 	var glass_world_width := glass_mesh_bounds.size.x * window_glass.global_transform.basis.x.length()
 	var glass_world_height := glass_mesh_bounds.size.y * window_glass.global_transform.basis.y.length()
 	if glass_world_width > 0.001 and glass_world_height > 0.001:
-		# Keep the transparent pane just inside the measured opening; the wooden frame covers its edge.
-		window_glass.scale.x *= opening_width * 0.985 / glass_world_width
-		window_glass.scale.y *= opening_height * 0.985 / glass_world_height
+		# Extend the pane slightly behind the wooden frame so no hairline gaps
+		# remain at the aperture edges after mobile floating-point transforms.
+		window_glass.scale.x *= opening_width * 1.005 / glass_world_width
+		window_glass.scale.y *= opening_height * 1.005 / glass_world_height
 	var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D
 	if night_sky != null and night_sky.mesh != null:
 		var sky_mesh_bounds := night_sky.get_aabb()
