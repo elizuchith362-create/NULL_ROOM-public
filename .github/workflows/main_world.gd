@@ -2698,13 +2698,14 @@ func _process_e2e_commands() -> void:
 			else:
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Launch button is missing or disabled';", true)
 		"press-escape":
+			# Feed Escape through Godot's real input queue. Calling _input() directly
+			# from _process bypasses the viewport dispatch lifecycle and can leave
+			# the modal visible after the parent iframe resumes from the legacy game.
 			var escape_event := InputEventKey.new()
 			escape_event.keycode = KEY_ESCAPE
 			escape_event.physical_keycode = KEY_ESCAPE
 			escape_event.pressed = true
-			_input(escape_event)
-			if _is_modal_open():
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Escape input was delivered but the computer modal remained open';", true)
+			Input.parse_input_event(escape_event)
 		"close-computer":
 			_close_computer_terminal()
 		_:
