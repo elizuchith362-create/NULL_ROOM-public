@@ -189,7 +189,12 @@ func _run_imported_furniture_smoke_test() -> void:
 	if imported_desk_chair == null or not imported_desk_chair.is_visible_in_tree():
 		_fail("Desktop runtime did not activate the uploaded desk/chair GLB")
 		return
-	var desk_chair_meshes := imported_desk_chair.find_children("*", "MeshInstance3D", true, false)
+	var desk_chair_meshes: Array[Node] = []
+	# Include the GLB root: single-mesh exports may put their only MeshInstance3D
+	# directly on the root instead of beneath a generated glTF scene node.
+	if imported_desk_chair is MeshInstance3D:
+		desk_chair_meshes.append(imported_desk_chair)
+	desk_chair_meshes.append_array(imported_desk_chair.find_children("*", "MeshInstance3D", true, false))
 	var desk_chair_triangles := 0
 	for mesh_node in desk_chair_meshes:
 		desk_chair_triangles += _mesh_triangle_count(mesh_node as MeshInstance3D)
