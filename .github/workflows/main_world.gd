@@ -1389,34 +1389,34 @@ func _setup_imported_window_visual() -> void:
 		push_error("Optimized independent window frame has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
 		return
 
-	# Verify the imported mesh after attachment. Godot's imported PackedScene can
-	# carry effective transforms that are not represented by the source GLB node
-	# JSON, so the pre-fit AABB alone is not authoritative. Correct the shared
-	# X/Y fit scale from the measured world-space height, then recenter the fit
-	# wrapper. Side jambs below fill any width left by preserving the aspect ratio.
+	# Verify the imported mesh after attachment. Correct width and height
+	# independently from the actual world-space bounds; imported scene transforms
+	# can differ from the raw GLB accessor bounds.
 	var source_window_bounds := _get_imported_scene_bounds(imported_window)
 	var fitted_window_world_bounds := _get_global_mesh_bounds(fitted_window_frame)
-	if source_window_bounds.size.y <= 0.001 or fitted_window_world_bounds.size.y <= 0.001:
+	if source_window_bounds.size.y <= 0.001 or fitted_window_world_bounds.size.y <= 0.001 or fitted_window_world_bounds.size.z <= 0.001:
 		fitted_window_frame.queue_free()
 		push_error("Optimized window frame produced invalid post-import world bounds.")
 		return
+	var runtime_width_correction := opening_width / fitted_window_world_bounds.size.z
 	var runtime_height_correction := fitted_window_height / fitted_window_world_bounds.size.y
-	if absf(runtime_height_correction - 1.0) > 0.005:
-		fitted_window_frame.scale.x *= runtime_height_correction
+	if absf(runtime_width_correction - 1.0) > 0.005 or absf(runtime_height_correction - 1.0) > 0.005:
+		fitted_window_frame.scale.x *= runtime_width_correction
 		fitted_window_frame.scale.y *= runtime_height_correction
 		var source_window_center := source_window_bounds.position + source_window_bounds.size * 0.5
 		fitted_window_frame.position.x = -source_window_center.x * fitted_window_frame.scale.x
 		fitted_window_frame.position.y = -source_window_center.y * fitted_window_frame.scale.y
 		fitted_window_frame.force_update_transform()
 		var corrected_window_bounds := _get_global_mesh_bounds(fitted_window_frame)
-		print("Window runtime fit correction=%s, corrected world bounds=%s" % [
+		print("Window runtime fit correction width=%s height=%s, corrected world bounds=%s" % [
+			runtime_width_correction,
 			runtime_height_correction,
 			str(corrected_window_bounds.size)
 		])
-		if absf(corrected_window_bounds.size.y - fitted_window_height) > 0.02:
+		if absf(corrected_window_bounds.size.z - opening_width) > 0.02 or absf(corrected_window_bounds.size.y - fitted_window_height) > 0.02:
 			fitted_window_frame.queue_free()
-			push_error("Optimized window frame failed runtime height correction (expected %.3f, got %.3f)." % [
-				fitted_window_height, corrected_window_bounds.size.y
+			push_error("Optimized window frame failed runtime aperture correction (expected %.3f x %.3f, got %.3f x %.3f)." % [
+				opening_width, fitted_window_height, corrected_window_bounds.size.z, corrected_window_bounds.size.y
 			])
 			return
 
