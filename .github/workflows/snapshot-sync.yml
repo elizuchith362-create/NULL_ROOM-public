@@ -154,3 +154,5 @@ jobs:
 # Trigger sync for hidden-asset and legacy-visual fallback cleanup.
 
 # Sync required bed, nightstand and antique-book asset enforcement from private 3D latest.
+
+# Sync required bedside lamp visual enforcement from private 3D latest.
