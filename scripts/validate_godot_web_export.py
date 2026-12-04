@@ -20,10 +20,15 @@ REQUIRED_AUDIO = (
     "koiroylers-classic-clock-ticking-351986.mp3",
 )
 
+# These are exact project-relative paths. The optimized computer model is
+# intentionally retained; only desktop-only oversized furniture is excluded.
 MOBILE_EXCLUDED_ASSETS = (
-    "computer_set.glb",
-    "desk_chair_set.glb",
-    "full_length_mirror_optimized.glb",
+    "assets/furniture/computer_set.glb",
+    "assets/furniture/desk_chair_set.glb",
+    "assets/furniture/full_length_mirror_optimized.glb",
+)
+REQUIRED_MOBILE_MODELS = (
+    "assets/furniture/optimized_computer_set.glb",
 )
 
 REQUIRED_ROOM_AUDIO_MP3 = (
@@ -120,6 +125,15 @@ def validate_export() -> None:
     assert not included_mobile_heavy_assets, (
         "Mobile/Web PCK still contains oversized furniture GLBs: "
         f"{included_mobile_heavy_assets}"
+    )
+
+    missing_mobile_models = [
+        asset for asset in REQUIRED_MOBILE_MODELS
+        if not any(asset in name for name in paths)
+    ]
+    assert not missing_mobile_models, (
+        "Mobile/Web PCK is missing the optimized interactive computer model: "
+        f"{missing_mobile_models}"
     )
 
     missing_audio = [
