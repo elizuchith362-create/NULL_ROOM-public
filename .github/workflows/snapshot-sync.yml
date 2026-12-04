@@ -158,3 +158,4 @@ jobs:
 # Sync required bedside lamp visual enforcement from private 3D latest.
 
 # Sync removal of the merged wardrobe GLB and its obsolete test expectations.
+# Trigger sync for Escape input queue fix.
