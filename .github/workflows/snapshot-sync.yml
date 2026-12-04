@@ -144,3 +144,5 @@ jobs:
 # Exclude desktop-only oversized furniture from mobile/Web PCK while retaining optimized computer GLB.
 
 # Trigger a fresh source snapshot so the optimized deployment cache can be populated.
+
+# Trigger snapshot for the newly uploaded mobile desk-chair asset and latest private source revision.
