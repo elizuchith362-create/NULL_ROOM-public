@@ -1247,11 +1247,9 @@ func _setup_imported_window_visual() -> void:
 		push_error("Optimized window scene has no Node3D root; obsolete window and curtain visuals remain disabled.")
 		return
 	imported_window.name = "ImportedWindowFrameSource"
-	# The uploaded GLB root carries an unintended 1.5x vertical scale. The
-	# mesh bounds helper measures child mesh AABBs before the root transform is
-	# propagated, so fitting first and correcting afterwards double-scales Y.
-	# Normalize this known root transform before calculating the fit wrapper.
-	imported_window.scale.y = 1.0
+	# Do not assume the GLB root's authored scale is the only transform that
+	# affects its imported mesh. The final fit is verified against the actual
+	# world-space mesh bounds after the model has entered the scene tree.
 	# Prevent harsh white mobile specular hotspots while retaining source textures.
 	for mesh_node in imported_window.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := mesh_node as MeshInstance3D
@@ -1393,6 +1391,37 @@ func _setup_imported_window_visual() -> void:
 		imported_window.free()
 		push_error("Optimized independent window frame has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
 		return
+
+	# Verify the imported mesh after attachment. Godot's imported PackedScene can
+	# carry effective transforms that are not represented by the source GLB node
+	# JSON, so the pre-fit AABB alone is not authoritative. Correct the shared
+	# X/Y fit scale from the measured world-space height, then recenter the fit
+	# wrapper. Side jambs below fill any width left by preserving the aspect ratio.
+	var source_window_bounds := _get_imported_scene_bounds(imported_window)
+	var fitted_window_world_bounds := _get_global_mesh_bounds(fitted_window_frame)
+	if source_window_bounds.size.y <= 0.001 or fitted_window_world_bounds.size.y <= 0.001:
+		fitted_window_frame.queue_free()
+		push_error("Optimized window frame produced invalid post-import world bounds.")
+		return
+	var runtime_height_correction := fitted_window_height / fitted_window_world_bounds.size.y
+	if absf(runtime_height_correction - 1.0) > 0.005:
+		fitted_window_frame.scale.x *= runtime_height_correction
+		fitted_window_frame.scale.y *= runtime_height_correction
+		var source_window_center := source_window_bounds.position + source_window_bounds.size * 0.5
+		fitted_window_frame.position.x = -source_window_center.x * fitted_window_frame.scale.x
+		fitted_window_frame.position.y = -source_window_center.y * fitted_window_frame.scale.y
+		fitted_window_frame.force_update_transform()
+		var corrected_window_bounds := _get_global_mesh_bounds(fitted_window_frame)
+		print("Window runtime fit correction=%s, corrected world bounds=%s" % [
+			runtime_height_correction,
+			str(corrected_window_bounds.size)
+		])
+		if absf(corrected_window_bounds.size.y - fitted_window_height) > 0.02:
+			fitted_window_frame.queue_free()
+			push_error("Optimized window frame failed runtime height correction (expected %.3f, got %.3f)." % [
+				fitted_window_height, corrected_window_bounds.size.y
+			])
+			return
 
 	# Preserve the uploaded frame's width/height ratio. The source frame is
 	# narrower than this wall aperture, so add matching wooden side jambs rather
