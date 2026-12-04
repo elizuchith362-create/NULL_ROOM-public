@@ -116,8 +116,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
-	# Wardrobe: retain the supplied GLB as a source asset, but render a hollow
-	# two-leaf cabinet because the merged source has no independently movable doors.
+	# The uploaded wardrobe GLB is a merged, non-articulated mesh. It was
+	# deliberately removed from runtime; assert that it is not loaded at all.
+	# The animated two-leaf cabinet is the only active wardrobe visual.
 	var wardrobe := world.get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	var wardrobe_model := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
 	var wardrobe_collision := world.get_node_or_null("BedroomFurniture/Wardrobe/CollisionShape3D") as CollisionShape3D
@@ -126,14 +127,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var wardrobe_interior := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeAnimatedInterior") as Node3D
 	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeLeftDoorPivot") as Node3D
 	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeRightDoorPivot") as Node3D
-	if wardrobe == null or wardrobe_model == null:
-		_fail("Wardrobe source model was not instantiated under the original StaticBody3D")
-		return
-	if not _has_valid_imported_geometry(wardrobe_model, "Wardrobe"):
-		_fail("Wardrobe source GLB geometry/UV/material validation failed")
-		return
-	if wardrobe_model.visible:
-		_fail("Merged closed wardrobe GLB must not cover the animated cabinet")
+	if wardrobe == null or wardrobe_model != null:
+		_fail("Obsolete merged wardrobe GLB must not be instantiated")
 		return
 	if wardrobe_body == null or wardrobe_body.visible or wardrobe_interior == null:
 		_fail("Hollow wardrobe carcass/interior was not constructed")
