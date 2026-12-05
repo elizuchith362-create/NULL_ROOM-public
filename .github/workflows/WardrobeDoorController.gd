@@ -40,7 +40,8 @@ func set_left_open(open: bool, animate: bool = true) -> Tween:
 	_stop_tween(_left_tween)
 	if _left_door == null or not is_instance_valid(_left_door):
 		return null
-	var target_angle := open_angle_degrees if open else 0.0
+	# Left leaf is on -X and swings toward the room along local +Z.
+	var target_angle := -open_angle_degrees if open else 0.0
 	if not animate:
 		_left_door.rotation_degrees.y = target_angle
 		_left_tween = null
@@ -56,7 +57,8 @@ func set_right_open(open: bool, animate: bool = true) -> Tween:
 	_stop_tween(_right_tween)
 	if _right_door == null or not is_instance_valid(_right_door):
 		return null
-	var target_angle := -open_angle_degrees if open else 0.0
+	# Right leaf is on +X and swings toward the room along local +Z.
+	var target_angle := open_angle_degrees if open else 0.0
 	if not animate:
 		_right_door.rotation_degrees.y = target_angle
 		_right_tween = null
@@ -76,8 +78,8 @@ func set_both_open(open: bool, animate: bool = true) -> Tween:
 	if _left_door == null or _right_door == null:
 		push_error("Wardrobe: cannot animate both doors without both hinge pivots.")
 		return null
-	var left_target := open_angle_degrees if open else 0.0
-	var right_target := -open_angle_degrees if open else 0.0
+	var left_target := -open_angle_degrees if open else 0.0
+	var right_target := open_angle_degrees if open else 0.0
 	if not animate:
 		_left_door.rotation_degrees.y = left_target
 		_right_door.rotation_degrees.y = right_target

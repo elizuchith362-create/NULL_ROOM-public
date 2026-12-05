@@ -188,12 +188,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	print("Wardrobe hinge positions in model space: left=%s right=%s" % [
 		left_hinge_model_position, right_hinge_model_position
 	])
-	if left_hinge_model_position.x <= right_hinge_model_position.x:
+	if left_hinge_model_position.x >= right_hinge_model_position.x:
 		_fail("Left/right wardrobe hinges are not on their expected outer sides: left=%s right=%s" % [
 			left_hinge_model_position, right_hinge_model_position
 		])
 		return
-	if left_hinge_model_position.x - right_hinge_model_position.x < 0.40:
+	if right_hinge_model_position.x - left_hinge_model_position.x < 0.40:
 		_fail("Native wardrobe hinge pivots are not separated across the two door leaves: left=%s right=%s" % [
 			left_hinge_model_position, right_hinge_model_position
 		])
@@ -266,7 +266,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if opened_left_leaf == null or opened_right_leaf == null or not opened_left_leaf.visible or not opened_right_leaf.visible:
 		_fail("Both uploaded wardrobe door leaves must remain visible while open")
 		return
-	if opened_left_angle <= 0.0 or opened_right_angle >= 0.0:
+	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
 		_fail("Wardrobe leaves did not swing inward into the room in opposing directions")
 		return
 	if (

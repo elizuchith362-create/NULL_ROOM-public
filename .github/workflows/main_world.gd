@@ -1034,11 +1034,11 @@ func _replace_native_wardrobe_hinge(
 
 	var hinge_x := 0.0
 	if source_node_name == "Door_Left_Pivot":
-		# Left leaf sits on +X; hinge at its outer +X edge.
-		hinge_x = bounds_in_model.position.x + bounds_in_model.size.x
-	elif source_node_name == "Door_Right_Pivot":
-		# Right leaf sits on -X; hinge at its outer -X edge.
+		# The imported left leaf occupies the negative-X half; hinge at its outer -X edge.
 		hinge_x = bounds_in_model.position.x
+	elif source_node_name == "Door_Right_Pivot":
+		# The imported right leaf occupies the positive-X half; hinge at its outer +X edge.
+		hinge_x = bounds_in_model.position.x + bounds_in_model.size.x
 	else:
 		return null
 	var hinge_position_in_model := Vector3(
