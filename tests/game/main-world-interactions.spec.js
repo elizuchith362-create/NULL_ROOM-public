@@ -146,14 +146,6 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // Capture the last live Godot heartbeat before switching back. The host
   // makes the iframe visible synchronously, but WebGL/rAF may need a moment
   // to resume after DARK RUINS has occupied the foreground.
-  const heartbeatBeforeReturn = await worldFrame.evaluate(frame =>
-    frame.contentWindow.__NULLROOM_E2E_STATE?.timestamp_msec || 0
-  );
-  // Store the baseline inside the iframe itself so Playwright's serialized
-  // polling callback never depends on a Node-side lexical variable.
-  await worldFrame.evaluate((frame, baseline) => {
-    frame.contentWindow.__NULLROOM_E2E_HEARTBEAT_BEFORE_RETURN = baseline;
-  }, heartbeatBeforeReturn);
   await page.locator('#returnRoom').click();
   await expect(gameFrame).toBeHidden({ timeout: 10000 });
 
