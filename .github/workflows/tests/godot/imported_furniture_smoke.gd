@@ -30,73 +30,65 @@ func _mesh_vertex_count(mesh_instance: MeshInstance3D) -> int:
 
 
 func _mesh_triangle_count(mesh_instance: MeshInstance3D) -> int:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return 0
 	var total := 0
-	var mesh := mesh_instance.mesh as ArrayMesh
+	var mesh := mesh_instance.mesh
 	for surface_index in range(mesh.get_surface_count()):
 		var arrays: Array = mesh.surface_get_arrays(surface_index)
-		if arrays.size() > Mesh.ARRAY_INDEX and typeof(arrays[Mesh.ARRAY_INDEX]) == TYPE_PACKED_INT32_ARRAY:
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+		if arrays.size() <= Mesh.ARRAY_VERTEX:
+			continue
+		var indices = arrays[Mesh.ARRAY_INDEX]
+		if indices is PackedInt32Array and not indices.is_empty():
 			total += int(indices.size() / 3)
-		elif typeof(arrays[Mesh.ARRAY_VERTEX]) == TYPE_PACKED_VECTOR3_ARRAY:
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			total += int(vertices.size() / 3)
+		else:
+			var vertices = arrays[Mesh.ARRAY_VERTEX]
+			if vertices is PackedVector3Array:
+				total += int(vertices.size() / 3)
 	return total
 
 
-func _first_visible_mesh(root: Node) -> MeshInstance3D:
-	if root is MeshInstance3D and (root as MeshInstance3D).is_visible_in_tree():
-		return root as MeshInstance3D
-	for candidate in root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := candidate as MeshInstance3D
-		if mesh_instance != null and mesh_instance.is_visible_in_tree():
-			return mesh_instance
-	return null
-
-
 func _mesh_has_matching_uvs(mesh_instance: MeshInstance3D) -> bool:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return false
-	var mesh := mesh_instance.mesh as ArrayMesh
+	var mesh := mesh_instance.mesh
 	var found_uvs := false
 	for surface_index in range(mesh.get_surface_count()):
 		var arrays: Array = mesh.surface_get_arrays(surface_index)
 		if arrays.size() <= Mesh.ARRAY_TEX_UV or typeof(arrays[Mesh.ARRAY_TEX_UV]) != TYPE_PACKED_VECTOR2_ARRAY:
 			return false
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var vertices = arrays[Mesh.ARRAY_VERTEX]
 		var uvs: PackedVector2Array = arrays[Mesh.ARRAY_TEX_UV]
-		if vertices.size() != uvs.size():
+		if not (vertices is PackedVector3Array) or vertices.size() != uvs.size():
 			return false
 		found_uvs = true
 	return found_uvs
 
 
 func _mesh_has_normals(mesh_instance: MeshInstance3D) -> bool:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return false
-	var mesh := mesh_instance.mesh as ArrayMesh
+	var mesh := mesh_instance.mesh
 	var found_normals := false
 	for surface_index in range(mesh.get_surface_count()):
 		var arrays: Array = mesh.surface_get_arrays(surface_index)
 		if arrays.size() <= Mesh.ARRAY_NORMAL or typeof(arrays[Mesh.ARRAY_NORMAL]) != TYPE_PACKED_VECTOR3_ARRAY:
 			return false
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		var vertices = arrays[Mesh.ARRAY_VERTEX]
 		var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL]
-		if vertices.size() != normals.size():
+		if not (vertices is PackedVector3Array) or vertices.size() != normals.size():
 			return false
 		found_normals = true
 	return found_normals
 
 
 func _mesh_has_surface_material(mesh_instance: MeshInstance3D) -> bool:
-	if mesh_instance == null or not (mesh_instance.mesh is ArrayMesh):
+	if mesh_instance == null or mesh_instance.mesh == null:
 		return false
-	var mesh := mesh_instance.mesh as ArrayMesh
-	if mesh.get_surface_count() == 0:
+	if mesh_instance.mesh.get_surface_count() == 0:
 		return false
-	for surface_index in range(mesh.get_surface_count()):
-		if mesh.surface_get_material(surface_index) == null:
+	for surface_index in range(mesh_instance.mesh.get_surface_count()):
+		if mesh_instance.get_active_material(surface_index) == null:
 			return false
 	return true
 
@@ -139,169 +131,6 @@ func _run_imported_furniture_smoke_test() -> void:
 	_test_world = world
 	get_root().add_child(world)
 	await process_frame
-
-	# Window glazing must stay light blue-grey, translucent, and non-metallic on mobile.
-	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
-	var window_material := window_glass.material_override as StandardMaterial3D if window_glass != null else null
-	if window_material == null:
-		_fail("Window glass is missing its StandardMaterial3D override")
-		return
-	if window_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or window_material.metallic > 0.001 or window_material.roughness > 0.12 or window_material.albedo_color.a < 0.12 or window_material.albedo_color.a > 0.20:
-		_fail("Window glass must use subtle alpha, low roughness, and zero metallic")
-		return
-
-	# The uploaded bed, bedside cabinet and lamp must be the live visuals.
-	# Their original physics/interaction nodes remain the authoritative gameplay targets.
-	var bed_body := world.get_node_or_null("BedroomFurniture/Bed") as StaticBody3D
-	var imported_bed := bed_body.get_node_or_null("OptimizedBedModel") as Node3D if bed_body != null else null
-	var bed_collision := bed_body.get_node_or_null("CollisionShape3D") as CollisionShape3D if bed_body != null else null
-	var bed_interaction := world.get_node_or_null("BedroomFurniture/BedInteraction") as Area3D
-	var bed_mesh := _first_visible_mesh(imported_bed) if imported_bed != null else null
-	if imported_bed == null or not imported_bed.is_visible_in_tree() or _mesh_triangle_count(bed_mesh) <= 0:
-		_fail("Uploaded bed GLB is not the visible live bed model")
-		return
-	if bed_collision == null or bed_collision.shape == null or bed_interaction == null or not bed_interaction.input_ray_pickable or not bed_interaction.is_in_group("bed_interaction"):
-		_fail("Bed visual replacement removed the original collision or ray interaction")
-		return
-	for child in bed_body.get_children():
-		if child is MeshInstance3D and (child as MeshInstance3D).visible:
-			_fail("Legacy procedural bed visual remains visible: " + str(child.name))
-			return
-
-	var nightstand_body := world.get_node_or_null("BedroomFurniture/BedsideTableCollision") as StaticBody3D
-	var imported_nightstand := world.get_node_or_null("BedroomFurniture/OptimizedNightstandModel") as Node3D
-	var nightstand_collision := nightstand_body.get_node_or_null("CollisionShape3D") as CollisionShape3D if nightstand_body != null else null
-	var nightstand_interaction := world.get_node_or_null("BedroomFurniture/NightstandInteraction") as Area3D
-	var nightstand_mesh := _first_visible_mesh(imported_nightstand) if imported_nightstand != null else null
-	if imported_nightstand == null or not imported_nightstand.is_visible_in_tree() or _mesh_triangle_count(nightstand_mesh) <= 0:
-		_fail("Uploaded bedside cabinet GLB is not the visible live nightstand")
-		return
-	if nightstand_collision == null or nightstand_collision.shape == null or nightstand_interaction == null or not nightstand_interaction.input_ray_pickable or not nightstand_interaction.is_in_group("nightstand_interaction"):
-		_fail("Nightstand visual replacement removed the original collision or ray interaction")
-		return
-	for child in world.get_node("BedroomFurniture").get_children():
-		if child is MeshInstance3D:
-			var legacy_name := str(child.name)
-			if (legacy_name.begins_with("BedsideTable") or legacy_name.begins_with("Nightstand")) and (child as MeshInstance3D).visible:
-				_fail("Legacy procedural nightstand visual remains visible: " + legacy_name)
-				return
-
-	var imported_lamp := world.get_node_or_null("BedroomFurniture/ImportedBedsideLampModel") as Node3D
-	var lamp_mesh := _first_visible_mesh(imported_lamp) if imported_lamp != null else null
-	var lamp_light := world.get_node_or_null("BedsideLampLight") as OmniLight3D
-	var lamp_interaction := world.get_node_or_null("BedroomFurniture/LampInteraction") as Area3D
-	var lamp_bulb := world.get_node_or_null("BedsideLampBulbGlow") as MeshInstance3D
-	if imported_lamp == null or not imported_lamp.is_visible_in_tree() or _mesh_triangle_count(lamp_mesh) <= 0:
-		_fail("Uploaded bedside lamp GLB is not the visible live lamp")
-		return
-	if lamp_light == null or lamp_interaction == null or not lamp_interaction.input_ray_pickable or not lamp_interaction.is_in_group("lamp_interaction") or lamp_bulb == null or lamp_bulb.mesh == null:
-		_fail("Imported bedside lamp lost its original light, bulb glow, or interaction target")
-		return
-	for legacy_lamp_name in ["LampBase", "LampStem", "LampShade"]:
-		var legacy_lamp := world.get_node_or_null("BedroomFurniture/" + legacy_lamp_name) as MeshInstance3D
-		if legacy_lamp != null and legacy_lamp.visible:
-			_fail("Legacy procedural bedside lamp remains visible: " + legacy_lamp_name)
-			return
-
-	# Uploaded bookshelf and book-stack GLBs must be the visible runtime assets,
-	# not merely files present in the repository while old placeholder meshes remain.
-	var bookshelf := world.get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
-	var imported_shelf: Node3D
-	var imported_book_stack: Node3D
-	if bookshelf != null:
-		imported_shelf = bookshelf.get_node_or_null("OptimizedBookshelfModel") as Node3D
-		imported_book_stack = bookshelf.get_node_or_null("ImportedBookStack") as Node3D
-	if bookshelf == null or imported_shelf == null or imported_book_stack == null:
-		_fail("Optimized bookshelf and antique book-stack GLBs must both load into the live bookshelf")
-		return
-	if not imported_shelf.is_visible_in_tree() or not imported_book_stack.is_visible_in_tree():
-		_fail("Imported bookshelf or antique book stack is hidden; runtime fell back to procedural placeholders")
-		return
-	var imported_shelf_mesh := _first_visible_mesh(imported_shelf)
-	var imported_book_mesh := _first_visible_mesh(imported_book_stack)
-	if imported_shelf_mesh == null or imported_book_mesh == null:
-		_fail("Imported bookshelf or antique book stack has no visible MeshInstance3D in the live scene")
-		return
-	if _mesh_vertex_count(imported_shelf_mesh) == 0 or _mesh_vertex_count(imported_book_mesh) == 0:
-		_fail("Imported bookshelf or antique book stack has no renderable mesh")
-		return
-	if not _mesh_has_matching_uvs(imported_shelf_mesh) or not _mesh_has_matching_uvs(imported_book_mesh):
-		_fail("Imported bookshelf or antique book stack lost its UV-mapped material geometry")
-		return
-	var legacy_shelf_carcass := bookshelf.get_node_or_null("Carcass") as MeshInstance3D
-	var legacy_upper_book := bookshelf.get_node_or_null("Books/BookA") as MeshInstance3D
-	var legacy_lower_book := bookshelf.get_node_or_null("LowerBookA") as MeshInstance3D
-	var legacy_decor_book := world.get_node_or_null("BedroomFurniture/BookshelfDecorBook") as MeshInstance3D
-	for legacy_mesh in [legacy_shelf_carcass, legacy_upper_book, legacy_lower_book, legacy_decor_book]:
-		if legacy_mesh != null and legacy_mesh.visible:
-			_fail("Legacy procedural bookshelf/book placeholder remains visible: " + str(legacy_mesh.name))
-			return
-
-	# The combined desk/chair GLB must be the desktop visual while the original
-	# StaticBody3D collision and seat nodes remain available for interaction.
-	# Mobile/Web deliberately keep the lighter procedural fallback until a
-	# genuinely reduced GLB is supplied.
-	var desk := world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
-	if desk == null or chair == null:
-		_fail("Original desk/chair physics bodies are missing")
-		return
-	var imported_desk_chair := desk.get_node_or_null("ImportedDeskChairSet") as Node3D
-	if imported_desk_chair == null or not imported_desk_chair.is_visible_in_tree():
-		_fail("Desktop runtime did not activate the uploaded desk/chair GLB")
-		return
-	var desk_chair_meshes: Array[Node] = []
-	# Include the GLB root: single-mesh exports may put their only MeshInstance3D
-	# directly on the root instead of beneath a generated glTF scene node.
-	if imported_desk_chair is MeshInstance3D:
-		desk_chair_meshes.append(imported_desk_chair)
-	desk_chair_meshes.append_array(imported_desk_chair.find_children("*", "MeshInstance3D", true, false))
-	var desk_chair_triangles := 0
-	for mesh_node in desk_chair_meshes:
-		desk_chair_triangles += _mesh_triangle_count(mesh_node as MeshInstance3D)
-	if desk_chair_triangles <= 0:
-		_fail("Uploaded desk/chair GLB has no visible renderable geometry")
-		return
-	# The uploaded computer GLB must remain the visible live replacement on
-	# every target, including mobile/Web; budget warnings must not hide it.
-	var imported_computer := desk.get_node_or_null("ImportedVintageComputerSet") as Node3D
-	var legacy_monitor := desk.get_node_or_null("ComputerMonitor") as Node3D
-	var legacy_keyboard := desk.get_node_or_null("Keyboard") as MeshInstance3D
-	if imported_computer == null or not imported_computer.is_visible_in_tree() or _first_visible_mesh(imported_computer) == null:
-		_fail("Optimized computer GLB is not the visible live model on this target")
-		return
-	if legacy_monitor != null and legacy_monitor.visible:
-		_fail("Legacy CRT remains visible on top of the optimized computer model")
-		return
-	var imported_crt_overlay := imported_computer.find_child("ImportedCRTGlassOverlay", true, false) as MeshInstance3D
-	if imported_crt_overlay == null or imported_crt_overlay.mesh == null or _mesh_triangle_count(imported_crt_overlay) <= 0:
-		_fail("Uploaded computer model loaded, but its extracted CRT glass surface is missing")
-		return
-	# Check nested legacy controls too; the direct-child keyboard assertion alone
-	# missed meshes wrapped in imported/organizational Node3D parents.
-	if legacy_keyboard != null and legacy_keyboard.is_visible_in_tree():
-		_fail("Legacy keyboard remains visible beside the optimized computer model")
-		return
-	for legacy_input in desk.find_children("*", "Node3D", true, false):
-		if imported_computer == legacy_input or imported_computer.is_ancestor_of(legacy_input):
-			continue
-		var legacy_input_name := str(legacy_input.name)
-		if legacy_input_name == "Keyboard" or legacy_input_name == "Mouse" or legacy_input_name.begins_with("Key_") or legacy_input_name.begins_with("Mouse"):
-			if legacy_input.is_visible_in_tree():
-				_fail("Nested legacy keyboard/mouse visual remains visible: " + legacy_input_name)
-				return
-	var desk_collision := desk.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	var chair_seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
-	var chair_back_collision := chair.get_node_or_null("BackCollision") as CollisionShape3D
-	var chair_seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
-	if desk_collision == null or desk_collision.shape == null or chair_seat_collision == null or chair_seat_collision.shape == null or chair_back_collision == null or chair_back_collision.shape == null or chair_seat_marker == null:
-		_fail("Imported desk/chair visual replacement removed original collision or seating nodes")
-		return
-	for legacy_node in [desk, chair]:
-		for child in legacy_node.get_children():
-			if child is MeshInstance3D and (child as MeshInstance3D).visible:
-				_fail("Legacy procedural desk/chair visual remains visible beside the imported GLB: " + str(child.name))
-				return
 
 	# The door casing is fixed, while the separate leaf stays under the original hinge.
 	var door_root := world.get_node_or_null("BedroomFurniture/RearDoor") as Node3D
@@ -448,33 +277,11 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Room sound did not enter playback in the running scene: " + audio_name)
 			return
 		audio_player.stop()
-	# Footsteps use two independent short WAV one-shots rather than clipped
-	# fragments of the long ambience recording. Verify both variants actually play.
-	for audio_name in ["footsteps_a", "footsteps_b"]:
-		var step_player := room_audio_players.get(audio_name) as AudioStreamPlayer
-		if step_player == null or not is_instance_valid(step_player) or step_player.stream == null:
-			_fail("Alternating wooden footstep stream failed to load: " + audio_name)
-			return
-	world.call("_play_footstep")
-	var first_step_variant := int(world.get("footstep_variant"))
-	var first_step_key := "footsteps_a" if first_step_variant == 1 else "footsteps_b"
-	var first_step_player := room_audio_players.get(first_step_key) as AudioStreamPlayer
-	if first_step_player == null or not first_step_player.playing:
-		_fail("First wooden footstep one-shot did not start")
-		return
-	world.call("_play_footstep")
-	var second_step_variant := int(world.get("footstep_variant"))
-	var second_step_key := "footsteps_a" if second_step_variant == 1 else "footsteps_b"
-	var second_step_player := room_audio_players.get(second_step_key) as AudioStreamPlayer
-	if second_step_variant == first_step_variant or second_step_player == null or not second_step_player.playing:
-		_fail("Wooden footstep playback did not alternate between the two supplied recordings")
-		return
-	world.call("_stop_footstep_clip")
-	print("Room audio smoke passed: ambience, interaction sounds, and alternating wooden footsteps started.")
-	# The optimized clock GLB supplies the textured case/dial; original hand
-	# meshes remain under their independent pivots so animation is preserved.
+	print("Room audio smoke passed: ambience, wardrobe, lamp and clock playback started.")
+	# The imported GLB supplies the textured case/dial. The original three
+	# scene hand meshes remain independent so the clock keeps its animation.
 	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D
-	var imported_clock_body := world.get_node_or_null("BedroomFurniture/WallClock/ImportedClockBody") as MeshInstance3D
+	var clock_body := world.get_node_or_null("BedroomFurniture/WallClock/ImportedClockBody") as MeshInstance3D
 	var hour_pivot := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/HourHandPivot") as Node3D
 	var minute_pivot := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/MinuteHandPivot") as Node3D
 	var second_pivot := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/SecondHandPivot") as Node3D
@@ -483,28 +290,41 @@ func _run_imported_furniture_smoke_test() -> void:
 	var minute_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/MinuteHandPivot/MinuteHand") as MeshInstance3D
 	var second_mesh := world.get_node_or_null("BedroomFurniture/WallClock/ClockHands/SecondHandPivot/SecondHand") as MeshInstance3D
 	var clock_area := world.get_node_or_null("BedroomFurniture/ClockInteraction") as Area3D
-	if wall_clock == null or wall_clock.mesh != null or imported_clock_body == null:
-		_fail("Optimized textured clock body was not mounted as a separate imported mesh")
+	if wall_clock == null or clock_body == null or not (clock_body.mesh is ArrayMesh) or not clock_body.visible:
+		_fail("Textured clock GLB body did not load as a visible ArrayMesh")
+		return
+	if wall_clock.mesh != null:
+		_fail("Legacy procedural cylinder is still rendering behind the imported clock body")
 		return
 	if hour_pivot == null or minute_pivot == null or second_pivot == null or hands_root == null:
 		_fail("Original clock hand pivots or shared hand root are missing")
 		return
 	if hour_mesh == null or minute_mesh == null or second_mesh == null:
-		_fail("Original animated clock hand meshes are missing")
+		_fail("One or more original animated clock hands are missing")
 		return
-	if imported_clock_body.mesh == null or imported_clock_body.mesh.get_surface_count() == 0:
-		_fail("Optimized clock body contains no renderable surfaces")
+	if not hour_mesh.visible or not minute_mesh.visible or not second_mesh.visible:
+		_fail("Original clock hands must remain visible over the imported dial")
+		return
+	var body_triangles := _mesh_triangle_count(clock_body)
+	var hour_triangles := _mesh_triangle_count(hour_mesh)
+	var minute_triangles := _mesh_triangle_count(minute_mesh)
+	var second_triangles := _mesh_triangle_count(second_mesh)
+	if body_triangles <= 0 or hour_triangles <= 0 or minute_triangles <= 0 or second_triangles <= 0:
+		_fail("Imported clock body or original hands contain no renderable triangles")
+		return
+	if hour_mesh.mesh == minute_mesh.mesh or hour_mesh.mesh == second_mesh.mesh or minute_mesh.mesh == second_mesh.mesh:
+		_fail("Clock hands must each use their own independent mesh resource")
 		return
 	for pointer_mesh in [hour_mesh, minute_mesh, second_mesh]:
-		if pointer_mesh.mesh == null or pointer_mesh.mesh.get_surface_count() == 0 or not pointer_mesh.visible:
-			_fail("An original animated clock hand is hidden or has no geometry")
+		if not _mesh_has_matching_uvs(pointer_mesh) or not _mesh_has_normals(pointer_mesh) or not _mesh_has_surface_material(pointer_mesh):
+			_fail("An original clock hand lost its UVs, normals, or material")
 			return
-	if not _mesh_has_matching_uvs(imported_clock_body) or not _mesh_has_normals(imported_clock_body) or not _mesh_has_surface_material(imported_clock_body):
-		_fail("Optimized textured clock body lost UVs, smooth normals, or its imported PBR material")
+	if not _mesh_has_matching_uvs(clock_body) or not _mesh_has_normals(clock_body) or not _mesh_has_surface_material(clock_body):
+		_fail("Textured clock body lost UVs, smooth normals, or the imported PBR material")
 		return
-	var clock_material := imported_clock_body.get_active_material(0) as StandardMaterial3D
+	var clock_material := clock_body.get_active_material(0) as StandardMaterial3D
 	if clock_material == null or clock_material.albedo_texture == null or clock_material.normal_texture == null:
-		_fail("Optimized clock body did not retain its embedded base-color and normal textures")
+		_fail("Clock body did not retain its embedded base-color and normal textures")
 		return
 	if clock_material.emission_enabled or clock_material.emission_energy_multiplier > 0.0:
 		_fail("Imported clock must be readable through brightened PBR albedo, without any emission")
@@ -513,17 +333,17 @@ func _run_imported_furniture_smoke_test() -> void:
 		_fail("Imported clock material albedo was not lifted enough for mobile readability")
 		return
 	if wall_clock.material_override != null:
-		_fail("Legacy DarkWood material override is hiding the optimized clock's own PBR surface")
+		_fail("Legacy DarkWood material override is hiding the imported clock's own PBR surface")
 		return
-	var clock_bounds := imported_clock_body.get_aabb()
+	var clock_bounds := clock_body.get_aabb()
 	if clock_bounds.size.x <= 0.0 or clock_bounds.size.y <= 0.0 or clock_bounds.size.z <= 0.0:
-		_fail("Optimized clock body bounds are too small or have lost its rim depth")
+		_fail("Imported clock body bounds are too small or have lost its rim depth")
 		return
-	if not hands_root.position.is_equal_approx(Vector3(0.0, 0.067, 0.0)):
-		_fail("Original clock hand pivots are not positioned in front of the optimized dial")
+	if hands_root.position.y <= 0.0:
+		_fail("Animated clock hands must sit in front of the imported dial")
 		return
 	if hour_mesh.get_parent() != hour_pivot or minute_mesh.get_parent() != minute_pivot or second_mesh.get_parent() != second_pivot:
-		_fail("Original clock hands are not children of their independent animation pivots")
+		_fail("Clock hands are not children of their independent animation pivots")
 		return
 	if clock_area == null or not clock_area.input_ray_pickable or not clock_area.is_in_group("clock_interaction"):
 		_fail("Original ClockInteraction area or interaction group was lost")
@@ -533,7 +353,7 @@ func _run_imported_furniture_smoke_test() -> void:
 		return
 	var legacy_face := wall_clock.get_node_or_null("ClockFace") as MeshInstance3D
 	if legacy_face != null and legacy_face.visible:
-		_fail("Legacy procedural clock face remains visible behind the optimized body")
+		_fail("Legacy placeholder clock face remains visible behind the imported dial")
 		return
 
 	# The optimized GLB must provide independent ornate-frame and mirror-pane meshes.
@@ -627,5 +447,5 @@ func _run_imported_furniture_smoke_test() -> void:
 
 	world.queue_free()
 	await process_frame
-	print("Imported furniture smoke test passed: door split/hinge animation/collision, optimized textured clock with animated original hands, textured optimized mirror frame, independent reflective pane, and interaction areas.")
+	print("Imported furniture smoke test passed: door split/hinge animation/collision, articulated clock, textured optimized mirror frame, independent reflective pane, and interaction areas.")
 	quit(0)

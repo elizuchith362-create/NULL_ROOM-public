@@ -66,6 +66,12 @@ func _run_crt_screen_smoke_test() -> void:
 	if not has_visible_computer_mesh or tabletop.mesh.get_surface_count() == 0:
 		_fail("Imported computer or tabletop has no visible geometry")
 		return
+	if not imported_computer.scale.is_equal_approx(Vector3(1.15, 1.15, 1.15)):
+		_fail("Imported computer set is not using the enlarged 1.15 scale")
+		return
+	if screen_light.position.y < 1.25 or screen_light.omni_range < 0.89:
+		_fail("CRT screen spill light was not repositioned for the enlarged monitor")
+		return
 
 	var initial_power := float(screen_material.get_shader_parameter("crt_power"))
 	if not is_zero_approx(initial_power) or not is_zero_approx(screen_light.light_energy):
