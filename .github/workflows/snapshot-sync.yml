@@ -62,7 +62,7 @@ jobs:
       - name: Check out the public repository (scoped write token)
         uses: actions/checkout@v4
         with:
-          token: ${{ secrets.PUBLIC_REPO_WRITE }}
+          token: ${{ github.token }}
           persist-credentials: true
 
       - name: Check out the private source branch (read-only token)
