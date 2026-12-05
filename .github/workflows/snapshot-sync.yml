@@ -224,7 +224,8 @@ jobs:
 # Snapshot refresh: normalize imported window GLB root transform from scene-space bounds 2026-12-05
 
 # Snapshot refresh: normalize window GLB root scale before fit wrapper
-# Snapshot refresh: limit CRT interaction target to the monitor face 2026-12-05 2026-12-05
+# Snapshot refresh: limit CRT interaction target to the monitor face 2026-12-05
+# Snapshot refresh: fix wardrobe smoke callv argument invocation 2026-12-05 2026-12-05
 
 # Snapshot refresh: correct imported window height from measured runtime bounds 2026-12-05
 
