@@ -72,8 +72,9 @@ test('keyboard Enter activates a focused title button exactly once', async ({ pa
     });
   });
 
+  // Continue is disabled without a save, so keyboard navigation must skip it.
   await page.keyboard.press('ArrowRight');
-  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#newGameBtn')).toBeFocused();
   await page.keyboard.press('ArrowRight');
   await expect(page.locator('#settingsBtn')).toBeFocused();
   await page.keyboard.press('Enter');
