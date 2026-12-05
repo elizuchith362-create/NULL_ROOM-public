@@ -50,7 +50,7 @@ const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_comput
 # The desk parent scales X/Z by 0.68 but Y by 0.85. Compensate that
 # anisotropy so the monitor keeps its authored aspect ratio in world space.
 # Keep the complete assembly proportional while reducing its footprint by 10%.
-const COMPUTER_SET_SCALE := Vector3(2.16, 1.80, 1.08)
+const COMPUTER_SET_SCALE := Vector3(1.62, 1.35, 0.81)
 const COMPUTER_SET_TABLETOP_Y: float = 0.91
 # Center the uploaded GLB's measured source bounds on the desktop:
 # source centre X=-0.1378, Z=0.0658.
@@ -1802,6 +1802,33 @@ func _setup_imported_window_visual() -> void:
 	glass_center_world.x = wall_inner_face_x - glass_offset_world
 	window_root.global_position = glass_center_world
 
+	# Four matte-grey backing panes sit inside the wall thickness, behind the
+	# glass. The wall remains a continuous plaster shell around the aperture;
+	# these panels close the four visible window quadrants without floating trim.
+	var backing_root := Node3D.new()
+	backing_root.name = "FourPaneGreyBacking"
+	add_child(backing_root)
+	var backing_material := StandardMaterial3D.new()
+	backing_material.albedo_color = Color(0.34, 0.35, 0.36, 1.0)
+	backing_material.roughness = 0.96
+	backing_material.metallic = 0.0
+	var backing_mesh := BoxMesh.new()
+	backing_mesh.size = Vector3(0.028, opening_height * 0.49, opening_width * 0.49)
+	var pane_index := 0
+	for y_sign in [-1.0, 1.0]:
+		for z_sign in [-1.0, 1.0]:
+			var pane := MeshInstance3D.new()
+			pane.name = "GreyPane_%d" % pane_index
+			pane.mesh = backing_mesh
+			pane.material_override = backing_material
+			backing_root.add_child(pane)
+			pane.global_position = Vector3(
+				wall_inner_face_x - wall_thickness_world * 0.28,
+				opening_center_world.y + y_sign * opening_height * 0.25,
+				opening_center_world.z + z_sign * opening_width * 0.25
+			)
+			pane_index += 1
+
 	# The legacy frame mesh is larger than its glass insert. Scaling only the
 	# parent to the outer frame left a visible plaster gap around the pane.
 	# Expand the glass and night-sky layer independently so both cover the full
@@ -1824,11 +1851,11 @@ func _setup_imported_window_visual() -> void:
 	# Fit the imported frame to the opening, but position its depth envelope on
 	# the room side of the wall instead of burying it at the wall centre.
 	var fitted_window_height := opening_height
-	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
+	var aperture_depth_world := minf(0.065, maxf(0.04, wall_thickness_world * 0.14))
 	var fitted_window_center := opening_center_world
 	# Keep the imported wooden frame aligned to the wall aperture. The movable
 	# cloth is offset independently below, beyond the frame and plaster face.
-	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 + 0.005
+	fitted_window_center.x = wall_inner_face_x - aperture_depth_world * 0.30
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
 
@@ -2173,9 +2200,9 @@ uniform float crt_power : hint_range(0.0, 1.0) = 0.0;
 void fragment() {
 	float scanline = 0.975 + 0.025 * sin(UV.y * 480.0);
 	vec3 off_color = vec3(0.003, 0.007, 0.010);
-	vec3 live_color = vec3(0.035, 0.22, 0.30) * scanline;
+	vec3 live_color = vec3(0.10, 0.34, 0.46) * scanline;
 	ALBEDO = mix(off_color, live_color, crt_power);
-	EMISSION = vec3(0.02, 0.20, 0.32) * crt_power;
+	EMISSION = vec3(0.07, 0.28, 0.42) * crt_power;
 }
 """
 			computer_screen_shader_material = ShaderMaterial.new()
@@ -2321,6 +2348,24 @@ func _setup_imported_computer_set_visual() -> void:
 		push_warning("Uploaded computer exceeds the preferred mobile geometry budget (%d / %d triangles); keeping the replacement visible pending device profiling." % [
 			computer_triangle_count, MOBILE_COMPUTER_TRIANGLE_BUDGET
 		])
+
+	# Keep the vintage computer set visually coherent on mobile: retain authored
+	# texture maps, but remove metallic hotspots and gently unify the base tint.
+	for mesh_node in computer_mesh_nodes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		for surface_index in range(mesh_instance.mesh.get_surface_count()):
+			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			if source_material == null:
+				continue
+			var unified_material := source_material.duplicate() as BaseMaterial3D
+			if unified_material == null:
+				continue
+			unified_material.metallic = 0.0
+			unified_material.roughness = maxf(unified_material.roughness, 0.78)
+			unified_material.albedo_color = unified_material.albedo_color * Color(1.0, 0.96, 0.90, 1.0)
+			mesh_instance.set_surface_override_material(surface_index, unified_material)
 	print("Uploaded computer model accepted: %d triangles." % computer_triangle_count)
 
 	computer_set.name = "ImportedVintageComputerSet"
