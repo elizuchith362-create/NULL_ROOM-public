@@ -523,10 +523,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp, bookshelf and book-stack models, materials, collisions and interactions.")
 	world.queue_free()
 	await process_frame
-	# Run a second startup with the mobile budget forced on. This catches the
-	# important runtime path that desktop-only imported-model checks cannot see:
-	# over-budget desk/chair and mirror assets must leave their procedural visuals
-	# visible and must not remove the original interaction/physics nodes.
+	# Run a second startup with the mobile budget forced on. The oversized desk/chair
+	# remains procedural, while the optimized mirror is deliberately inside its own
+	# 200k triangle budget and must load with a generated reflective pane.
 	var mobile_world := packed_scene.instantiate() as Node3D
 	if mobile_world == null:
 		_fail("Unable to instantiate the mobile-budget validation world")
@@ -549,19 +548,37 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction_from_world(mobile_world, "BedroomFurniture/DeskInteraction", "desk_interaction") == null:
 		_fail("Mobile desk fallback lost its original interaction area")
 		return
-	var mobile_mirror_frame := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
-	var mobile_mirror_glass := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
-	if mobile_mirror_frame == null or not mobile_mirror_frame.visible or mobile_mirror_glass == null or not mobile_mirror_glass.visible:
-		_fail("Mobile budget fallback did not keep the procedural mirror frame and glass visible")
+	var mobile_mirror_root := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	var mobile_mirror_fit := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit") as Node3D
+	var mobile_legacy_mirror_frame := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
+	var mobile_legacy_mirror_glass := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
+	if mobile_mirror_root == null or mobile_mirror_fit == null:
+		_fail("Mobile budget did not load the optimized ornate mirror GLB within its dedicated 200k triangle budget")
 		return
-	if mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit") != null:
-		_fail("Mobile budget fallback unexpectedly loaded the over-budget mirror GLB")
+	var mobile_imported_mirror := mobile_mirror_fit.find_child("OptimizedFullLengthMirrorModel", true, false) as Node3D
+	var mobile_mirror_frame := mobile_imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
+	var mobile_mirror_glass := mobile_imported_mirror.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
+	if mobile_imported_mirror == null or mobile_mirror_frame == null or mobile_mirror_frame.mesh == null or not mobile_mirror_frame.visible:
+		_fail("Mobile optimized mirror frame is missing or not renderable")
+		return
+	if mobile_mirror_glass == null or mobile_mirror_glass.mesh == null or not mobile_mirror_glass.visible:
+		_fail("Mobile frame-only mirror GLB did not receive its separate generated glass pane")
+		return
+	if not _validate_imported_geometry(mobile_imported_mirror, "Mobile optimized mirror"):
+		_fail("Mobile optimized mirror geometry/UV/material validation failed")
+		return
+	var mobile_mirror_material := mobile_mirror_glass.material_override as StandardMaterial3D
+	if mobile_mirror_material == null or mobile_mirror_material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mobile_mirror_glass.layers != 2 or mobile_mirror_glass.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
+		_fail("Mobile generated mirror pane lost its opaque reflective material or reflection-probe layer")
+		return
+	if (mobile_legacy_mirror_frame != null and mobile_legacy_mirror_frame.visible) or (mobile_legacy_mirror_glass != null and mobile_legacy_mirror_glass.visible):
+		_fail("Legacy procedural mirror frame/glass remains visible behind the optimized mobile mirror")
 		return
 	if _valid_interaction_from_world(mobile_world, "BedroomFurniture/MirrorInteraction", "mirror_interaction") == null:
-		_fail("Mobile mirror fallback lost its original interaction area")
+		_fail("Mobile optimized mirror lost its original interaction area")
 		return
 
-	print("Mobile furniture fallback smoke passed: procedural desk/chair and mirror visuals remain visible with interactions intact.")
+	print("Mobile furniture smoke passed: procedural desk/chair fallback and optimized ornate mirror with generated reflective pane.")
 	mobile_world.queue_free()
 	await process_frame
 	quit(0)

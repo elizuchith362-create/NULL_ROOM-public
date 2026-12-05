@@ -137,7 +137,7 @@ const FOOTSTEP_INTERVAL_MIN: float = 0.42
 const FOOTSTEP_INTERVAL_MAX: float = 0.56
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
-const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 120000
+const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 200000
 const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
 const ROOM_SFX_MAX_DURATION := {
 	"wardrobe": 0.95,
@@ -659,8 +659,8 @@ func _should_use_mobile_asset_budget() -> bool:
 
 
 func _setup_imported_full_length_mirror_visual() -> void:
-	# The optimized GLB is ~192k triangles. Skip loading it entirely on mobile/Web;
-	# keeping the procedural frame avoids both GPU cost and startup texture import.
+	# The optimized GLB is ~192k triangles. Keep it within a dedicated 200k mobile/Web
+	# budget so the uploaded ornate frame is used; a missing pane is generated below.
 	if _should_use_mobile_asset_budget() and 191950 > MOBILE_MIRROR_TRIANGLE_BUDGET:
 		print("Mobile render budget: using the procedural mirror; optimized mirror source is 191,950 triangles.")
 		return
