@@ -35,11 +35,10 @@ button:active{background:#555b5e}
 #titleMenu{position:absolute;z-index:2;left:21.5%;bottom:8.7%;width:57.5%;height:10.2%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
 #titleMenu button{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;padding:0;border:1px solid transparent;border-radius:2px;background:transparent;color:transparent;font-size:0;cursor:pointer;touch-action:manipulation}
 #titleMenu button::after{content:"";position:absolute;left:50%;top:6px;width:7px;height:7px;transform:translateX(-50%);border-radius:50%;background:#f4c986;box-shadow:0 0 10px rgba(245,201,134,.82);visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s ease,visibility .12s ease}
-#titleMenu button:hover,#titleMenu button:focus-visible,#titleMenu button:active{background:transparent;outline:none}
-#titleMenu button:hover::after,#titleMenu button:focus-visible::after,#titleMenu button:active::after{visibility:visible;opacity:1;animation:titleDotFlicker 4.8s infinite}
-#titleMenu button:disabled:hover::after{visibility:hidden;opacity:0}
+#titleMenu button.is-pointed,#titleMenu button:focus-visible{background:transparent;outline:none}
+#titleMenu button.is-pointed::after,#titleMenu button:focus-visible::after{visibility:visible;opacity:1;animation:titleDotFlicker 4.8s infinite}
+#titleMenu button:disabled.is-pointed::after{visibility:hidden;opacity:0}
 @keyframes titleDotFlicker{0%,38%,42%,100%{opacity:1}40%{opacity:.34}72%{opacity:.78}}
-@media (hover:none),(pointer:coarse){#titleMenu button:hover::after{visibility:hidden;opacity:0;animation:none}#titleMenu button:active::after{visibility:visible;opacity:1;animation:none}}
 #titleMenu button:disabled{cursor:not-allowed;background:transparent}
 #titleLoading{position:absolute;left:50%;bottom:21%;transform:translateX(-50%);padding:7px 14px;max-width:82%;border:1px solid rgba(218,184,119,.4);background:rgba(5,7,12,.82);color:#dfd7c5;font:12px/1.5 Arial,sans-serif;letter-spacing:.12em;text-align:center;opacity:0;pointer-events:none;transition:opacity .18s}
 #titleLoading.show{opacity:1}
@@ -914,6 +913,29 @@ function switchScene(scene){
  });
  document.querySelector('#audioRoom').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();};
  const titleScreen=document.querySelector('#titleScreen'),settingsPanel=document.querySelector('#settingsPanel');
+ // Drive the selection dot from real pointer events instead of CSS :hover,
+ // which can become sticky on touch browsers or be misreported by headless CI.
+ document.querySelectorAll('#titleMenu > button').forEach(button=>{
+  button.addEventListener('pointerenter',event=>{
+   if(event.pointerType!=='touch')button.classList.add('is-pointed');
+  });
+  button.addEventListener('pointerleave',()=>button.classList.remove('is-pointed'));
+  button.addEventListener('pointerdown',event=>{
+   button.classList.add('is-pointed');
+   if(event.pointerType==='touch'){
+    window.setTimeout(()=>button.classList.remove('is-pointed'),180);
+   }
+  });
+  button.addEventListener('pointerup',event=>{
+   if(event.pointerType==='touch'){
+    window.setTimeout(()=>{
+     button.classList.remove('is-pointed');
+     if(button.matches(':focus-visible'))button.blur();
+    },180);
+   }
+  });
+  button.addEventListener('pointercancel',()=>button.classList.remove('is-pointed'));
+ });
  const settingsAudio=document.querySelector('#settingsAudio');
  function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';}
  function hasSavedProgress(){return SaveManager.get('save_exists') || SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || SaveManager.get('mirror_anomaly_seen') || SaveManager.get('darkruins_complete');}
