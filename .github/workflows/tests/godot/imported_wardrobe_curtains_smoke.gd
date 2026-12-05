@@ -156,8 +156,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if left_pivot == null or right_pivot == null:
 		_fail("Independent left/right wardrobe hinge pivots are missing")
 		return
-	var left_leaf := left_pivot.get_node_or_null("WardrobeDoorLeft") as MeshInstance3D
-	var right_leaf := right_pivot.get_node_or_null("WardrobeDoorRight") as MeshInstance3D
+	var left_leaf := left_pivot.find_child("WardrobeDoorLeft", true, false) as MeshInstance3D
+	var right_leaf := right_pivot.find_child("WardrobeDoorRight", true, false) as MeshInstance3D
 	if left_leaf == null or right_leaf == null or left_leaf.mesh == null or right_leaf.mesh == null:
 		_fail("Wardrobe leaves were not attached to their independent hinges")
 		return
@@ -238,8 +238,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not wardrobe_model.visible or not wardrobe_carcass.visible:
 		_fail("Opening must keep the uploaded wardrobe carcass visible")
 		return
-	var opened_left_leaf := left_pivot.get_node("WardrobeDoorLeft") as MeshInstance3D
-	var opened_right_leaf := right_pivot.get_node("WardrobeDoorRight") as MeshInstance3D
+	var opened_left_leaf := left_pivot.find_child("WardrobeDoorLeft", true, false) as MeshInstance3D
+	var opened_right_leaf := right_pivot.find_child("WardrobeDoorRight", true, false) as MeshInstance3D
 	if opened_left_leaf == null or opened_right_leaf == null or not opened_left_leaf.visible or not opened_right_leaf.visible:
 		_fail("Both uploaded wardrobe door leaves must remain visible while open")
 		return

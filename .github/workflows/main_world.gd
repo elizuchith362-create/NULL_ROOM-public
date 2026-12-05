@@ -943,22 +943,34 @@ func _activate_animated_wardrobe_fallback(wardrobe: StaticBody3D, reason: String
 	_setup_animated_wardrobe_cabinet(wardrobe)
 
 
+func _find_first_wardrobe_mesh(root: Node) -> MeshInstance3D:
+	if root is MeshInstance3D:
+		return root as MeshInstance3D
+	if root == null:
+		return null
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh != null:
+			return mesh_instance
+	return null
+
+
 func _replace_native_wardrobe_hinge(
 	model_root: Node3D,
 	source_node_name: String,
 	pivot_node_name: String,
 	leaf_node_name: String
 ) -> Node3D:
-	var source := model_root.find_child(source_node_name, true, false) as MeshInstance3D
+	var source_node := model_root.find_child(source_node_name, true, false)
+	var source := source_node as MeshInstance3D
 	if source == null or source.mesh == null or source.mesh.get_surface_count() <= 0:
 		return null
 	var source_parent := source.get_parent()
 	if source_parent == null:
 		return null
 
-	# The supplied GLB already places each door mesh around its hinge-edge
-	# origin. Retain the imported mesh/materials and move it beneath a plain
-	# Node3D so the hinge node itself never carries render geometry.
+	# Some import settings expose the glTF mesh node directly. Preserve its
+	# authored local transform as the hinge and retain all imported materials.
 	var source_transform := source.transform
 	var source_mesh := source.mesh
 	var source_material_override := source.material_override
@@ -985,6 +997,34 @@ func _replace_native_wardrobe_hinge(
 	return pivot
 
 
+func _prepare_native_wardrobe_hinge(
+	model_root: Node3D,
+	source_node_name: String,
+	pivot_node_name: String,
+	leaf_node_name: String
+) -> Node3D:
+	var source_node := model_root.find_child(source_node_name, true, false)
+	if source_node == null:
+		return null
+	if source_node is MeshInstance3D:
+		return _replace_native_wardrobe_hinge(
+			model_root, source_node_name, pivot_node_name, leaf_node_name
+		)
+
+	# The standard Godot GLTF importer represents a glTF transform as Node3D
+	# and places its mesh in a MeshInstance3D child. Keep the authored Node3D
+	# as the pivot, rather than rotating the render mesh around its own origin.
+	var native_pivot := source_node as Node3D
+	if native_pivot == null:
+		return null
+	var leaf := _find_first_wardrobe_mesh(native_pivot)
+	if leaf == null:
+		return null
+	native_pivot.name = pivot_node_name
+	leaf.name = leaf_node_name
+	return native_pivot
+
+
 func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
 		return false
@@ -997,20 +1037,22 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB root is not Node3D.")
 		return false
 
-	# Godot may wrap the GLTF scene root in an extra import node. Search the
-	# complete imported hierarchy so the rig works with either root layout.
-	var body := imported_root.find_child("Wardrobe_Body", true, false) as MeshInstance3D
-	var left_source := imported_root.find_child("Door_Left_Pivot", true, false) as MeshInstance3D
-	var right_source := imported_root.find_child("Door_Right_Pivot", true, false) as MeshInstance3D
+	# Resolve the source glTF transform nodes first, then locate their actual
+	# MeshInstance3D descendants. Godot may import each glTF node as Node3D with
+	# the rendered mesh nested below it.
+	var body_node := imported_root.find_child("Wardrobe_Body", true, false)
+	var body := _find_first_wardrobe_mesh(body_node)
+	var left_source := imported_root.find_child("Door_Left_Pivot", true, false)
+	var right_source := imported_root.find_child("Door_Right_Pivot", true, false)
 	if body == null or body.mesh == null or left_source == null or right_source == null:
-		push_error("Operable wardrobe GLB must contain Wardrobe_Body and both native door pivot meshes.")
+		push_error("Operable wardrobe GLB must contain a Wardrobe_Body mesh and two native door pivot nodes with mesh descendants.")
 		imported_root.free()
 		return false
 
-	var left_pivot := _replace_native_wardrobe_hinge(
+	var left_pivot := _prepare_native_wardrobe_hinge(
 		imported_root, "Door_Left_Pivot", "WardrobeLeftDoorPivot", "WardrobeDoorLeft"
 	)
-	var right_pivot := _replace_native_wardrobe_hinge(
+	var right_pivot := _prepare_native_wardrobe_hinge(
 		imported_root, "Door_Right_Pivot", "WardrobeRightDoorPivot", "WardrobeDoorRight"
 	)
 	if left_pivot == null or right_pivot == null:
