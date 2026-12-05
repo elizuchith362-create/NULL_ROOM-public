@@ -557,12 +557,14 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var mobile_imported_mirror := mobile_mirror_fit.find_child("OptimizedFullLengthMirrorModel", true, false) as Node3D
 	var mobile_mirror_frame := mobile_imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
-	var mobile_mirror_glass := mobile_imported_mirror.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
+	var mobile_mirror_glass := mobile_imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
+	if mobile_mirror_glass == null or mobile_mirror_glass.mesh == null:
+		mobile_mirror_glass = mobile_imported_mirror.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
 	if mobile_imported_mirror == null or mobile_mirror_frame == null or mobile_mirror_frame.mesh == null or not mobile_mirror_frame.visible:
 		_fail("Mobile optimized mirror frame is missing or not renderable")
 		return
 	if mobile_mirror_glass == null or mobile_mirror_glass.mesh == null or not mobile_mirror_glass.visible:
-		_fail("Mobile frame-only mirror GLB did not receive its separate generated glass pane")
+		_fail("Mobile optimized mirror has no separate imported or generated glass pane")
 		return
 	if not _validate_imported_geometry(mobile_imported_mirror, "Mobile optimized mirror"):
 		_fail("Mobile optimized mirror geometry/UV/material validation failed")
