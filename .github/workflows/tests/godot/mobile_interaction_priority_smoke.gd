@@ -40,8 +40,8 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	if not bool(_world.call("_is_better_interaction_candidate", 0.04, 2.2, 0.12, 1.7)):
 		_fail("Fallback target ranking still lets a nearer off-centre Area steal the reticle")
 		return
-	if bool(_world.call("_is_better_interaction_candidate", 0.10, 1.8, 0.10, 2.1)):
-		_fail("Fallback target ranking did not use depth as the lateral-tie breaker")
+	if not bool(_world.call("_is_better_interaction_candidate", 0.10, 1.8, 0.10, 2.1)):
+		_fail("Fallback target ranking failed to prefer the nearer target when lateral error is tied")
 		return
 
 	_world.set("mobile_controls_active", true)
