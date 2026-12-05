@@ -219,9 +219,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# The replacement computer must be the slightly reduced uploaded assembly, not the retired CRT placeholder.
 	var computer_set := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
 	if computer_set == null or not computer_set.visible:
-		_fail("Enlarged uploaded computer assembly is missing or hidden")
+		_fail("Reduced uploaded computer assembly is missing or hidden")
 		return
-	if not computer_set.scale.is_equal_approx(Vector3(2.16, 1.80, 1.08)):
+	if not computer_set.scale.is_equal_approx(Vector3(1.62, 1.35, 0.81)):
 		_fail("Uploaded computer assembly scale no longer matches the reduced desktop fit")
 		return
 

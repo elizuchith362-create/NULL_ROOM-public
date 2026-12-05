@@ -2420,7 +2420,7 @@ func _fit_computer_interaction_to_crt_glass(computer_set: Node3D, desk: Node3D) 
 		interaction,
 		glass_bounds.position + glass_bounds.size * 0.5,
 		glass_bounds.size,
-		Vector3(0.12, 0.12, 0.24),
+		Vector3(0.12, 0.045, 0.18),
 		3.4
 	)
 
