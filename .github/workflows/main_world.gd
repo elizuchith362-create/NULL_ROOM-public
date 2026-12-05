@@ -1109,7 +1109,7 @@ func _fit_wardrobe_doors_to_carcass(
 		if collision == null or not (collision.shape is BoxShape3D):
 			push_error("Wardrobe door %s is missing its fitted moving BoxShape3D collider." % leaf.name)
 			return false
-		var leaf_bounds := leaf.get_aabb()
+		var leaf_bounds: AABB = leaf.get_aabb()
 		if leaf_bounds.size.x <= 0.04 or leaf_bounds.size.y <= 0.04 or leaf_bounds.size.z <= 0.035:
 			push_error("Wardrobe door %s has invalid bounds for collision fitting: %s" % [leaf.name, leaf_bounds])
 			return false
