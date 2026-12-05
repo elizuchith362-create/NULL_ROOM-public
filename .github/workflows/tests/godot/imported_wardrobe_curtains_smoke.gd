@@ -180,11 +180,28 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if left_leaf.position.is_zero_approx() or right_leaf.position.is_zero_approx():
 		_fail("Wardrobe door meshes were not offset relative to their derived outer-edge hinges")
 		return
-	if absf(left_pivot.position.x - right_pivot.position.x) < 0.40:
-		_fail("Native wardrobe hinge pivots are not separated across the two door leaves")
+	# The GLB may place each hinge under a different imported parent. Compare both
+	# positions in the common wardrobe-root coordinate space, not their unrelated
+	# immediate-parent local spaces.
+	var left_hinge_model_position := wardrobe_model.to_local(left_pivot.global_position)
+	var right_hinge_model_position := wardrobe_model.to_local(right_pivot.global_position)
+	print("Wardrobe hinge positions in model space: left=%s right=%s" % [
+		left_hinge_model_position, right_hinge_model_position
+	])
+	if left_hinge_model_position.x <= right_hinge_model_position.x:
+		_fail("Left/right wardrobe hinges are not on their expected outer sides: left=%s right=%s" % [
+			left_hinge_model_position, right_hinge_model_position
+		])
 		return
-	if absf(left_pivot.position.y - right_pivot.position.y) > 0.005 or absf(left_pivot.position.z - right_pivot.position.z) > 0.005:
-		_fail("Native wardrobe hinge pivots do not share a common vertical axis and depth plane")
+	if left_hinge_model_position.x - right_hinge_model_position.x < 0.40:
+		_fail("Native wardrobe hinge pivots are not separated across the two door leaves: left=%s right=%s" % [
+			left_hinge_model_position, right_hinge_model_position
+		])
+		return
+	if absf(left_hinge_model_position.y - right_hinge_model_position.y) > 0.005 or absf(left_hinge_model_position.z - right_hinge_model_position.z) > 0.005:
+		_fail("Native wardrobe hinge pivots do not share a common vertical axis and depth plane: left=%s right=%s" % [
+			left_hinge_model_position, right_hinge_model_position
+		])
 		return
 	if wardrobe_collision == null or wardrobe_collision.shape == null or not (wardrobe_collision.shape is BoxShape3D):
 		_fail("Original wardrobe collision shape is missing")
