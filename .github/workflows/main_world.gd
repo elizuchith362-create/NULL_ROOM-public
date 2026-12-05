@@ -51,7 +51,7 @@ const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_comput
 # anisotropy so the monitor keeps its authored aspect ratio in world space.
 # Keep the complete assembly proportional while reducing its footprint by 10%.
 const COMPUTER_SET_SCALE := Vector3(1.62, 1.35, 0.81)
-const COMPUTER_SET_TABLETOP_Y: float = 0.91
+const COMPUTER_SET_TABLETOP_Y: float = 0.94
 # Center the uploaded GLB's measured source bounds on the desktop:
 # source centre X=-0.1378, Z=0.0658.
 const COMPUTER_SET_ALIGNMENT_X: float = 0.289

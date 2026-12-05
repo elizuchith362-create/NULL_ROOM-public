@@ -821,7 +821,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	var blind_world_bounds := _global_root_mesh_bounds(blind)
-	var expected_frame_depth := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
+	var expected_frame_depth := minf(0.065, maxf(0.04, wall_thickness_world * 0.14))
 	# Validate the cloth panel itself against the frame/wall plane. The roller
 	# cylinder is intentionally wider than the cloth and its outer edge may
 	# sit closer to the frame; using the complete roller-root AABB here measured
