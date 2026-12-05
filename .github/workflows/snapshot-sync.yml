@@ -246,3 +246,4 @@ jobs:
 # Sync: restore yellow-dot title menu in web and native runtime.
 
 # Snapshot refresh: avoid sticky synthesized mouseenter on touch title menu 2026-12-05
+# trigger-sync: retain CRT-only interaction bounds and protect tabletop ray priority 2026-12-05
