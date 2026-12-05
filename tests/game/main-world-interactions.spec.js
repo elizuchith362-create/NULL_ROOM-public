@@ -155,34 +155,54 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     frame.contentWindow.__NULLROOM_E2E_HEARTBEAT_BEFORE_RETURN = baseline;
   }, heartbeatBeforeReturn);
   await page.locator('#returnRoom').click();
-  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
   await expect(gameFrame).toBeHidden({ timeout: 10000 });
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    const baseline = frame.contentWindow.__NULLROOM_E2E_HEARTBEAT_BEFORE_RETURN || 0;
-    return state?.timestamp_msec > baseline;
-  }), { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot telemetry did not resume after returning from DARK RUINS' }).toBe(true);
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === true &&
-      frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
-  }), { timeout: 10000 }).toBe(true);
 
-  // Route Escape through the Godot _input handler itself. After the iframe
-  // has been hidden behind the legacy game, Chromium may not reliably restore
-  // keyboard focus to the WebGL canvas; dispatching through the runtime mailbox
-  // tests the same InputEventKey path without depending on browser focus state.
-  const escapeCommandAcknowledged = () => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
-      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'press-escape' &&
-      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+  // Read the same-origin Godot child from the parent document after return.
+  // Locator.evaluate on a resumed WebGL iframe can hang during Chromium's
+  // cross-frame focus handoff even while the Godot heartbeat is already live.
+  const readGodotState = () => page.evaluate(() => {
+    const host = window.NULLROOM_GODOT_HOST;
+    const frame = host?.getWorldFrame?.();
+    const child = frame?.contentWindow;
+    const state = child?.__NULLROOM_E2E_STATE;
+    const baseline = child?.__NULLROOM_E2E_HEARTBEAT_BEFORE_RETURN || 0;
+    return {
+      hostVisible: host?.getStatus?.().visible === true,
+      heartbeatResumed: state?.timestamp_msec > baseline,
+      resumeSignalConsumed: child?.__NULLROOM_HOST_RETURNED_FROM_LEGACY !== true,
+      computerPanelVisible: state?.computer_panel_visible === true,
+      playerSeated: state?.player_seated === true,
+      state
+    };
   });
-  await worldFrame.evaluate(frame => {
-    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'press-escape';
+  await expect.poll(async () => {
+    const state = await readGodotState();
+    return state.hostVisible && state.heartbeatResumed && state.resumeSignalConsumed &&
+      state.computerPanelVisible && state.playerSeated;
+  }, { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot did not restore the seated computer desktop after returning from DARK RUINS' }).toBe(true);
+  console.log('Godot computer session after return:', JSON.stringify(await readGodotState()));
+
+  // Route Escape through the Godot _input handler itself. Focus is explicitly
+  // returned to the Godot iframe by the host, but the mailbox keeps this check
+  // deterministic on browsers that do not restore keyboard focus immediately.
+  const readGodotMailbox = () => page.evaluate(() => {
+    const child = window.NULLROOM_GODOT_HOST?.getWorldFrame?.()?.contentWindow;
+    return {
+      command: child?.__NULLROOM_E2E_COMMAND || '',
+      result: child?.__NULLROOM_E2E_COMMAND_RESULT || '',
+      error: child?.__NULLROOM_E2E_COMMAND_ERROR || '',
+      state: child?.__NULLROOM_E2E_STATE || null
+    };
   });
-  // Chromium can briefly suspend a WebGL iframe while the legacy game owns
-  // the foreground. If the first mailbox write lands during that resume
-  // boundary, re-issue it once rather than treating a lost wake-up as a
-  // gameplay failure. The command itself still runs the real Godot _input path.
+  const escapeCommandAcknowledged = async () => {
+    const mailbox = await readGodotMailbox();
+    return mailbox.command === '' && mailbox.result === 'press-escape' && !mailbox.error;
+  };
+  const sendEscapeCommand = () => page.evaluate(() => {
+    const child = window.NULLROOM_GODOT_HOST?.getWorldFrame?.()?.contentWindow;
+    if (child) child.__NULLROOM_E2E_COMMAND = 'press-escape';
+  });
+  await sendEscapeCommand();
   try {
     await expect.poll(escapeCommandAcknowledged, {
       timeout: 8000,
@@ -190,21 +210,21 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       message: 'Godot did not acknowledge the first Escape command'
     }).toBe(true);
   } catch (firstEscapeAckError) {
-    await worldFrame.evaluate(frame => {
-      frame.contentWindow.__NULLROOM_E2E_COMMAND = 'press-escape';
-    });
+    await sendEscapeCommand();
     await expect.poll(escapeCommandAcknowledged, {
       timeout: 15000,
       intervals: [250, 500, 1000],
       message: 'Godot did not process the Escape input event after retry'
     }).toBe(true);
   }
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_STATE?.computer_panel_visible === false;
-  }), { timeout: 10000, message: 'Godot did not hide the computer panel after closing' }).toBe(true);
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === false;
-  }), { timeout: 15000, message: 'Player did not finish standing up after returning from DARK RUINS' }).toBe(true);
+  await expect.poll(async () => (await readGodotMailbox()).state?.computer_panel_visible === false, {
+    timeout: 10000,
+    message: 'Godot did not hide the computer panel after closing'
+  }).toBe(true);
+  await expect.poll(async () => (await readGodotMailbox()).state?.player_seated === false, {
+    timeout: 15000,
+    message: 'Player did not finish standing up after returning from DARK RUINS'
+  }).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });

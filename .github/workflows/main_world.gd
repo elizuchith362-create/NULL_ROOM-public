@@ -116,6 +116,12 @@ var touch_look := Vector2.ZERO
 var computer_transition_active := false
 var computer_transition_tween: Tween
 var player_is_seated_at_computer := false
+var computer_return_pending := false
+var computer_seat_pose_valid := false
+var computer_seated_position := Vector3.ZERO
+var computer_seated_rotation := Vector3.ZERO
+var computer_seated_head_position := Vector3.ZERO
+var computer_seated_pitch := 0.0
 var pre_computer_seat_position := Vector3.ZERO
 var pre_computer_seat_rotation := Vector3.ZERO
 var pre_computer_seat_head_position := Vector3.ZERO
@@ -3114,6 +3120,8 @@ func _physics_process(delta: float) -> void:
 	_update_footstep_audio(delta)
 
 func _process(delta: float) -> void:
+	if computer_return_pending:
+		_process_host_return_signal()
 	if e2e_telemetry_enabled:
 		_process_e2e_commands()
 	if clock_event_completed and not clock_event_active:
@@ -3171,6 +3179,40 @@ func _process(delta: float) -> void:
 	elif target.is_in_group("bed_interaction"):
 		hint_text = "E / 查看床"
 	_set_interaction_hint(str(target.get_instance_id()), hint_text)
+func _process_host_return_signal() -> void:
+	# The parent host raises this mailbox only after the hidden legacy game returns
+	# focus to the live Godot iframe. Restore the computer session explicitly;
+	# visibility/rAF resuming alone does not guarantee the modal/seat UI is intact.
+	var host_returned := bool(JavaScriptBridge.eval("window.__NULLROOM_HOST_RETURNED_FROM_LEGACY === true", true))
+	if not host_returned:
+		return
+	JavaScriptBridge.eval("window.__NULLROOM_HOST_RETURNED_FROM_LEGACY = false;", true)
+	computer_return_pending = false
+	touch_move = Vector2.ZERO
+	_reset_virtual_joystick()
+	if computer_transition_tween != null and is_instance_valid(computer_transition_tween):
+		computer_transition_tween.kill()
+	computer_transition_tween = null
+	computer_transition_active = false
+	if computer_seat_pose_valid:
+		player.global_position = computer_seated_position
+		player.global_rotation = computer_seated_rotation
+		head.position = computer_seated_head_position
+		pitch = computer_seated_pitch
+		player.velocity = Vector3.ZERO
+		player_is_seated_at_computer = true
+	if computer_panel == null or not is_instance_valid(computer_panel):
+		_open_computer_terminal()
+	else:
+		computer_panel.visible = true
+		_set_computer_screen_power(true)
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	print("Computer session restored after returning from legacy game: seated=%s panel=%s" % [
+		player_is_seated_at_computer,
+		computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible
+	])
+
+
 func _process_e2e_commands() -> void:
 	# Evaluate against the actual iframe window global. The default eval context
 	# is a temporary runtime function scope, which is not suitable for this
@@ -4479,6 +4521,11 @@ func _sit_at_computer_chair() -> void:
 	tween.finished.connect(func():
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = true
+		computer_seated_position = player.global_position
+		computer_seated_rotation = player.global_rotation
+		computer_seated_head_position = head.position
+		computer_seated_pitch = pitch
+		computer_seat_pose_valid = true
 		computer_transition_active = false
 		computer_transition_tween = null
 		computer_requested.emit()
@@ -4833,7 +4880,9 @@ func _start_legacy_game() -> void:
 		"(function(){try{var host=window.parent&&window.parent.NULLROOM_GODOT_HOST;return !!(host&&host.openLegacyGame&&host.openLegacyGame());}catch(e){return false;}})()",
 		true
 	))
-	if not host_opened:
+	if host_opened:
+		computer_return_pending = true
+	else:
 		_notify_web_host("computer")
 
 func _get_game_move_mode() -> String:
