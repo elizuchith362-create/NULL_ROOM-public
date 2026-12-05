@@ -1,37 +1,55 @@
 const { test, expect } = require('@playwright/test');
 
-test('NULL ROOM title screen uses text menu with hidden-until-hover yellow selection dots', async ({ page, request }) => {
+test('NULL ROOM title artwork remains untouched; only the hidden selection dot appears on hover', async ({ page, request }) => {
   await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
 
   const title = page.locator('#titleScreen');
+  const artwork = page.locator('#titleArtwork');
   await expect(title).toBeVisible();
   expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(false);
-  await expect(page.locator('#titleArtwork')).toBeVisible();
-  await expect(page.locator('#titleHeading')).toHaveText('N U L L R O O M');
+  await expect(artwork).toBeVisible();
+
+  // The artwork already contains the title, menu labels and sound icon.
+  // The page must not draw a second text-based title/menu over it.
+  await expect(page.locator('#titleHeading')).toHaveCount(0);
   const menuButtons = page.locator('#titleMenu > button');
   await expect(menuButtons).toHaveCount(4);
-  await expect(menuButtons.nth(0)).toContainText('继续');
-  await expect(menuButtons.nth(1)).toContainText('新游戏');
-  await expect(menuButtons.nth(2)).toContainText('设置');
-  await expect(menuButtons.nth(3)).toContainText('离开');
+  await expect(menuButtons.nth(0)).toHaveAttribute('aria-label', '继续游戏');
+  await expect(menuButtons.nth(1)).toHaveAttribute('aria-label', '新游戏');
+  await expect(menuButtons.nth(2)).toHaveAttribute('aria-label', '设置');
+  await expect(menuButtons.nth(3)).toHaveAttribute('aria-label', '离开');
 
-  const newGameDot = page.locator('#newGameBtn .titleSelectionDot');
-  await expect(newGameDot).toHaveCSS('visibility', 'hidden');
-  await page.locator('#newGameBtn').hover();
-  await expect(newGameDot).toHaveCSS('visibility', 'visible');
-  await page.mouse.move(12, 12);
-  await expect(newGameDot).toHaveCSS('visibility', 'hidden');
-
-  const background = await page.locator('#titleArtwork').evaluate(element =>
-    getComputedStyle(element).backgroundImage
-  );
-  expect(background).toContain('title-screen-rural-pixel-horror-clean.png');
+  const artworkStyle = await artwork.evaluate(element => {
+    const style = getComputedStyle(element);
+    const mask = getComputedStyle(element, '::before');
+    return {
+      backgroundImage: style.backgroundImage,
+      backgroundSize: style.backgroundSize,
+      maskImage: mask.backgroundImage
+    };
+  });
+  expect(artworkStyle.backgroundImage).toContain('title-screen-rural-pixel-horror-clean.png');
+  expect(artworkStyle.backgroundSize).toBe('100% 100%');
+  expect(artworkStyle.maskImage).toContain('radial-gradient');
 
   const asset = await request.get('http://127.0.0.1:4173/title-screen-rural-pixel-horror-clean.png');
   expect(asset.ok()).toBeTruthy();
   expect(asset.headers()['content-type']).toContain('image/png');
   expect((await asset.body()).length).toBeGreaterThan(0);
 
+  // Selection marker is hidden at rest and appears only over the pointed option.
+  const newGameButton = menuButtons.nth(1);
+  const dotVisibility = () => newGameButton.evaluate(element =>
+    getComputedStyle(element, '::after').visibility
+  );
+  expect(await dotVisibility()).toBe('hidden');
+  await newGameButton.hover();
+  expect(await dotVisibility()).toBe('visible');
+  await page.mouse.move(12, 12);
+  expect(await dotVisibility()).toBe('hidden');
+
+  // Audio control is an invisible hotspot over the speaker icon baked into the artwork.
+  await expect(page.locator('#titleAudioBtn')).toHaveCSS('font-size', '0px');
   await expect(page.locator('#continueBtn')).toBeDisabled();
   await page.locator('#titleAudioBtn').click();
   await page.locator('#settingsBtn').click();

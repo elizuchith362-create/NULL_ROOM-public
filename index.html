@@ -29,25 +29,23 @@ button:active{background:#555b5e}
 #mobile button{background:#101317c9;border-color:#8889;backdrop-filter:blur(5px);padding:10px 12px}
 #audioRoom{position:absolute;left:3.5%;bottom:4.5%;pointer-events:auto;background:#101317c9;border-color:#8889;padding:10px 12px;z-index:1}
 #gameFrame{display:none;position:absolute;inset:0;width:100%;height:100%;border:0;background:#08090e;z-index:2;pointer-events:auto}#gameExit{display:none;position:absolute;right:3%;top:3%;z-index:4;pointer-events:auto}#gameExit button{font-size:14px;padding:13px 24px;background:#172126;border-color:#9aa6a8}#titleScreen{position:absolute;inset:0;z-index:8;pointer-events:auto;display:flex;align-items:center;justify-content:center;background:#05070d;overflow:hidden}
-#titleArtwork{position:relative;width:min(100vw,177.7778vh);aspect-ratio:16/9;max-height:100%;background:#070a12 url('title-screen-rural-pixel-horror-clean.png') center/cover no-repeat;overflow:hidden}
-#titleArtwork:before{content:"";position:absolute;inset:0;pointer-events:none;background:radial-gradient(ellipse at 50% 38%,transparent 0%,rgba(0,0,0,.18) 45%,rgba(0,0,0,.72) 100%),linear-gradient(180deg,rgba(3,5,8,.14),rgba(3,5,8,.52))}
-#titleArtwork:after{content:"";position:absolute;inset:0;pointer-events:none;opacity:.45;background:repeating-linear-gradient(0deg,rgba(255,255,255,.018) 0px,rgba(255,255,255,.018) 1px,transparent 1px,transparent 3px)}
-#titleHeading{position:absolute;z-index:1;left:4%;right:4%;top:12.5%;height:19%;display:flex;align-items:center;justify-content:center;margin:0;color:#e9edf7;font:300 clamp(38px,7.35vw,94px)/1 Georgia,"Cormorant Garamond",serif;letter-spacing:.22em;text-align:center;text-shadow:0 3px 22px #000;white-space:nowrap}
-#titleRule{position:absolute;z-index:1;left:50%;top:35.5%;width:min(560px,75%);height:1px;transform:translateX(-50%);background:rgba(186,196,218,.19)}
-#titleMenu{position:absolute;z-index:2;left:50%;top:80.5%;width:min(95%,760px);height:14%;transform:translateX(-50%);display:flex;align-items:center;justify-content:center;gap:clamp(8px,3.9vw,50px)}
-#titleMenu button{position:relative;display:flex;flex:0 1 132px;align-items:center;justify-content:center;width:132px;min-width:0;height:60px;min-height:44px;margin:0;padding:8px 5px;border:1px solid transparent;border-radius:0;background:transparent;color:#b9c1d6;font:400 clamp(13px,1.72vw,22px)/1.3 "Noto Serif SC","Noto Serif CJK SC","Source Han Serif SC",Georgia,serif;letter-spacing:.22em;white-space:nowrap;cursor:pointer;touch-action:manipulation;transition:color .16s ease,opacity .16s ease}
-#titleMenu button .titleMenuLabel{display:block;transform:translateY(5px)}
-#titleMenu button .titleSelectionDot{position:absolute;left:50%;top:4px;width:6px;height:6px;transform:translateX(-50%);border-radius:50%;background:#f4c986;box-shadow:0 0 10px rgba(245,201,134,.82);visibility:hidden;opacity:0;transition:opacity .12s ease,visibility .12s ease}
-#titleMenu button:hover,#titleMenu button:focus-visible{color:#f4c986;outline:none}
-#titleMenu button:hover .titleSelectionDot,#titleMenu button:focus-visible .titleSelectionDot,#titleMenu button:active .titleSelectionDot{visibility:visible;opacity:1;animation:titleDotFlicker 4.8s infinite}
-#titleMenu button:disabled{color:rgba(185,193,214,.42);cursor:not-allowed}
-#titleMenu button:disabled:hover{color:rgba(185,193,214,.42)}
-#titleMenu button:disabled:hover .titleSelectionDot{visibility:hidden;opacity:0}
+#titleArtwork{position:relative;width:min(100vw,177.7778vh);aspect-ratio:16/9;max-height:100%;background:#070a12 url('title-screen-rural-pixel-horror-clean.png') center/100% 100% no-repeat;overflow:hidden}
+/* The supplied artwork contains a baked-in preview dot over Continue. Mask it so the live selection dot is hidden at rest. */
+#titleArtwork::before{content:"";position:absolute;z-index:1;left:28.75%;top:81.25%;width:1%;height:1.65%;pointer-events:none;background:radial-gradient(ellipse,rgba(5,7,14,.98) 0%,rgba(5,7,14,.88) 38%,rgba(5,7,14,0) 78%)}
+#titleMenu{position:absolute;z-index:2;left:21.5%;bottom:8.7%;width:57.5%;height:10.2%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
+#titleMenu button{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;padding:0;border:1px solid transparent;border-radius:2px;background:transparent;color:transparent;font-size:0;cursor:pointer;touch-action:manipulation}
+#titleMenu button::after{content:"";position:absolute;left:50%;top:6px;width:7px;height:7px;transform:translateX(-50%);border-radius:50%;background:#f4c986;box-shadow:0 0 10px rgba(245,201,134,.82);visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s ease,visibility .12s ease}
+#titleMenu button:hover,#titleMenu button:focus-visible,#titleMenu button:active{background:transparent;outline:none}
+#titleMenu button:hover::after,#titleMenu button:focus-visible::after,#titleMenu button:active::after{visibility:visible;opacity:1;animation:titleDotFlicker 4.8s infinite}
+#titleMenu button:disabled:hover::after{visibility:hidden;opacity:0}
 @keyframes titleDotFlicker{0%,38%,42%,100%{opacity:1}40%{opacity:.34}72%{opacity:.78}}
-#titleLoading{position:absolute;z-index:3;left:50%;bottom:21%;transform:translateX(-50%);padding:7px 14px;max-width:82%;border:1px solid rgba(218,184,119,.4);background:rgba(5,7,12,.82);color:#dfd7c5;font:12px/1.5 Arial,sans-serif;letter-spacing:.12em;text-align:center;opacity:0;pointer-events:none;transition:opacity .18s}
+@media (hover:none),(pointer:coarse){#titleMenu button:hover::after{visibility:hidden;opacity:0;animation:none}#titleMenu button:active::after{visibility:visible;opacity:1;animation:none}}
+#titleMenu button:disabled{cursor:not-allowed;background:transparent}
+#titleLoading{position:absolute;left:50%;bottom:21%;transform:translateX(-50%);padding:7px 14px;max-width:82%;border:1px solid rgba(218,184,119,.4);background:rgba(5,7,12,.82);color:#dfd7c5;font:12px/1.5 Arial,sans-serif;letter-spacing:.12em;text-align:center;opacity:0;pointer-events:none;transition:opacity .18s}
 #titleLoading.show{opacity:1}
-#titleAudioBtn{position:absolute;z-index:2;right:2%;bottom:2.8%;min-width:52px;min-height:42px;padding:8px 10px;border:1px solid transparent;background:transparent;color:#b9c1d6;font:14px/1.2 "Noto Serif SC","Noto Serif CJK SC",Georgia,serif;letter-spacing:.12em;cursor:pointer;touch-action:manipulation}
-#titleAudioBtn:hover,#titleAudioBtn:focus-visible{color:#f4c986;outline:1px solid rgba(222,190,132,.75);outline-offset:-2px}
+#titleAudioBtn{position:absolute;right:3%;bottom:2.8%;width:4%;height:8%;padding:0;border:1px solid transparent;background:transparent;color:transparent;font-size:0;cursor:pointer;touch-action:manipulation}
+#titleAudioBtn:hover,#titleAudioBtn:focus-visible{background:rgba(218,184,119,.08);outline:1px solid rgba(222,190,132,.75);outline-offset:-2px}
+
 #settingsPanel,#exitPanel{display:none;pointer-events:auto;position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,86vw);padding:22px;background:linear-gradient(145deg,#17191df5,#080a0df7);border:1px solid #77797b;box-shadow:0 22px 90px #000;text-align:left}
 #exitPanel h2{font-size:18px;font-weight:normal;letter-spacing:.18em;margin:0 0 12px;color:#eee}
 #exitPanel p{font:13px/1.8 Arial,sans-serif;color:#c8cbca;margin:0 0 18px}
@@ -158,13 +156,11 @@ button:active{background:#555b5e}
 
 <div id="titleScreen" aria-label="NULL ROOM 标题界面">
  <div id="titleArtwork">
-  <h1 id="titleHeading">N U L L R O O M</h1>
-  <div id="titleRule" aria-hidden="true"></div>
   <div id="titleMenu" aria-label="主菜单">
-   <button id="continueBtn" type="button" aria-label="继续游戏"><span class="titleSelectionDot" aria-hidden="true"></span><span class="titleMenuLabel">继续</span></button>
-   <button id="newGameBtn" type="button" aria-label="新游戏"><span class="titleSelectionDot" aria-hidden="true"></span><span class="titleMenuLabel">新游戏</span></button>
-   <button id="settingsBtn" type="button" aria-label="设置"><span class="titleSelectionDot" aria-hidden="true"></span><span class="titleMenuLabel">设置</span></button>
-   <button id="quitBtn" type="button" aria-label="离开"><span class="titleSelectionDot" aria-hidden="true"></span><span class="titleMenuLabel">离开</span></button>
+   <button id="continueBtn" type="button" aria-label="继续游戏">继续</button>
+   <button id="newGameBtn" type="button" aria-label="新游戏">新游戏</button>
+   <button id="settingsBtn" type="button" aria-label="设置">设置</button>
+   <button id="quitBtn" type="button" aria-label="离开">离开</button>
   </div>
   <div id="titleLoading" role="status" aria-live="polite"></div>
   <button id="titleAudioBtn" type="button" aria-label="切换标题页声音">声音</button>
@@ -919,7 +915,7 @@ function switchScene(scene){
  document.querySelector('#audioRoom').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();};
  const titleScreen=document.querySelector('#titleScreen'),settingsPanel=document.querySelector('#settingsPanel');
  const settingsAudio=document.querySelector('#settingsAudio');
- function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';const titleAudio=document.querySelector('#titleAudioBtn');if(titleAudio)titleAudio.textContent=roomAudioOn?'声音':'静音';}
+ function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';}
  function hasSavedProgress(){return SaveManager.get('save_exists') || SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || SaveManager.get('mirror_anomaly_seen') || SaveManager.get('darkruins_complete');}
  function updateContinueButton(){const b=document.querySelector('#continueBtn');const ok=hasSavedProgress();b.disabled=!ok;b.setAttribute('aria-disabled',String(!ok));b.style.opacity='1';b.style.cursor=ok?'pointer':'not-allowed';}
 
