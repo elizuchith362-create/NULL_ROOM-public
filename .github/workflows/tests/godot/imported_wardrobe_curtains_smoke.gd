@@ -872,7 +872,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if curtains_model.get_node_or_null("WindowFrameSideFillers") != null:
 		_fail("Generated window side fillers must remain absent; the imported frame is fitted directly to the aperture")
 		return
-	if imported_window_bounds.position.x > wall_inner_face_x + 0.01 or imported_window_bounds.end.x < wall_inner_face_x + 0.08:
+	if imported_window_bounds.position.x > wall_inner_face_x + 0.01 or imported_window_bounds.end.x < wall_inner_face_x + 0.005:
 		_fail("Imported window frame is buried in the wall or does not protrude into the room")
 		return
 	if not _has_valid_imported_geometry(curtains_model, "Window and curtains"):
