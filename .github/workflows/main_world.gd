@@ -48,10 +48,10 @@ const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_computer_set.glb"
 # The model is scaled to fit the desk while retaining its original screen-facing +Z orientation.
-const COMPUTER_SET_SCALE := Vector3(0.875, 0.875, 0.875)
-const COMPUTER_SET_TABLETOP_Y: float = 0.89
+const COMPUTER_SET_SCALE := Vector3(1.25, 1.25, 1.25)
+const COMPUTER_SET_TABLETOP_Y: float = 0.91
 # The GLB bounds are offset toward +Z; this centers the assembly on the tabletop depth.
-const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
+const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.035
 
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
 const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/optimized_wall_clock.glb"
@@ -75,6 +75,11 @@ var wardrobe_right_door_pivot: Node3D
 var wardrobe_tween: Tween
 var wardrobe_imported_closed_model: Node3D
 var wardrobe_animated_interior: Node3D
+var window_blind_is_raised := false
+var window_blind_mesh: MeshInstance3D
+var window_blind_tween: Tween
+var window_blind_lowered_position := Vector3.ZERO
+var window_blind_raised_position := Vector3.ZERO
 var door_frame_local_center := Vector3(0.525, 0.0, 0.0)
 var clock_checked_count := 0
 var clock_event_active := false
@@ -1153,8 +1158,8 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	if wardrobe_tween != null and is_instance_valid(wardrobe_tween):
 		wardrobe_tween.kill()
 	wardrobe_tween = null
-	var left_target := -118.0 if is_open else 0.0
-	var right_target := 118.0 if is_open else 0.0
+	var left_target := -145.0 if is_open else 0.0
+	var right_target := 145.0 if is_open else 0.0
 	# Keep both extracted leaves visible in both states; only their hinge angles change.
 	wardrobe_left_door_pivot.visible = true
 	wardrobe_right_door_pivot.visible = true
@@ -1170,8 +1175,8 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	wardrobe_tween.set_parallel(true)
 	wardrobe_tween.set_trans(Tween.TRANS_CUBIC)
 	wardrobe_tween.set_ease(Tween.EASE_IN_OUT)
-	wardrobe_tween.tween_property(wardrobe_left_door_pivot, "rotation_degrees:y", left_target, 0.92)
-	wardrobe_tween.tween_property(wardrobe_right_door_pivot, "rotation_degrees:y", right_target, 0.92)
+	wardrobe_tween.tween_property(wardrobe_left_door_pivot, "rotation_degrees:y", left_target, 1.18)
+	wardrobe_tween.tween_property(wardrobe_right_door_pivot, "rotation_degrees:y", right_target, 1.18)
 
 
 func _remove_window_moon_geometry() -> void:
@@ -1370,7 +1375,7 @@ func _setup_imported_window_visual() -> void:
 	var fitted_window_height := opening_height
 	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	var fitted_window_center := opening_center_world
-	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 - 0.008
+	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 + 0.10
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
 
@@ -1515,6 +1520,9 @@ func _setup_imported_window_visual() -> void:
 	blind.material_override = blind_material
 	blind.position = Vector3(0.0, opening_height * 0.02 / curtains_height_scale, 0.0)
 	roller_root.add_child(blind)
+	window_blind_mesh = blind
+	window_blind_lowered_position = blind.position
+	window_blind_raised_position = Vector3(0.0, opening_height * 0.405 / curtains_height_scale, 0.0)
 	var roller_world_bounds := _get_global_mesh_bounds(roller_root)
 	print("Window blind clearance: frame room edge=%s, blind near edge=%s, gap=%s" % [
 		frame_room_side_x,
@@ -2895,7 +2903,7 @@ func _process(delta: float) -> void:
 	elif target.is_in_group("bookshelf_interaction"):
 		hint_text = "E / 检查书柜"
 	elif target.is_in_group("window_interaction"):
-		hint_text = "E / 查看窗户"
+		hint_text = "E / " + ("放下窗帘" if window_blind_is_raised else "拉起窗帘")
 	elif target.is_in_group("nightstand_interaction"):
 		hint_text = "E / 检查床头柜"
 	elif target.is_in_group("desk_interaction"):
@@ -3244,7 +3252,7 @@ func _interact() -> void:
 	elif target.is_in_group("bookshelf_interaction"):
 		_show_interaction_text("书柜", "书柜里排列着许多旧书。大部分书脊没有标题，只有最右侧的一本书微微向外凸出。")
 	elif target.is_in_group("window_interaction"):
-		_show_interaction_text("窗户", "窗外没有街道、建筑，也没有天空。只有一片没有尽头的黑暗。玻璃上没有你的倒影。")
+		_toggle_window_blind()
 	elif target.is_in_group("nightstand_interaction"):
 		_show_interaction_text("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
 	elif target.is_in_group("desk_interaction"):
@@ -3800,6 +3808,24 @@ func _show_wardrobe_panel() -> void:
 		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")
 	else:
 		_show_interaction_text("衣柜", "你把柜门合上了。木头表面留着几道新鲜的划痕，像是有人从里面用指甲抓出来的。")
+func _toggle_window_blind() -> void:
+	if window_blind_mesh == null or not is_instance_valid(window_blind_mesh):
+		_show_interaction_text("窗帘", "窗帘的拉绳卡住了。")
+		return
+	window_blind_is_raised = not window_blind_is_raised
+	if window_blind_tween != null and is_instance_valid(window_blind_tween):
+		window_blind_tween.kill()
+	window_blind_tween = create_tween()
+	window_blind_tween.set_parallel(true)
+	window_blind_tween.set_trans(Tween.TRANS_CUBIC)
+	window_blind_tween.set_ease(Tween.EASE_IN_OUT)
+	var target_position := window_blind_raised_position if window_blind_is_raised else window_blind_lowered_position
+	var target_scale_y := 0.075 if window_blind_is_raised else 1.0
+	window_blind_tween.tween_property(window_blind_mesh, "position", target_position, 0.82)
+	window_blind_tween.tween_property(window_blind_mesh, "scale:y", target_scale_y, 0.82)
+	_show_interaction_text("窗帘", "你把窗帘拉了起来。" if window_blind_is_raised else "你把窗帘放了下来。")
+
+
 func _toggle_wardrobe_interaction() -> void:
 	wardrobe_is_open = not wardrobe_is_open
 	_play_room_sound("wardrobe")
