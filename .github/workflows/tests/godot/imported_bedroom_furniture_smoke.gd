@@ -566,8 +566,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if mobile_mirror_glass == null or mobile_mirror_glass.mesh == null or not mobile_mirror_glass.visible:
 		_fail("Mobile optimized mirror has no separate imported or generated glass pane")
 		return
-	if not _validate_imported_geometry(mobile_imported_mirror, "Mobile optimized mirror"):
-		_fail("Mobile optimized mirror geometry/UV/material validation failed")
+	if not _validate_imported_geometry(mobile_mirror_frame, "Mobile optimized mirror frame"):
+		_fail("Mobile optimized mirror frame geometry/UV/material validation failed")
 		return
 	var mobile_mirror_material := mobile_mirror_glass.material_override as StandardMaterial3D
 	if mobile_mirror_material == null or mobile_mirror_material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mobile_mirror_glass.layers != 2 or mobile_mirror_glass.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:

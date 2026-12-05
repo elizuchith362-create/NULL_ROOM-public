@@ -4,7 +4,7 @@ This repository is a clean public snapshot of the active NULL_ROOM 3D developmen
 
 - Source repository: the private `NULL_ROOM` repository
 - Source branch: feature/title-screen-ui-activation-2026-12-03
-- Source revision: 094312302c66e208804add177bdeb5f603b4dbe8
+- Source revision: 8325bd36e990c626d55fd49e185390e62876e554
 - Snapshot date: 2026-12-05
 - Project directory: `.github/workflows/`
 - Engine used by CI: Godot 4.7.2
