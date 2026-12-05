@@ -955,75 +955,79 @@ func _find_first_wardrobe_mesh(root: Node) -> MeshInstance3D:
 	return null
 
 
+func _find_named_glb_node(root: Node, node_name: String) -> Node:
+	if root.name == node_name:
+		return root
+	return root.find_child(node_name, true, false)
+
+
+func _find_named_glb_mesh(root: Node, node_name: String, mesh_name: String) -> MeshInstance3D:
+	var named_node := _find_named_glb_node(root, node_name)
+	if named_node is MeshInstance3D:
+		return named_node as MeshInstance3D
+	if named_node != null:
+		for candidate in named_node.find_children("*", "MeshInstance3D", true, false):
+			var mesh_instance := candidate as MeshInstance3D
+			if mesh_instance != null and mesh_instance.mesh != null:
+				return mesh_instance
+	var named_mesh := _find_named_glb_node(root, mesh_name)
+	if named_mesh is MeshInstance3D:
+		return named_mesh as MeshInstance3D
+	return null
+
+
 func _replace_native_wardrobe_hinge(
 	model_root: Node3D,
 	source_node_name: String,
+	source_mesh_name: String,
 	pivot_node_name: String,
 	leaf_node_name: String
 ) -> Node3D:
-	var source_node := model_root.find_child(source_node_name, true, false)
-	var source := source_node as MeshInstance3D
-	if source == null or source.mesh == null or source.mesh.get_surface_count() <= 0:
+	var hinge_source := _find_named_glb_node(model_root, source_node_name) as Node3D
+	var source := _find_named_glb_mesh(model_root, source_node_name, source_mesh_name)
+	if hinge_source == null or source == null or source.mesh == null or source.mesh.get_surface_count() <= 0:
 		return null
-	var source_parent := source.get_parent()
+	var source_parent := hinge_source.get_parent()
 	if source_parent == null:
 		return null
 
-	# Some import settings expose the glTF mesh node directly. Preserve its
-	# authored local transform as the hinge and retain all imported materials.
-	var source_transform := source.transform
+	# Some Godot importer versions represent a GLTF node as a transform node
+	# with a nested MeshInstance3D. Preserve both transforms when extracting it.
+	var hinge_transform := hinge_source.transform
+	var leaf_transform := Transform3D.IDENTITY
+	var cursor: Node = source
+	while cursor != hinge_source:
+		var cursor_3d := cursor as Node3D
+		if cursor_3d == null:
+			return null
+		leaf_transform = cursor_3d.transform * leaf_transform
+		cursor = cursor_3d.get_parent()
+		if cursor == null:
+			return null
+
 	var source_mesh := source.mesh
 	var source_material_override := source.material_override
 	var surface_overrides: Array[Material] = []
 	for surface_index in range(source_mesh.get_surface_count()):
 		surface_overrides.append(source.get_surface_override_material(surface_index))
 
-	source_parent.remove_child(source)
+	source_parent.remove_child(hinge_source)
 	var pivot := Node3D.new()
 	pivot.name = pivot_node_name
 	source_parent.add_child(pivot)
-	pivot.transform = source_transform
+	pivot.transform = hinge_transform
 
 	var leaf := MeshInstance3D.new()
 	leaf.name = leaf_node_name
 	leaf.mesh = source_mesh
 	leaf.material_override = source_material_override
-	leaf.transform = Transform3D.IDENTITY
+	leaf.transform = leaf_transform
 	pivot.add_child(leaf)
 	for surface_index in range(surface_overrides.size()):
 		if surface_overrides[surface_index] != null:
 			leaf.set_surface_override_material(surface_index, surface_overrides[surface_index])
-	source.free()
+	hinge_source.free()
 	return pivot
-
-
-func _prepare_native_wardrobe_hinge(
-	model_root: Node3D,
-	source_node_name: String,
-	pivot_node_name: String,
-	leaf_node_name: String
-) -> Node3D:
-	var source_node := model_root.find_child(source_node_name, true, false)
-	if source_node == null:
-		return null
-	if source_node is MeshInstance3D:
-		return _replace_native_wardrobe_hinge(
-			model_root, source_node_name, pivot_node_name, leaf_node_name
-		)
-
-	# The standard Godot GLTF importer represents a glTF transform as Node3D
-	# and places its mesh in a MeshInstance3D child. Keep the authored Node3D
-	# as the pivot, rather than rotating the render mesh around its own origin.
-	var native_pivot := source_node as Node3D
-	if native_pivot == null:
-		return null
-	var leaf := _find_first_wardrobe_mesh(native_pivot)
-	if leaf == null:
-		return null
-	native_pivot.name = pivot_node_name
-	leaf.name = leaf_node_name
-	return native_pivot
-
 
 func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
@@ -1049,11 +1053,11 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		imported_root.free()
 		return false
 
-	var left_pivot := _prepare_native_wardrobe_hinge(
-		imported_root, "Door_Left_Pivot", "WardrobeLeftDoorPivot", "WardrobeDoorLeft"
+	var left_pivot := _replace_native_wardrobe_hinge(
+		imported_root, "Door_Left_Pivot", "Door_Left_Mesh", "WardrobeLeftDoorPivot", "WardrobeDoorLeft"
 	)
-	var right_pivot := _prepare_native_wardrobe_hinge(
-		imported_root, "Door_Right_Pivot", "WardrobeRightDoorPivot", "WardrobeDoorRight"
+	var right_pivot := _replace_native_wardrobe_hinge(
+		imported_root, "Door_Right_Pivot", "Door_Right_Mesh", "WardrobeRightDoorPivot", "WardrobeDoorRight"
 	)
 	if left_pivot == null or right_pivot == null:
 		push_error("Operable wardrobe GLB has an invalid left or right hinge mesh.")
