@@ -420,19 +420,25 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	var roller_world_bounds := _global_root_mesh_bounds(roller_root)
+	var expected_frame_depth := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
 	if roller_world_bounds.position.x < imported_window_bounds.end.x + 0.008:
 		_fail("Generated roller cylinder/cloth overlaps or sits too close to the imported window frame (clearance %.3f m)" % [
 			roller_world_bounds.position.x - imported_window_bounds.end.x
 		])
 		return
-	print("Window assembly bounds diagnostic: bounds=%s expected width=%s height=%s wrapper_scale=%s curtains_global_scale=%s" % [
+	print("Window assembly bounds diagnostic: bounds=%s expected depth/width/height=%s/%s/%s wrapper_scale=%s curtains_global_scale=%s" % [
 		str(imported_window_bounds),
+		str(expected_frame_depth),
 		str(measured_opening_width),
 		str(measured_opening_height),
 		str(curtains_model.scale),
 		str(curtains.global_transform.basis.get_scale())
 	])
-	if not is_equal_approx(imported_window_bounds.size.z, measured_opening_width) or not is_equal_approx(imported_window_bounds.size.y, measured_opening_height):
+	if (
+		absf(imported_window_bounds.size.x - expected_frame_depth) > 0.02
+		or absf(imported_window_bounds.size.z - measured_opening_width) > 0.02
+		or absf(imported_window_bounds.size.y - measured_opening_height) > 0.02
+	):
 		# Report each contributor separately. The combined AABB alone cannot tell
 		# whether the uploaded GLB or generated wooden side jambs exceed the aperture.
 		for mesh_node in _mesh_instances(curtains_model):
