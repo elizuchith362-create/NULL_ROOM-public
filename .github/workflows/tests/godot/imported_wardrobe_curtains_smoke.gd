@@ -134,8 +134,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var wardrobe_carcass := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/ImportedWardrobeCarcass") as MeshInstance3D
 	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/WardrobeLeftDoorPivot") as Node3D
 	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/WardrobeRightDoorPivot") as Node3D
-	if not ResourceLoader.exists("res://assets/furniture/Double_Door_Wardrobe-1.glb"):
-		_fail("Uploaded wardrobe GLB is missing at its original filename")
+	if not ResourceLoader.exists("res://assets/furniture/Operable_Double_Door_Wardrobe.glb"):
+		_fail("The new operable wardrobe GLB is missing from the project assets")
 		return
 	if wardrobe == null or wardrobe_model == null or not wardrobe_model.visible:
 		_fail("Uploaded wardrobe GLB is not visible in the closed state")
@@ -174,8 +174,16 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if extracted_door_width < full_model_width * 0.82:
 		_fail("Wardrobe door partition leaves a large fixed strip across the cabinet front: doors cover %.1f%% of model width" % (extracted_door_width / maxf(full_model_width, 0.001) * 100.0))
 		return
-	if absf(left_pivot.position.z + left_leaf.position.z) > 0.001 or absf(right_pivot.position.z + right_leaf.position.z) > 0.001:
-		_fail("Each wardrobe leaf must be offset back from its own hinge pivot without sliding")
+	# Native GLB hinge nodes already carry the authored pivot transforms; the
+	# child door meshes stay at identity so the door origin remains on the hinge.
+	if not left_leaf.position.is_zero_approx() or not right_leaf.position.is_zero_approx():
+		_fail("Native wardrobe door meshes must remain zero-offset beneath their hinge pivots")
+		return
+	if absf(left_pivot.position.x - right_pivot.position.x) < 0.40:
+		_fail("Native wardrobe hinge pivots are not separated across the two door leaves")
+		return
+	if absf(left_pivot.position.y - right_pivot.position.y) > 0.005 or absf(left_pivot.position.z - right_pivot.position.z) > 0.005:
+		_fail("Native wardrobe hinge pivots do not share a common vertical axis and depth plane")
 		return
 	if wardrobe_collision == null or wardrobe_collision.shape == null or not (wardrobe_collision.shape is BoxShape3D):
 		_fail("Original wardrobe collision shape is missing")
@@ -190,6 +198,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var wardrobe_area_shape := wardrobe_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if wardrobe_area_shape == null or wardrobe_area_shape.shape == null:
 		_fail("Original wardrobe interaction collision shape is missing")
+		return
+	if not wardrobe_model.has_method("set_both_open"):
+		_fail("Native operable wardrobe controller is not attached to the imported GLB root")
+		return
+	if wardrobe_model.get_script() == null:
+		_fail("Native operable wardrobe controller script is missing")
 		return
 
 	# The interaction must drive actual two-leaf hinge motion, not only update text,

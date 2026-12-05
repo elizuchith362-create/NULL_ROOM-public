@@ -27,10 +27,11 @@ const BED_MODEL_PATH: String = "res://assets/bed/20261203170524_b269ac59.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
-const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Double_Door_Wardrobe-1.glb"
-# The uploaded wardrobe is partitioned into a fixed carcass and two
-# independently hinged door leaves. Only the extracted leaves rotate; the
-# imported carcass remains stationary in both open and closed states.
+const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
+# The new GLB carries a fixed carcass and two independently hinged door leaves.
+const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
+# Scaled with the wardrobe parent transforms, the model fills the old footprint
+# at roughly 1.06 m wide x 2.47 m tall x 0.44 m deep.
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 3.01, 1.70)
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
@@ -943,156 +944,116 @@ func _activate_animated_wardrobe_fallback(wardrobe: StaticBody3D, reason: String
 	_setup_animated_wardrobe_cabinet(wardrobe)
 
 
+func _replace_native_wardrobe_hinge(
+	model_root: Node3D,
+	source_node_name: String,
+	pivot_node_name: String,
+	leaf_node_name: String
+) -> Node3D:
+	var source := model_root.get_node_or_null(source_node_name) as MeshInstance3D
+	if source == null or source.mesh == null or source.mesh.get_surface_count() <= 0:
+		return null
+	var source_parent := source.get_parent()
+	if source_parent == null:
+		return null
+
+	# The supplied GLB already places each door mesh around its hinge-edge
+	# origin. Retain the imported mesh/materials and move it beneath a plain
+	# Node3D so the hinge node itself never carries render geometry.
+	var source_transform := source.transform
+	var source_mesh := source.mesh
+	var source_material_override := source.material_override
+	var surface_overrides: Array[Material] = []
+	for surface_index in range(source_mesh.get_surface_count()):
+		surface_overrides.append(source.get_surface_override_material(surface_index))
+
+	source_parent.remove_child(source)
+	var pivot := Node3D.new()
+	pivot.name = pivot_node_name
+	source_parent.add_child(pivot)
+	pivot.transform = source_transform
+
+	var leaf := MeshInstance3D.new()
+	leaf.name = leaf_node_name
+	leaf.mesh = source_mesh
+	leaf.material_override = source_material_override
+	leaf.transform = Transform3D.IDENTITY
+	pivot.add_child(leaf)
+	for surface_index in range(surface_overrides.size()):
+		if surface_overrides[surface_index] != null:
+			leaf.set_surface_override_material(surface_index, surface_overrides[surface_index])
+	source.free()
+	return pivot
+
+
+func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
+	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
+		return false
+	var wardrobe_scene := load(WARDROBE_MODEL_PATH) as PackedScene
+	if wardrobe_scene == null:
+		push_error("Operable wardrobe GLB could not be loaded: " + WARDROBE_MODEL_PATH)
+		return false
+	var imported_root := wardrobe_scene.instantiate() as Node3D
+	if imported_root == null:
+		push_error("Operable wardrobe GLB root is not Node3D.")
+		return false
+
+	var body := imported_root.get_node_or_null("Wardrobe_Body") as MeshInstance3D
+	var left_source := imported_root.get_node_or_null("Door_Left_Pivot") as MeshInstance3D
+	var right_source := imported_root.get_node_or_null("Door_Right_Pivot") as MeshInstance3D
+	if body == null or body.mesh == null or left_source == null or right_source == null:
+		push_error("Operable wardrobe GLB must contain Wardrobe_Body and both native door pivot meshes.")
+		imported_root.free()
+		return false
+
+	var left_pivot := _replace_native_wardrobe_hinge(
+		imported_root, "Door_Left_Pivot", "WardrobeLeftDoorPivot", "WardrobeDoorLeft"
+	)
+	var right_pivot := _replace_native_wardrobe_hinge(
+		imported_root, "Door_Right_Pivot", "WardrobeRightDoorPivot", "WardrobeDoorRight"
+	)
+	if left_pivot == null or right_pivot == null:
+		push_error("Operable wardrobe GLB has an invalid left or right hinge mesh.")
+		imported_root.free()
+		return false
+
+	body.name = "ImportedWardrobeCarcass"
+	imported_root.name = "OptimizedWardrobeModel"
+	imported_root.scale = WARDROBE_MODEL_SCALE
+	var controller := load("res://WardrobeDoorController.gd") as Script
+	if controller == null:
+		push_error("WardrobeDoorController.gd could not be loaded.")
+		imported_root.free()
+		return false
+	imported_root.set_script(controller)
+
+	# Retire only the old placeholder visuals. Preserve the StaticBody,
+	# collision, WardrobeInteraction and its ray-pick group.
+	for child in wardrobe.get_children():
+		if child is MeshInstance3D:
+			(child as MeshInstance3D).visible = false
+
+	wardrobe.add_child(imported_root)
+	# All three imported meshes share a floor-level Y=0 base.
+	imported_root.global_position.y = 0.0
+	wardrobe_imported_closed_model = imported_root
+	wardrobe_left_door_pivot = left_pivot
+	wardrobe_right_door_pivot = right_pivot
+	wardrobe_animated_interior = null
+	_set_wardrobe_visual_state(wardrobe_is_open, false)
+	print("Operable wardrobe loaded with native hinge pivots; scale=%s." % str(WARDROBE_MODEL_SCALE))
+	return true
+
+
 func _setup_imported_wardrobe_visual() -> void:
 	var wardrobe := get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	if wardrobe == null:
 		push_warning("Wardrobe body is missing; imported wardrobe setup was skipped.")
 		return
-	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
-		push_error("Uploaded wardrobe model is missing: " + WARDROBE_MODEL_PATH)
-		_activate_animated_wardrobe_fallback(wardrobe, "required GLB is missing")
+	if _setup_native_wardrobe_model(wardrobe):
 		return
-	var wardrobe_scene := load(WARDROBE_MODEL_PATH) as PackedScene
-	if wardrobe_scene == null:
-		push_error("Uploaded wardrobe model could not be loaded: " + WARDROBE_MODEL_PATH)
-		_activate_animated_wardrobe_fallback(wardrobe, "GLB failed to load")
-		return
-	var imported_root := wardrobe_scene.instantiate() as Node3D
-	if imported_root == null:
-		push_error("Uploaded wardrobe model has no Node3D root: " + WARDROBE_MODEL_PATH)
-		_activate_animated_wardrobe_fallback(wardrobe, "GLB root is not Node3D")
-		return
-	var source_instance := _find_imported_array_mesh(imported_root)
-	if source_instance == null:
-		imported_root.free()
-		push_error("Uploaded wardrobe model has no ArrayMesh.")
-		_activate_animated_wardrobe_fallback(wardrobe, "GLB contains no ArrayMesh")
-		return
-	var source_mesh := _bake_imported_mesh_to_root_space(
-		source_instance.mesh as ArrayMesh,
-		source_instance,
-		imported_root
-	)
-	# Partition and pivot calculations must use the GLB scene-root coordinate
-	# space. Reading only Mesh.resource.get_aabb() discards the MeshInstance3D
-	# and imported-root transforms, which can shift the doors away from the
-	# carcass when the GLB contains a transformed child node.
-	var source_bounds := source_mesh.get_aabb()
-	if source_bounds.size.x <= 0.001 or source_bounds.size.y <= 0.001 or source_bounds.size.z <= 0.001:
-		imported_root.free()
-		push_error("Uploaded wardrobe source mesh has invalid bounds.")
-		_activate_animated_wardrobe_fallback(wardrobe, "GLB mesh bounds are invalid")
-		return
-	for surface_index in range(source_mesh.get_surface_count()):
-		if source_mesh.surface_get_material(surface_index) == null:
-			var active_material := source_instance.get_active_material(surface_index)
-			if active_material != null:
-				source_mesh.surface_set_material(surface_index, active_material)
-	var body_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_body")
-	var left_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_left_door")
-	var right_door_mesh := _build_imported_mesh_partition(source_mesh, "wardrobe", "wardrobe_right_door")
-	# Derive each hinge from its own extracted leaf bounds, not the complete
-	# cabinet bounds. The GLB contains decorative side rails outside the leaves;
-	# using the cabinet extremes made the pivots miss the actual door edges.
-	var left_door_bounds := left_door_mesh.get_aabb() if left_door_mesh.get_surface_count() > 0 else AABB()
-	var right_door_bounds := right_door_mesh.get_aabb() if right_door_mesh.get_surface_count() > 0 else AABB()
-	var left_hinge_x := left_door_bounds.position.x
-	var right_hinge_x := right_door_bounds.position.x + right_door_bounds.size.x
-	# The GLB is one merged mesh. The door slabs have front and back faces;
-	# the earlier >0.55 depth cut left the rear faces attached to the fixed body,
-	# so the doors only appeared to twitch. Include the complete leaf thickness.
-	# Place the hinge axis close to each extracted leaf's rear edge.
-	var left_hinge_depth_z := left_door_bounds.position.z + left_door_bounds.size.z * 0.06
-	var right_hinge_depth_z := right_door_bounds.position.z + right_door_bounds.size.z * 0.06
-	imported_root.free()
-	if body_mesh.get_surface_count() == 0 or left_door_mesh.get_surface_count() == 0 or right_door_mesh.get_surface_count() == 0:
-		# Never add the merged GLB as a second static cabinet here. That creates
-		# two coincident wardrobes and, worse, makes the imported doors impossible
-		# to animate. Keep the scene's known articulated cabinet intact until the
-		# source mesh can be partitioned correctly.
-		push_error("Wardrobe mesh split failed (body=%d, left=%d, right=%d); activating articulated door fallback instead of leaving the wardrobe static." % [
-			body_mesh.get_surface_count(), left_door_mesh.get_surface_count(), right_door_mesh.get_surface_count()
-		])
-		_activate_animated_wardrobe_fallback(wardrobe, "GLB could not be partitioned into carcass and two door leaves")
-		return
-
-	# Reject narrow strips masquerading as doors. Each uploaded leaf must span
-	# at least a quarter of the cabinet width and most of its height.
-	var minimum_leaf_width := source_bounds.size.x * 0.25
-	var minimum_leaf_height := source_bounds.size.y * 0.65
-	if (
-		left_door_bounds.size.x < minimum_leaf_width
-		or right_door_bounds.size.x < minimum_leaf_width
-		or left_door_bounds.size.y < minimum_leaf_height
-		or right_door_bounds.size.y < minimum_leaf_height
-		or absf(right_hinge_x - left_hinge_x) < source_bounds.size.x * 0.70
-	):
-		push_error("Wardrobe door partition bounds are invalid (left=%s, right=%s); using articulated fallback." % [
-			str(left_door_bounds.size), str(right_door_bounds.size)
-		])
-		_activate_animated_wardrobe_fallback(wardrobe, "extracted door leaves failed geometric validation")
-		return
-
-	# Retire only old visual meshes. The original collision and interaction nodes stay intact.
-	for child in wardrobe.get_children():
-		if child is MeshInstance3D:
-			(child as MeshInstance3D).visible = false
-	wardrobe_imported_closed_model = Node3D.new()
-	wardrobe_imported_closed_model.name = "OptimizedWardrobeModel"
-	# The uploaded GLB uses its floor/base as local Y=0, while the retired
-	# placeholder cabinet was centred at Y=1.296. Cancel that legacy centre
-	# offset so the imported cabinet stands on the room floor instead of floating.
-	wardrobe.add_child(wardrobe_imported_closed_model)
-	# Resolve the final world-space floor contact after all parent transforms
-	# (the furniture group and wardrobe body have independent scales/rotation).
-	# The room floor is Y=0; local cancellation alone was insufficient on mobile.
-	wardrobe_imported_closed_model.global_position.y = -source_bounds.position.y * WARDROBE_MODEL_SCALE.y
-	var body_visual := MeshInstance3D.new()
-	body_visual.name = "ImportedWardrobeCarcass"
-	body_visual.mesh = body_mesh
-	body_visual.scale = WARDROBE_MODEL_SCALE
-	wardrobe_imported_closed_model.add_child(body_visual)
-
-	wardrobe_animated_interior = null
-	# Keep the body reference: regression checks and state logic use it to ensure
-	# the uploaded carcass remains visible while only the two leaves rotate.
-	wardrobe_left_door_pivot = Node3D.new()
-	wardrobe_left_door_pivot.name = "WardrobeLeftDoorPivot"
-	wardrobe_left_door_pivot.position = Vector3(left_hinge_x * WARDROBE_MODEL_SCALE.x, 0.0, left_hinge_depth_z * WARDROBE_MODEL_SCALE.z)
-	wardrobe_imported_closed_model.add_child(wardrobe_left_door_pivot)
-	wardrobe_right_door_pivot = Node3D.new()
-	wardrobe_right_door_pivot.name = "WardrobeRightDoorPivot"
-	wardrobe_right_door_pivot.position = Vector3(right_hinge_x * WARDROBE_MODEL_SCALE.x, 0.0, right_hinge_depth_z * WARDROBE_MODEL_SCALE.z)
-	wardrobe_imported_closed_model.add_child(wardrobe_right_door_pivot)
-
-	var left_door := MeshInstance3D.new()
-	left_door.name = "WardrobeDoorLeft"
-	left_door.mesh = left_door_mesh
-	left_door.scale = WARDROBE_MODEL_SCALE
-	left_door.position = Vector3(
-		-left_hinge_x * WARDROBE_MODEL_SCALE.x,
-		0.0,
-		-left_hinge_depth_z * WARDROBE_MODEL_SCALE.z
-	)
-	wardrobe_left_door_pivot.add_child(left_door)
-	var right_door := MeshInstance3D.new()
-	right_door.name = "WardrobeDoorRight"
-	right_door.mesh = right_door_mesh
-	right_door.scale = WARDROBE_MODEL_SCALE
-	right_door.position = Vector3(
-		-right_hinge_x * WARDROBE_MODEL_SCALE.x,
-		0.0,
-		-right_hinge_depth_z * WARDROBE_MODEL_SCALE.z
-	)
-	wardrobe_right_door_pivot.add_child(right_door)
-	_set_wardrobe_visual_state(wardrobe_is_open, false)
-	print("Imported wardrobe split: body=%d, left door=%d, right door=%d triangles; hinge X=(%.4f, %.4f), hinge Z=(%.4f, %.4f), leaf bounds=(%s, %s)." % [
-		body_mesh.get_faces().size() / 3,
-		left_door_mesh.get_faces().size() / 3,
-		right_door_mesh.get_faces().size() / 3,
-		left_hinge_x, right_hinge_x, left_hinge_depth_z, right_hinge_depth_z,
-		str(left_door_bounds.size), str(right_door_bounds.size)
-	])
+	push_error("Operable wardrobe GLB is missing or invalid: " + WARDROBE_MODEL_PATH)
+	_activate_animated_wardrobe_fallback(wardrobe, "native operable wardrobe GLB is missing or failed validation")
 
 func _add_wardrobe_box(
 	parent: Node3D,
@@ -1206,6 +1167,13 @@ func _setup_animated_wardrobe_cabinet(wardrobe: StaticBody3D) -> void:
 
 
 func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
+	if (
+		wardrobe_imported_closed_model != null
+		and is_instance_valid(wardrobe_imported_closed_model)
+		and wardrobe_imported_closed_model.has_method("set_both_open")
+	):
+		wardrobe_tween = wardrobe_imported_closed_model.call("set_both_open", is_open, animate) as Tween
+		return
 	# A failed GLB partition must never leave the wardrobe permanently static.
 	# Rebuild the articulated fallback on demand if setup did not produce pivots.
 	if (
