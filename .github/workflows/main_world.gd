@@ -949,16 +949,30 @@ func _activate_animated_wardrobe_fallback(wardrobe: StaticBody3D, reason: String
 	_setup_animated_wardrobe_cabinet(wardrobe)
 
 
-func _find_first_wardrobe_mesh(root: Node) -> MeshInstance3D:
-	if root is MeshInstance3D:
-		return root as MeshInstance3D
+func _find_wardrobe_meshes(root: Node) -> Array[MeshInstance3D]:
+	var meshes: Array[MeshInstance3D] = []
 	if root == null:
-		return null
+		return meshes
+	if root is MeshInstance3D and (root as MeshInstance3D).mesh != null:
+		meshes.append(root as MeshInstance3D)
 	for candidate in root.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := candidate as MeshInstance3D
 		if mesh_instance != null and mesh_instance.mesh != null:
-			return mesh_instance
-	return null
+			meshes.append(mesh_instance)
+	return meshes
+
+
+func _wardrobe_node_mesh_bounds_in_model(model_root: Node3D, mesh_root: Node) -> AABB:
+	var combined := AABB()
+	var has_bounds := false
+	for mesh_instance in _find_wardrobe_meshes(mesh_root):
+		var mesh_bounds := _wardrobe_mesh_bounds_in_model(model_root, mesh_instance)
+		if not has_bounds:
+			combined = mesh_bounds
+			has_bounds = true
+		else:
+			combined = combined.merge(mesh_bounds)
+	return combined if has_bounds else AABB()
 
 
 func _find_named_glb_node(root: Node, node_name: String) -> Node:
@@ -1016,45 +1030,114 @@ func _wardrobe_mesh_bounds_in_model(model_root: Node3D, mesh_instance: MeshInsta
 
 func _fit_wardrobe_doors_to_carcass(
 	model_root: Node3D,
-	carcass: MeshInstance3D,
+	carcass_bounds: AABB,
 	left_pivot: Node3D,
 	right_pivot: Node3D
 ) -> bool:
+	# Fitting deltas are measured in model-root space. Keep both hinges directly
+	# under that root so local offsets cannot be misinterpreted through a parent.
+	if left_pivot == null or right_pivot == null or left_pivot.get_parent() != model_root or right_pivot.get_parent() != model_root:
+		push_error("Wardrobe door hinges must be direct children of the imported model root.")
+		return false
 	var left_leaf := left_pivot.get_node_or_null("WardrobeDoorLeft") as MeshInstance3D
 	var right_leaf := right_pivot.get_node_or_null("WardrobeDoorRight") as MeshInstance3D
-	if carcass == null or left_leaf == null or right_leaf == null:
+	if carcass_bounds.size.length_squared() <= 0.0001 or left_leaf == null or right_leaf == null:
 		return false
-	var carcass_bounds := _wardrobe_mesh_bounds_in_model(model_root, carcass)
 	var left_bounds := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var right_bounds := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
 	if carcass_bounds.size.length_squared() <= 0.0001 or left_bounds.size.x <= 0.01 or right_bounds.size.x <= 0.01:
 		push_error("Wardrobe closed-fit alignment received empty carcass or door bounds.")
 		return false
+	# Width fitting scales each leaf along its local X axis. That operation is
+	# valid in model space only when the imported leaf X axes are parallel to
+	# the wardrobe root X axis; reject rotated/skewed source transforms rather
+	# than silently creating a door whose measured width cannot be corrected.
+	var left_axis_x := _wardrobe_transform_in_model(model_root, left_leaf).basis.x.normalized()
+	var right_axis_x := _wardrobe_transform_in_model(model_root, right_leaf).basis.x.normalized()
+	if absf(absf(left_axis_x.dot(Vector3.RIGHT)) - 1.0) > 0.001 or absf(absf(right_axis_x.dot(Vector3.RIGHT)) - 1.0) > 0.001:
+		push_error("Wardrobe door model-space X axes must be parallel to model-root X before width fitting.")
+		return false
 
-	# Close the measured centre seam to a 1 mm overlap, rather than relying on
-	# the authored pivot origins (which are both at the GLB model origin).
+	# The source leaves are narrower than the carcass. Fit each complete leaf
+	# to one half of the carcass before closing the centre seam; the old code
+	# only closed the seam and left a 27.5 mm uncovered strip on each outer side.
 	var target_seam_gap := -0.001
-	var current_seam_gap := right_bounds.position.x - left_bounds.end.x
-	var seam_shift := (current_seam_gap - target_seam_gap) * 0.5
+	var target_leaf_width := (carcass_bounds.size.x - target_seam_gap) * 0.5
+	var left_width_ratio := target_leaf_width / left_bounds.size.x
+	var right_width_ratio := target_leaf_width / right_bounds.size.x
+	if left_width_ratio < 0.85 or left_width_ratio > 1.20 or right_width_ratio < 0.85 or right_width_ratio > 1.20:
+		push_error("Wardrobe door width correction is outside safe bounds: %.3f / %.3f" % [left_width_ratio, right_width_ratio])
+		return false
 
-	# Positive Z is the cabinet front in this GLB. Keep each door face a few
-	# millimetres proud of the carcass front so it sits against the frame.
-	var target_front_z := carcass_bounds.end.z + 0.003
-	var left_model_delta := Vector3(seam_shift, 0.0, target_front_z - left_bounds.end.z)
-	var right_model_delta := Vector3(-seam_shift, 0.0, target_front_z - right_bounds.end.z)
+	left_leaf.scale.x *= left_width_ratio
+	right_leaf.scale.x *= right_width_ratio
+
+	# Move the scaled leaves by their measured model-space outer edges. This
+	# keeps both doors centred on the carcass even when imported pivots differ.
+	var scaled_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
+	var scaled_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
+	var left_model_delta := Vector3(carcass_bounds.position.x - scaled_left.position.x, 0.0, 0.0)
+	var right_model_delta := Vector3(carcass_bounds.end.x - scaled_right.end.x, 0.0, 0.0)
 	left_leaf.position += left_pivot.transform.basis.inverse() * left_model_delta
 	right_leaf.position += right_pivot.transform.basis.inverse() * right_model_delta
+
+	# Positive Z is the cabinet front in this GLB. The door's BACK face
+	# (the minimum-Z side of its bounds) must sit 3 mm in front of the carcass.
+	# Aligning the door's maximum-Z face to the carcass front buries the whole
+	# leaf inside the carcass by one full door thickness, creating a large side gap.
+	var fitted_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
+	var fitted_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
+	var target_door_back_z := carcass_bounds.end.z + 0.003
+	left_leaf.position += left_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z - fitted_left.position.z)
+	right_leaf.position += right_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z - fitted_right.position.z)
+
+	# Put the hinge axes on the carcass outer edges. Preserve each leaf's
+	# current model-space pose while moving its pivot, so the closed silhouette
+	# stays fixed but the door now swings from the true cabinet edge.
+	var old_left_pivot_position := left_pivot.position
+	var old_right_pivot_position := right_pivot.position
+	left_pivot.position.x = carcass_bounds.position.x
+	right_pivot.position.x = carcass_bounds.end.x
+	left_leaf.position += left_pivot.transform.basis.inverse() * (old_left_pivot_position - left_pivot.position)
+	right_leaf.position += right_pivot.transform.basis.inverse() * (old_right_pivot_position - right_pivot.position)
+
+	# Refit the moving collision boxes after scaling/repositioning the visual
+	# leaves. Their transforms inherit the leaf scale so the collider follows
+	# the complete animated panel rather than the narrower source mesh.
+	for leaf in [left_leaf, right_leaf]:
+		var collision := leaf.get_parent().get_node_or_null("DoorLeafCollision") as CollisionShape3D
+		if collision == null or not (collision.shape is BoxShape3D):
+			push_error("Wardrobe door %s is missing its fitted moving BoxShape3D collider." % leaf.name)
+			return false
+		var leaf_bounds := leaf.get_aabb()
+		if leaf_bounds.size.x <= 0.04 or leaf_bounds.size.y <= 0.04 or leaf_bounds.size.z <= 0.035:
+			push_error("Wardrobe door %s has invalid bounds for collision fitting: %s" % [leaf.name, leaf_bounds])
+			return false
+		var fitted_leaf_shape := collision.shape as BoxShape3D
+		fitted_leaf_shape.size = leaf_bounds.size
+		collision.transform = leaf.transform * Transform3D(Basis.IDENTITY, leaf_bounds.get_center())
 
 	var fitted_left_bounds := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var fitted_right_bounds := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
 	var fitted_gap := fitted_right_bounds.position.x - fitted_left_bounds.end.x
-	var fitted_front_left := fitted_left_bounds.end.z - carcass_bounds.end.z
-	var fitted_front_right := fitted_right_bounds.end.z - carcass_bounds.end.z
-	print("Wardrobe closed-fit alignment: seam_gap=%.4f front_proud=%.4f/%.4f carcass_front_z=%.4f" % [
-		fitted_gap, fitted_front_left, fitted_front_right, carcass_bounds.end.z
+	var left_outer_gap := fitted_left_bounds.position.x - carcass_bounds.position.x
+	var right_outer_gap := carcass_bounds.end.x - fitted_right_bounds.end.x
+	# The leaf's minimum-Z face is its back face. It must sit 3 mm
+	# forward of the carcass front; the maximum-Z face is the outer door face
+	# and is intentionally farther forward by the full door thickness.
+	var fitted_back_clearance_left := fitted_left_bounds.position.z - carcass_bounds.end.z
+	var fitted_back_clearance_right := fitted_right_bounds.position.z - carcass_bounds.end.z
+	print("Wardrobe full-width fit: seam=%.4f outer_gaps=%.4f/%.4f back_clearance=%.4f/%.4f scale=%.4f/%.4f" % [
+		fitted_gap, left_outer_gap, right_outer_gap, fitted_back_clearance_left, fitted_back_clearance_right,
+		left_width_ratio, right_width_ratio
 	])
-	return absf(fitted_gap - target_seam_gap) <= 0.0015 and absf(fitted_front_left - 0.003) <= 0.0015 and absf(fitted_front_right - 0.003) <= 0.0015
-
+	return (
+		absf(fitted_gap - target_seam_gap) <= 0.0015
+		and absf(left_outer_gap) <= 0.0015
+		and absf(right_outer_gap) <= 0.0015
+		and absf(fitted_back_clearance_left - 0.003) <= 0.0015
+		and absf(fitted_back_clearance_right - 0.003) <= 0.0015
+	)
 
 func _replace_native_wardrobe_hinge(
 	model_root: Node3D,
@@ -1114,8 +1197,10 @@ func _replace_native_wardrobe_hinge(
 
 	# Put both procedural hinges directly under the imported model root.
 	# This avoids mixing transforms from the two separate GLB parent branches.
-	var pivot_transform_in_model := hinge_transform_in_model
-	pivot_transform_in_model.origin = hinge_position_in_model
+	# The controller animates local Y. Keep the procedural hinge aligned to
+	# wardrobe-root axes instead of inheriting any authored glTF pivot rotation;
+	# preserve the source mesh's complete pose in the child transform below.
+	var pivot_transform_in_model := Transform3D(Basis.IDENTITY, hinge_position_in_model)
 	var leaf_transform_under_pivot := pivot_transform_in_model.affine_inverse() * mesh_transform_in_model
 
 	var source_material_override := source.material_override
@@ -1125,8 +1210,14 @@ func _replace_native_wardrobe_hinge(
 
 	var source_parent := hinge_source.get_parent()
 	source_parent.remove_child(hinge_source)
-	var pivot := Node3D.new()
+	# Each animated leaf is also a moving physics body. Without this,
+	# the visual doors swing correctly but the player can walk straight through
+	# them and the first-person camera clips into the cabinet interior.
+	var pivot := AnimatableBody3D.new()
 	pivot.name = pivot_node_name
+	pivot.collision_layer = 1
+	pivot.collision_mask = 0
+	pivot.sync_to_physics = true
 	model_root.add_child(pivot)
 	pivot.transform = pivot_transform_in_model
 
@@ -1136,6 +1227,23 @@ func _replace_native_wardrobe_hinge(
 	leaf.material_override = source_material_override
 	leaf.transform = leaf_transform_under_pivot
 	pivot.add_child(leaf)
+
+	# Match a simple box collider to the actual imported leaf bounds. Parenting
+	# it beneath the mesh preserves the complete imported leaf transform while
+	# keeping the collider attached to the moving AnimatableBody3D hinge.
+	var leaf_bounds := source_mesh.get_aabb()
+	var leaf_shape := BoxShape3D.new()
+	leaf_shape.size = Vector3(
+		maxf(leaf_bounds.size.x, 0.04),
+		maxf(leaf_bounds.size.y, 0.04),
+		maxf(leaf_bounds.size.z, 0.035)
+	)
+	var leaf_collision := CollisionShape3D.new()
+	leaf_collision.name = "DoorLeafCollision"
+	leaf_collision.shape = leaf_shape
+	leaf_collision.transform = leaf.transform * Transform3D(Basis.IDENTITY, leaf_bounds.get_center())
+	pivot.add_child(leaf_collision)
+
 	for surface_index in range(surface_overrides.size()):
 		if surface_overrides[surface_index] != null:
 			leaf.set_surface_override_material(surface_index, surface_overrides[surface_index])
@@ -1144,6 +1252,86 @@ func _replace_native_wardrobe_hinge(
 		source_node_name, bounds_in_model, hinge_position_in_model
 	])
 	return pivot
+
+func _close_wardrobe_body_center_join(body_mesh: MeshInstance3D) -> bool:
+	if body_mesh == null or body_mesh.mesh == null:
+		return false
+	var source_mesh := body_mesh.mesh
+	if source_mesh.get_blend_shape_count() > 0:
+		push_error("Wardrobe body join correction does not support blend-shaped carcass meshes.")
+		return false
+
+	# Measured from the uploaded Operable_Double_Door_Wardrobe.glb:
+	# left body island ends at X=0.007977 m and right island starts at
+	# X=0.032943 m. The baked 24.967 mm gap is closed by translating only
+	# geometry on the right side of the measured midpoint.
+	const JOIN_SPLIT_X := 0.02046
+	const JOIN_SHIFT_X := 0.024967
+	const EXPECTED_LEFT_EDGE := 0.007977
+	const EXPECTED_RIGHT_EDGE := 0.032943
+	const SOURCE_EDGE_TOLERANCE := 0.002
+	var source_bounds := source_mesh.get_aabb()
+	var source_vertices_min_right := INF
+	var source_vertices_max_left := -INF
+	var source_right_vertex_count := 0
+	var source_left_vertex_count := 0
+	for surface_index in range(source_mesh.get_surface_count()):
+		var source_arrays: Array = source_mesh.surface_get_arrays(surface_index)
+		if source_arrays.size() <= Mesh.ARRAY_VERTEX or typeof(source_arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
+			push_error("Wardrobe body join validation found a surface without packed vertices.")
+			return false
+		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+		for vertex in source_vertices:
+			if vertex.x > JOIN_SPLIT_X:
+				source_vertices_min_right = minf(source_vertices_min_right, vertex.x)
+				source_right_vertex_count += 1
+			else:
+				source_vertices_max_left = maxf(source_vertices_max_left, vertex.x)
+				source_left_vertex_count += 1
+	if (
+		source_left_vertex_count < 1000
+		or source_right_vertex_count < 1000
+		or absf(source_vertices_max_left - EXPECTED_LEFT_EDGE) > SOURCE_EDGE_TOLERANCE
+		or absf(source_vertices_min_right - EXPECTED_RIGHT_EDGE) > SOURCE_EDGE_TOLERANCE
+		or absf(source_vertices_min_right - source_vertices_max_left - JOIN_SHIFT_X) > SOURCE_EDGE_TOLERANCE
+	):
+		push_error("Wardrobe body join source geometry no longer matches the measured two-island gap; refusing fixed-coordinate correction. bounds=%s left_edge=%.5f right_edge=%.5f" % [
+			source_bounds, source_vertices_max_left, source_vertices_min_right
+		])
+		return false
+	var rebuilt_mesh := ArrayMesh.new()
+	var moved_vertex_count := 0
+	for surface_index in range(source_mesh.get_surface_count()):
+		var arrays: Array = source_mesh.surface_get_arrays(surface_index)
+		if arrays.size() <= Mesh.ARRAY_VERTEX or typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
+			return false
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		for vertex_index in range(vertices.size()):
+			if vertices[vertex_index].x > JOIN_SPLIT_X:
+				vertices[vertex_index].x -= JOIN_SHIFT_X
+				moved_vertex_count += 1
+		arrays[Mesh.ARRAY_VERTEX] = vertices
+		rebuilt_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), arrays)
+		var surface_material := source_mesh.surface_get_material(surface_index)
+		if surface_material != null:
+			rebuilt_mesh.surface_set_material(surface_index, surface_material)
+	if moved_vertex_count != source_right_vertex_count or rebuilt_mesh.get_surface_count() != source_mesh.get_surface_count():
+		push_error("Wardrobe body join correction moved an unexpected vertex count (%d / %d)." % [
+			moved_vertex_count, source_right_vertex_count
+		])
+		return false
+	var corrected_bounds := rebuilt_mesh.get_aabb()
+	if absf(corrected_bounds.position.x - source_bounds.position.x) > 0.001 or absf(corrected_bounds.end.x - (source_bounds.end.x - JOIN_SHIFT_X)) > 0.002:
+		push_error("Wardrobe body join correction produced unexpected bounds: before=%s after=%s" % [
+			source_bounds, corrected_bounds
+		])
+		return false
+	body_mesh.mesh = rebuilt_mesh
+	print("Wardrobe body centre join closed: shift=%.5f m; moved_vertices=%d; new_bounds=%s" % [
+		JOIN_SHIFT_X, moved_vertex_count, body_mesh.get_aabb()
+	])
+	return true
+
 
 func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
@@ -1161,7 +1349,15 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	# MeshInstance3D descendants. Godot may import each glTF node as Node3D with
 	# the rendered mesh nested below it.
 	var body_node := imported_root.find_child("Wardrobe_Body", true, false)
-	var body := _find_first_wardrobe_mesh(body_node)
+	var body_meshes := _find_wardrobe_meshes(body_node)
+	# The measured centre-gap correction is calibrated against one complete
+	# carcass mesh. Applying it to only the first of several meshes would leave
+	# the remaining body geometry untouched and could preserve a visible seam.
+	if body_meshes.size() != 1:
+		push_error("Operable wardrobe must contain exactly one complete Wardrobe_Body mesh for the measured centre-join correction; found %d." % body_meshes.size())
+		imported_root.free()
+		return false
+	var body := body_meshes[0]
 	var left_source := imported_root.find_child("Door_Left_Pivot", true, false)
 	var right_source := imported_root.find_child("Door_Right_Pivot", true, false)
 	if body == null or body.mesh == null or left_source == null or right_source == null:
@@ -1174,14 +1370,19 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB is missing one of the complete door-leaf meshes.")
 		imported_root.free()
 		return false
-	var carcass_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, body)
+	if not _close_wardrobe_body_center_join(body):
+		push_error("Operable wardrobe body centre join could not be closed.")
+		imported_root.free()
+		return false
+	var carcass_model_bounds := _wardrobe_node_mesh_bounds_in_model(imported_root, body_node)
+	print("Wardrobe carcass mesh count=%d; aggregate bounds=%s" % [body_meshes.size(), carcass_model_bounds])
 	var left_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, left_source_mesh)
 	var right_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, right_source_mesh)
-	print("Wardrobe closed-fit source bounds: carcass=%s left=%s right=%s seam_gap=%.4f front_offset=%.4f/%.4f" % [
+	print("Wardrobe closed-fit source bounds: carcass=%s left=%s right=%s seam_gap=%.4f back_clearance=%.4f/%.4f" % [
 		carcass_model_bounds, left_model_bounds, right_model_bounds,
 		right_model_bounds.position.x - left_model_bounds.end.x,
-		left_model_bounds.end.z - carcass_model_bounds.end.z,
-		right_model_bounds.end.z - carcass_model_bounds.end.z
+		left_model_bounds.position.z - carcass_model_bounds.end.z,
+		right_model_bounds.position.z - carcass_model_bounds.end.z
 	])
 
 	var left_pivot := _replace_native_wardrobe_hinge(
@@ -1194,12 +1395,12 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB has an invalid left or right hinge mesh.")
 		imported_root.free()
 		return false
-	if not _fit_wardrobe_doors_to_carcass(imported_root, body, left_pivot, right_pivot):
+	if not _fit_wardrobe_doors_to_carcass(imported_root, carcass_model_bounds, left_pivot, right_pivot):
 		push_error("Operable wardrobe door leaves could not be fitted flush to the carcass.")
 		imported_root.free()
 		return false
 
-	body.name = "ImportedWardrobeCarcass"
+	body_node.name = "ImportedWardrobeCarcass"
 	imported_root.name = "OptimizedWardrobeModel"
 	imported_root.scale = WARDROBE_MODEL_SCALE
 	var controller := load("res://WardrobeDoorController.gd") as Script
@@ -1218,6 +1419,33 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	wardrobe.add_child(imported_root)
 	# All three imported meshes share a floor-level Y=0 base.
 	imported_root.global_position.y = 0.0
+	# The legacy wardrobe box was authored for the placeholder dimensions.
+	# Refit that permanent blocker to the imported carcass only, so it cannot
+	# occupy the moving door panels' swept area or leave the carcass unprotected.
+	var carcass_collision := wardrobe.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if carcass_collision == null:
+		push_error("Wardrobe is missing its permanent carcass CollisionShape3D; refusing to load an unblocked cabinet.")
+		imported_root.queue_free()
+		return false
+	var carcass_bounds_in_wardrobe := AABB()
+	var has_carcass_bounds := false
+	for corner_index in range(8):
+		var corner_in_wardrobe := imported_root.transform * carcass_model_bounds.get_endpoint(corner_index)
+		if not has_carcass_bounds:
+			carcass_bounds_in_wardrobe = AABB(corner_in_wardrobe, Vector3.ZERO)
+			has_carcass_bounds = true
+		else:
+			carcass_bounds_in_wardrobe = carcass_bounds_in_wardrobe.expand(corner_in_wardrobe)
+	if has_carcass_bounds and carcass_bounds_in_wardrobe.size.length_squared() > 0.0001:
+		var fitted_carcass_shape := BoxShape3D.new()
+		fitted_carcass_shape.size = carcass_bounds_in_wardrobe.size
+		carcass_collision.shape = fitted_carcass_shape
+		carcass_collision.position = carcass_bounds_in_wardrobe.get_center()
+		carcass_collision.rotation = Vector3.ZERO
+	else:
+		push_error("Imported wardrobe carcass collision could not be fitted to its measured bounds.")
+		imported_root.queue_free()
+		return false
 	wardrobe_imported_closed_model = imported_root
 	wardrobe_left_door_pivot = left_pivot
 	wardrobe_right_door_pivot = right_pivot
@@ -2101,18 +2329,9 @@ func _setup_imported_computer_set_visual() -> void:
 
 	# Desk collision and ComputerInteraction stay active; only the old visuals were retired above.
 
-	# Keep a compact target centred on the CRT, not the entire computer assembly.
-	# Fitting the combined GLB bounds also includes the keyboard and mouse, which
-	# overlaps the tabletop target and steals centre-ray hits from the desk.
-	var computer_interaction := desk.get_node_or_null("ComputerInteraction") as Area3D
-	if computer_interaction != null:
-		_apply_interaction_area_bounds(
-			computer_interaction,
-			Vector3(0.02, 1.28, 0.22),
-			Vector3(1.1, 1.1, 0.95),
-			Vector3.ZERO,
-			3.4
-		)
+	# ComputerInteraction is fitted to the extracted CRT glass below, after
+	# the overlay mesh has been generated. Never use the whole GLB bounds here:
+	# that would include the keyboard/mouse and swallow the tabletop target.
 
 	# Keep the soft blue screen spill off until the player opens the computer.
 	desk.add_child(computer_set)
@@ -2130,6 +2349,35 @@ func _setup_imported_computer_set_visual() -> void:
 		# old scene-authored monitor here stacked two CRTs in the same position and
 		# made the uploaded model appear not to have replaced the old one.
 		push_warning("Imported computer screen surface was not isolated; keeping the uploaded computer visible without restoring the legacy CRT.")
+	if not _fit_computer_interaction_to_crt_glass(computer_set, desk):
+		push_error("Computer interaction target could not be fitted to the imported CRT glass.")
+		var failed_target := desk.get_node_or_null("ComputerInteraction") as Area3D
+		if failed_target != null:
+			failed_target.monitoring = false
+
+
+func _fit_computer_interaction_to_crt_glass(computer_set: Node3D, desk: Node3D) -> bool:
+	var interaction := desk.get_node_or_null("ComputerInteraction") as Area3D
+	if interaction == null:
+		return false
+	var overlays := computer_set.find_children("ImportedCRTGlassOverlay", "MeshInstance3D", true, false)
+	if overlays.is_empty():
+		return false
+	var overlay := overlays[0] as MeshInstance3D
+	if overlay == null or overlay.mesh == null:
+		return false
+	var glass_bounds := _compute_visible_mesh_bounds_in_space([overlay], desk)
+	if glass_bounds.size.x <= 0.05 or glass_bounds.size.y <= 0.05:
+		return false
+	# The overlay is the measured glass surface itself. Add a modest border
+	# around its face and enough depth for a forgiving mobile interaction target.
+	return _apply_interaction_area_bounds(
+		interaction,
+		glass_bounds.position + glass_bounds.size * 0.5,
+		glass_bounds.size,
+		Vector3(0.12, 0.12, 0.24),
+		3.4
+	)
 
 
 func _find_imported_array_mesh(root: Node3D) -> MeshInstance3D:
@@ -2873,6 +3121,35 @@ func _fit_interaction_area_to_visuals(
 	return _apply_interaction_area_bounds(area, center, visual_bounds.size, padding, max_distance)
 
 
+func _fit_nightstand_interaction_area() -> bool:
+	var area := get_node_or_null("BedroomFurniture/NightstandInteraction") as Area3D
+	var cabinet := get_node_or_null("BedroomFurniture/OptimizedNightstandModel") as Node3D
+	if area == null or cabinet == null:
+		push_warning("Nightstand interaction target or imported cabinet is missing.")
+		return false
+	var parent_space := area.get_parent() as Node3D
+	if parent_space == null:
+		return false
+	var bounds := _compute_visible_mesh_bounds_in_space([cabinet], parent_space)
+	if bounds.size.y <= 0.30:
+		push_warning("Imported nightstand bounds are too small to create a safe interaction target.")
+		return false
+	# The lamp sits directly on the cabinet top. Keep the cabinet target on
+	# the lower front/body and reserve the upper 0.16 m for the lamp target.
+	var top_trim := minf(0.16, bounds.size.y * 0.28)
+	var target_size := bounds.size
+	target_size.y -= top_trim
+	var target_center := bounds.position + bounds.size * 0.5
+	target_center.y -= top_trim * 0.5
+	return _apply_interaction_area_bounds(
+		area,
+		target_center,
+		target_size,
+		Vector3(0.07, 0.06, 0.07),
+		2.45
+	)
+
+
 func _fit_furniture_interaction_bounds() -> void:
 	# Fit interaction-only Areas to visible models after all imported assets attach.
 	# Existing StaticBody3D collision and navigation remain separate and unchanged.
@@ -2884,9 +3161,15 @@ func _fit_furniture_interaction_bounds() -> void:
 	)
 	# ComputerInteraction is already fitted to the CRT above. Do not expand it
 	# to the keyboard/mouse bounds; that would overlap DeskInteraction.
+	# The native wardrobe target follows only the fixed carcass, not the
+	# closed door leaves. Their hinges swing into the room, so including them
+	# would make the aim volume unnecessarily broad near the cabinet front.
+	var wardrobe_visual_paths: Array[String] = ["BedroomFurniture/Wardrobe"]
+	if get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/ImportedWardrobeCarcass") != null:
+		wardrobe_visual_paths = ["BedroomFurniture/Wardrobe/OptimizedWardrobeModel/ImportedWardrobeCarcass"]
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/WardrobeInteraction",
-		["BedroomFurniture/Wardrobe"],
+		wardrobe_visual_paths,
 		Vector3(0.07, 0.07, 0.08), 3.0
 	)
 	_fit_interaction_area_to_visuals(
@@ -2910,11 +3193,7 @@ func _fit_furniture_interaction_bounds() -> void:
 	# WindowInteraction is positioned explicitly on the room side of the wall in
 	# _setup_imported_window_visual(). Do not refit it from the visual bounds:
 	# that helper recentres the ray volume at the wall centre and buries it again.
-	_fit_interaction_area_to_visuals(
-		"BedroomFurniture/NightstandInteraction",
-		["BedroomFurniture/OptimizedNightstandModel"],
-		Vector3(0.07, 0.06, 0.07), 2.45
-	)
+	_fit_nightstand_interaction_area()
 	# Desk/chair share one GLB. Keep the inspection target on the desktop only.
 	_apply_interaction_area_bounds(
 		get_node_or_null("BedroomFurniture/DeskInteraction") as Area3D,
@@ -3617,6 +3896,49 @@ func _interact() -> void:
 	if not has_dedicated_audio:
 		_play_keyboard_tap()
 
+func _get_interaction_area_ray_depth(target: Node3D, origin: Vector3, direction: Vector3) -> float:
+	# Measure reach to the near surface of the actual interaction box, not its
+	# centre. Expand the box by the same narrow world-space aim tolerance used
+	# by the capsule fallback so slightly off-centre mobile aiming still works.
+	var collision := target.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collision == null or not (collision.shape is BoxShape3D):
+		return maxf(0.0, (target.global_position - origin).dot(direction))
+	var inverse_basis := collision.global_transform.basis.inverse()
+	var local_origin := collision.global_transform.affine_inverse() * origin
+	var local_direction := inverse_basis * direction
+	var half_size := (collision.shape as BoxShape3D).size * 0.5
+	var tolerance := 0.18
+	var local_padding := Vector3(
+		tolerance * Vector3(inverse_basis.x.x, inverse_basis.y.x, inverse_basis.z.x).length(),
+		tolerance * Vector3(inverse_basis.x.y, inverse_basis.y.y, inverse_basis.z.y).length(),
+		tolerance * Vector3(inverse_basis.x.z, inverse_basis.y.z, inverse_basis.z.z).length()
+	)
+	half_size += local_padding
+	var t_min := 0.0
+	var t_max := INF
+	for axis in 3:
+		var axis_origin := local_origin[axis]
+		var axis_direction := local_direction[axis]
+		var extent := half_size[axis]
+		if absf(axis_direction) < 0.000001:
+			if axis_origin < -extent or axis_origin > extent:
+				return INF
+			continue
+		var first := (-extent - axis_origin) / axis_direction
+		var second := (extent - axis_origin) / axis_direction
+		if first > second:
+			var swap := first
+			first = second
+			second = swap
+		t_min = maxf(t_min, first)
+		t_max = minf(t_max, second)
+		if t_min > t_max:
+			return INF
+	if t_max < 0.0:
+		return INF
+	return maxf(0.0, t_min)
+
+
 func _get_look_target() -> Node:
 	var origin := view_camera.global_position
 	var direction := (-view_camera.global_transform.basis.z).normalized()
@@ -3658,7 +3980,10 @@ func _get_look_target() -> Node:
 	var aim_z_axis := aim_x_axis.cross(direction).normalized()
 	var aim_basis := Basis(aim_x_axis, direction, aim_z_axis)
 	interaction_aim_query.transform = Transform3D(aim_basis, origin + direction * (aim_distance * 0.5))
-	var nearby_hits := space_state.intersect_shape(interaction_aim_query, 32)
+	# The room currently has 11 interaction-layer Areas. Keep generous headroom
+	# so overlapping targets/compound Areas cannot silently crowd a valid target
+	# out of the old 32-result broadphase cap.
+	var nearby_hits := space_state.intersect_shape(interaction_aim_query, 64)
 	var best_candidate: Node3D = null
 	var best_lateral_distance := INF
 	var best_depth := INF
@@ -3673,21 +3998,47 @@ func _get_look_target() -> Node:
 		checked_targets[candidate_id] = true
 		var candidate_position := candidate.global_position
 		var candidate_range := _get_interaction_target_range(candidate)
-		if origin.distance_to(candidate_position) > candidate_range:
+		# Use the near face of the real (possibly rotated/scaled) interaction
+		# box for reach. The capsule query has already constrained lateral aim
+		# error; the helper expands the box by that same 0.18 m tolerance.
+		var candidate_depth := _get_interaction_area_ray_depth(candidate, origin, direction)
+		if not is_finite(candidate_depth) or candidate_depth > candidate_range:
 			continue
-		var candidate_offset := candidate_position - origin
-		var candidate_depth := candidate_offset.dot(direction)
-		if candidate_depth < 0.0 or candidate_depth > candidate_range:
-			continue
-		var closest_ray_point := origin + direction * candidate_depth
-		var lateral_distance := candidate_position.distance_to(closest_ray_point)
+		# Use the candidate centre's own ray projection for lateral tie-breaking.
+		# Comparing it with the near-face point mixes depth offset into lateral error.
+		var candidate_center_depth := (candidate_position - origin).dot(direction)
+		var center_ray_point := origin + direction * candidate_center_depth
+		var lateral_distance := candidate_position.distance_to(center_ray_point)
+		# Reach is measured along the reticle ray, but occlusion must still be
+		# tested all the way to the candidate itself. Ending the blocker ray at
+		# the projected point can stop it in front of a wall when the Area is
+		# offset laterally, allowing an interaction through that wall.
 		if not _has_clear_interaction_line(origin, candidate_position, candidate):
 			continue
-		if candidate_depth < best_depth or (is_equal_approx(candidate_depth, best_depth) and lateral_distance < best_lateral_distance):
+		if _is_better_interaction_candidate(
+			lateral_distance, candidate_depth, best_lateral_distance, best_depth
+		):
 			best_candidate = candidate
 			best_lateral_distance = lateral_distance
 			best_depth = candidate_depth
 	return best_candidate
+
+
+func _is_better_interaction_candidate(
+	candidate_lateral: float,
+	candidate_depth: float,
+	best_lateral: float,
+	best_depth: float
+) -> bool:
+	# The exact centre ray is resolved before this fallback. Within its narrow
+	# capsule corridor, prefer the target closest to the reticle axis; use depth
+	# only as a tie-breaker so a large off-centre Area cannot steal the aim.
+	if candidate_lateral < best_lateral - 0.005:
+		return true
+	if is_equal_approx(candidate_lateral, best_lateral):
+		return candidate_depth < best_depth
+	return false
+
 
 func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 	if not mobile_controls_active or _is_modal_open() or player_is_seated_at_computer:
@@ -3702,12 +4053,11 @@ func _get_mobile_computer_target(origin: Vector3, direction: Vector3) -> Node3D:
 	if distance < 0.1 or distance > maximum_distance:
 		return null
 
-	var horizontal_forward := Vector3(direction.x, 0.0, direction.z)
-	var horizontal_to_target := Vector3(offset.x, 0.0, offset.z)
-	if horizontal_forward.length_squared() < 0.0001 or horizontal_to_target.length_squared() < 0.0001:
-		return null
-	var facing_alignment := horizontal_forward.normalized().dot(horizontal_to_target.normalized())
-	if facing_alignment < 0.70:
+	# Assistance must follow the full 3D reticle direction. A horizontal-only
+	# check can select the computer while the camera is aimed well above/below it.
+	var aim_direction := direction.normalized()
+	var target_direction := offset / distance
+	if aim_direction.dot(target_direction) < 0.70:
 		return null
 	if not _has_clear_interaction_line(origin, computer_target.global_position, computer_target):
 		return null
@@ -3757,7 +4107,12 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	elif target.is_in_group("door_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/RearDoor/Hinge/DoorBody")
 	elif target.is_in_group("wardrobe_interaction"):
-		owning_body = get_node_or_null("BedroomFurniture/Wardrobe")
+		# The imported wardrobe has separate AnimatableBody3D colliders for
+		# its moving leaves. Exclude the complete assembly, not only its root
+		# (which is a Node3D and may not itself own a collision RID).
+		var wardrobe_assembly := get_node_or_null("BedroomFurniture/Wardrobe")
+		if wardrobe_assembly != null:
+			_append_collision_rids_recursive(wardrobe_assembly, exclusions)
 	elif target.is_in_group("bookshelf_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/Bookshelf")
 	elif target.is_in_group("nightstand_interaction") or target.is_in_group("lamp_interaction"):
@@ -3775,8 +4130,10 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 			var aperture_wall := get_node_or_null(wall_path) as CollisionObject3D
 			if aperture_wall != null:
 				exclusions.append(aperture_wall.get_rid())
-	if owning_body is CollisionObject3D:
-		exclusions.append((owning_body as CollisionObject3D).get_rid())
+	if owning_body != null:
+		# Imported furniture roots are often plain Node3D containers; recurse
+		# uniformly so both root and nested collision bodies are excluded.
+		_append_collision_rids_recursive(owning_body, exclusions)
 
 	var blocker_query := PhysicsRayQueryParameters3D.create(origin, target_position)
 	blocker_query.collide_with_areas = false
@@ -3789,7 +4146,9 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	var blocker_position: Vector3 = blocker_hit.get("position", target_position)
 	var blocker_distance := origin.distance_to(blocker_position)
 	var target_distance := origin.distance_to(target_position)
-	return blocker_distance >= target_distance - 0.10
+	# Allow only a tiny physics precision margin. A 10 cm tolerance could
+	# incorrectly treat a wall edge or nearby furniture as if it were the target.
+	return blocker_distance >= target_distance - 0.02
 
 
 func _keep_door_locked() -> void:
@@ -4383,9 +4742,10 @@ func _toggle_window_blind() -> void:
 
 func _toggle_wardrobe_interaction() -> void:
 	wardrobe_is_open = not wardrobe_is_open
+	# Keep the shared save flag in sync, but let the 3D world own the actual
+	# door state and animation rather than delegating them to the legacy game.
+	_set_legacy_wardrobe_state(wardrobe_is_open)
 	_play_room_sound("wardrobe")
-	# The 3D wardrobe owns its own state and animation; do not delegate this
-	# interaction to the embedded legacy 2D story bridge.
 	_set_wardrobe_visual_state(wardrobe_is_open, true)
 	_show_wardrobe_panel()
 

@@ -47,6 +47,7 @@ func set_left_open(open: bool, animate: bool = true) -> Tween:
 		_left_tween = null
 		return null
 	_left_tween = create_tween()
+	_left_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_left_tween.tween_property(_left_door, "rotation_degrees:y", target_angle, transition_time)
 	_left_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	return _left_tween
@@ -64,6 +65,7 @@ func set_right_open(open: bool, animate: bool = true) -> Tween:
 		_right_tween = null
 		return null
 	_right_tween = create_tween()
+	_right_tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	_right_tween.tween_property(_right_door, "rotation_degrees:y", target_angle, transition_time)
 	_right_tween.set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
 	return _right_tween
@@ -87,6 +89,10 @@ func set_both_open(open: bool, animate: bool = true) -> Tween:
 		_right_tween = null
 		return null
 	var tween := create_tween()
+	# Door pivots are AnimatableBody3D nodes with sync_to_physics enabled.
+	# Advance their tweens on physics ticks so rendered leaves and collision
+	# panels cannot drift apart between idle and physics frames.
+	tween.set_process_mode(Tween.TWEEN_PROCESS_PHYSICS)
 	tween.set_parallel(true)
 	tween.set_trans(Tween.TRANS_SINE)
 	tween.set_ease(Tween.EASE_IN_OUT)
