@@ -12,7 +12,7 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 | `optimized_computer_set.glb` | 2,270,980 bytes | Current uploaded CRT, tower, keyboard and mouse; 48,910 triangles |
 | `rear_door.glb` | 5,468,192 bytes | Fixed rear-door casing and leaf; original locked-door collision remains |
 | `optimized_wall_clock.glb` | 1,915,148 bytes | Current clock shell; original three animated hand pivots remain |
-| `Double_Door_Wardrobe-1.glb` | 4,729,132 bytes | Current wardrobe mesh, split at runtime into carcass and two independently hinged door leaves |
+| `Operable_Double_Door_Wardrobe.glb` | 13,076,400 bytes | Current wardrobe: fixed carcass plus separate left/right door-pivot meshes |
 | `20261203203413_990d241e.glb` | 6,469,984 bytes | Newly uploaded independent wooden window frame; transparent glass, night view and interaction remain separate |
 | `full_length_mirror_optimized.glb` | 9,732,688 bytes | Ornate mirror frame; a glass surface is generated when the source contains frame only |
 | `bookshelf_optimized_mobile.glb` | 7,999,116 bytes | Uploaded bookshelf visual |
@@ -22,7 +22,7 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 
 - `optimized_computer_set.glb` is the active computer model. It is below the 550,000-triangle mobile budget and replaces the old monitor, keyboard and mouse visuals. The original ComputerInteraction area and seated/standing flow remain.
 - The desk/chair GLB is visual-only. The desk and chair retain separate collision bodies, the ComputerInteraction area, and the seat transition.
-- `Double_Door_Wardrobe-1.glb` is a single merged mesh. Runtime partitions its two door panels from the carcass, attaches each panel to its own hinge, and animates opposing swings. The original wardrobe collision and interaction group remain.
+- `Operable_Double_Door_Wardrobe.glb` contains a fixed `Wardrobe_Body` plus separate `Door_Left_Pivot` and `Door_Right_Pivot` meshes. `main_world.gd` preserves both authored hinge transforms, attaches independent door leaves, and drives opposing swings through `WardrobeDoorController.gd` (the GLB has no baked animation clips). The original wardrobe collision and interaction group remain.
 - The new window GLB contains the independent frame. The original transparent pane, distant night scenery, and WindowInteraction area are retained; legacy window trim and curtain meshes are hidden to prevent doubled geometry. The roller blind is generated separately with lightweight primitives.
 - The rear door remains locked. Its uploaded casing/leaf are visual replacements; the original collision barrier is preserved.
 - The optimized clock shell is used with the existing hour, minute and second pivots, preserving ticking and story animation.
