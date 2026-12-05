@@ -91,7 +91,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.wardrobe_open === true && state.wardrobe_animation_ready === true &&
-      state.wardrobe_left_angle < -90 && state.wardrobe_right_angle > 90;
+      Math.abs(state.wardrobe_left_angle + 82) < 1 && Math.abs(state.wardrobe_right_angle - 82) < 1;
   }), { timeout: 10000, message: 'Wardrobe doors did not swing open independently' }).toBe(true);
   await sendWorldCommand('interact');
   await expect.poll(() => worldFrame.evaluate(frame => {

@@ -232,6 +232,14 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
 		_fail("Wardrobe leaves did not animate in opposing directions")
 		return
+	if (
+		absf(opened_left_angle) < 78.0 or absf(opened_left_angle) > 86.0
+		or absf(opened_right_angle) < 78.0 or absf(opened_right_angle) > 86.0
+	):
+		_fail("Wardrobe doors overswung past the intended 82-degree open position: left=%.1f right=%.1f" % [
+			opened_left_angle, opened_right_angle
+		])
+		return
 	var opened_left_world_bounds := _global_root_mesh_bounds(left_pivot)
 	var opened_right_world_bounds := _global_root_mesh_bounds(right_pivot)
 	var opened_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
@@ -240,6 +248,16 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	if closed_right_world_bounds.get_center().distance_to(opened_right_world_bounds.get_center()) < 0.08:
 		_fail("Right wardrobe leaf angle changed but its actual world-space geometry did not swing")
+		return
+	# The cabinet faces into the room along world -X. Both leaves must swing
+	# into that clearance, not into the adjacent wall or behind the carcass.
+	var left_inward_swing := closed_left_world_bounds.get_center().x - opened_left_world_bounds.get_center().x
+	var right_inward_swing := closed_right_world_bounds.get_center().x - opened_right_world_bounds.get_center().x
+	if left_inward_swing < 0.18 or left_inward_swing > 0.45:
+		_fail("Left wardrobe door did not swing cleanly into the room: %.3f m" % left_inward_swing)
+		return
+	if right_inward_swing < 0.18 or right_inward_swing > 0.45:
+		_fail("Right wardrobe door did not swing cleanly into the room: %.3f m" % right_inward_swing)
 		return
 	if closed_carcass_world_bounds.get_center().distance_to(opened_carcass_world_bounds.get_center()) > 0.001:
 		_fail("Wardrobe carcass moved while opening; only door leaves may rotate")

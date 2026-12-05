@@ -1228,8 +1228,11 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	if wardrobe_tween != null and is_instance_valid(wardrobe_tween):
 		wardrobe_tween.kill()
 	wardrobe_tween = null
-	var left_target := -118.0 if is_open else 0.0
-	var right_target := 118.0 if is_open else 0.0
+	# Stop just short of a right angle. The previous 118-degree swing turned
+	# the door fronts away from the player, made the leaves disappear edge-on,
+	# and exposed their very dark backs when viewed from the side.
+	var left_target := -82.0 if is_open else 0.0
+	var right_target := 82.0 if is_open else 0.0
 	# Keep both extracted leaves visible in both states; only their hinge angles change.
 	wardrobe_left_door_pivot.visible = true
 	wardrobe_right_door_pivot.visible = true
@@ -1245,8 +1248,8 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 	wardrobe_tween.set_parallel(true)
 	wardrobe_tween.set_trans(Tween.TRANS_CUBIC)
 	wardrobe_tween.set_ease(Tween.EASE_IN_OUT)
-	wardrobe_tween.tween_property(wardrobe_left_door_pivot, "rotation_degrees:y", left_target, 0.92)
-	wardrobe_tween.tween_property(wardrobe_right_door_pivot, "rotation_degrees:y", right_target, 0.92)
+	wardrobe_tween.tween_property(wardrobe_left_door_pivot, "rotation_degrees:y", left_target, 0.78)
+	wardrobe_tween.tween_property(wardrobe_right_door_pivot, "rotation_degrees:y", right_target, 0.78)
 
 
 func _remove_window_moon_geometry() -> void:
