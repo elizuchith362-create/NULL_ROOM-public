@@ -268,3 +268,5 @@ jobs:
 # Trigger snapshot for correct negative-X left and positive-X right wardrobe hinges 2026-12-05
 
 # Trigger wardrobe closed-fit diagnostics and 10-percent computer scale adjustment 2026-12-05
+
+# Trigger carcass-fitted wardrobe door geometry and closed-fit assertions 2026-12-05
