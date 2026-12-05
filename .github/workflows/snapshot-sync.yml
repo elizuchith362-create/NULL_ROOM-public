@@ -232,3 +232,4 @@ jobs:
 # Snapshot refresh: publish current private release/3d-latest after window depth fit 2026-12-05
 # Trigger sync: use optimized mirror GLB on mobile with dedicated 200k budget 2026-12-05
 # Trigger sync: accept embedded optimized mirror pane in mobile smoke test 2026-12-05
+# Trigger sync: validate mobile mirror frame UVs independently from mirror pane 2026-12-05
