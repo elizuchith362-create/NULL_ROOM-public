@@ -230,3 +230,4 @@ jobs:
 # Snapshot refresh: correct imported window height from measured runtime bounds 2026-12-05
 
 # Snapshot refresh: publish current private release/3d-latest after window depth fit 2026-12-05
+# Trigger sync: use optimized mirror GLB on mobile with dedicated 200k budget 2026-12-05
