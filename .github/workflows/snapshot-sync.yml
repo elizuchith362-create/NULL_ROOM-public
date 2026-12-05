@@ -1,3 +1,4 @@
+# Trigger snapshot for computer scale and recessed four-pane window fixes 2026-12-06.
 # Snapshot refresh: correct window width from sill/header supports 2026-12-05
 # Re-sync the latest private 3D branch, including the current interactive title screen and background asset.
 # Refresh the artwork-only title screen: hide the baked-in selection dot at rest and show it only on hover/touch.
