@@ -50,7 +50,7 @@ const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_comput
 # The desk parent scales X/Z by 0.68 but Y by 0.85. Compensate that
 # anisotropy so the monitor keeps its authored aspect ratio in world space.
 # Compress the depth axis slightly so the keyboard/mouse remain inside the shallow desktop.
-const COMPUTER_SET_SCALE := Vector3(2.10, 1.75, 1.12)
+const COMPUTER_SET_SCALE := Vector3(2.40, 2.00, 1.20)
 const COMPUTER_SET_TABLETOP_Y: float = 0.91
 # Center the uploaded GLB's measured source bounds on the desktop:
 # source centre X=-0.1378, Z=0.0658.
@@ -3391,8 +3391,15 @@ func _interact() -> void:
 		if not (_legacy_story_flag("dark_ruins_level3_complete") and _legacy_story_flag("clock_ch3_event_seen") and not _legacy_story_flag("computer_ch4_event_seen") and _call_legacy_story("startComputerChapter4Event")):
 			_sit_at_computer_chair()
 	elif target.is_in_group("wardrobe_interaction"):
-		if not (_legacy_story_flag("dark_ruins_level2_complete") and not _legacy_story_flag("wardrobe_ch2_event_seen") and _call_legacy_story("startWardrobeChapterEvent")):
-			_toggle_wardrobe_interaction()
+		# Physical 3D feedback must never be swallowed by a one-time legacy story event.
+		# Trigger the door motion on every interaction, then launch the story beat if due.
+		var start_wardrobe_event := (
+			_legacy_story_flag("dark_ruins_level2_complete")
+			and not _legacy_story_flag("wardrobe_ch2_event_seen")
+		)
+		_toggle_wardrobe_interaction()
+		if start_wardrobe_event:
+			_call_legacy_story("startWardrobeChapterEvent")
 	elif target.is_in_group("mirror_interaction"):
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
 			_show_interaction_text("镜子", "镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。")
@@ -3981,9 +3988,10 @@ func _show_wardrobe_panel() -> void:
 	else:
 		_show_interaction_text("衣柜", "你把柜门合上了。木头表面留着几道新鲜的划痕，像是有人从里面用指甲抓出来的。")
 func _setup_fallback_window_blind() -> void:
-	# The curtain must remain interactive even if the uploaded frame GLB fails
-	# to load or its aperture-fit validation rejects it. Build the moving cloth
-	# directly from the same wall opening used by the scene's collision solids.
+	# Keep a real window opening even when the uploaded frame cannot be loaded.
+	# The fallback must move the legacy glass/frame onto the measured aperture;
+	# leaving those nodes at their old furniture-space coordinates buries them
+	# behind the differently-scaled room wall.
 	var rear_wall := get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
 	var sill := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
 	var header := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
@@ -4008,14 +4016,69 @@ func _setup_fallback_window_blind() -> void:
 	if opening_width <= 0.25 or opening_height <= 0.25:
 		push_error("Fallback curtain measured an invalid wall opening.")
 		return
+
 	var wall_inner_face_x := rear_wall.global_position.x + rear_shape.size.x * absf(rear_scale.x) * 0.5
+	var opening_center_y := (opening_bottom_y + opening_top_y) * 0.5
+	var opening_center_z := (opening_near_z + opening_far_z) * 0.5
+	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
+	var window_glass := window_root.get_node_or_null("Glass") as MeshInstance3D if window_root != null else null
+	var night_view := window_root.get_node_or_null("DistantNightView") as Node3D if window_root != null else null
+	var legacy_frame := window_root.get_node_or_null("Frame") as MeshInstance3D if window_root != null else null
+
+	# Refit the old frame and transparent layers in world space. BedroomFurniture
+	# and Room deliberately have different X scales, so copying the old local
+	# position is not sufficient to align the pane with the wall opening.
+	if window_root != null and window_glass != null:
+		window_root.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
+		var window_parent := window_root.get_parent() as Node3D
+		if legacy_frame != null and legacy_frame.mesh != null and window_parent != null:
+			var frame_bounds := legacy_frame.get_aabb()
+			var parent_scale := window_parent.global_transform.basis.get_scale()
+			if frame_bounds.size.x > 0.001 and frame_bounds.size.y > 0.001:
+				window_root.scale.x = opening_width / maxf(frame_bounds.size.x * absf(parent_scale.z), 0.0001)
+				window_root.scale.y = opening_height / maxf(frame_bounds.size.y * absf(parent_scale.y), 0.0001)
+		var glass_offset_world := 0.055 * window_root.global_transform.basis.z.length()
+		window_root.global_position = Vector3(
+			wall_inner_face_x - glass_offset_world,
+			opening_center_y,
+			opening_center_z
+		)
+		var glass_bounds := window_glass.get_aabb()
+		var glass_world_width := glass_bounds.size.x * window_glass.global_transform.basis.x.length()
+		var glass_world_height := glass_bounds.size.y * window_glass.global_transform.basis.y.length()
+		if glass_world_width > 0.001 and glass_world_height > 0.001:
+			window_glass.scale.x *= opening_width * 1.02 / glass_world_width
+			window_glass.scale.y *= opening_height * 1.02 / glass_world_height
+		window_glass.visible = true
+
+		var night_sky := night_view.get_node_or_null("Sky") as MeshInstance3D if night_view != null else null
+		if night_sky != null and night_sky.mesh != null:
+			var sky_bounds := night_sky.get_aabb()
+			var sky_world_width := sky_bounds.size.x * night_sky.global_transform.basis.x.length()
+			var sky_world_height := sky_bounds.size.y * night_sky.global_transform.basis.y.length()
+			if sky_world_width > 0.001 and sky_world_height > 0.001:
+				night_view.scale.x *= opening_width * 1.02 / sky_world_width
+				night_view.scale.y *= opening_height * 1.02 / sky_world_height
+			night_view.visible = true
+		if legacy_frame != null:
+			legacy_frame.visible = true
+		var preserved_window_layers: Array = []
+		if legacy_frame != null:
+			preserved_window_layers.append(legacy_frame)
+		preserved_window_layers.append(window_glass)
+		if night_view != null:
+			preserved_window_layers.append(night_view)
+		_set_mesh_visibility_recursive_except_many(window_root, false, preserved_window_layers)
+
+	# The fallback fabric is deliberately on the room side of the plaster face,
+	# not at the old Curtains node position (which is behind the wall).
 	var curtain_root := Node3D.new()
 	curtain_root.name = "FallbackAnimatedCurtain"
 	add_child(curtain_root)
 	curtain_root.global_position = Vector3(
-		wall_inner_face_x + 0.34,
-		(opening_bottom_y + opening_top_y) * 0.5,
-		(opening_near_z + opening_far_z) * 0.5
+		wall_inner_face_x + 0.28,
+		opening_center_y,
+		opening_center_z
 	)
 	curtain_root.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
 
@@ -4063,18 +4126,49 @@ func _setup_fallback_window_blind() -> void:
 	hem.material_override = pleat_material
 	cloth.add_child(hem)
 
-	# Retire the old static cloth so it cannot remain buried behind the wall.
+	# Remove every old static curtain part (folds, hems, rod and ties too), not
+	# just the two large cloth panels. Otherwise those pieces can remain buried
+	# in the plaster and form a second, immovable curtain silhouette.
 	var old_curtains := get_node_or_null("BedroomFurniture/Curtains")
 	if old_curtains != null:
-		for old_name in ["LeftCurtain", "RightCurtain", "LeftCurtainHem", "RightCurtainHem"]:
-			var old_mesh := old_curtains.get_node_or_null(old_name) as MeshInstance3D
+		for old_mesh_node in old_curtains.find_children("*", "MeshInstance3D", true, false):
+			var old_mesh := old_mesh_node as MeshInstance3D
 			if old_mesh != null:
 				old_mesh.visible = false
+
+	# Put the interaction volume in front of the wall as well. The legacy area
+	# used the old furniture-space X coordinate and could be buried behind plaster.
+	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	if window_area != null:
+		var area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		var area_parent := window_area.get_parent() as Node3D
+		var area_parent_scale := area_parent.global_transform.basis.get_scale() if area_parent != null else Vector3.ONE
+		if area_collision != null and area_collision.shape is BoxShape3D:
+			var fitted_area_shape := (area_collision.shape as BoxShape3D).duplicate() as BoxShape3D
+			fitted_area_shape.size = Vector3(
+				opening_width / maxf(absf(area_parent_scale.z), 0.0001),
+				opening_height / maxf(absf(area_parent_scale.y), 0.0001),
+				0.72 / maxf(absf(area_parent_scale.x), 0.0001)
+			)
+			area_collision.shape = fitted_area_shape
+			area_collision.position = Vector3.ZERO
+			area_collision.rotation = Vector3.ZERO
+			area_collision.scale = Vector3.ONE
+		window_area.scale = Vector3.ONE
+		window_area.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
+		window_area.global_position = Vector3(
+			wall_inner_face_x + 0.36 + 0.06,
+			opening_center_y,
+			opening_center_z
+		)
+
 	window_blind_mesh = cloth
 	window_blind_lowered_position = Vector3.ZERO
 	window_blind_raised_position = Vector3(0.0, opening_height * 0.46, 0.0)
-	print("Fallback animated curtain placed inside wall opening: plane X=%.3f, opening=%s." % [
-		curtain_root.global_position.x, Vector2(opening_width, opening_height)
+	print("Fallback animated curtain placed in front of the wall opening: plane X=%.3f, glass plane X=%.3f, opening=%s." % [
+		curtain_root.global_position.x,
+		window_glass.global_position.x if window_glass != null else -999.0,
+		Vector2(opening_width, opening_height)
 	])
 
 

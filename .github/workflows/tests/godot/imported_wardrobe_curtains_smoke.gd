@@ -121,7 +121,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if computer_set == null or not computer_set.visible:
 		_fail("Enlarged uploaded computer assembly is missing or hidden")
 		return
-	if not computer_set.scale.is_equal_approx(Vector3(2.10, 1.75, 1.12)):
+	if not computer_set.scale.is_equal_approx(Vector3(2.40, 2.00, 1.20)):
 		_fail("Uploaded computer assembly scale no longer matches the desktop parent-scale compensation")
 		return
 
@@ -309,8 +309,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
 	var blind := roller_root.get_node_or_null("DroppedBlindCloth") as MeshInstance3D if roller_root != null else null
-	if roller_root == null or roller == null or roller.mesh == null or blind == null or blind.mesh == null:
-		_fail("Independent roller blind assembly is missing its cylinder or lowered cloth")
+	if roller_root == null or roller == null or roller.mesh == null or blind == null or blind.mesh == null or not blind.visible:
+		_fail("Independent roller blind assembly is missing its visible cylinder or lowered cloth")
 		return
 	if window_root.get_node_or_null("WindowDarkEdgeBlockers") != null:
 		_fail("Duplicate dark edge blocker bars must not overlap the uploaded wooden window frame")
@@ -405,6 +405,25 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	)
 	var measured_opening_width := opening_far_z - opening_near_z
 	var measured_opening_height := opening_top_y - opening_bottom_y
+	var rear_wall_visual := world.get_node_or_null("Room/LeftWall/Mesh") as MeshInstance3D
+	var front_wall_visual := world.get_node_or_null("Room/LeftWallFront/Mesh") as MeshInstance3D
+	var sill_wall_visual := world.get_node_or_null("Room/LeftWallSill/Mesh") as MeshInstance3D
+	var header_wall_visual := world.get_node_or_null("Room/LeftWallHeader/Mesh") as MeshInstance3D
+	if rear_wall_visual == null or front_wall_visual == null or sill_wall_visual == null or header_wall_visual == null:
+		_fail("Window aperture wall visuals are missing")
+		return
+	var rear_wall_bounds := _global_root_mesh_bounds(rear_wall_visual)
+	var front_wall_bounds := _global_root_mesh_bounds(front_wall_visual)
+	var sill_wall_bounds := _global_root_mesh_bounds(sill_wall_visual)
+	var header_wall_bounds := _global_root_mesh_bounds(header_wall_visual)
+	if (
+		rear_wall_bounds.end.z > opening_near_z + 0.02
+		or front_wall_bounds.position.z < opening_far_z - 0.02
+		or sill_wall_bounds.end.y > opening_bottom_y + 0.02
+		or header_wall_bounds.position.y < opening_top_y - 0.02
+	):
+		_fail("Opaque wall meshes intrude into the measured window aperture; the opening is blocked visually")
+		return
 	var lowered_cloth_world_height := blind.get_aabb().size.y * blind.global_transform.basis.y.length()
 	if lowered_cloth_world_height < measured_opening_height * 0.90:
 		_fail("Lowered curtain does not cover the full window opening: %.3f / %.3f m" % [lowered_cloth_world_height, measured_opening_height])
@@ -592,8 +611,49 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original window interaction collision shape is missing")
 		return
 
-	print("Window/curtain smoke: original interaction and glass checks passed; releasing world.")
+	# Simulate the uploaded-frame failure path. The backup curtain must not
+	# inherit the old, wall-buried furniture coordinates for glass or interaction.
+	var imported_blind_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
+	if imported_blind_root != null:
+		imported_blind_root.queue_free()
+	world.set("window_blind_mesh", null)
+	await process_frame
+	world.call("_setup_fallback_window_blind")
+	await process_frame
+	var fallback_root := world.get_node_or_null("FallbackAnimatedCurtain") as Node3D
+	var fallback_cloth := fallback_root.get_node_or_null("FallbackCurtainCloth") as MeshInstance3D if fallback_root != null else null
+	if fallback_cloth == null or not fallback_cloth.visible:
+		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
+		return
+	var fallback_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
+	var fallback_wall_inner_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
+	if fallback_glass == null or absf(fallback_glass.global_position.x - fallback_wall_inner_x) > 0.02:
+		_fail("Fallback glass remained buried behind the wall instead of sitting at the inner wall face")
+		return
+	var fallback_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	if fallback_area == null or fallback_area.global_position.x <= fallback_wall_inner_x + 0.05:
+		_fail("Fallback window interaction volume was not moved to the room side of the wall")
+		return
+	world.call("_toggle_window_blind")
+	var fallback_raise_tween := world.get("window_blind_tween") as Tween
+	if fallback_raise_tween == null:
+		_fail("Fallback curtain did not start its raising animation")
+		return
+	await fallback_raise_tween.finished
+	if fallback_cloth.position.distance_to(world.get("window_blind_raised_position")) > 0.01 or fallback_cloth.scale.y >= 0.2:
+		_fail("Failure-safe curtain did not visibly raise")
+		return
+	world.call("_toggle_window_blind")
+	var fallback_lower_tween := world.get("window_blind_tween") as Tween
+	if fallback_lower_tween == null:
+		_fail("Fallback curtain did not start its lowering animation")
+		return
+	await fallback_lower_tween.finished
+	if fallback_cloth.position.length() > 0.01 or absf(fallback_cloth.scale.y - 1.0) > 0.01:
+		_fail("Failure-safe curtain did not return to its lowered state")
+		return
+	print("Window/curtain smoke: imported frame and fallback glass/cloth/interaction paths passed.")
 	world.queue_free()
 	await process_frame
-	print("Imported furniture smoke test passed: wardrobe collider/interaction plus independent window frame, roller blind, no duplicate aperture bars, preserved glass/night scenery and original window interaction.")
+	print("Imported furniture smoke test passed: wardrobe animation, enlarged computer, visible wall aperture, imported/fallback curtains and original interaction.")
 	quit(0)
