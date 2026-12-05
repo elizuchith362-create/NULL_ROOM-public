@@ -137,6 +137,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var left_door_leaf := left_pivot.get_node_or_null("WardrobeDoorLeft") as MeshInstance3D
 	var right_door_leaf := right_pivot.get_node_or_null("WardrobeDoorRight") as MeshInstance3D
+	var left_door_rail := left_pivot.get_node_or_null("WardrobePanelRailLeft") as MeshInstance3D
+	var right_door_rail := right_pivot.get_node_or_null("WardrobePanelRailRight") as MeshInstance3D
+	if left_door_rail == null or right_door_rail == null or not left_door_rail.visible or not right_door_rail.visible:
+		_fail("Wardrobe decorative rails must be attached to and visible on the moving leaves")
+		return
 	if left_door_leaf == null or right_door_leaf == null or left_door_leaf.mesh == null or right_door_leaf.mesh == null:
 		_fail("Wardrobe leaves were not attached to their independent hinges with valid meshes")
 		return
@@ -409,6 +414,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	if curtains.global_position.x < wall_inner_face_x + 0.15:
 		_fail("Curtain assembly is still too close to the grey wall and may be occluded")
+		return
+	var curtain_world_bounds := _global_root_mesh_bounds(imported_curtains)
+	if curtain_world_bounds == AABB() or curtain_world_bounds.position.x <= wall_inner_face_x + 0.015:
+		_fail("Imported curtain fabric still intersects or hides behind the grey wall")
 		return
 	var window_area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	var window_area_box := window_area_collision.shape as BoxShape3D if window_area_collision != null else null

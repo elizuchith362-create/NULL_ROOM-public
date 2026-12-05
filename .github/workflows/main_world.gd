@@ -1136,10 +1136,18 @@ func _setup_imported_curtains_visual() -> void:
 	# The supplied cloth mesh is not paper-thin. Offset it by half its measured
 	# world-space depth so the entire curtain stays on the room side of the wall.
 	# A fixed 16 cm offset was insufficient and let the plaster occlude the fabric.
-	var curtain_room_side_clearance := maxf(0.045, curtain_depth_world * 0.5 + 0.045)
+	var curtain_room_side_clearance := maxf(0.20, curtain_depth_world * 0.5 + 0.08)
 	fitted_window_center.x = wall_inner_face_x + curtain_room_side_clearance
-	curtains.global_position = fitted_window_center
+	# Apply orientation first, then the final world-space origin. This prevents
+	# parent rotation/scale decomposition from nudging the cloth back toward the wall.
 	curtains.global_rotation = window_root.global_rotation
+	curtains.global_position = fitted_window_center
+	print("Curtain room-side fit: wall_inner_x=%.4f, root_x=%.4f, depth=%.4f, clearance=%.4f" % [
+		wall_inner_face_x,
+		curtains.global_position.x,
+		curtain_depth_world,
+		curtain_room_side_clearance
+	])
 
 	# The optimized curtain GLB was present in the project but never instantiated.
 	# Fit it to the existing curtain envelope only after its mesh bounds and mobile
