@@ -16,8 +16,10 @@ var _right_open: bool = false
 
 
 func _ready() -> void:
-	_left_door = get_node_or_null("WardrobeLeftDoorPivot") as Node3D
-	_right_door = get_node_or_null("WardrobeRightDoorPivot") as Node3D
+	_left_door = find_child("WardrobeLeftDoorPivot", true, false) as Node3D
+	_right_door = find_child("WardrobeRightDoorPivot", true, false) as Node3D
+	# Compatibility with a source GLB that has not yet been converted into
+	# the plain Node3D hinge wrappers.
 	if _left_door == null:
 		_left_door = find_child("Door_Left_Pivot", true, false) as Node3D
 	if _right_door == null:

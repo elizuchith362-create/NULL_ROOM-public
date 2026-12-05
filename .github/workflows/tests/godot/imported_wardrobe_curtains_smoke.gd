@@ -131,9 +131,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var wardrobe_collision := world.get_node_or_null("BedroomFurniture/Wardrobe/CollisionShape3D") as CollisionShape3D
 	var wardrobe_area := world.get_node_or_null("BedroomFurniture/WardrobeInteraction") as Area3D
 	var wardrobe_body := world.get_node_or_null("BedroomFurniture/Wardrobe/Body") as MeshInstance3D
-	var wardrobe_carcass := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/ImportedWardrobeCarcass") as MeshInstance3D
-	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/WardrobeLeftDoorPivot") as Node3D
-	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel/WardrobeRightDoorPivot") as Node3D
+	var wardrobe_carcass := wardrobe_model.find_child("ImportedWardrobeCarcass", true, false) as MeshInstance3D if wardrobe_model != null else null
+	var left_pivot := wardrobe_model.find_child("WardrobeLeftDoorPivot", true, false) as Node3D if wardrobe_model != null else null
+	var right_pivot := wardrobe_model.find_child("WardrobeRightDoorPivot", true, false) as Node3D if wardrobe_model != null else null
 	if not ResourceLoader.exists("res://assets/furniture/Operable_Double_Door_Wardrobe.glb"):
 		_fail("The new operable wardrobe GLB is missing from the project assets")
 		return

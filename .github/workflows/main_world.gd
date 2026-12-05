@@ -949,7 +949,7 @@ func _replace_native_wardrobe_hinge(
 	pivot_node_name: String,
 	leaf_node_name: String
 ) -> Node3D:
-	var source := model_root.get_node_or_null(source_node_name) as MeshInstance3D
+	var source := model_root.find_child(source_node_name, true, false) as MeshInstance3D
 	if source == null or source.mesh == null or source.mesh.get_surface_count() <= 0:
 		return null
 	var source_parent := source.get_parent()
@@ -997,9 +997,11 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB root is not Node3D.")
 		return false
 
-	var body := imported_root.get_node_or_null("Wardrobe_Body") as MeshInstance3D
-	var left_source := imported_root.get_node_or_null("Door_Left_Pivot") as MeshInstance3D
-	var right_source := imported_root.get_node_or_null("Door_Right_Pivot") as MeshInstance3D
+	# Godot may wrap the GLTF scene root in an extra import node. Search the
+	# complete imported hierarchy so the rig works with either root layout.
+	var body := imported_root.find_child("Wardrobe_Body", true, false) as MeshInstance3D
+	var left_source := imported_root.find_child("Door_Left_Pivot", true, false) as MeshInstance3D
+	var right_source := imported_root.find_child("Door_Right_Pivot", true, false) as MeshInstance3D
 	if body == null or body.mesh == null or left_source == null or right_source == null:
 		push_error("Operable wardrobe GLB must contain Wardrobe_Body and both native door pivot meshes.")
 		imported_root.free()
