@@ -238,3 +238,5 @@ jobs:
 # Trigger sync: measured curtain wall clearance, wardrobe door rails and proportional CRT enlargement 2026-12-05
 
 # Trigger sync: final curtain world-space clearance, wardrobe moving rails and CRT 1.30 regression 2026-12-05
+
+# Sync: restore yellow-dot title menu in web and native runtime.
