@@ -1404,7 +1404,7 @@ func _setup_imported_window_visual() -> void:
 		push_error("Optimized independent window frame has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
 		return
 
-	# Verify the imported mesh after attachment. Correct width and height
+	# Verify the imported mesh after attachment. Correct depth, width and height
 	# independently from the actual world-space bounds; imported scene transforms
 	# can differ from the raw GLB accessor bounds.
 	var source_window_bounds := _get_imported_scene_bounds(imported_window)
