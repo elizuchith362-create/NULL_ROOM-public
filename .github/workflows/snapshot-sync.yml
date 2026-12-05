@@ -40,7 +40,7 @@ on:
       source_ref:
         description: Private source branch to snapshot
         required: true
-        default: release/3d-latest
+        default: feature/title-screen-ui-activation-2026-12-03
         type: string
 
 permissions:
