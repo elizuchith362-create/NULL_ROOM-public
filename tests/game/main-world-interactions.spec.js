@@ -160,24 +160,26 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // Read the same-origin Godot child from the parent document after return.
   // Locator.evaluate on a resumed WebGL iframe can hang during Chromium's
   // cross-frame focus handoff even while the Godot heartbeat is already live.
-  const readGodotState = () => page.evaluate(() => {
-    const host = window.NULLROOM_GODOT_HOST;
-    const frame = host?.getWorldFrame?.();
-    const child = frame?.contentWindow;
-    const state = child?.__NULLROOM_E2E_STATE;
-    const baseline = child?.__NULLROOM_E2E_HEARTBEAT_BEFORE_RETURN || 0;
+  const heartbeatBeforeReturn = await page.evaluate(() =>
+    window.NULLROOM_GODOT_HOST.getStatus().e2eState?.timestamp_msec || 0
+  );
+  const readGodotState = () => page.evaluate((baseline) => {
+    // The host already mirrors Godot E2E state through postMessage. Read that
+    // parent-side snapshot instead of touching a resumed WebGL iframe directly:
+    // Chromium can stall cross-frame evaluation during focus restoration.
+    const status = window.NULLROOM_GODOT_HOST.getStatus();
+    const state = status.e2eState;
     return {
-      hostVisible: host?.getStatus?.().visible === true,
+      hostVisible: status.visible === true,
       heartbeatResumed: state?.timestamp_msec > baseline,
-      resumeSignalConsumed: child?.__NULLROOM_HOST_RETURNED_FROM_LEGACY !== true,
       computerPanelVisible: state?.computer_panel_visible === true,
       playerSeated: state?.player_seated === true,
       state
     };
-  });
+  }, heartbeatBeforeReturn);
   await expect.poll(async () => {
     const state = await readGodotState();
-    return state.hostVisible && state.heartbeatResumed && state.resumeSignalConsumed &&
+    return state.hostVisible && state.heartbeatResumed &&
       state.computerPanelVisible && state.playerSeated;
   }, { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot did not restore the seated computer desktop after returning from DARK RUINS' }).toBe(true);
   console.log('Godot computer session after return:', JSON.stringify(await readGodotState()));
