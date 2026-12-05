@@ -1008,6 +1008,48 @@ func _wardrobe_mesh_bounds_in_model(model_root: Node3D, mesh_instance: MeshInsta
 	return combined if has_bounds else AABB()
 
 
+func _fit_wardrobe_doors_to_carcass(
+	model_root: Node3D,
+	carcass: MeshInstance3D,
+	left_pivot: Node3D,
+	right_pivot: Node3D
+) -> bool:
+	var left_leaf := left_pivot.get_node_or_null("WardrobeDoorLeft") as MeshInstance3D
+	var right_leaf := right_pivot.get_node_or_null("WardrobeDoorRight") as MeshInstance3D
+	if carcass == null or left_leaf == null or right_leaf == null:
+		return false
+	var carcass_bounds := _wardrobe_mesh_bounds_in_model(model_root, carcass)
+	var left_bounds := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
+	var right_bounds := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
+	if carcass_bounds.size.length_squared() <= 0.0001 or left_bounds.size.x <= 0.01 or right_bounds.size.x <= 0.01:
+		push_error("Wardrobe closed-fit alignment received empty carcass or door bounds.")
+		return false
+
+	# Close the measured centre seam to a 1 mm overlap, rather than relying on
+	# the authored pivot origins (which are both at the GLB model origin).
+	var target_seam_gap := -0.001
+	var current_seam_gap := right_bounds.position.x - left_bounds.end.x
+	var seam_shift := (current_seam_gap - target_seam_gap) * 0.5
+
+	# Positive Z is the cabinet front in this GLB. Keep each door face a few
+	# millimetres proud of the carcass front so it sits against the frame.
+	var target_front_z := carcass_bounds.end.z + 0.003
+	var left_model_delta := Vector3(seam_shift, 0.0, target_front_z - left_bounds.end.z)
+	var right_model_delta := Vector3(-seam_shift, 0.0, target_front_z - right_bounds.end.z)
+	left_leaf.position += left_pivot.transform.basis.inverse() * left_model_delta
+	right_leaf.position += right_pivot.transform.basis.inverse() * right_model_delta
+
+	var fitted_left_bounds := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
+	var fitted_right_bounds := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
+	var fitted_gap := fitted_right_bounds.position.x - fitted_left_bounds.end.x
+	var fitted_front_left := fitted_left_bounds.end.z - carcass_bounds.end.z
+	var fitted_front_right := fitted_right_bounds.end.z - carcass_bounds.end.z
+	print("Wardrobe closed-fit alignment: seam_gap=%.4f front_proud=%.4f/%.4f carcass_front_z=%.4f" % [
+		fitted_gap, fitted_front_left, fitted_front_right, carcass_bounds.end.z
+	])
+	return absf(fitted_gap - target_seam_gap) <= 0.0015 and absf(fitted_front_left - 0.003) <= 0.0015 and absf(fitted_front_right - 0.003) <= 0.0015
+
+
 func _replace_native_wardrobe_hinge(
 	model_root: Node3D,
 	source_node_name: String,
@@ -1144,6 +1186,10 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	)
 	if left_pivot == null or right_pivot == null:
 		push_error("Operable wardrobe GLB has an invalid left or right hinge mesh.")
+		imported_root.free()
+		return false
+	if not _fit_wardrobe_doors_to_carcass(imported_root, body, left_pivot, right_pivot):
+		push_error("Operable wardrobe door leaves could not be fitted flush to the carcass.")
 		imported_root.free()
 		return false
 

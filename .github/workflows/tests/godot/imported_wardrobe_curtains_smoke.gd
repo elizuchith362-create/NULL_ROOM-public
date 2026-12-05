@@ -86,6 +86,32 @@ func _legacy_meshes_hidden_except(root: Node, preserved_subtree: Node) -> bool:
 	return true
 
 
+func _model_root_mesh_bounds(model_root: Node3D, mesh_instance: MeshInstance3D) -> AABB:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return AABB()
+	var transform_in_model := Transform3D.IDENTITY
+	var cursor: Node = mesh_instance
+	while cursor != model_root:
+		var node_3d := cursor as Node3D
+		if node_3d == null:
+			return AABB()
+		transform_in_model = node_3d.transform * transform_in_model
+		cursor = node_3d.get_parent()
+		if cursor == null:
+			return AABB()
+	var local_bounds := mesh_instance.get_aabb()
+	var combined := AABB()
+	var has_bounds := false
+	for corner_index in range(8):
+		var point := transform_in_model * local_bounds.get_endpoint(corner_index)
+		if not has_bounds:
+			combined = AABB(point, Vector3.ZERO)
+			has_bounds = true
+		else:
+			combined = combined.expand(point)
+	return combined if has_bounds else AABB()
+
+
 func _global_root_mesh_bounds(root: Node3D) -> AABB:
 	var has_bounds := false
 	var combined := AABB()
@@ -160,6 +186,20 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var right_leaf := right_pivot.find_child("WardrobeDoorRight", true, false) as MeshInstance3D
 	if left_leaf == null or right_leaf == null or left_leaf.mesh == null or right_leaf.mesh == null:
 		_fail("Wardrobe leaves were not attached to their independent hinges")
+		return
+	var closed_carcass_model_bounds := _model_root_mesh_bounds(wardrobe_model, wardrobe_carcass)
+	var closed_left_model_bounds := _model_root_mesh_bounds(wardrobe_model, left_leaf)
+	var closed_right_model_bounds := _model_root_mesh_bounds(wardrobe_model, right_leaf)
+	var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
+	var left_front_proud := closed_left_model_bounds.end.z - closed_carcass_model_bounds.end.z
+	var right_front_proud := closed_right_model_bounds.end.z - closed_carcass_model_bounds.end.z
+	if absf(closed_seam_gap + 0.001) > 0.0015:
+		_fail("Closed wardrobe centre seam is not fitted: %.4f m" % closed_seam_gap)
+		return
+	if absf(left_front_proud - 0.003) > 0.0015 or absf(right_front_proud - 0.003) > 0.0015:
+		_fail("Closed wardrobe door faces are not flush with the carcass front: %.4f / %.4f m" % [
+			left_front_proud, right_front_proud
+		])
 		return
 	var left_leaf_bounds := left_leaf.get_aabb()
 	var right_leaf_bounds := right_leaf.get_aabb()
