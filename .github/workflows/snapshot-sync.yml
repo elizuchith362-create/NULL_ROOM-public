@@ -257,3 +257,4 @@ jobs:
 # Snapshot trigger: recurse through imported wardrobe GLTF root for native hinge nodes 2026-12-05
 # sync-trigger: support imported GLTF Node3D parents with nested MeshInstance3D children for wardrobe 2026-12-05
 # Snapshot trigger: use nested GLTF mesh extraction helper for wardrobe pivot nodes 2026-12-05
+# sync-trigger: publish current wardrobe asset inventory from private release/3d-latest 2026-12-05
