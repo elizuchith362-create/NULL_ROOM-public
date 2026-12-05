@@ -46,7 +46,7 @@ test('NULL ROOM title artwork remains untouched; only the hidden selection dot a
   await newGameButton.hover();
   expect(await dotVisibility()).toBe('visible');
   await page.mouse.move(12, 12);
-  expect(await dotVisibility()).toBe('hidden');
+  await expect.poll(dotVisibility).toBe('hidden');
 
   // Audio control is an invisible hotspot over the speaker icon baked into the artwork.
   await expect(page.locator('#titleAudioBtn')).toHaveCSS('font-size', '0px');
