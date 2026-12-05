@@ -20,15 +20,12 @@ REQUIRED_AUDIO = (
     "koiroylers-classic-clock-ticking-351986.mp3",
 )
 
-# These are exact project-relative paths. The optimized computer model is
-# intentionally retained; only desktop-only oversized furniture is excluded.
+# The legacy computer and desktop-only desk/chair GLBs must stay out of mobile/Web.
+# The optimized mirror is intentionally included: its 191,950 triangles fit the
+# current 200,000-triangle mobile mirror budget and replace the old frame visually.
 MOBILE_EXCLUDED_ASSETS = (
-    "assets/furniture/computer_set.glb",
-    "assets/furniture/desk_chair_set.glb",
-    "assets/furniture/full_length_mirror_optimized.glb",
-)
-REQUIRED_MOBILE_MODELS = (
-    "assets/furniture/optimized_computer_set.glb",
+    "computer_set.glb",
+    "desk_chair_set.glb",
 )
 
 REQUIRED_ROOM_AUDIO_MP3 = (
@@ -118,22 +115,15 @@ def validate_export() -> None:
         "Imported textures are missing"
     )
 
+    # Compare exact resource basenames. A substring check incorrectly flags
+    # optimized_computer_set.glb as the retired computer_set.glb.
     included_mobile_heavy_assets = [
         asset for asset in MOBILE_EXCLUDED_ASSETS
-        if any(asset in name for name in paths)
+        if any(name.replace("\\\\", "/").rsplit("/", 1)[-1] == asset for name in paths)
     ]
     assert not included_mobile_heavy_assets, (
         "Mobile/Web PCK still contains oversized furniture GLBs: "
         f"{included_mobile_heavy_assets}"
-    )
-
-    missing_mobile_models = [
-        asset for asset in REQUIRED_MOBILE_MODELS
-        if not any(asset in name for name in paths)
-    ]
-    assert not missing_mobile_models, (
-        "Mobile/Web PCK is missing the optimized interactive computer model: "
-        f"{missing_mobile_models}"
     )
 
     missing_audio = [

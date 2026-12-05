@@ -1,61 +1,23 @@
 const { test, expect } = require('@playwright/test');
 
-test('NULL ROOM title artwork remains untouched; only the hidden selection dot appears on hover', async ({ page, request }) => {
+test('NULL ROOM title artwork loads and its four menu hotspots are wired', async ({ page, request }) => {
   await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
 
   const title = page.locator('#titleScreen');
-  const artwork = page.locator('#titleArtwork');
   await expect(title).toBeVisible();
   expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(false);
-  await expect(artwork).toBeVisible();
+  await expect(page.locator('#titleArtwork')).toBeVisible();
 
-  // The artwork already contains the title, menu labels and sound icon.
-  // The page must not draw a second text-based title/menu over it.
-  await expect(page.locator('#titleHeading')).toHaveCount(0);
-  const menuButtons = page.locator('#titleMenu > button');
-  await expect(menuButtons).toHaveCount(4);
-  await expect(menuButtons.nth(0)).toHaveAttribute('aria-label', '继续游戏');
-  await expect(menuButtons.nth(1)).toHaveAttribute('aria-label', '新游戏');
-  await expect(menuButtons.nth(2)).toHaveAttribute('aria-label', '设置');
-  await expect(menuButtons.nth(3)).toHaveAttribute('aria-label', '离开');
+  const background = await page.locator('#titleArtwork').evaluate(element =>
+    getComputedStyle(element).backgroundImage
+  );
+  expect(background).toContain('title-background.webp');
 
-  const artworkStyle = await artwork.evaluate(element => {
-    const style = getComputedStyle(element);
-    const mask = getComputedStyle(element, '::before');
-    return {
-      backgroundImage: style.backgroundImage,
-      backgroundSize: style.backgroundSize,
-      maskImage: mask.backgroundImage
-    };
-  });
-  expect(artworkStyle.backgroundImage).toContain('title-screen-rural-pixel-horror-clean.png');
-  expect(artworkStyle.backgroundSize).toBe('100% 100%');
-  expect(artworkStyle.maskImage).toContain('radial-gradient');
-
-  const asset = await request.get('http://127.0.0.1:4173/title-screen-rural-pixel-horror-clean.png');
+  const asset = await request.get('http://127.0.0.1:4173/title-background.webp');
   expect(asset.ok()).toBeTruthy();
-  expect(asset.headers()['content-type']).toContain('image/png');
+  expect(asset.headers()['content-type']).toContain('image/webp');
   expect((await asset.body()).length).toBeGreaterThan(0);
 
-  // Selection marker is hidden at rest and appears only over the pointed option.
-  const newGameButton = menuButtons.nth(1);
-  const dotVisibility = () => newGameButton.evaluate(element =>
-    getComputedStyle(element, '::after').visibility
-  );
-  expect(await dotVisibility()).toBe('hidden');
-  await newGameButton.hover();
-  await expect.poll(() => newGameButton.evaluate(element =>
-    element.classList.contains('is-pointed')
-  )).toBe(true);
-  await expect.poll(dotVisibility).toBe('visible');
-  await page.mouse.move(12, 12);
-  await expect.poll(() => newGameButton.evaluate(element =>
-    element.classList.contains('is-pointed')
-  )).toBe(false);
-  await expect.poll(dotVisibility).toBe('hidden');
-
-  // Audio control is an invisible hotspot over the speaker icon baked into the artwork.
-  await expect(page.locator('#titleAudioBtn')).toHaveCSS('font-size', '0px');
   await expect(page.locator('#continueBtn')).toBeDisabled();
   await page.locator('#titleAudioBtn').click();
   await page.locator('#settingsBtn').click();
@@ -74,50 +36,50 @@ test('NULL ROOM title artwork remains untouched; only the hidden selection dot a
 });
 
 
-test('title selection dot is temporary on touch devices', async ({ browser }) => {
-  const context = await browser.newContext({
-    viewport: { width: 390, height: 844 },
-    deviceScaleFactor: 3,
-    isMobile: true,
-    hasTouch: true
-  });
-  const page = await context.newPage();
-  try {
-    await page.goto('http://127.0.0.1:4173/index.html?title-touch-test=1');
+test('title yellow marker is hidden at rest and follows the current pointer only', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
+  const newGame = page.locator('#newGameBtn');
+  const settings = page.locator('#settingsBtn');
+  const dotOpacity = locator => locator.evaluate(el => getComputedStyle(el, '::before').opacity);
 
-    expect(await page.evaluate(() =>
-      window.matchMedia('(hover: hover) and (pointer: fine)').matches
-    )).toBe(false);
+  await expect.poll(() => dotOpacity(newGame)).toBe('0');
+  await expect.poll(() => dotOpacity(settings)).toBe('0');
 
-    const settingsButton = page.locator('#titleMenu > button').nth(2);
-    const dotVisibility = () => settingsButton.evaluate(element =>
-      getComputedStyle(element, '::after').visibility
-    );
-    expect(await dotVisibility()).toBe('hidden');
+  await newGame.hover();
+  await expect.poll(() => dotOpacity(newGame)).toBe('1');
+  await expect.poll(() => dotOpacity(settings)).toBe('0');
 
-    await page.evaluate(() => {
-      const button = document.querySelectorAll('#titleMenu > button')[2];
-      window.__titleTouchDotEvents = [];
-      button.addEventListener('pointerdown', event => {
-        window.__titleTouchDotEvents.push({
-          pointerType: event.pointerType,
-          visibility: getComputedStyle(button, '::after').visibility
-        });
-      });
-    });
+  await settings.hover();
+  await expect.poll(() => dotOpacity(settings)).toBe('1');
+  await expect.poll(() => dotOpacity(newGame)).toBe('0');
 
-    await settingsButton.tap();
-    await expect(page.locator('#settingsPanel')).toBeVisible();
-    const touchDown = await page.evaluate(() => window.__titleTouchDotEvents[0]);
-    expect(touchDown).toEqual({ pointerType: 'touch', visibility: 'visible' });
+  await page.locator('#titleBrand').hover();
+  await expect.poll(() => dotOpacity(settings)).toBe('0');
+  await expect.poll(() => dotOpacity(newGame)).toBe('0');
 
-    await expect.poll(dotVisibility).toBe('hidden');
-    await expect(settingsButton).not.toHaveClass(/is-pointed/);
-  } finally {
-    await context.close();
-  }
+  await newGame.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
+  await expect.poll(() => dotOpacity(newGame)).toBe('1');
+  await newGame.dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 7 });
+  await expect.poll(() => dotOpacity(newGame)).toBe('0');
 });
 
+test('keyboard Enter activates a focused title button exactly once', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
+  await page.evaluate(() => {
+    window.__settingsActivationCount = 0;
+    document.querySelector('#settingsBtn').addEventListener('click', () => {
+      window.__settingsActivationCount += 1;
+    });
+  });
+
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#settingsBtn')).toBeFocused();
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#settingsPanel')).toBeVisible();
+  expect(await page.evaluate(() => window.__settingsActivationCount)).toBe(1);
+});
 
 test('direct Godot export URL routes players through the real title shell', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/godot/index.html?entry-test=1', {

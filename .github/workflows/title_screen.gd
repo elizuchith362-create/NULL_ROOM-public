@@ -192,8 +192,6 @@ func _build_menu() -> void:
 		button.add_theme_stylebox_override("pressed", StyleBoxEmpty.new())
 		button.add_theme_stylebox_override("focus", StyleBoxEmpty.new())
 		button.pressed.connect(_on_menu_pressed.bind(index))
-		button.mouse_entered.connect(_on_menu_pointer_entered.bind(index))
-		button.mouse_exited.connect(_on_menu_pointer_exited.bind(index))
 		menu_row.add_child(button)
 		menu_buttons.append(button)
 
@@ -287,28 +285,6 @@ func _on_menu_pressed(index: int) -> void:
 			settings_requested.emit()
 		3:
 			quit_requested.emit()
-
-
-func _on_menu_pointer_entered(index: int) -> void:
-	_set_selected(index)
-
-
-func _on_menu_pointer_exited(_index: int) -> void:
-	await get_tree().process_frame
-	var pointer_position := get_global_mouse_position()
-	for index in range(menu_buttons.size()):
-		if menu_buttons[index].get_global_rect().has_point(pointer_position):
-			_set_selected(index)
-			return
-	_clear_selected()
-
-
-func _clear_selected() -> void:
-	selected_index = -1
-	_stop_flicker()
-	for index in range(menu_buttons.size()):
-		menu_buttons[index].add_theme_color_override("font_color", TEXT_COLOR)
-		menu_dots[index].visible = false
 
 
 func _set_selected(index: int) -> void:

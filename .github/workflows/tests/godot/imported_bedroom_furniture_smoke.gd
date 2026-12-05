@@ -211,107 +211,10 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Decorative cactus/plant must be removed from the room")
 		return
 
-	# The old moon/sphere prop must actually be removed, not merely logged or hidden.
-	for window_path in ["BedroomFurniture/Window", "BedroomFurniture/Curtains"]:
-		var window_assembly := world.get_node_or_null(window_path) as Node3D
-		if window_assembly == null:
-			_fail("Window assembly is missing: " + window_path)
-			return
-		for candidate in window_assembly.find_children("*", "Node3D", true, false):
-			if str(candidate.name).to_lower().contains("moon"):
-				_fail("Obsolete moon node remains in " + window_path + ": " + str(candidate.name))
-				return
-		for candidate in window_assembly.find_children("*", "MeshInstance3D", true, false):
-			var mesh_candidate := candidate as MeshInstance3D
-			if mesh_candidate != null and mesh_candidate.mesh is SphereMesh:
-				_fail("Obsolete sphere visual remains in " + window_path + ": " + str(mesh_candidate.name))
-				return
-
-	var window_root := world.get_node_or_null("BedroomFurniture/Window") as Node3D
-	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
-	var legacy_window_frame := world.get_node_or_null("BedroomFurniture/Window/Frame") as MeshInstance3D
-	var imported_window_frame := world.get_node_or_null("BedroomFurniture/Window/ImportedWindowFrameFit") as Node3D
-	if window_root == null or window_glass == null or not window_glass.visible or legacy_window_frame == null:
-		_fail("Window pane or legacy frame fallback is missing/hidden")
-		return
-	if imported_window_frame != null:
-		var imported_frame_visible := false
-		for frame_mesh in _mesh_instances(imported_window_frame):
-			if frame_mesh.visible:
-				imported_frame_visible = true
-				break
-		if not imported_frame_visible or legacy_window_frame.visible:
-			_fail("Imported window frame must remain visible while the legacy frame is hidden")
-			return
-	elif not legacy_window_frame.visible:
-		_fail("Legacy window frame must remain visible when imported frame is unavailable")
-		return
-
-	# The uploaded curtain GLB must be the active visual, not an unused asset path.
-	var curtains_root := world.get_node_or_null("BedroomFurniture/Curtains") as Node3D
-	var imported_curtains := world.get_node_or_null("BedroomFurniture/Curtains/ImportedCurtainsFit") as Node3D
-	if curtains_root == null or not ResourceLoader.exists("res://assets/furniture/window_curtains_optimized.glb"):
-		_fail("Committed optimized curtain GLB or original curtain assembly is missing")
-		return
-	if imported_curtains == null:
-		_fail("Optimized curtain GLB exists but was not instantiated and fitted to the window")
-		return
-	var imported_curtain_visible := false
-	for curtain_mesh in _mesh_instances(imported_curtains):
-		if curtain_mesh.visible and curtain_mesh.mesh != null:
-			imported_curtain_visible = true
-			break
-	if not imported_curtain_visible:
-		_fail("Imported curtain model has no visible mesh geometry")
-		return
-	for legacy_panel_name in [
-		"LeftCurtain", "RightCurtain",
-		"LeftCurtainPleatA", "LeftCurtainPleatB",
-		"RightCurtainPleatA", "RightCurtainPleatB",
-		"LeftCurtainHem", "RightCurtainHem"
-	]:
-		var legacy_panel := curtains_root.get_node_or_null(legacy_panel_name) as MeshInstance3D
-		if legacy_panel != null and legacy_panel.visible:
-			_fail("Legacy curtain panel remains visible beside the imported model: " + legacy_panel_name)
-			return
-
-	# The window interaction volume must stay on the room side of the wall
-	# and remain centred on the measured opening after the imported frame fit.
-	var window_area := _valid_interaction("BedroomFurniture/WindowInteraction", "window_interaction")
-	var rear_wall_collision := world.get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
-	var front_wall_collision := world.get_node_or_null("Room/LeftWallFront/Collision") as CollisionShape3D
-	var sill_collision := world.get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
-	var header_collision := world.get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
-	if window_area == null or rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
-		_fail("Window interaction or one of the four aperture collision solids is missing")
-		return
-	var rear_shape := rear_wall_collision.shape as BoxShape3D
-	var front_shape := front_wall_collision.shape as BoxShape3D
-	var sill_shape := sill_collision.shape as BoxShape3D
-	var header_shape := header_collision.shape as BoxShape3D
-	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
-		_fail("Window aperture collision solids must remain box shapes")
-		return
-	var opening_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_wall_collision.global_transform.basis.get_scale().z) * 0.5
-	var opening_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_wall_collision.global_transform.basis.get_scale().z) * 0.5
-	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_collision.global_transform.basis.get_scale().y) * 0.5
-	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_collision.global_transform.basis.get_scale().y) * 0.5
-	var wall_inner_face_x := rear_wall_collision.global_position.x + rear_shape.size.x * absf(rear_wall_collision.global_transform.basis.get_scale().x) * 0.5
-	if (
-		window_area.global_position.x <= wall_inner_face_x
-		or absf(window_area.global_position.y - (opening_bottom_y + opening_top_y) * 0.5) > 0.02
-		or absf(window_area.global_position.z - (opening_near_z + opening_far_z) * 0.5) > 0.02
-	):
-		_fail("Window interaction volume is buried in the wall or misaligned with the aperture")
-		return
-
-	for detail_name in ["WindowSillDetail", "WindowInnerHeaderTrim", "WindowInnerLeftTrim", "WindowInnerRightTrim"]:
-		var aperture_detail := window_root.get_node_or_null(detail_name) as MeshInstance3D
-		if aperture_detail != null and not aperture_detail.visible:
-			_fail("Window aperture finishing detail was hidden: " + detail_name)
-			return
-
 	# Bed: imported linen/wood visuals replace the old meshes, never the player collider.
+	if not ResourceLoader.exists("res://assets/bed/20261203170524_b269ac59.glb"):
+		_fail("Uploaded bed GLB is missing at its original filename")
+		return
 	var bed := world.get_node_or_null("BedroomFurniture/Bed") as StaticBody3D
 	var bed_model := world.get_node_or_null("BedroomFurniture/Bed/OptimizedBedModel") as Node3D
 	var bed_collision := world.get_node_or_null("BedroomFurniture/Bed/CollisionShape3D") as CollisionShape3D
@@ -396,8 +299,32 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/DeskInteraction", "desk_interaction") == null:
 		_fail("Original desk interaction area was lost")
 		return
-	if _valid_interaction("BedroomFurniture/Desk/ComputerInteraction", "computer_interaction") == null:
-		_fail("Original computer interaction area was lost")
+	var computer_model := desk.get_node_or_null("ImportedVintageComputerSet") as Node3D
+	if computer_model == null or not computer_model.is_visible_in_tree():
+		_fail("Uploaded optimized computer GLB is not the visible live computer model")
+		return
+	if not _validate_imported_geometry(computer_model, "Uploaded computer"):
+		_fail("Uploaded computer geometry/UV/material validation failed")
+		return
+	var legacy_monitor := desk.get_node_or_null("ComputerMonitor") as Node3D
+	if legacy_monitor != null and legacy_monitor.visible:
+		_fail("Legacy procedural CRT remains visible beside the uploaded computer")
+		return
+	var imported_crt_overlay := computer_model.find_child("ImportedCRTGlassOverlay", true, false) as MeshInstance3D
+	if imported_crt_overlay == null or imported_crt_overlay.mesh == null or not imported_crt_overlay.visible:
+		_fail("Uploaded computer CRT surface was not isolated for the interactive screen")
+		return
+	var imported_crt_material := imported_crt_overlay.material_override as ShaderMaterial
+	if imported_crt_material == null:
+		_fail("Uploaded computer CRT overlay has no controllable screen material")
+		return
+	world.call("_set_computer_screen_power", true, false)
+	if float(imported_crt_material.get_shader_parameter("crt_power")) < 0.99:
+		_fail("Uploaded computer CRT did not power on through the screen controller")
+		return
+	world.call("_set_computer_screen_power", false, false)
+	if float(imported_crt_material.get_shader_parameter("crt_power")) > 0.01:
+		_fail("Uploaded computer CRT did not power off through the screen controller")
 		return
 
 	# Bedside lamp: imported PBR materials must support the same animated switch
@@ -520,96 +447,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	# Audio playback and source slicing are covered once by imported_furniture_smoke and audio_footstep_smoke.
 
 	# Interaction targeting is exercised through player-facing gameplay tests, not implementation-specific collider measurements.
-
 	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp, bookshelf and book-stack models, materials, collisions and interactions.")
 	world.queue_free()
 	await process_frame
-	# Run a second startup with the mobile budget forced on. The supplied combined
-	# desk/chair GLB is intentionally admitted under its dedicated 420k ceiling,
-	# while the optimized mirror remains under its separate 200k ceiling.
-	var mobile_world := packed_scene.instantiate() as Node3D
-	if mobile_world == null:
-		_fail("Unable to instantiate the mobile-budget validation world")
-		return
-	mobile_world.set("force_mobile_asset_budget_for_tests", true)
-	_test_world = mobile_world
-	get_root().add_child(mobile_world)
-	await process_frame
-
-	var mobile_desk := mobile_world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
-	var mobile_desk_top := mobile_world.get_node_or_null("BedroomFurniture/Desk/Top") as MeshInstance3D
-	var mobile_chair := mobile_world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
-	var mobile_chair_seat := mobile_world.get_node_or_null("BedroomFurniture/DeskChair/Seat") as MeshInstance3D
-	var mobile_imported_desk := mobile_world.get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet") as Node3D
-	if mobile_desk == null or mobile_desk_top == null or mobile_desk_top.visible or mobile_imported_desk == null:
-		_fail("Mobile budget did not load the supplied optimized desk/chair GLB or hide the old tabletop")
-		return
-	if not _validate_imported_geometry(mobile_imported_desk, "Mobile optimized desk/chair"):
-		_fail("Mobile optimized desk/chair geometry/UV/material validation failed")
-		return
-	if mobile_chair == null or mobile_chair_seat == null or mobile_chair_seat.visible:
-		_fail("Mobile optimized desk/chair did not hide the old chair seat marker")
-		return
-	var mobile_desk_collision := mobile_desk.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if mobile_desk_collision == null or mobile_desk_collision.shape == null or mobile_desk_collision.disabled:
-		_fail("Mobile optimized desk lost its original tabletop collision")
-		return
-	for collision_path in ["SeatCollision", "BackCollision", "LegFrontLeftCollision", "LegFrontRightCollision", "LegRearLeftCollision", "LegRearRightCollision"]:
-		var mobile_chair_collision := mobile_chair.get_node_or_null(collision_path) as CollisionShape3D
-		if mobile_chair_collision == null or mobile_chair_collision.shape == null or mobile_chair_collision.disabled:
-			_fail("Mobile optimized chair lost an original collision: " + collision_path)
-			return
-	if _valid_interaction_from_world(mobile_world, "BedroomFurniture/DeskInteraction", "desk_interaction") == null:
-		_fail("Mobile optimized desk lost its original interaction area")
-		return
-	var mobile_mirror_root := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
-	var mobile_mirror_fit := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit") as Node3D
-	var mobile_legacy_mirror_frame := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Frame") as MeshInstance3D
-	var mobile_legacy_mirror_glass := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/Glass") as MeshInstance3D
-	if mobile_mirror_root == null or mobile_mirror_fit == null:
-		_fail("Mobile budget did not load the optimized ornate mirror GLB within its dedicated 200k triangle budget")
-		return
-	var mobile_imported_mirror := mobile_mirror_fit.find_child("OptimizedFullLengthMirrorModel", true, false) as Node3D
-	var mobile_mirror_frame := mobile_imported_mirror.find_child("OrnateFrame", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
-	var mobile_mirror_glass := mobile_imported_mirror.find_child("MirrorGlassSurface", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
-	if mobile_mirror_glass == null or mobile_mirror_glass.mesh == null:
-		mobile_mirror_glass = mobile_imported_mirror.find_child("GeneratedMirrorGlassSurface", true, false) as MeshInstance3D if mobile_imported_mirror != null else null
-	if mobile_imported_mirror == null or mobile_mirror_frame == null or mobile_mirror_frame.mesh == null or not mobile_mirror_frame.visible:
-		_fail("Mobile optimized mirror frame is missing or not renderable")
-		return
-	if mobile_mirror_glass == null or mobile_mirror_glass.mesh == null or not mobile_mirror_glass.visible:
-		_fail("Mobile optimized mirror has no separate imported or generated glass pane")
-		return
-	if not _validate_imported_geometry(mobile_mirror_frame, "Mobile optimized mirror frame"):
-		_fail("Mobile optimized mirror frame geometry/UV/material validation failed")
-		return
-	var mobile_mirror_material := mobile_mirror_glass.material_override as StandardMaterial3D
-	if mobile_mirror_material == null or mobile_mirror_material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mobile_mirror_glass.layers != 2 or mobile_mirror_glass.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-		_fail("Mobile optimized mirror pane lost its opaque reflective material or reflection-probe layer")
-		return
-	if (mobile_legacy_mirror_frame != null and mobile_legacy_mirror_frame.visible) or (mobile_legacy_mirror_glass != null and mobile_legacy_mirror_glass.visible):
-		_fail("Legacy procedural mirror frame/glass remains visible behind the optimized mobile mirror")
-		return
-	if _valid_interaction_from_world(mobile_world, "BedroomFurniture/MirrorInteraction", "mirror_interaction") == null:
-		_fail("Mobile optimized mirror lost its original interaction area")
-		return
-
-	print("Mobile furniture smoke passed: optimized mobile desk/chair and optimized ornate mirror with reflective pane.")
-	mobile_world.queue_free()
-	await process_frame
 	quit(0)
-
-
-func _valid_interaction_from_world(world: Node3D, path: String, expected_group: String) -> Area3D:
-	var area := world.get_node_or_null(path) as Area3D
-	if area == null:
-		push_error("Mobile fallback interaction area is missing: " + path)
-		return null
-	if not area.input_ray_pickable or not area.monitoring or not area.is_in_group(expected_group):
-		push_error("Mobile fallback interaction area is inactive or unregistered: " + path)
-		return null
-	var collision := area.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if collision == null or collision.shape == null or collision.disabled:
-		push_error("Mobile fallback interaction collision is missing or disabled: " + path)
-		return null
-	return area

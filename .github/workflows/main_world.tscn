@@ -80,10 +80,11 @@ emission = Color(1, 0.48, 0.16, 1)
 emission_energy_multiplier = 0.55
 
 [sub_resource type="StandardMaterial3D" id="WindowGlass"]
-albedo_color = Color(0.025, 0.045, 0.065, 0.24)
+albedo_color = Color(0.667, 0.769, 0.847, 0.16)
 transparency = 1
-metallic = 0.15
-roughness = 0.25
+metallic = 0.0
+metallic_specular = 0.8
+roughness = 0.08
 
 [sub_resource type="StandardMaterial3D" id="MirrorSurfaceMaterial"]
 albedo_color = Color(0.28, 0.34, 0.39, 1)
@@ -311,10 +312,6 @@ height = 2.95
 radial_segments = 16
 [sub_resource type="BoxMesh" id="CurtainTieMesh"]
 size = Vector3(0.42, 0.07, 0.07)
-[sub_resource type="BoxMesh" id="PictureFrameMesh"]
-size = Vector3(1.05, 0.72, 0.09)
-[sub_resource type="BoxMesh" id="PictureInsetMesh"]
-size = Vector3(0.88, 0.55, 0.025)
 [sub_resource type="StandardMaterial3D" id="AccentFabric"]
 albedo_color = Color(0.46, 0.32, 0.27, 1)
 roughness = 0.96
@@ -322,11 +319,6 @@ roughness = 0.96
 albedo_color = Color(0.48, 0.31, 0.13, 1)
 metallic = 0.62
 roughness = 0.34
-[sub_resource type="StandardMaterial3D" id="PictureArt"]
-albedo_color = Color(0.19, 0.25, 0.27, 1)
-roughness = 0.88
-
-
 [sub_resource type="BoxMesh" id="WardrobeDoorPanelMesh"]
 size = Vector3(0.78, 2.42, 0.055)
 [sub_resource type="BoxMesh" id="WardrobeHandleMesh"]
@@ -350,24 +342,6 @@ height = 0.08
 radial_segments = 24
 [sub_resource type="BoxMesh" id="DecorBookMesh"]
 size = Vector3(0.22, 0.055, 0.30)
-[sub_resource type="CylinderMesh" id="PlantPotMesh"]
-top_radius = 0.13
-bottom_radius = 0.10
-height = 0.20
-radial_segments = 16
-[sub_resource type="SphereMesh" id="PlantLeafMesh"]
-radius = 0.12
-height = 0.32
-radial_segments = 12
-rings = 8
-[sub_resource type="StandardMaterial3D" id="PlantGreen"]
-albedo_color = Color(0.22, 0.35, 0.23, 1)
-roughness = 0.92
-[sub_resource type="StandardMaterial3D" id="CeramicMaterial"]
-albedo_color = Color(0.62, 0.53, 0.41, 1)
-roughness = 0.38
-
-
 [sub_resource type="BoxMesh" id="MonitorStandNeckMesh"]
 size = Vector3(0.09, 0.18, 0.10)
 [sub_resource type="BoxMesh" id="MonitorStandFootMesh"]
@@ -422,29 +396,6 @@ size = Vector3(0.14, 0.12, 10.0)
 
 
 
-[sub_resource type="SphereMesh" id="PictureMoonMesh"]
-radius = 0.095
-height = 0.19
-radial_segments = 20
-rings = 10
-[sub_resource type="BoxMesh" id="PictureHorizonMesh"]
-size = Vector3(0.76, 0.105, 0.018)
-[sub_resource type="BoxMesh" id="PictureHillMesh"]
-size = Vector3(0.48, 0.16, 0.018)
-[sub_resource type="StandardMaterial3D" id="PictureMoonMaterial"]
-albedo_color = Color(0.78, 0.62, 0.39, 1)
-emission_enabled = true
-emission = Color(0.24, 0.12, 0.045, 1)
-emission_energy_multiplier = 0.12
-roughness = 0.85
-[sub_resource type="StandardMaterial3D" id="PictureHorizonMaterial"]
-albedo_color = Color(0.18, 0.27, 0.28, 1)
-roughness = 1.0
-[sub_resource type="StandardMaterial3D" id="PictureHillMaterial"]
-albedo_color = Color(0.29, 0.20, 0.17, 1)
-roughness = 1.0
-
-
 [sub_resource type="BoxMesh" id="WardrobePlinthMesh"]
 size = Vector3(1.72, 0.12, 0.78)
 [sub_resource type="BoxMesh" id="BookSpineBandMesh"]
@@ -476,8 +427,6 @@ size = Vector3(2.22, 0.014, 0.022)
 size = Vector3(0.022, 0.014, 2.08)
 [sub_resource type="BoxMesh" id="WindowMullionVerticalMesh"]
 size = Vector3(0.038, 1.58, 0.045)
-[sub_resource type="BoxMesh" id="WindowMullionHorizontalMesh"]
-size = Vector3(2.34, 0.038, 0.045)
 [sub_resource type="StandardMaterial3D" id="DuvetPipingMaterial"]
 albedo_color = Color(0.68, 0.62, 0.52, 1)
 roughness = 0.94
@@ -540,12 +489,12 @@ roughness = 0.45
 background_mode = 1
 background_color = Color(0.018, 0.016, 0.014, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.25, 0.22, 0.18, 1)
-ambient_light_energy = 0.17
+ambient_light_color = Color(0.30, 0.29, 0.27, 1)
+ambient_light_energy = 0.24
 tonemap_mode = 2
 adjustment_enabled = true
 adjustment_brightness = 1.00
-adjustment_contrast = 1.02
+adjustment_contrast = 0.97
 adjustment_saturation = 0.86
 glow_enabled = false
 fog_enabled = true
@@ -1608,9 +1557,9 @@ fov = 70.0
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
 position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.58, 0.32, 1)
-light_energy = 5.2
-omni_range = 8.2
-omni_attenuation = 0.65
+light_energy = 6.0
+omni_range = 7.0
+omni_attenuation = 0.78
 shadow_enabled = false
 shadow_bias = 0.045
 shadow_normal_bias = 1.0

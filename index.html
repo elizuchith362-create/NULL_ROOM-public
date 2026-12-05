@@ -5,6 +5,9 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
 <meta name="theme-color" content="#080a0e">
 <title>你思故我在 — NULL ROOM</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;400&family=Noto+Serif+SC:wght@400;500&display=swap" rel="stylesheet">
 <style>
 *{box-sizing:border-box}html,body{margin:0;width:100%;height:100%;overflow:hidden;background:#050609;color:#ddd;font-family:Georgia,"Noto Serif SC",serif}
 #stage{position:relative;width:100%;height:100%;display:grid;place-items:center;background:radial-gradient(ellipse at 50% 45%,#1a1c20,#050609 75%)}
@@ -29,21 +32,31 @@ button:active{background:#555b5e}
 #mobile button{background:#101317c9;border-color:#8889;backdrop-filter:blur(5px);padding:10px 12px}
 #audioRoom{position:absolute;left:3.5%;bottom:4.5%;pointer-events:auto;background:#101317c9;border-color:#8889;padding:10px 12px;z-index:1}
 #gameFrame{display:none;position:absolute;inset:0;width:100%;height:100%;border:0;background:#08090e;z-index:2;pointer-events:auto}#gameExit{display:none;position:absolute;right:3%;top:3%;z-index:4;pointer-events:auto}#gameExit button{font-size:14px;padding:13px 24px;background:#172126;border-color:#9aa6a8}#titleScreen{position:absolute;inset:0;z-index:8;pointer-events:auto;display:flex;align-items:center;justify-content:center;background:#05070d;overflow:hidden}
-#titleArtwork{position:relative;width:min(100vw,177.7778vh);aspect-ratio:16/9;max-height:100%;background:#070a12 url('title-screen-rural-pixel-horror-clean.png') center/100% 100% no-repeat;overflow:hidden}
-/* The supplied artwork contains a baked-in preview dot over Continue. Mask it so the live selection dot is hidden at rest. */
-#titleArtwork::before{content:"";position:absolute;z-index:1;left:28.75%;top:81.25%;width:1%;height:1.65%;pointer-events:none;background:radial-gradient(ellipse,rgba(5,7,14,.98) 0%,rgba(5,7,14,.88) 38%,rgba(5,7,14,0) 78%)}
-#titleMenu{position:absolute;z-index:2;left:21.5%;bottom:8.7%;width:57.5%;height:10.2%;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:0}
-#titleMenu button{position:relative;display:block;width:100%;height:100%;min-width:0;min-height:0;padding:0;border:1px solid transparent;border-radius:2px;background:transparent;color:transparent;font-size:0;cursor:pointer;touch-action:manipulation}
-#titleMenu button::after{content:"";position:absolute;left:50%;top:6px;width:7px;height:7px;transform:translateX(-50%);border-radius:50%;background:#f4c986;box-shadow:0 0 10px rgba(245,201,134,.82);visibility:hidden;opacity:0;pointer-events:none;transition:opacity .12s ease,visibility .12s ease}
-#titleMenu button.is-pointed,#titleMenu button:focus-visible{background:transparent;outline:none}
-#titleMenu button.is-pointed::after,#titleMenu button:focus-visible::after{visibility:visible;opacity:1;animation:titleDotFlicker 4.8s infinite}
-#titleMenu button:disabled.is-pointed::after{visibility:hidden;opacity:0}
-@keyframes titleDotFlicker{0%,38%,42%,100%{opacity:1}40%{opacity:.34}72%{opacity:.78}}
-#titleMenu button:disabled{cursor:not-allowed;background:transparent}
-#titleLoading{position:absolute;left:50%;bottom:21%;transform:translateX(-50%);padding:7px 14px;max-width:82%;border:1px solid rgba(218,184,119,.4);background:rgba(5,7,12,.82);color:#dfd7c5;font:12px/1.5 Arial,sans-serif;letter-spacing:.12em;text-align:center;opacity:0;pointer-events:none;transition:opacity .18s}
+#titleArtwork{position:relative;width:min(100vw,177.7778vh);height:min(56.25vw,100vh);aspect-ratio:16/9;max-height:100%;background:#070a12 url('title-background.webp') center/cover no-repeat;overflow:hidden;isolation:isolate}
+#titleArtwork:before{content:"";position:absolute;inset:0;z-index:0;pointer-events:none;background:radial-gradient(ellipse at 50% 42%,transparent 34%,rgba(1,3,9,.22) 72%,rgba(1,3,9,.62) 100%),linear-gradient(180deg,rgba(2,4,10,.08) 0%,transparent 42%,rgba(2,4,10,.22) 65%,rgba(1,3,8,.92) 100%)}
+#titleArtwork:after{content:"";position:absolute;inset:0;z-index:4;pointer-events:none;opacity:.10;background:repeating-linear-gradient(to bottom,rgba(220,230,255,.16) 0,rgba(220,230,255,.16) 1px,transparent 1px,transparent 4px);mix-blend-mode:screen}
+#titleBrand{position:absolute;z-index:1;top:14.5%;left:0;width:100%;margin:0;text-align:center;color:#e9edf7;font:300 clamp(42px,7.3vw,100px)/1 'Cormorant Garamond',Georgia,serif;letter-spacing:.30em;padding-left:.30em;text-shadow:0 2px 24px rgba(0,0,0,.42);white-space:nowrap}
+#titleMenu{position:absolute;z-index:2;left:22%;bottom:8.2%;width:56%;min-height:64px;display:grid;grid-template-columns:repeat(4,minmax(0,1fr));align-items:center;gap:0}
+#titleMenu button{position:relative;display:flex;align-items:center;justify-content:center;width:100%;height:64px;min-width:0;min-height:44px;padding:12px 4px 4px;border:0;border-radius:0;background:transparent;color:#b9c1d6;font:400 clamp(15px,1.72vw,22px)/1.4 'Noto Serif SC','Songti SC',serif;letter-spacing:.35em;text-indent:.35em;cursor:pointer;touch-action:manipulation;transition:color .2s ease;text-shadow:0 2px 12px rgba(0,0,0,.65)}
+#titleMenu button:hover{color:#e1d5bb}
+#titleMenu button:active{color:#f4c986}
+#titleMenu button:focus-visible{outline:1px solid rgba(244,201,134,.75);outline-offset:-4px;color:#f4c986}
+#titleMenu button:disabled{cursor:not-allowed;color:rgba(185,193,214,.42)}
+#titleMenu button:before{content:"";position:absolute;top:2px;left:50%;width:6px;height:6px;border-radius:50%;transform:translateX(-50%);background:#f4c986;box-shadow:0 0 7px 2px rgba(244,201,134,.65),0 0 17px 5px rgba(244,201,134,.28);opacity:0;pointer-events:none}
+#titleMenu button.is-pointed{color:#f4c986}
+#titleMenu button.is-pointed:before,
+#titleMenu button:hover:before,
+#titleMenu button:focus-visible:before{opacity:1}
+#titleMenu button:disabled:before{opacity:0}
+#titleMenu button:before{transition:opacity .12s ease}
+@keyframes titleDotPulse{0%,17%,100%{opacity:1}21%{opacity:.22}25%{opacity:.92}62%{opacity:.82}67%{opacity:.18}72%{opacity:1}}
+#titleLoading{position:absolute;z-index:3;left:50%;bottom:21%;transform:translateX(-50%);padding:7px 14px;max-width:82%;border:1px solid rgba(218,184,119,.4);background:rgba(5,7,12,.82);color:#dfd7c5;font:12px/1.5 Arial,sans-serif;letter-spacing:.12em;text-align:center;opacity:0;pointer-events:none;transition:opacity .18s}
 #titleLoading.show{opacity:1}
-#titleAudioBtn{position:absolute;right:3%;bottom:2.8%;width:4%;height:8%;padding:0;border:1px solid transparent;background:transparent;color:transparent;font-size:0;cursor:pointer;touch-action:manipulation}
-#titleAudioBtn:hover,#titleAudioBtn:focus-visible{background:rgba(218,184,119,.08);outline:1px solid rgba(222,190,132,.75);outline-offset:-2px}
+#titleAudioBtn{position:absolute;z-index:5;right:2.5%;bottom:2.5%;width:44px;height:44px;display:grid;place-items:center;padding:0;border:0;background:transparent;color:#b9c1d6;font:22px/1 Arial,sans-serif;cursor:pointer;touch-action:manipulation;text-shadow:0 2px 10px #000}
+#titleAudioBtn:before{content:"◖))";font-size:16px;letter-spacing:-3px}
+#titleAudioBtn[aria-pressed="false"]:before{content:"◖×";letter-spacing:0}
+#titleAudioBtn:hover,#titleAudioBtn:focus-visible{color:#f4c986;outline:1px solid rgba(222,190,132,.7);outline-offset:-3px}
+@media(max-width:600px){#titleBrand{top:18%;font-size:clamp(34px,9vw,58px);letter-spacing:.22em;padding-left:.22em}#titleMenu{left:5%;width:90%;bottom:7%;min-height:58px}#titleMenu button{height:58px;font-size:clamp(13px,3.2vw,18px);letter-spacing:.18em;text-indent:.18em}#titleAudioBtn{right:1.5%;bottom:1.5%}}
 
 #settingsPanel,#exitPanel{display:none;pointer-events:auto;position:absolute;z-index:10;left:50%;top:50%;transform:translate(-50%,-50%);width:min(360px,86vw);padding:22px;background:linear-gradient(145deg,#17191df5,#080a0df7);border:1px solid #77797b;box-shadow:0 22px 90px #000;text-align:left}
 #exitPanel h2{font-size:18px;font-weight:normal;letter-spacing:.18em;margin:0 0 12px;color:#eee}
@@ -155,14 +168,15 @@ button:active{background:#555b5e}
 
 <div id="titleScreen" aria-label="NULL ROOM 标题界面">
  <div id="titleArtwork">
-  <div id="titleMenu" aria-label="主菜单">
-   <button id="continueBtn" type="button" aria-label="继续游戏">继续</button>
-   <button id="newGameBtn" type="button" aria-label="新游戏">新游戏</button>
-   <button id="settingsBtn" type="button" aria-label="设置">设置</button>
-   <button id="quitBtn" type="button" aria-label="离开">离开</button>
-  </div>
+  <h1 id="titleBrand">NULL ROOM</h1>
+  <nav id="titleMenu" aria-label="主菜单">
+   <button id="continueBtn" type="button" aria-label="继续游戏" aria-pressed="false">继续</button>
+   <button id="newGameBtn" type="button" aria-label="新游戏" aria-pressed="false">新游戏</button>
+   <button id="settingsBtn" type="button" aria-label="设置" aria-pressed="false">设置</button>
+   <button id="quitBtn" type="button" aria-label="离开" aria-pressed="false">离开</button>
+  </nav>
   <div id="titleLoading" role="status" aria-live="polite"></div>
-  <button id="titleAudioBtn" type="button" aria-label="切换标题页声音">声音</button>
+  <button id="titleAudioBtn" type="button" aria-label="切换标题页声音" aria-pressed="true"></button>
  </div>
 </div>
 <div id="settingsPanel">
@@ -913,34 +927,6 @@ function switchScene(scene){
  });
  document.querySelector('#audioRoom').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();};
  const titleScreen=document.querySelector('#titleScreen'),settingsPanel=document.querySelector('#settingsPanel');
- // Drive the selection dot from real pointer events instead of CSS :hover,
- // which can become sticky on touch browsers or be misreported by headless CI.
- const titleCanHover=window.matchMedia('(hover: hover) and (pointer: fine)').matches;
- document.querySelectorAll('#titleMenu > button').forEach(button=>{
-  // Some touch browsers synthesize mouseenter after a tap. Only accept this
-  // fallback when the primary input can really hover; touch uses pointerdown/up.
-  button.addEventListener('mouseenter',()=>{if(titleCanHover)button.classList.add('is-pointed')});
-  button.addEventListener('mouseleave',()=>button.classList.remove('is-pointed'));
-  button.addEventListener('pointerenter',event=>{
-   if(event.pointerType!=='touch')button.classList.add('is-pointed');
-  });
-  button.addEventListener('pointerleave',()=>button.classList.remove('is-pointed'));
-  button.addEventListener('pointerdown',event=>{
-   button.classList.add('is-pointed');
-   if(event.pointerType==='touch'){
-    window.setTimeout(()=>button.classList.remove('is-pointed'),180);
-   }
-  });
-  button.addEventListener('pointerup',event=>{
-   if(event.pointerType==='touch'){
-    window.setTimeout(()=>{
-     button.classList.remove('is-pointed');
-     if(button.matches(':focus-visible'))button.blur();
-    },180);
-   }
-  });
-  button.addEventListener('pointercancel',()=>button.classList.remove('is-pointed'));
- });
  const settingsAudio=document.querySelector('#settingsAudio');
  function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';}
  function hasSavedProgress(){return SaveManager.get('save_exists') || SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || SaveManager.get('mirror_anomaly_seen') || SaveManager.get('darkruins_complete');}
@@ -1047,7 +1033,7 @@ function switchScene(scene){
  function syncMoveModeLabel(){let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad'}catch(e){}if(settingsMoveMode)settingsMoveMode.textContent=mode==='joystick'?'虚拟摇杆':'空心十字键';}
  document.querySelector('#settingsBtn').onclick=()=>{settingsPanel.style.display='block';syncAudioLabels();syncMoveModeLabel()};
  document.querySelector('#quitBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.hidden=false;exitPanel.setAttribute('aria-hidden','false');exitPanel.style.display='block';};
- document.querySelector('#titleAudioBtn').onclick=()=>{roomAudioOn=!roomAudioOn;syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
+ document.querySelector('#titleAudioBtn').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#titleAudioBtn').setAttribute('aria-pressed',String(roomAudioOn));syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
  document.querySelector('#exitReturnBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.style.display='none';exitPanel.hidden=true;exitPanel.setAttribute('aria-hidden','true');};
  settingsMoveMode.onclick=()=>{let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad';mode=mode==='dpad'?'joystick':'dpad';localStorage.setItem('nullroom_move_mode',mode)}catch(e){}syncMoveModeLabel()};
  document.querySelector('#settingsClose').onclick=()=>{settingsPanel.style.display='none'};
@@ -1073,6 +1059,42 @@ function switchScene(scene){
  };
  settingsAudio.onclick=()=>{roomAudioOn=!roomAudioOn;syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels()};
  syncAudioLabels();updateContinueButton();
+ // 黄色指示点只跟随当前指针/键盘焦点，不保留上一次点击的选中状态。
+ const titleMenuButtons=Array.from(document.querySelectorAll('#titleMenu button'));
+ let titleMenuIndex=-1;
+ titleMenuButtons.forEach((button,index)=>{
+  button.addEventListener('pointerenter',event=>{
+   if(event.pointerType==='mouse'||event.pointerType==='pen'){
+    button.classList.add('is-pointed');
+    titleMenuIndex=index;
+   }
+  });
+  button.addEventListener('pointerleave',()=>button.classList.remove('is-pointed'));
+  button.addEventListener('pointerdown',event=>{
+   if(event.pointerType==='touch'){
+    button.classList.add('is-pointed');
+    titleMenuIndex=index;
+   }
+  },{passive:true});
+  button.addEventListener('pointerup',event=>{
+   if(event.pointerType==='touch')button.classList.remove('is-pointed');
+  });
+  button.addEventListener('pointercancel',()=>button.classList.remove('is-pointed'));
+  button.addEventListener('focus',()=>{titleMenuIndex=index;});
+  button.addEventListener('blur',()=>button.classList.remove('is-pointed'));
+ });
+ document.addEventListener('keydown',event=>{
+  if(titleScreen.style.display==='none'||settingsPanel.style.display==='block')return;
+  if(event.key==='ArrowLeft'||event.key==='ArrowRight'){
+   event.preventDefault();
+   const current=titleMenuButtons.indexOf(document.activeElement);
+   const step=event.key==='ArrowRight'?1:-1;
+   titleMenuIndex=(current<0?(step>0?-1:0):current)+step;
+   titleMenuIndex=(titleMenuIndex+titleMenuButtons.length)%titleMenuButtons.length;
+   titleMenuButtons[titleMenuIndex]?.focus({preventScroll:true});
+  }
+ });
+ document.querySelector('#titleAudioBtn').setAttribute('aria-pressed',String(roomAudioOn));
 function draw(){
  ctx.clearRect(0,0,W,H);
  const scene=currentScene==='hallway'?hallwayImg:(currentScene==='kitchen'?(fridgeViewActive&&kitchenFridgeOpenImg.complete&&kitchenFridgeOpenImg.naturalWidth?kitchenFridgeOpenImg:kitchenImg):((lampOn&&img.complete&&img.naturalWidth)?img:((!lampOn&&darkImg.complete&&darkImg.naturalWidth)?darkImg:img)));

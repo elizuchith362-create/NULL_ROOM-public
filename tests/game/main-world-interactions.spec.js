@@ -50,6 +50,57 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return frame.contentWindow.__NULLROOM_E2E_ENABLED === true;
   }), { timeout: 10000, message: 'Godot iframe did not enable its E2E control channel' }).toBe(true);
 
+  const sendWorldCommand = async command => {
+    await worldFrame.evaluate((frame, value) => {
+      frame.contentWindow.__NULLROOM_E2E_COMMAND = value;
+    }, command);
+    await expect.poll(() => worldFrame.evaluate((frame, value) => {
+      return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
+        frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === value &&
+        !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
+    }, command), { timeout: 10000, message: `Godot did not acknowledge ${command}` }).toBe(true);
+  };
+
+  // Exercise the actual centre-ray path (aim -> look target -> interact), not
+  // just the helper methods. This guards against the window wall solids hiding
+  // the curtain hitbox and confirms the cloth completes both directions.
+  await sendWorldCommand('aim-window');
+  await expect.poll(() => worldFrame.evaluate(frame =>
+    frame.contentWindow.__NULLROOM_E2E_STATE?.look_target
+  ), { timeout: 10000, message: 'The window was not reachable by the centre ray' }).toBe('WindowInteraction');
+  await sendWorldCommand('interact');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.window_blind_exists === true && state?.window_blind_raised === true &&
+      state.window_blind_scale_y <= 0.08;
+  }), { timeout: 10000, message: 'Curtain did not finish raising' }).toBe(true);
+  await sendWorldCommand('interact');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.window_blind_raised === false && state.window_blind_scale_y >= 0.98;
+  }), { timeout: 10000, message: 'Curtain did not finish lowering' }).toBe(true);
+
+  // The imported wardrobe is one merged GLB mesh. Assert that the real
+  // interaction starts two opposing hinge animations and returns both doors
+  // to their closed angle on the second interaction.
+  await sendWorldCommand('aim-wardrobe');
+  await expect.poll(() => worldFrame.evaluate(frame =>
+    frame.contentWindow.__NULLROOM_E2E_STATE?.look_target
+  ), { timeout: 10000, message: 'The wardrobe was not reachable by the centre ray' }).toBe('WardrobeInteraction');
+  await sendWorldCommand('interact');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.wardrobe_open === true && state.wardrobe_animation_ready === true &&
+      state.wardrobe_left_angle < -90 && state.wardrobe_right_angle > 90;
+  }), { timeout: 10000, message: 'Wardrobe doors did not swing open independently' }).toBe(true);
+  await sendWorldCommand('interact');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.wardrobe_open === false &&
+      Math.abs(state.wardrobe_left_angle) < 1 &&
+      Math.abs(state.wardrobe_right_angle) < 1;
+  }), { timeout: 10000, message: 'Wardrobe doors did not return to the closed angle' }).toBe(true);
+
   await worldFrame.evaluate(frame => {
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'open-computer';
   });
@@ -64,7 +115,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.computer_panel_visible === true && state?.computer_launch_available === true &&
-      state?.computer_bridge_enabled === true;
+      state?.computer_bridge_enabled === true && state?.computer_model_loaded === true;
   }), { timeout: 15000 }).toBe(true);
 
   await worldFrame.evaluate(frame => {
