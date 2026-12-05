@@ -211,3 +211,4 @@ jobs:
           if-no-files-found: ignore
           retention-days: 14
 # Re-run after fixing the duplicate heartbeat declaration in the browser test.
+# Re-run after forwarding Godot E2E telemetry through the parent host bridge.
