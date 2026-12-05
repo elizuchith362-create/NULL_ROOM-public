@@ -1409,31 +1409,56 @@ func _setup_imported_window_visual() -> void:
 	# can differ from the raw GLB accessor bounds.
 	var source_window_bounds := _get_imported_scene_bounds(imported_window)
 	var fitted_window_world_bounds := _get_global_mesh_bounds(fitted_window_frame)
-	if source_window_bounds.size.y <= 0.001 or fitted_window_world_bounds.size.y <= 0.001 or fitted_window_world_bounds.size.z <= 0.001:
+	if (
+		source_window_bounds.size.y <= 0.001
+		or fitted_window_world_bounds.size.x <= 0.001
+		or fitted_window_world_bounds.size.y <= 0.001
+		or fitted_window_world_bounds.size.z <= 0.001
+	):
 		fitted_window_frame.queue_free()
 		push_error("Optimized window frame produced invalid post-import world bounds.")
 		return
+	# Curtains is rotated 90 degrees around Y: wrapper X maps to world Z
+	# (opening width), wrapper Y remains world Y, and wrapper Z maps to world X
+	# (wall depth). Correct all three measured world dimensions; fitting only
+	# width/height allowed a wrongly transformed GLB to become a huge slab.
 	var runtime_width_correction := opening_width / fitted_window_world_bounds.size.z
 	var runtime_height_correction := fitted_window_height / fitted_window_world_bounds.size.y
-	if absf(runtime_width_correction - 1.0) > 0.005 or absf(runtime_height_correction - 1.0) > 0.005:
+	var runtime_depth_correction := aperture_depth_world / fitted_window_world_bounds.size.x
+	if (
+		absf(runtime_width_correction - 1.0) > 0.005
+		or absf(runtime_height_correction - 1.0) > 0.005
+		or absf(runtime_depth_correction - 1.0) > 0.005
+	):
 		fitted_window_frame.scale.x *= runtime_width_correction
 		fitted_window_frame.scale.y *= runtime_height_correction
+		fitted_window_frame.scale.z *= runtime_depth_correction
 		var source_window_center := source_window_bounds.position + source_window_bounds.size * 0.5
 		fitted_window_frame.position.x = -source_window_center.x * fitted_window_frame.scale.x
 		fitted_window_frame.position.y = -source_window_center.y * fitted_window_frame.scale.y
+		fitted_window_frame.position.z = -source_window_center.z * fitted_window_frame.scale.z
 		fitted_window_frame.force_update_transform()
 		var corrected_window_bounds := _get_global_mesh_bounds(fitted_window_frame)
-		print("Window runtime fit correction width=%s height=%s, corrected world bounds=%s" % [
+		print("Window runtime fit correction width=%s height=%s depth=%s, corrected world bounds=%s" % [
 			runtime_width_correction,
 			runtime_height_correction,
+			runtime_depth_correction,
 			str(corrected_window_bounds.size)
 		])
-		if absf(corrected_window_bounds.size.z - opening_width) > 0.02 or absf(corrected_window_bounds.size.y - fitted_window_height) > 0.02:
+		if (
+			absf(corrected_window_bounds.size.z - opening_width) > 0.02
+			or absf(corrected_window_bounds.size.y - fitted_window_height) > 0.02
+			or absf(corrected_window_bounds.size.x - aperture_depth_world) > 0.02
+		):
 			fitted_window_frame.queue_free()
-			push_error("Optimized window frame failed runtime aperture correction (expected %.3f x %.3f, got %.3f x %.3f)." % [
-				opening_width, fitted_window_height, corrected_window_bounds.size.z, corrected_window_bounds.size.y
+			push_error("Optimized window frame failed 3D aperture correction (expected depth/width/height %.3f/%.3f/%.3f, got %.3f/%.3f/%.3f)." % [
+				aperture_depth_world, opening_width, fitted_window_height,
+				corrected_window_bounds.size.x, corrected_window_bounds.size.z, corrected_window_bounds.size.y
 			])
 			return
+		# Downstream roller placement must use the corrected bounds, not the
+		# pre-correction envelope captured before the scale adjustment.
+		fitted_window_world_bounds = corrected_window_bounds
 
 	# Do not generate additional wooden side fillers. The imported frame itself
 	# is fitted to the measured aperture so it cannot receive doubled edge bars.
