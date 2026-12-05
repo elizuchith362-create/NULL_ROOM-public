@@ -234,7 +234,7 @@ size = Vector3(2.55, 0.94, 3.55)
 [sub_resource type="BoxShape3D" id="DeskCollisionShape"]
 size = Vector3(2.55, 1.0, 0.95)
 [sub_resource type="BoxShape3D" id="WardrobeCollisionShape"]
-size = Vector3(1.7, 2.7, 0.78)
+size = Vector3(1.38, 2.7, 0.60)
 [sub_resource type="BoxShape3D" id="ShelfCollisionShape"]
 size = Vector3(1.85, 2.3, 0.48)
 [sub_resource type="BoxShape3D" id="WardrobeUseShape"]

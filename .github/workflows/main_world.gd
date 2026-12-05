@@ -991,8 +991,9 @@ func _replace_native_wardrobe_hinge(
 	if source_parent == null:
 		return null
 
-	# Some Godot importer versions represent a GLTF node as a transform node
-	# with a nested MeshInstance3D. Preserve both transforms when extracting it.
+	# Preserve the imported mesh transforms, then derive a real hinge from
+	# the outer vertical edge of each door slab. The uploaded GLB names these
+	# nodes as pivots, but both are located at the model origin.
 	var hinge_transform := hinge_source.transform
 	var leaf_transform := Transform3D.IDENTITY
 	var cursor: Node = source
@@ -1006,6 +1007,32 @@ func _replace_native_wardrobe_hinge(
 			return null
 
 	var source_mesh := source.mesh
+	var source_bounds := source.get_aabb()
+	var hinge_bounds := AABB()
+	var has_hinge_bounds := false
+	for corner_index in range(8):
+		var hinge_corner := leaf_transform * source_bounds.get_endpoint(corner_index)
+		if not has_hinge_bounds:
+			hinge_bounds = AABB(hinge_corner, Vector3.ZERO)
+			has_hinge_bounds = true
+		else:
+			hinge_bounds = hinge_bounds.expand(hinge_corner)
+	if not has_hinge_bounds or hinge_bounds.size.y <= 0.01 or hinge_bounds.size.x <= 0.01:
+		return null
+
+	var hinge_x := 0.0
+	if source_node_name == "Door_Left_Pivot":
+		# Left leaf sits on +X; hinge at its outer +X edge.
+		hinge_x = hinge_bounds.position.x + hinge_bounds.size.x
+	elif source_node_name == "Door_Right_Pivot":
+		# Right leaf sits on -X; hinge at its outer -X edge.
+		hinge_x = hinge_bounds.position.x
+	else:
+		return null
+	var hinge_offset := Vector3(hinge_x, hinge_bounds.position.y, hinge_bounds.get_center().z)
+	var hinge_offset_transform := Transform3D(Basis.IDENTITY, hinge_offset)
+	var leaf_offset_transform := Transform3D(Basis.IDENTITY, -hinge_offset)
+
 	var source_material_override := source.material_override
 	var surface_overrides: Array[Material] = []
 	for surface_index in range(source_mesh.get_surface_count()):
@@ -1015,13 +1042,13 @@ func _replace_native_wardrobe_hinge(
 	var pivot := Node3D.new()
 	pivot.name = pivot_node_name
 	source_parent.add_child(pivot)
-	pivot.transform = hinge_transform
+	pivot.transform = hinge_transform * hinge_offset_transform
 
 	var leaf := MeshInstance3D.new()
 	leaf.name = leaf_node_name
 	leaf.mesh = source_mesh
 	leaf.material_override = source_material_override
-	leaf.transform = leaf_transform
+	leaf.transform = leaf_offset_transform * leaf_transform
 	pivot.add_child(leaf)
 	for surface_index in range(surface_overrides.size()):
 		if surface_overrides[surface_index] != null:

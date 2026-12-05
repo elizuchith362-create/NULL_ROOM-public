@@ -174,10 +174,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if extracted_door_width < full_model_width * 0.82:
 		_fail("Wardrobe door partition leaves a large fixed strip across the cabinet front: doors cover %.1f%% of model width" % (extracted_door_width / maxf(full_model_width, 0.001) * 100.0))
 		return
-	# Native GLB hinge nodes already carry the authored pivot transforms; the
-	# child door meshes stay at identity so the door origin remains on the hinge.
-	if not left_leaf.position.is_zero_approx() or not right_leaf.position.is_zero_approx():
-		_fail("Native wardrobe door meshes must remain zero-offset beneath their hinge pivots")
+	# The source GLB stores both slabs in model-centred coordinates. Runtime
+	# hinges are derived from the outer edges, so the child meshes are offset back
+	# beneath those hinges to preserve the original closed-door silhouette.
+	if left_leaf.position.is_zero_approx() or right_leaf.position.is_zero_approx():
+		_fail("Wardrobe door meshes were not offset relative to their derived outer-edge hinges")
 		return
 	if absf(left_pivot.position.x - right_pivot.position.x) < 0.40:
 		_fail("Native wardrobe hinge pivots are not separated across the two door leaves")
@@ -191,6 +192,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var wardrobe_box := wardrobe_collision.shape as BoxShape3D
 	if wardrobe_box.size.x <= 0.0 or wardrobe_box.size.y <= 0.0 or wardrobe_box.size.z <= 0.0:
 		_fail("Wardrobe collision shape has no usable volume")
+		return
+	# The imported wardrobe's measured local footprint is about 1.33 x 0.545 m.
+	# Keep only modest clearance around that model instead of the oversized legacy box.
+	if not wardrobe_box.size.is_equal_approx(Vector3(1.38, 2.70, 0.60)):
+		_fail("Wardrobe collision box no longer matches the uploaded model footprint: %s" % str(wardrobe_box.size))
 		return
 	if wardrobe_area == null or not wardrobe_area.input_ray_pickable or not wardrobe_area.is_in_group("wardrobe_interaction"):
 		_fail("Original WardrobeInteraction ray-pick area or group was lost")
@@ -243,8 +249,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if opened_left_leaf == null or opened_right_leaf == null or not opened_left_leaf.visible or not opened_right_leaf.visible:
 		_fail("Both uploaded wardrobe door leaves must remain visible while open")
 		return
-	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
-		_fail("Wardrobe leaves did not animate in opposing directions")
+	if opened_left_angle <= 0.0 or opened_right_angle >= 0.0:
+		_fail("Wardrobe leaves did not swing inward into the room in opposing directions")
 		return
 	if (
 		absf(opened_left_angle) < 78.0 or absf(opened_left_angle) > 86.0
