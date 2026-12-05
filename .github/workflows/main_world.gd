@@ -1447,7 +1447,7 @@ func _setup_imported_window_visual() -> void:
 	var fitted_window_center := opening_center_world
 	# Keep the imported wooden frame aligned to the wall aperture. The movable
 	# cloth is offset independently below, beyond the frame and plaster face.
-	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 + 0.10
+	fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 + 0.005
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
 

@@ -34,6 +34,7 @@ test('窗帘始终有可用的室内布帘，并支持重复升降', async () =>
   expect(readyBlock).toContain('_setup_imported_window_visual()');
   expect(readyBlock).toContain('if window_blind_mesh == null:');
   expect(readyBlock).toContain('_setup_fallback_window_blind()');
+  expect(curtainSetup).toContain('fitted_window_center.x = wall_inner_face_x + aperture_depth_world * 0.5 + 0.005');
   expect(curtainSetup).toContain('roller_root.global_position = Vector3(');
   expect(curtainSetup).toContain('wall_inner_face_x + aperture_depth_world');
   expect(curtainSetup).toContain(') + 0.08');
