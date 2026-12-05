@@ -309,6 +309,26 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not (roller.mesh is CylinderMesh) or not (blind.mesh is BoxMesh):
 		_fail("Roller blind must use lightweight cylinder and box geometry")
 		return
+var blind_lowered_position := blind.position
+	var blind_lowered_scale := blind.scale
+	world.call("_toggle_window_blind")
+	var raising_tween := world.get("window_blind_tween") as Tween
+	if not bool(world.get("window_blind_is_raised")) or raising_tween == null:
+		_fail("Window interaction did not start the blind raising animation")
+		return
+	await raising_tween.finished
+	if blind.position.distance_to(world.get("window_blind_raised_position")) > 0.01 or blind.scale.y >= blind_lowered_scale.y * 0.2:
+		_fail("Window blind did not visibly retract toward the roller")
+		return
+	world.call("_toggle_window_blind")
+	var lowering_tween := world.get("window_blind_tween") as Tween
+	if bool(world.get("window_blind_is_raised")) or lowering_tween == null:
+		_fail("Window interaction did not start the blind lowering animation")
+		return
+	await lowering_tween.finished
+	if blind.position.distance_to(blind_lowered_position) > 0.01 or absf(blind.scale.y - blind_lowered_scale.y) > 0.01:
+		_fail("Window blind did not return to its fully lowered state")
+		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
 	if moon != null and moon.visible:
 		_fail("The obsolete bright moon sphere must be hidden; the night sky is supplied by the window background")
