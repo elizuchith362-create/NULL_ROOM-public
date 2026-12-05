@@ -304,6 +304,26 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	):
 		_fail("Window interaction volume is buried in the wall or misaligned with the aperture")
 		return
+	var curtain_world_bounds := _subtree_world_bounds(imported_curtains)
+	if curtain_world_bounds == AABB() or curtain_world_bounds.position.x <= wall_inner_face_x + 0.015:
+		_fail("Imported curtain fabric still intersects or hides behind the grey wall")
+		return
+
+	var curtain_animation_root := world.get("curtain_animation_target") as Node3D
+	if curtain_animation_root == null:
+		_fail("Curtain cloth animation target was not initialized")
+		return
+	var curtain_closed_y := curtain_animation_root.position.y
+	world.call("_toggle_window_curtains")
+	await create_timer(1.05).timeout
+	if curtain_animation_root.position.y <= curtain_closed_y + 0.5:
+		_fail("Curtain raise interaction did not move the cloth above the window")
+		return
+	world.call("_toggle_window_curtains")
+	await create_timer(1.05).timeout
+	if absf(curtain_animation_root.position.y - curtain_closed_y) > 0.01:
+		_fail("Curtain lower interaction did not restore its closed position")
+		return
 
 	for detail_name in ["WindowSillDetail", "WindowInnerHeaderTrim", "WindowInnerLeftTrim", "WindowInnerRightTrim"]:
 		var aperture_detail := window_root.get_node_or_null(detail_name) as MeshInstance3D
@@ -398,6 +418,10 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	if _valid_interaction("BedroomFurniture/Desk/ComputerInteraction", "computer_interaction") == null:
 		_fail("Original computer interaction area was lost")
+		return
+	var imported_computer := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
+	if imported_computer == null or not imported_computer.scale.is_equal_approx(Vector3(1.30, 1.30, 1.30)):
+		_fail("Optimized CRT computer must load at the larger proportional 1.30 scale")
 		return
 
 	# Bedside lamp: imported PBR materials must support the same animated switch
@@ -520,6 +544,31 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	# Audio playback and source slicing are covered once by imported_furniture_smoke and audio_footstep_smoke.
 
 	# Interaction targeting is exercised through player-facing gameplay tests, not implementation-specific collider measurements.
+	var wardrobe := world.get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
+	var left_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeLeftDoorPivot") as Node3D
+	var right_pivot := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeRightDoorPivot") as Node3D
+	var left_door := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeLeftDoorPivot/WardrobeDoorLeft") as MeshInstance3D
+	var right_door := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeRightDoorPivot/WardrobeDoorRight") as MeshInstance3D
+	var left_rail := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeLeftDoorPivot/WardrobePanelRailLeft") as MeshInstance3D
+	var right_rail := world.get_node_or_null("BedroomFurniture/Wardrobe/WardrobeRightDoorPivot/WardrobePanelRailRight") as MeshInstance3D
+	if wardrobe == null or left_pivot == null or right_pivot == null or left_door == null or right_door == null:
+		_fail("Wardrobe independent door pivots or door leaves are missing")
+		return
+	if left_rail == null or right_rail == null:
+		_fail("Wardrobe decorative door rails are not attached to their moving leaves")
+		return
+	world.call("_set_wardrobe_visual_state", false, false)
+	world.set("wardrobe_is_open", false)
+	world.call("_toggle_wardrobe_interaction", false)
+	await create_timer(1.05).timeout
+	if absf(left_pivot.rotation_degrees.y + 118.0) > 1.0 or absf(right_pivot.rotation_degrees.y - 118.0) > 1.0:
+		_fail("Wardrobe open interaction did not animate both door pivots")
+		return
+	world.call("_toggle_wardrobe_interaction", false)
+	await create_timer(1.05).timeout
+	if absf(left_pivot.rotation_degrees.y) > 0.5 or absf(right_pivot.rotation_degrees.y) > 0.5:
+		_fail("Wardrobe close interaction did not return both door pivots to closed")
+		return
 	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp, bookshelf and book-stack models, materials, collisions and interactions.")
 	world.queue_free()
 	await process_frame

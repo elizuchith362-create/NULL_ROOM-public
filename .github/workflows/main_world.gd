@@ -40,7 +40,7 @@ const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_computer_set.glb"
 # The model is scaled to fit the desk while retaining its original screen-facing +Z orientation.
-const COMPUTER_SET_SCALE := Vector3(1.15, 1.15, 1.15)
+const COMPUTER_SET_SCALE := Vector3(1.30, 1.30, 1.30)
 const COMPUTER_SET_TABLETOP_Y: float = 0.89
 # The GLB bounds are offset toward +Z; this centers the assembly on the tabletop depth.
 const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.065
@@ -873,10 +873,12 @@ func _setup_animated_wardrobe_cabinet(wardrobe: StaticBody3D) -> void:
 	_move_wardrobe_component("WardrobeDoorInlayTopLeft", wardrobe_left_door_pivot, Vector3(0.39, 0.96, 0.046))
 	_move_wardrobe_component("WardrobeDoorInlayBottomLeft", wardrobe_left_door_pivot, Vector3(0.39, -0.96, 0.046))
 	_move_wardrobe_component("WardrobeHandleLeft", wardrobe_left_door_pivot, Vector3(0.73, -0.02, 0.045))
+	_move_wardrobe_component("WardrobePanelRailLeft", wardrobe_left_door_pivot, Vector3(0.39, 0.0, 0.043))
 	_move_wardrobe_component("WardrobeDoorRight", wardrobe_right_door_pivot, Vector3(-0.39, 0.0, 0.0))
 	_move_wardrobe_component("WardrobeDoorInlayTopRight", wardrobe_right_door_pivot, Vector3(-0.39, 0.96, 0.046))
 	_move_wardrobe_component("WardrobeDoorInlayBottomRight", wardrobe_right_door_pivot, Vector3(-0.39, -0.96, 0.046))
 	_move_wardrobe_component("WardrobeHandleRight", wardrobe_right_door_pivot, Vector3(-0.73, -0.02, 0.045))
+	_move_wardrobe_component("WardrobePanelRailRight", wardrobe_right_door_pivot, Vector3(-0.39, 0.0, 0.043))
 	_set_wardrobe_visual_state(wardrobe_is_open, false)
 
 
@@ -1129,11 +1131,13 @@ func _setup_imported_curtains_visual() -> void:
 	if curtain_bounds.size.x > 0.001 and curtain_bounds.size.y > 0.001:
 		curtains.scale.x = opening_width / maxf(curtain_bounds.size.x * absf(furniture_parent_scale.z), 0.0001)
 		curtains.scale.y = opening_height / maxf(curtain_bounds.size.y * absf(furniture_parent_scale.y), 0.0001)
-	var aperture_depth_world := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
+	var curtain_depth_world := curtain_bounds.size.z * curtains.global_transform.basis.z.length()
 	var fitted_window_center := opening_center_world
-	# Keep the cloth clearly in front of the room-side wall plane. A shallow
-	# placement made the thick imported curtain mesh clip into the grey plaster.
-	fitted_window_center.x = wall_inner_face_x + maxf(0.16, aperture_depth_world * 0.5 + 0.04)
+	# The supplied cloth mesh is not paper-thin. Offset it by half its measured
+	# world-space depth so the entire curtain stays on the room side of the wall.
+	# A fixed 16 cm offset was insufficient and let the plaster occlude the fabric.
+	var curtain_room_side_clearance := maxf(0.045, curtain_depth_world * 0.5 + 0.045)
+	fitted_window_center.x = wall_inner_face_x + curtain_room_side_clearance
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
 
