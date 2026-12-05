@@ -63,7 +63,7 @@ jobs:
         uses: actions/checkout@v4
         with:
           token: ${{ github.token }}
-          persist-credentials: true
+          persist-credentials: false
 
       - name: Check out the private source branch (read-only token)
         uses: actions/checkout@v4
@@ -141,7 +141,7 @@ jobs:
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Sync clean 3D snapshot from private development branch"
           test -n "$PUBLIC_REPO_WRITE"
-          auth_header="$(printf 'x-access-token:%s' "$PUBLIC_REPO_WRITE" | base64 -w0)"
+          auth_header="$(printf 'elizuchith362-create:%s' "$PUBLIC_REPO_WRITE" | base64 -w0)"
           git -c http.extraheader="AUTHORIZATION: basic $auth_header" push origin HEAD:main
 
 # Sync the current private 3D branch after removing the unused merged wardrobe asset.
