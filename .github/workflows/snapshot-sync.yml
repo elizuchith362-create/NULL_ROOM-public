@@ -262,3 +262,5 @@ jobs:
 # Trigger snapshot for current private release/3d-latest wardrobe controller and collider validation 2026-12-05
 
 # Trigger snapshot for model-space wardrobe hinge assertion 2026-12-05
+
+# Trigger snapshot for root-space wardrobe hinge placement fix 2026-12-05
