@@ -976,6 +976,21 @@ func _find_named_glb_mesh(root: Node, node_name: String, mesh_name: String) -> M
 	return null
 
 
+func _wardrobe_transform_in_model(model_root: Node3D, node: Node3D) -> Transform3D:
+	# Compose every imported glTF parent transform into one model-root space.
+	var result := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != model_root:
+		var cursor_3d := cursor as Node3D
+		if cursor_3d == null:
+			return Transform3D.IDENTITY
+		result = cursor_3d.transform * result
+		cursor = cursor_3d.get_parent()
+		if cursor == null:
+			return Transform3D.IDENTITY
+	return result
+
+
 func _replace_native_wardrobe_hinge(
 	model_root: Node3D,
 	source_node_name: String,
@@ -987,73 +1002,82 @@ func _replace_native_wardrobe_hinge(
 	var source := _find_named_glb_mesh(model_root, source_node_name, source_mesh_name)
 	if hinge_source == null or source == null or source.mesh == null or source.mesh.get_surface_count() <= 0:
 		return null
-	var source_parent := hinge_source.get_parent()
-	if source_parent == null:
+	if hinge_source.get_parent() == null:
 		return null
 
-	# Preserve the imported mesh transforms, then derive a real hinge from
-	# the outer vertical edge of each door slab. The uploaded GLB names these
-	# nodes as pivots, but both are located at the model origin.
-	var hinge_transform := hinge_source.transform
-	var leaf_transform := Transform3D.IDENTITY
-	var cursor: Node = source
-	while cursor != hinge_source:
-		var cursor_3d := cursor as Node3D
-		if cursor_3d == null:
+	# The authored pivot nodes in this GLB are both at the model origin.
+	# Measure each complete door mesh after applying its entire imported
+	# Node3D parent chain, then derive the hinge from the outer vertical edge.
+	var hinge_transform_in_model := _wardrobe_transform_in_model(model_root, hinge_source)
+	var mesh_transform_in_model := _wardrobe_transform_in_model(model_root, source)
+	if hinge_transform_in_model == Transform3D.IDENTITY and hinge_source != model_root:
+		# Identity can be legitimate, so only reject a detached node below.
+		var ancestor: Node = hinge_source
+		while ancestor != model_root and ancestor != null:
+			ancestor = ancestor.get_parent()
+		if ancestor == null:
 			return null
-		leaf_transform = cursor_3d.transform * leaf_transform
-		cursor = cursor_3d.get_parent()
-		if cursor == null:
-			return null
-
 	var source_mesh := source.mesh
 	var source_bounds := source.get_aabb()
-	var hinge_bounds := AABB()
-	var has_hinge_bounds := false
+	var bounds_in_model := AABB()
+	var has_bounds := false
 	for corner_index in range(8):
-		var hinge_corner := leaf_transform * source_bounds.get_endpoint(corner_index)
-		if not has_hinge_bounds:
-			hinge_bounds = AABB(hinge_corner, Vector3.ZERO)
-			has_hinge_bounds = true
+		var model_corner := mesh_transform_in_model * source_bounds.get_endpoint(corner_index)
+		if not has_bounds:
+			bounds_in_model = AABB(model_corner, Vector3.ZERO)
+			has_bounds = true
 		else:
-			hinge_bounds = hinge_bounds.expand(hinge_corner)
-	if not has_hinge_bounds or hinge_bounds.size.y <= 0.01 or hinge_bounds.size.x <= 0.01:
+			bounds_in_model = bounds_in_model.expand(model_corner)
+	if not has_bounds or bounds_in_model.size.x <= 0.01 or bounds_in_model.size.y <= 0.01:
+		push_error("Wardrobe %s has invalid model-space bounds: %s" % [source_node_name, str(bounds_in_model)])
 		return null
 
 	var hinge_x := 0.0
 	if source_node_name == "Door_Left_Pivot":
 		# Left leaf sits on +X; hinge at its outer +X edge.
-		hinge_x = hinge_bounds.position.x + hinge_bounds.size.x
+		hinge_x = bounds_in_model.position.x + bounds_in_model.size.x
 	elif source_node_name == "Door_Right_Pivot":
 		# Right leaf sits on -X; hinge at its outer -X edge.
-		hinge_x = hinge_bounds.position.x
+		hinge_x = bounds_in_model.position.x
 	else:
 		return null
-	var hinge_offset := Vector3(hinge_x, hinge_bounds.position.y, hinge_bounds.get_center().z)
-	var hinge_offset_transform := Transform3D(Basis.IDENTITY, hinge_offset)
-	var leaf_offset_transform := Transform3D(Basis.IDENTITY, -hinge_offset)
+	var hinge_position_in_model := Vector3(
+		hinge_x,
+		bounds_in_model.position.y + bounds_in_model.size.y * 0.5,
+		bounds_in_model.get_center().z
+	)
+
+	# Put both procedural hinges directly under the imported model root.
+	# This avoids mixing transforms from the two separate GLB parent branches.
+	var pivot_transform_in_model := hinge_transform_in_model
+	pivot_transform_in_model.origin = hinge_position_in_model
+	var leaf_transform_under_pivot := pivot_transform_in_model.affine_inverse() * mesh_transform_in_model
 
 	var source_material_override := source.material_override
 	var surface_overrides: Array[Material] = []
 	for surface_index in range(source_mesh.get_surface_count()):
 		surface_overrides.append(source.get_surface_override_material(surface_index))
 
+	var source_parent := hinge_source.get_parent()
 	source_parent.remove_child(hinge_source)
 	var pivot := Node3D.new()
 	pivot.name = pivot_node_name
-	source_parent.add_child(pivot)
-	pivot.transform = hinge_transform * hinge_offset_transform
+	model_root.add_child(pivot)
+	pivot.transform = pivot_transform_in_model
 
 	var leaf := MeshInstance3D.new()
 	leaf.name = leaf_node_name
 	leaf.mesh = source_mesh
 	leaf.material_override = source_material_override
-	leaf.transform = leaf_offset_transform * leaf_transform
+	leaf.transform = leaf_transform_under_pivot
 	pivot.add_child(leaf)
 	for surface_index in range(surface_overrides.size()):
 		if surface_overrides[surface_index] != null:
 			leaf.set_surface_override_material(surface_index, surface_overrides[surface_index])
 	hinge_source.free()
+	print("Wardrobe %s model-space bounds=%s hinge=%s" % [
+		source_node_name, bounds_in_model, hinge_position_in_model
+	])
 	return pivot
 
 func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
