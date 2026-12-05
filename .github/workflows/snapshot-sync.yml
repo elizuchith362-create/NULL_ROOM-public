@@ -78,6 +78,7 @@ jobs:
         shell: bash
         env:
           SOURCE_BRANCH: ${{ inputs.source_ref || 'release/3d-latest' }}
+          PUBLIC_REPO_WRITE: ${{ secrets.PUBLIC_REPO_WRITE }}
         run: |
           set -euo pipefail
           test -f .private-source/.github/workflows/game-tests.yml
@@ -139,7 +140,9 @@ jobs:
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
           git commit -m "Sync clean 3D snapshot from private development branch"
-          git push origin HEAD:main
+          test -n "$PUBLIC_REPO_WRITE"
+          auth_header="$(printf 'x-access-token:%s' "$PUBLIC_REPO_WRITE" | base64 -w0)"
+          git -c http.extraheader="AUTHORIZATION: basic $auth_header" push origin HEAD:main
 
 # Sync the current private 3D branch after removing the unused merged wardrobe asset.
 # Sync optimized clock hand partition thresholds and axes from the private 3D branch.
