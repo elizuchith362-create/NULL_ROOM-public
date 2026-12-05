@@ -1444,40 +1444,58 @@ func _setup_imported_window_visual() -> void:
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
 	var roller_root := Node3D.new()
 	roller_root.name = "NewRollerBlind"
-	# Keep the roller cylinder fully on the room-facing side of the imported frame.
-	# Curtains local +Z maps to world +X. Account for the parent scale, the 3.5 cm
-	# roller radius, and a small air gap so the cylinder cannot intersect the wood.
+	# Place the blind from the imported frame's measured world-space edge, not
+	# from the requested aperture depth. GLB import transforms can make those
+	# differ; using the aperture estimate let the roller clip through the wood.
+	# Curtains local +Z maps to world +X (room side).
+	var curtains_width_scale := maxf(curtains.global_transform.basis.x.length(), 0.0001)
+	var curtains_height_scale := maxf(curtains.global_transform.basis.y.length(), 0.0001)
 	var curtains_depth_scale := maxf(curtains.global_transform.basis.z.length(), 0.0001)
-	roller_root.position.z = aperture_depth_world * 0.5 / curtains_depth_scale + 0.035 + 0.01 / curtains_depth_scale
+	var frame_room_side_x := fitted_window_world_bounds.end.x
+	var roller_radius_world := 0.035
+	var roller_clearance_world := 0.012
+	roller_root.position.z = (
+		(frame_room_side_x - curtains.global_position.x + roller_radius_world + roller_clearance_world)
+		/ curtains_depth_scale
+	)
 	curtains.add_child(roller_root)
 	var roller := MeshInstance3D.new()
 	roller.name = "RollerCylinder"
 	var roller_mesh := CylinderMesh.new()
-	roller_mesh.top_radius = 0.035
-	roller_mesh.bottom_radius = 0.035
-	roller_mesh.height = maxf(opening_width * 0.92, 0.3)
+	roller_mesh.top_radius = roller_radius_world / curtains_depth_scale
+	roller_mesh.bottom_radius = roller_radius_world / curtains_depth_scale
+	roller_mesh.height = maxf(opening_width * 0.92, 0.3) / curtains_width_scale
 	roller.mesh = roller_mesh
 	var roller_material := StandardMaterial3D.new()
 	roller_material.albedo_color = Color(0.32, 0.25, 0.19)
 	roller_material.roughness = 0.82
 	roller.material_override = roller_material
 	roller.rotation.z = PI * 0.5
-	# Curtains is rotated 90 degrees around Y, so local X is the window
-	# width axis. Keep the roller centred across the aperture; its depth is
-	# controlled by local Z, not by shifting it sideways along the window.
-	roller.position = Vector3(0.0, opening_height * 0.46, 0.0)
+	# Local X is the window width axis. Convert requested world dimensions
+	# through the actual parent scale so the roller and cloth retain their size.
+	roller.position = Vector3(0.0, opening_height * 0.46 / curtains_height_scale, 0.0)
 	roller_root.add_child(roller)
 	var blind := MeshInstance3D.new()
 	blind.name = "DroppedBlindCloth"
 	var blind_mesh := BoxMesh.new()
-	blind_mesh.size = Vector3(maxf(opening_width * 0.88, 0.25), opening_height * 0.76, 0.018)
+	blind_mesh.size = Vector3(
+		maxf(opening_width * 0.88, 0.25) / curtains_width_scale,
+		opening_height * 0.76 / curtains_height_scale,
+		0.018 / curtains_depth_scale
+	)
 	blind.mesh = blind_mesh
 	var blind_material := StandardMaterial3D.new()
 	blind_material.albedo_color = Color(0.43, 0.37, 0.29)
 	blind_material.roughness = 0.94
 	blind.material_override = blind_material
-	blind.position = Vector3(0.0, opening_height * 0.02, 0.0)
+	blind.position = Vector3(0.0, opening_height * 0.02 / curtains_height_scale, 0.0)
 	roller_root.add_child(blind)
+	var roller_world_bounds := _get_global_mesh_bounds(roller_root)
+	print("Window blind clearance: frame room edge=%s, blind near edge=%s, gap=%s" % [
+		frame_room_side_x,
+		roller_world_bounds.position.x,
+		roller_world_bounds.position.x - frame_room_side_x
+	])
 	# Do not add a second set of dark edge bars over the uploaded frame.
 	# The imported frame already closes the aperture; extra boxes were producing
 	# a visibly doubled, nearly black border on top of the wooden mullions.
