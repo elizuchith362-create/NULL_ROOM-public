@@ -425,7 +425,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			roller_world_bounds.position.x - imported_window_bounds.end.x
 		])
 		return
-		print("Window assembly bounds diagnostic: bounds=%s expected width=%s height=%s wrapper_scale=%s curtains_global_scale=%s" % [
+	print("Window assembly bounds diagnostic: bounds=%s expected width=%s height=%s wrapper_scale=%s curtains_global_scale=%s" % [
 		str(imported_window_bounds),
 		str(measured_opening_width),
 		str(measured_opening_height),
