@@ -49,8 +49,8 @@ const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_computer_set.glb"
 # The desk parent scales X/Z by 0.68 but Y by 0.85. Compensate that
 # anisotropy so the monitor keeps its authored aspect ratio in world space.
-# Compress the depth axis slightly so the keyboard/mouse remain inside the shallow desktop.
-const COMPUTER_SET_SCALE := Vector3(2.40, 2.00, 1.20)
+# Keep the complete assembly proportional while reducing its footprint by 10%.
+const COMPUTER_SET_SCALE := Vector3(2.16, 1.80, 1.08)
 const COMPUTER_SET_TABLETOP_Y: float = 0.91
 # Center the uploaded GLB's measured source bounds on the desktop:
 # source centre X=-0.1378, Z=0.0658.
@@ -991,6 +991,23 @@ func _wardrobe_transform_in_model(model_root: Node3D, node: Node3D) -> Transform
 	return result
 
 
+func _wardrobe_mesh_bounds_in_model(model_root: Node3D, mesh_instance: MeshInstance3D) -> AABB:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return AABB()
+	var mesh_transform := _wardrobe_transform_in_model(model_root, mesh_instance)
+	var local_bounds := mesh_instance.get_aabb()
+	var combined := AABB()
+	var has_bounds := false
+	for corner_index in range(8):
+		var point := mesh_transform * local_bounds.get_endpoint(corner_index)
+		if not has_bounds:
+			combined = AABB(point, Vector3.ZERO)
+			has_bounds = true
+		else:
+			combined = combined.expand(point)
+	return combined if has_bounds else AABB()
+
+
 func _replace_native_wardrobe_hinge(
 	model_root: Node3D,
 	source_node_name: String,
@@ -1103,6 +1120,21 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB must contain a Wardrobe_Body mesh and two native door pivot nodes with mesh descendants.")
 		imported_root.free()
 		return false
+	var left_source_mesh := _find_named_glb_mesh(imported_root, "Door_Left_Pivot", "Door_Left_Mesh")
+	var right_source_mesh := _find_named_glb_mesh(imported_root, "Door_Right_Pivot", "Door_Right_Mesh")
+	if left_source_mesh == null or right_source_mesh == null:
+		push_error("Operable wardrobe GLB is missing one of the complete door-leaf meshes.")
+		imported_root.free()
+		return false
+	var carcass_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, body)
+	var left_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, left_source_mesh)
+	var right_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, right_source_mesh)
+	print("Wardrobe closed-fit source bounds: carcass=%s left=%s right=%s seam_gap=%.4f front_offset=%.4f/%.4f" % [
+		carcass_model_bounds, left_model_bounds, right_model_bounds,
+		right_model_bounds.position.x - left_model_bounds.end.x,
+		left_model_bounds.end.z - carcass_model_bounds.end.z,
+		right_model_bounds.end.z - carcass_model_bounds.end.z
+	])
 
 	var left_pivot := _replace_native_wardrobe_hinge(
 		imported_root, "Door_Left_Pivot", "Door_Left_Mesh", "WardrobeLeftDoorPivot", "WardrobeDoorLeft"

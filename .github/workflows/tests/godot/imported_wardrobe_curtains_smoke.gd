@@ -116,13 +116,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
-	# The replacement computer must be the enlarged uploaded assembly, not the retired CRT placeholder.
+	# The replacement computer must be the slightly reduced uploaded assembly, not the retired CRT placeholder.
 	var computer_set := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
 	if computer_set == null or not computer_set.visible:
 		_fail("Enlarged uploaded computer assembly is missing or hidden")
 		return
-	if not computer_set.scale.is_equal_approx(Vector3(2.40, 2.00, 1.20)):
-		_fail("Uploaded computer assembly scale no longer matches the desktop parent-scale compensation")
+	if not computer_set.scale.is_equal_approx(Vector3(2.16, 1.80, 1.08)):
+		_fail("Uploaded computer assembly scale no longer matches the reduced desktop fit")
 		return
 
 	# The uploaded GLB is split into a permanent carcass and two independently hinged leaves.
