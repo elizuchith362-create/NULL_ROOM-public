@@ -116,6 +116,15 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
+	# The replacement computer must be the enlarged uploaded assembly, not the retired CRT placeholder.
+	var computer_set := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
+	if computer_set == null or not computer_set.visible:
+		_fail("Enlarged uploaded computer assembly is missing or hidden")
+		return
+	if not computer_set.scale.is_equal_approx(Vector3(2.10, 1.75, 1.12)):
+		_fail("Uploaded computer assembly scale no longer matches the desktop parent-scale compensation")
+		return
+
 	# The uploaded GLB is split into a permanent carcass and two independently hinged leaves.
 	var wardrobe := world.get_node_or_null("BedroomFurniture/Wardrobe") as StaticBody3D
 	var wardrobe_model := world.get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
@@ -309,7 +318,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not (roller.mesh is CylinderMesh) or not (blind.mesh is BoxMesh):
 		_fail("Roller blind must use lightweight cylinder and box geometry")
 		return
-var blind_lowered_position := blind.position
+	var curtain_pleats := blind.find_children("CurtainPleat_*", "MeshInstance3D", true, false)
+	if curtain_pleats.size() < 9:
+		_fail("Animated curtain cloth is missing its vertical fabric folds")
+		return
+	var blind_lowered_position := blind.position
 	var blind_lowered_scale := blind.scale
 	world.call("_toggle_window_blind")
 	var raising_tween := world.get("window_blind_tween") as Tween
@@ -392,6 +405,10 @@ var blind_lowered_position := blind.position
 	)
 	var measured_opening_width := opening_far_z - opening_near_z
 	var measured_opening_height := opening_top_y - opening_bottom_y
+	var lowered_cloth_world_height := blind.get_aabb().size.y * blind.global_transform.basis.y.length()
+	if lowered_cloth_world_height < measured_opening_height * 0.90:
+		_fail("Lowered curtain does not cover the full window opening: %.3f / %.3f m" % [lowered_cloth_world_height, measured_opening_height])
+		return
 	var wall_thickness_world := rear_shape.size.x * absf(rear_scale.x)
 	var wall_inner_face_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
 	if not is_equal_approx(window_root.global_position.y, expected_center.y) or not is_equal_approx(window_root.global_position.z, expected_center.z):
@@ -433,18 +450,24 @@ var blind_lowered_position := blind.position
 		_fail("Window interaction hitbox does not match the fitted wall aperture")
 		return
 	var area_depth_world := window_area_box.size.z * absf(window_area_scale.z)
+	if area_depth_world < 0.50:
+		_fail("Window interaction volume is too shallow to remain in front of the wall")
+		return
 	var expected_area_center := expected_center
-	expected_area_center.x = wall_inner_face_x + area_depth_world * 0.5
+	expected_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.06
 	if window_area == null or not window_area.global_position.is_equal_approx(expected_area_center):
 		_fail("Window interaction target is not aligned just inside the window frame")
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
-	var roller_world_bounds := _global_root_mesh_bounds(roller_root)
+	var blind_world_bounds := _global_root_mesh_bounds(blind)
 	var expected_frame_depth := minf(0.18, maxf(0.10, wall_thickness_world * 0.42))
-	if roller_world_bounds.position.x < imported_window_bounds.end.x + 0.008:
-		_fail("Generated roller cylinder/cloth overlaps or sits too close to the imported window frame (clearance %.3f m)" % [
-			roller_world_bounds.position.x - imported_window_bounds.end.x
-		])
+	# Validate the cloth panel itself against the frame/wall plane. The roller
+	# cylinder is intentionally wider than the cloth and its outer edge may
+	# sit closer to the frame; using the complete roller-root AABB here measured
+	# the cylinder radius instead of the curtain's actual room-side clearance.
+	var curtain_clearance := blind_world_bounds.position.x - maxf(imported_window_bounds.end.x, wall_inner_face_x)
+	if curtain_clearance < 0.04:
+		_fail("Animated curtain cloth is hidden by or too close to the wall/frame (clearance %.3f m)" % curtain_clearance)
 		return
 	print("Window assembly bounds diagnostic: bounds=%s expected depth/width/height=%s/%s/%s wrapper_scale=%s curtains_global_scale=%s" % [
 		str(imported_window_bounds),

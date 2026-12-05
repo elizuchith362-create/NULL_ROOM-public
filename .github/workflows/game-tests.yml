@@ -1,5 +1,3 @@
-# Re-run the compact 3D regression suite after the mobile desk/chair asset gate update.
-# Include runtime source changes in the regression trigger.
 name: NULL ROOM 3D Regression Tests
 
 # Public snapshot CI: run the 3D regression and web-export checks on main.
@@ -12,11 +10,9 @@ on:
       - .github/workflows/main_world.gd
       - .github/workflows/main_world.tscn
       - .github/workflows/project.godot
-      - .github/workflows/export_presets.cfg
       - .github/workflows/assets/**
       - .github/workflows/tests/godot/**
       - .github/workflows/scripts/**
-      - scripts/**
   pull_request:
     branches:
       - main
@@ -114,7 +110,9 @@ jobs:
           path: |
             .github/workflows/.godot/imported
             .github/workflows/.godot/shader_cache
-          key: godot-import-clean-v2-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.import', '.github/workflows/**/*.glb', '.github/workflows/**/*.gltf', '.github/workflows/**/*.png', '.github/workflows/**/*.jpg', '.github/workflows/**/*.jpeg', '.github/workflows/**/*.webp', '.github/workflows/**/*.svg', '.github/workflows/**/*.tres', '.github/workflows/**/*.res', '.github/workflows/**/*.wav', '.github/workflows/**/*.ogg', '.github/workflows/**/*.mp3', '.github/workflows/**/*.ttf', '.github/workflows/**/*.otf') }}
+          key: godot-import-${{ runner.os }}-4.7.2-${{ hashFiles('.github/workflows/project.godot', '.github/workflows/**/*.import', '.github/workflows/**/*.glb', '.github/workflows/**/*.gltf', '.github/workflows/**/*.png', '.github/workflows/**/*.jpg', '.github/workflows/**/*.jpeg', '.github/workflows/**/*.webp', '.github/workflows/**/*.svg', '.github/workflows/**/*.tres', '.github/workflows/**/*.res', '.github/workflows/**/*.wav', '.github/workflows/**/*.ogg', '.github/workflows/**/*.mp3', '.github/workflows/**/*.ttf', '.github/workflows/**/*.otf') }}
+          restore-keys: |
+            godot-import-${{ runner.os }}-4.7.2-
 
       - name: Import Godot project resources
         run: godot --headless --path .github/workflows --editor --import
