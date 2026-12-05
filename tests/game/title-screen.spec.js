@@ -1,12 +1,26 @@
 const { test, expect } = require('@playwright/test');
 
-test('NULL ROOM title artwork loads and its four menu hotspots are wired', async ({ page, request }) => {
+test('NULL ROOM title screen uses text menu with hidden-until-hover yellow selection dots', async ({ page, request }) => {
   await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
 
   const title = page.locator('#titleScreen');
   await expect(title).toBeVisible();
   expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(false);
   await expect(page.locator('#titleArtwork')).toBeVisible();
+  await expect(page.locator('#titleHeading')).toHaveText('N U L L R O O M');
+  const menuButtons = page.locator('#titleMenu > button');
+  await expect(menuButtons).toHaveCount(4);
+  await expect(menuButtons.nth(0)).toContainText('继续');
+  await expect(menuButtons.nth(1)).toContainText('新游戏');
+  await expect(menuButtons.nth(2)).toContainText('设置');
+  await expect(menuButtons.nth(3)).toContainText('离开');
+
+  const newGameDot = page.locator('#newGameBtn .titleSelectionDot');
+  await expect(newGameDot).toHaveCSS('visibility', 'hidden');
+  await page.locator('#newGameBtn').hover();
+  await expect(newGameDot).toHaveCSS('visibility', 'visible');
+  await page.mouse.move(12, 12);
+  await expect(newGameDot).toHaveCSS('visibility', 'hidden');
 
   const background = await page.locator('#titleArtwork').evaluate(element =>
     getComputedStyle(element).backgroundImage
