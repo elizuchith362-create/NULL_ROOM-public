@@ -244,3 +244,5 @@ jobs:
 # Trigger sync: final curtain world-space clearance, wardrobe moving rails and CRT 1.30 regression 2026-12-05
 
 # Sync: restore yellow-dot title menu in web and native runtime.
+
+# Snapshot refresh: avoid sticky synthesized mouseenter on touch title menu 2026-12-05
