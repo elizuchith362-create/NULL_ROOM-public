@@ -3,6 +3,7 @@
 # Refresh the artwork-only title screen: hide the baked-in selection dot at rest and show it only on hover/touch.
 # Re-run title-page hover regression after accounting for the marker fade-out transition.
 # Use explicit pointer events for the title marker so desktop hover and mobile touch behave independently.
+# Add mouseenter fallback and assert the explicit pointed state in the title-screen regression.
 # Include the latest title keyboard activation guard and its focused regression coverage.
 # Re-sync after making Pages artifact names unique per workflow attempt.
 # Sync dedicated mobile desk/chair GLB selection and runtime triangle-budget validation.
