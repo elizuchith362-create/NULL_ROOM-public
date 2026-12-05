@@ -254,3 +254,4 @@ jobs:
 # Snapshot trigger: native hinged wardrobe model and corrected pivot regression 2026-12-05
 # sync-trigger: propagate duplicate-constant parse fix from private release/3d-latest 2026-12-05
 # Snapshot trigger: sync corrected single wardrobe model path from private HEAD 6b722631 2026-12-05
+# Snapshot trigger: recurse through imported wardrobe GLTF root for native hinge nodes 2026-12-05
