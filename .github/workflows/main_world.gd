@@ -3083,7 +3083,7 @@ func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> boo
 	head.force_update_transform()
 	view_camera.force_update_transform()
 	var direction := (target_node.global_position - view_camera.global_position).normalized()
-	player.rotation.y = atan2(direction.x, -direction.z)
+	player.rotation.y = atan2(-direction.x, -direction.z)
 	pitch = asin(clampf(direction.y, -1.0, 1.0))
 	head.rotation.x = pitch
 	player.force_update_transform()
