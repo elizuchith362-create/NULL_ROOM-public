@@ -3698,7 +3698,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"on_floor": player.is_on_floor()
 	}
 	var payload := JSON.stringify(state)
-	JavaScriptBridge.eval("window.__NULLROOM_E2E_STATE = " + payload + "; window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " }));", true)
+	JavaScriptBridge.eval("window.__NULLROOM_E2E_STATE = " + payload + "; window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: " + payload + " })); if (window.parent && window.parent !== window) window.parent.postMessage({ type: 'nullroom-e2e-state', version: 1, detail: " + payload + " }, window.location.origin);", true)
 
 
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
