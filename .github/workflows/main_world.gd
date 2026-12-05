@@ -2415,11 +2415,24 @@ func _fit_furniture_interaction_bounds() -> void:
 		Vector3(1.50, 2.20, 0.58),
 		Vector3(0.04, 0.04, 0.04), 3.2
 	)
-	_fit_interaction_area_to_visuals(
-		"BedroomFurniture/Desk/ComputerInteraction",
-		["BedroomFurniture/Desk/ImportedVintageComputerSet"],
-		Vector3(0.05, 0.06, 0.07), 3.4
-	)
+	var imported_computer := get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
+	if imported_computer != null:
+		# The whole set includes a wide keyboard/tower footprint. Using its full
+		# bounds made the computer hitbox cover most of the tabletop after scaling
+		# up, stealing centre-ray hits from DeskInteraction. Keep this target on
+		# the CRT face only; the mobile assist remains a separate fallback.
+		_apply_interaction_area_bounds(
+			get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D,
+			Vector3(-0.16, 1.30, 0.20),
+			Vector3(0.72, 0.72, 0.42),
+			Vector3(0.04, 0.04, 0.04), 3.4
+		)
+	else:
+		_fit_interaction_area_to_visuals(
+			"BedroomFurniture/Desk/ComputerInteraction",
+			["BedroomFurniture/Desk/ComputerMonitor"],
+			Vector3(0.05, 0.06, 0.07), 3.4
+		)
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/WardrobeInteraction",
 		["BedroomFurniture/Wardrobe"],
