@@ -1,6 +1,7 @@
 name: NULL ROOM 3D Regression Tests
 
 # Public snapshot CI: run the 3D regression and web-export checks on main.
+# Keep browser E2E reads on the host bridge to avoid Chromium WebGL frame stalls.
 on:
   push:
     branches:
