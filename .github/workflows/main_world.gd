@@ -27,7 +27,6 @@ const BED_MODEL_PATH: String = "res://assets/bed/20261203170524_b269ac59.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
-const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
 # The new GLB carries a fixed carcass and two independently hinged door leaves.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
 # Scaled with the wardrobe parent transforms, the model fills the old footprint
