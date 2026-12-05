@@ -210,3 +210,4 @@ jobs:
             build/godot-export.log
           if-no-files-found: ignore
           retention-days: 14
+# Re-run after fixing the duplicate heartbeat declaration in the browser test.
