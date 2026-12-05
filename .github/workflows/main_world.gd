@@ -1948,15 +1948,18 @@ func _setup_imported_computer_set_visual() -> void:
 
 	# Desk collision and ComputerInteraction stay active; only the old visuals were retired above.
 
-	# Put the aim area in front of the CRT screen, keeping the original interaction group.
+	# Keep a compact target centred on the CRT, not the entire computer assembly.
+	# Fitting the combined GLB bounds also includes the keyboard and mouse, which
+	# overlaps the tabletop target and steals centre-ray hits from the desk.
 	var computer_interaction := desk.get_node_or_null("ComputerInteraction") as Area3D
 	if computer_interaction != null:
-		computer_interaction.position = Vector3(0.02, 1.28, 0.22)
-		var interaction_shape := computer_interaction.get_node_or_null("CollisionShape3D") as CollisionShape3D
-		if interaction_shape != null and interaction_shape.shape is BoxShape3D:
-			var fitted_interaction_shape := (interaction_shape.shape as BoxShape3D).duplicate() as BoxShape3D
-			fitted_interaction_shape.size = Vector3(1.1, 1.1, 0.95)
-			interaction_shape.shape = fitted_interaction_shape
+		_apply_interaction_area_bounds(
+			computer_interaction,
+			Vector3(0.02, 1.28, 0.22),
+			Vector3(1.1, 1.1, 0.95),
+			Vector3.ZERO,
+			3.4
+		)
 
 	# Keep the soft blue screen spill off until the player opens the computer.
 	desk.add_child(computer_set)
@@ -2726,11 +2729,8 @@ func _fit_furniture_interaction_bounds() -> void:
 		Vector3(1.50, 2.20, 0.58),
 		Vector3(0.04, 0.04, 0.04), 3.2
 	)
-	_fit_interaction_area_to_visuals(
-		"BedroomFurniture/Desk/ComputerInteraction",
-		["BedroomFurniture/Desk/ImportedVintageComputerSet"],
-		Vector3(0.05, 0.06, 0.07), 3.4
-	)
+	# ComputerInteraction is already fitted to the CRT above. Do not expand it
+	# to the keyboard/mouse bounds; that would overlap DeskInteraction.
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/WardrobeInteraction",
 		["BedroomFurniture/Wardrobe"],
