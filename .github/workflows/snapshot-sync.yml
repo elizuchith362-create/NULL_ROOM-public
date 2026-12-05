@@ -12,7 +12,7 @@
 # Sync dedicated mobile desk/chair GLB selection and runtime triangle-budget validation.
 # Keep the mirror aligned with the private 3D latest branch.
 name: Sync private NULL_ROOM snapshot
-# Trigger a fresh snapshot after the latest private Godot parser fix.
+# Trigger a fresh snapshot after bounding the Playwright regression runtime and preserving timeout reports.
 
 # Sync the cleaned runtime-focused Playwright assertions.
 # Sync the desk/chair imported-visual and seating-collision regression coverage.
