@@ -522,16 +522,23 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var opened_left_world_bounds := _global_root_mesh_bounds(left_pivot)
 	var opened_right_world_bounds := _global_root_mesh_bounds(right_pivot)
 	var opened_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
-	# At the intended opposing 82-degree swing, the two leaf centres must
-	# separate along the cabinet's local depth axis. This catches reversed
-	# hinge signs or both doors rotating into the same swept space; world AABBs
-	# alone are too loose for judging two rotated panels.
+	# A symmetric double-door wardrobe does not create different Z-depth
+	# centres: both leaves swing forward by the same amount. Verify the actual
+	# geometry instead: the panels remain separated across the cabinet width,
+	# and their combined centre advances into the room along the depth axis.
 	var wardrobe_depth_axis := wardrobe_model.global_transform.basis.z.normalized()
-	var opened_leaf_depth_separation := absf(
-		(opened_right_world_bounds.get_center() - opened_left_world_bounds.get_center()).dot(wardrobe_depth_axis)
+	var wardrobe_width_axis := wardrobe_model.global_transform.basis.x.normalized()
+	var opened_leaf_width_separation := absf(
+		(opened_right_world_bounds.get_center() - opened_left_world_bounds.get_center()).dot(wardrobe_width_axis)
 	)
-	if opened_leaf_depth_separation < 0.20:
-		_fail("Opened wardrobe leaves do not diverge into separate swing paths: depth separation=%.3f m" % opened_leaf_depth_separation)
+	if opened_leaf_width_separation < 0.04:
+		_fail("Opened wardrobe leaves overlap across the cabinet width: separation=%.3f m" % opened_leaf_width_separation)
+		return
+	var closed_leaf_pair_center := (closed_left_world_bounds.get_center() + closed_right_world_bounds.get_center()) * 0.5
+	var opened_leaf_pair_center := (opened_left_world_bounds.get_center() + opened_right_world_bounds.get_center()) * 0.5
+	var forward_swing_distance := absf((opened_leaf_pair_center - closed_leaf_pair_center).dot(wardrobe_depth_axis))
+	if forward_swing_distance < 0.12:
+		_fail("Opened wardrobe leaves did not swing forward into the room: travel=%.3f m" % forward_swing_distance)
 		return
 	if closed_left_world_bounds.get_center().distance_to(opened_left_world_bounds.get_center()) < 0.08:
 		_fail("Left wardrobe leaf angle changed but its actual world-space geometry did not swing")

@@ -4031,11 +4031,12 @@ func _is_better_interaction_candidate(
 	best_depth: float
 ) -> bool:
 	# The exact centre ray is resolved before this fallback. Within its narrow
-	# capsule corridor, prefer the target closest to the reticle axis; use depth
-	# only as a tie-breaker so a large off-centre Area cannot steal the aim.
-	if candidate_lateral < best_lateral - 0.005:
+	# capsule corridor, prefer the target closest to the reticle axis; when two
+	# candidates are within 5 mm laterally, choose the nearer one along the ray.
+	var lateral_delta := candidate_lateral - best_lateral
+	if lateral_delta < -0.005:
 		return true
-	if is_equal_approx(candidate_lateral, best_lateral):
+	if absf(lateral_delta) <= 0.005:
 		return candidate_depth < best_depth
 	return false
 
