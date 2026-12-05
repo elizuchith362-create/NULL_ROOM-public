@@ -86,6 +86,46 @@ func _legacy_meshes_hidden_except(root: Node, preserved_subtree: Node) -> bool:
 	return true
 
 
+func _model_root_node_mesh_bounds(model_root: Node3D, mesh_root: Node) -> AABB:
+	var combined := AABB()
+	var has_bounds := false
+	var meshes: Array[MeshInstance3D] = []
+	if mesh_root is MeshInstance3D:
+		meshes.append(mesh_root as MeshInstance3D)
+	for candidate in mesh_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh != null:
+			meshes.append(mesh_instance)
+	for mesh_instance in meshes:
+		var bounds := _model_root_mesh_bounds(model_root, mesh_instance)
+		if not has_bounds:
+			combined = bounds
+			has_bounds = true
+		else:
+			combined = combined.merge(bounds)
+	return combined if has_bounds else AABB()
+
+
+func _global_root_node_mesh_bounds(mesh_root: Node) -> AABB:
+	var combined := AABB()
+	var has_bounds := false
+	var meshes: Array[MeshInstance3D] = []
+	if mesh_root is MeshInstance3D:
+		meshes.append(mesh_root as MeshInstance3D)
+	for candidate in mesh_root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh != null:
+			meshes.append(mesh_instance)
+	for mesh_instance in meshes:
+		var bounds := _global_root_mesh_bounds(mesh_instance)
+		if not has_bounds:
+			combined = bounds
+			has_bounds = true
+		else:
+			combined = combined.merge(bounds)
+	return combined if has_bounds else AABB()
+
+
 func _model_root_mesh_bounds(model_root: Node3D, mesh_instance: MeshInstance3D) -> AABB:
 	if mesh_instance == null or mesh_instance.mesh == null:
 		return AABB()
@@ -129,6 +169,35 @@ func _global_root_mesh_bounds(root: Node3D) -> AABB:
 	return combined if has_bounds else AABB()
 
 
+func _test_interaction_box_ray_depth(world: Node3D) -> bool:
+	var target := Area3D.new()
+	target.name = "RayDepthFixture"
+	target.position = Vector3(0.0, 0.0, -5.0)
+	target.rotation.y = PI * 0.5
+	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	var box := BoxShape3D.new()
+	box.size = Vector3(4.0, 2.0, 2.0)
+	collision.shape = box
+	target.add_child(collision)
+	world.add_child(target)
+	await world.get_tree().process_frame
+	var measured_depth: float = world.call(
+		"_get_interaction_area_ray_depth",
+		target,
+		Vector3.ZERO,
+		Vector3(0.0, 0.0, -1.0)
+	)
+	# A 90-degree Y rotation puts the box's 4 m local X dimension across
+	# world Z. The near face is 3 m away; the 0.18 m aim tolerance extends it.
+	if absf(measured_depth - 2.82) > 0.01:
+		push_error("Rotated interaction box ray depth is incorrect: %.3f (expected 2.820)" % measured_depth)
+		target.free()
+		return false
+	target.free()
+	return true
+
+
 func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var packed_scene := load("res://main_world.tscn") as PackedScene
 	if packed_scene == null:
@@ -141,6 +210,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	_test_world = world
 	get_root().add_child(world)
 	await process_frame
+
+	var ray_depth_test_passed: bool = await _test_interaction_box_ray_depth(world)
+	if not ray_depth_test_passed:
+		_fail("Interaction ray depth failed its rotated-box regression")
+		return
 
 	# The replacement computer must be the slightly reduced uploaded assembly, not the retired CRT placeholder.
 	var computer_set := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
@@ -157,7 +231,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var wardrobe_collision := world.get_node_or_null("BedroomFurniture/Wardrobe/CollisionShape3D") as CollisionShape3D
 	var wardrobe_area := world.get_node_or_null("BedroomFurniture/WardrobeInteraction") as Area3D
 	var wardrobe_body := world.get_node_or_null("BedroomFurniture/Wardrobe/Body") as MeshInstance3D
-	var wardrobe_carcass := wardrobe_model.find_child("ImportedWardrobeCarcass", true, false) as MeshInstance3D if wardrobe_model != null else null
+	var wardrobe_carcass := wardrobe_model.find_child("ImportedWardrobeCarcass", true, false) as Node3D if wardrobe_model != null else null
 	var left_pivot := wardrobe_model.find_child("WardrobeLeftDoorPivot", true, false) as Node3D if wardrobe_model != null else null
 	var right_pivot := wardrobe_model.find_child("WardrobeRightDoorPivot", true, false) as Node3D if wardrobe_model != null else null
 	if not ResourceLoader.exists("res://assets/furniture/Operable_Double_Door_Wardrobe.glb"):
@@ -182,37 +256,108 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if left_pivot == null or right_pivot == null:
 		_fail("Independent left/right wardrobe hinge pivots are missing")
 		return
+	if left_pivot.get_parent() != wardrobe_model or right_pivot.get_parent() != wardrobe_model:
+		_fail("Wardrobe hinge pivots must be direct children of the imported model root")
+		return
 	var left_leaf := left_pivot.find_child("WardrobeDoorLeft", true, false) as MeshInstance3D
 	var right_leaf := right_pivot.find_child("WardrobeDoorRight", true, false) as MeshInstance3D
 	if left_leaf == null or right_leaf == null or left_leaf.mesh == null or right_leaf.mesh == null:
 		_fail("Wardrobe leaves were not attached to their independent hinges")
 		return
-	var closed_carcass_model_bounds := _model_root_mesh_bounds(wardrobe_model, wardrobe_carcass)
+	# Door panels must be solid while moving; visual-only leaves allow the
+	# player to walk through them and clip the first-person camera into the cabinet.
+	for pivot in [left_pivot, right_pivot]:
+		if not (pivot is AnimatableBody3D):
+			_fail("Wardrobe door hinge is not an AnimatableBody3D with moving collision")
+			return
+		var door_collision := pivot.find_child("DoorLeafCollision", true, false) as CollisionShape3D
+		if door_collision == null or door_collision.shape == null or not (door_collision.shape is BoxShape3D):
+			_fail("Wardrobe moving door leaf is missing its fitted BoxShape3D collider")
+			return
+		var door_box := door_collision.shape as BoxShape3D
+		if door_box.size.x <= 0.04 or door_box.size.y <= 0.04 or door_box.size.z <= 0.035:
+			_fail("Wardrobe moving door collider has invalid dimensions: " + str(door_box.size))
+			return
+		var door_leaf := pivot.find_child("WardrobeDoorLeft", true, false) as MeshInstance3D
+		if door_leaf == null:
+			door_leaf = pivot.find_child("WardrobeDoorRight", true, false) as MeshInstance3D
+		if door_leaf == null or door_leaf.mesh == null:
+			_fail("Wardrobe moving collider cannot resolve its matching visual leaf")
+			return
+		var expected_collision_transform := door_leaf.transform * Transform3D(Basis.IDENTITY, door_leaf.get_aabb().get_center())
+		if not door_collision.transform.is_equal_approx(expected_collision_transform):
+			_fail("Wardrobe moving collider is not centred on the complete scaled door leaf")
+			return
+		if not door_box.size.is_equal_approx(door_leaf.get_aabb().size):
+			_fail("Wardrobe moving collider dimensions do not match the complete door leaf bounds")
+			return
+		if (pivot as AnimatableBody3D).collision_layer != 1:
+			_fail("Wardrobe moving door collider is not on the player-solid collision layer")
+			return
+	var closed_carcass_model_bounds := _model_root_node_mesh_bounds(wardrobe_model, wardrobe_carcass)
+	if closed_carcass_model_bounds.size.x < 0.66 or closed_carcass_model_bounds.size.x > 0.68:
+		_fail("Wardrobe carcass centre join was not closed to the measured width: %.4f m" % closed_carcass_model_bounds.size.x)
+		return
+	if wardrobe_collision == null or not (wardrobe_collision.shape is BoxShape3D):
+		_fail("Wardrobe permanent carcass blocker is missing its fitted box collider")
+		return
+	var fitted_carcass_collision := wardrobe_collision.shape as BoxShape3D
+	var expected_carcass_collision_size := closed_carcass_model_bounds.size * wardrobe_model.scale.abs()
+	var expected_carcass_collision_position := wardrobe_model.position + closed_carcass_model_bounds.get_center() * wardrobe_model.scale
+	if not fitted_carcass_collision.size.is_equal_approx(expected_carcass_collision_size):
+		_fail("Wardrobe permanent collider does not match the uploaded carcass bounds: actual=%s expected=%s" % [
+			fitted_carcass_collision.size, expected_carcass_collision_size
+		])
+		return
+	if not wardrobe_collision.position.is_equal_approx(expected_carcass_collision_position):
+		_fail("Wardrobe permanent collider is not centred on the uploaded carcass bounds")
+		return
+
 	var closed_left_model_bounds := _model_root_mesh_bounds(wardrobe_model, left_leaf)
 	var closed_right_model_bounds := _model_root_mesh_bounds(wardrobe_model, right_leaf)
 	var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
-	var left_front_proud := closed_left_model_bounds.end.z - closed_carcass_model_bounds.end.z
-	var right_front_proud := closed_right_model_bounds.end.z - closed_carcass_model_bounds.end.z
+	# Match runtime fitting: the door BACK (minimum Z) sits 3 mm
+	# in front of the carcass front. Checking maximum Z here would inspect
+	# the outer face and falsely reject a correctly fitted full-thickness door.
+	var left_back_clearance := closed_left_model_bounds.position.z - closed_carcass_model_bounds.end.z
+	var right_back_clearance := closed_right_model_bounds.position.z - closed_carcass_model_bounds.end.z
 	if absf(closed_seam_gap + 0.001) > 0.0015:
 		_fail("Closed wardrobe centre seam is not fitted: %.4f m" % closed_seam_gap)
 		return
-	if absf(left_front_proud - 0.003) > 0.0015 or absf(right_front_proud - 0.003) > 0.0015:
-		_fail("Closed wardrobe door faces are not flush with the carcass front: %.4f / %.4f m" % [
-			left_front_proud, right_front_proud
+	if absf(left_back_clearance - 0.003) > 0.0015 or absf(right_back_clearance - 0.003) > 0.0015:
+		_fail("Closed wardrobe door backs are not fitted to the carcass front: %.4f / %.4f m" % [
+			left_back_clearance, right_back_clearance
 		])
 		return
-	var left_leaf_bounds := left_leaf.get_aabb()
-	var right_leaf_bounds := right_leaf.get_aabb()
-	if left_leaf_bounds.size.x < 0.18 or right_leaf_bounds.size.x < 0.18:
+	var left_outer_gap := closed_left_model_bounds.position.x - closed_carcass_model_bounds.position.x
+	var right_outer_gap := closed_carcass_model_bounds.end.x - closed_right_model_bounds.end.x
+	if absf(left_outer_gap) > 0.0015 or absf(right_outer_gap) > 0.0015:
+		_fail("Closed wardrobe leaves do not cover both carcass outer edges: %.4f / %.4f m" % [
+			left_outer_gap, right_outer_gap
+		])
+		return
+
+	# The two leaves must align with each other vertically. Do not force them
+	# to cover the carcass's full height: the source design may include top/bottom
+	# rails or intentional reveals that are not part of the moving door panels.
+	var door_top_alignment := closed_left_model_bounds.end.y - closed_right_model_bounds.end.y
+	var door_bottom_alignment := closed_left_model_bounds.position.y - closed_right_model_bounds.position.y
+	if absf(door_top_alignment) > 0.005 or absf(door_bottom_alignment) > 0.005:
+		_fail("Closed wardrobe door leaves are vertically misaligned: top=%.4f bottom=%.4f m" % [
+			door_top_alignment, door_bottom_alignment
+		])
+		return
+	# Compare widths in the same wardrobe-root coordinate space. Mesh-local AABBs
+	# omit the hinge and imported-parent transforms, so mixing them with the
+	# carcass's local AABB can produce a meaningless coverage percentage.
+	if closed_left_model_bounds.size.x < 0.18 or closed_right_model_bounds.size.x < 0.18:
 		_fail("Wardrobe split produced narrow fragments instead of full door leaves")
 		return
-	var extracted_door_width := left_leaf_bounds.size.x + right_leaf_bounds.size.x
-	var carcass_bounds := wardrobe_carcass.get_aabb()
-	var full_model_min_x := minf(carcass_bounds.position.x, minf(left_leaf_bounds.position.x, right_leaf_bounds.position.x))
-	var full_model_max_x := maxf(carcass_bounds.position.x + carcass_bounds.size.x, maxf(left_leaf_bounds.position.x + left_leaf_bounds.size.x, right_leaf_bounds.position.x + right_leaf_bounds.size.x))
-	var full_model_width := full_model_max_x - full_model_min_x
-	if extracted_door_width < full_model_width * 0.82:
-		_fail("Wardrobe door partition leaves a large fixed strip across the cabinet front: doors cover %.1f%% of model width" % (extracted_door_width / maxf(full_model_width, 0.001) * 100.0))
+	var extracted_door_width := closed_left_model_bounds.size.x + closed_right_model_bounds.size.x
+	if extracted_door_width < closed_carcass_model_bounds.size.x * 0.82:
+		_fail("Wardrobe door leaves cover only %.1f%% of the carcass width" % (
+			extracted_door_width / maxf(closed_carcass_model_bounds.size.x, 0.001) * 100.0
+		))
 		return
 	# The source GLB stores both slabs in model-centred coordinates. Runtime
 	# hinges are derived from the outer edges, so the child meshes are offset back
@@ -228,6 +373,14 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	print("Wardrobe hinge positions in model space: left=%s right=%s" % [
 		left_hinge_model_position, right_hinge_model_position
 	])
+	if not left_pivot.transform.basis.is_equal_approx(Basis.IDENTITY) or not right_pivot.transform.basis.is_equal_approx(Basis.IDENTITY):
+		_fail("Wardrobe hinge axes must align with cabinet-root Y, independent of imported GLB pivot rotations")
+		return
+	var left_leaf_x_axis := (world.call("_wardrobe_transform_in_model", wardrobe_model, left_leaf) as Transform3D).basis.x.normalized()
+	var right_leaf_x_axis := (world.call("_wardrobe_transform_in_model", wardrobe_model, right_leaf) as Transform3D).basis.x.normalized()
+	if absf(absf(left_leaf_x_axis.dot(Vector3.RIGHT)) - 1.0) > 0.001 or absf(absf(right_leaf_x_axis.dot(Vector3.RIGHT)) - 1.0) > 0.001:
+		_fail("Wardrobe door model-space X axes are not parallel to model-root X; width fitting would be invalid")
+		return
 	if left_hinge_model_position.x >= right_hinge_model_position.x:
 		_fail("Left/right wardrobe hinges are not on their expected outer sides: left=%s right=%s" % [
 			left_hinge_model_position, right_hinge_model_position
@@ -236,6 +389,14 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if right_hinge_model_position.x - left_hinge_model_position.x < 0.40:
 		_fail("Native wardrobe hinge pivots are not separated across the two door leaves: left=%s right=%s" % [
 			left_hinge_model_position, right_hinge_model_position
+		])
+		return
+	if (
+		absf(left_hinge_model_position.x - closed_carcass_model_bounds.position.x) > 0.0015
+		or absf(right_hinge_model_position.x - closed_carcass_model_bounds.end.x) > 0.0015
+	):
+		_fail("Wardrobe hinge axes do not sit on the carcass outer edges: left=%s right=%s carcass=%s" % [
+			left_hinge_model_position, right_hinge_model_position, closed_carcass_model_bounds
 		])
 		return
 	if absf(left_hinge_model_position.y - right_hinge_model_position.y) > 0.005 or absf(left_hinge_model_position.z - right_hinge_model_position.z) > 0.005:
@@ -250,17 +411,39 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if wardrobe_box.size.x <= 0.0 or wardrobe_box.size.y <= 0.0 or wardrobe_box.size.z <= 0.0:
 		_fail("Wardrobe collision shape has no usable volume")
 		return
-	# The imported wardrobe's measured local footprint is about 1.33 x 0.545 m.
-	# Keep only modest clearance around that model instead of the oversized legacy box.
-	if not wardrobe_box.size.is_equal_approx(Vector3(1.38, 2.70, 0.60)):
-		_fail("Wardrobe collision box no longer matches the uploaded model footprint: %s" % str(wardrobe_box.size))
-		return
+	# The permanent blocker is fitted to the imported carcass at runtime.
+	# Its exact dimensions are validated against measured model bounds above;
+	# do not compare it with the retired placeholder's fixed dimensions here.
 	if wardrobe_area == null or not wardrobe_area.input_ray_pickable or not wardrobe_area.is_in_group("wardrobe_interaction"):
 		_fail("Original WardrobeInteraction ray-pick area or group was lost")
 		return
 	var wardrobe_area_shape := wardrobe_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if wardrobe_area_shape == null or wardrobe_area_shape.shape == null:
 		_fail("Original wardrobe interaction collision shape is missing")
+		return
+	if not (wardrobe_area_shape.shape is BoxShape3D):
+		_fail("Wardrobe interaction area must use its fitted box shape")
+		return
+	# Verify the runtime interaction volume is fitted to the imported model,
+	# rather than merely retaining the old placeholder dimensions from the scene.
+	var wardrobe_visual_roots: Array[Node3D] = [wardrobe]
+	var expected_interaction_bounds: AABB = world.call(
+		"_compute_visible_mesh_bounds_in_space",
+		wardrobe_visual_roots,
+		wardrobe_area.get_parent()
+	)
+	var expected_interaction_padding: Vector3 = wardrobe_area.get_meta("interaction_padding", Vector3.ZERO)
+	var expected_interaction_center := expected_interaction_bounds.position + expected_interaction_bounds.size * 0.5
+	var expected_interaction_size := expected_interaction_bounds.size + expected_interaction_padding * 2.0
+	var actual_interaction_shape := wardrobe_area_shape.shape as BoxShape3D
+	if wardrobe_area.position.distance_to(expected_interaction_center) > 0.01:
+		_fail("Wardrobe interaction area centre does not match the imported visual bounds")
+		return
+	if actual_interaction_shape.size.distance_to(expected_interaction_size) > 0.01:
+		_fail("Wardrobe interaction area size does not match imported visual bounds and padding")
+		return
+	if not is_equal_approx(float(wardrobe_area.get_meta("max_interaction_distance", 0.0)), 3.0):
+		_fail("Wardrobe interaction range must remain capped at 3.0 m")
 		return
 	if not wardrobe_model.has_method("set_both_open"):
 		_fail("Native operable wardrobe controller is not attached to the imported GLB root")
@@ -281,7 +464,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# point, or leaves most of its visible geometry stuck on the carcass.
 	var closed_left_world_bounds := _global_root_mesh_bounds(left_pivot)
 	var closed_right_world_bounds := _global_root_mesh_bounds(right_pivot)
-	var closed_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
+	var closed_carcass_world_bounds := _global_root_node_mesh_bounds(wardrobe_carcass)
 	world.set("wardrobe_is_open", false)
 	world.call("_set_wardrobe_visual_state", false, false)
 	world.call("_toggle_wardrobe_interaction")
@@ -306,6 +489,25 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if opened_left_leaf == null or opened_right_leaf == null or not opened_left_leaf.visible or not opened_right_leaf.visible:
 		_fail("Both uploaded wardrobe door leaves must remain visible while open")
 		return
+	# The moving BoxShape3D must follow the visual leaf through the full
+	# hinge rotation, not merely have the right dimensions in the closed pose.
+	for pivot in [left_pivot, right_pivot]:
+		var moving_leaf := pivot.find_child("WardrobeDoorLeft", true, false) as MeshInstance3D
+		if moving_leaf == null:
+			moving_leaf = pivot.find_child("WardrobeDoorRight", true, false) as MeshInstance3D
+		var moving_collision := pivot.find_child("DoorLeafCollision", true, false) as CollisionShape3D
+		if moving_leaf == null or moving_collision == null:
+			_fail("Opened wardrobe leaf lost its matching moving collider")
+			return
+		var expected_open_collision := moving_leaf.transform * Transform3D(
+			Basis.IDENTITY, moving_leaf.get_aabb().get_center()
+		)
+		if not moving_collision.transform.is_equal_approx(expected_open_collision):
+			_fail("Wardrobe collider did not rotate with its visual door leaf")
+			return
+		if not (pivot as AnimatableBody3D).sync_to_physics:
+			_fail("Opened wardrobe hinge is not synchronizing animated collision to physics")
+			return
 	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
 		_fail("Wardrobe leaves did not swing inward into the room in opposing directions")
 		return
@@ -320,6 +522,17 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var opened_left_world_bounds := _global_root_mesh_bounds(left_pivot)
 	var opened_right_world_bounds := _global_root_mesh_bounds(right_pivot)
 	var opened_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
+	# At the intended opposing 82-degree swing, the two leaf centres must
+	# separate along the cabinet's local depth axis. This catches reversed
+	# hinge signs or both doors rotating into the same swept space; world AABBs
+	# alone are too loose for judging two rotated panels.
+	var wardrobe_depth_axis := wardrobe_model.global_transform.basis.z.normalized()
+	var opened_leaf_depth_separation := absf(
+		(opened_right_world_bounds.get_center() - opened_left_world_bounds.get_center()).dot(wardrobe_depth_axis)
+	)
+	if opened_leaf_depth_separation < 0.20:
+		_fail("Opened wardrobe leaves do not diverge into separate swing paths: depth separation=%.3f m" % opened_leaf_depth_separation)
+		return
 	if closed_left_world_bounds.get_center().distance_to(opened_left_world_bounds.get_center()) < 0.08:
 		_fail("Left wardrobe leaf angle changed but its actual world-space geometry did not swing")
 		return
@@ -373,6 +586,33 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var closed_again_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
 	if closed_again_carcass_world_bounds.get_center().distance_to(closed_carcass_world_bounds.get_center()) > 0.001:
 		_fail("Wardrobe carcass moved during the open/close cycle")
+		return
+
+	# Interrupt a live opening halfway through and reverse it immediately.
+	# The controller must continue from the current angles, not snap or leave a
+	# stale tween that later reopens the doors.
+	world.call("_toggle_wardrobe_interaction")
+	var interrupted_open_tween := world.get("wardrobe_tween") as Tween
+	if interrupted_open_tween == null:
+		_fail("Wardrobe could not start an opening animation for interruption testing")
+		return
+	await create_timer(0.18).timeout
+	var mid_left_angle := left_pivot.rotation_degrees.y
+	var mid_right_angle := right_pivot.rotation_degrees.y
+	if absf(mid_left_angle) < 1.0 or absf(mid_right_angle) < 1.0:
+		_fail("Wardrobe opening did not advance before the interruption check")
+		return
+	world.call("_toggle_wardrobe_interaction")
+	var interrupted_close_tween := world.get("wardrobe_tween") as Tween
+	if interrupted_close_tween == null or bool(world.get("wardrobe_is_open")):
+		_fail("Wardrobe interaction did not reverse the in-progress opening")
+		return
+	await interrupted_close_tween.finished
+	if absf(left_pivot.rotation_degrees.y) > 0.1 or absf(right_pivot.rotation_degrees.y) > 0.1:
+		_fail("Interrupted wardrobe opening left one or both doors partially open")
+		return
+	if bool(world.get("wardrobe_is_open")):
+		_fail("Interrupted wardrobe reversal did not finish in the closed state")
 		return
 
 	# The rear door is a fixed architectural barrier, not an openable prop.

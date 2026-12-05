@@ -35,6 +35,15 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	await physics_frame
 	await physics_frame
 
+	# Fallback selection must prefer the target nearer the reticle axis,
+	# even when an off-centre interaction Area has a slightly nearer front face.
+	if not bool(_world.call("_is_better_interaction_candidate", 0.04, 2.2, 0.12, 1.7)):
+		_fail("Fallback target ranking still lets a nearer off-centre Area steal the reticle")
+		return
+	if bool(_world.call("_is_better_interaction_candidate", 0.10, 1.8, 0.10, 2.1)):
+		_fail("Fallback target ranking did not use depth as the lateral-tie breaker")
+		return
+
 	_world.set("mobile_controls_active", true)
 	var player := _world.get_node_or_null("Player") as CharacterBody3D
 	var camera := _world.get_node_or_null("Player/Head/Camera3D") as Camera3D
@@ -49,6 +58,33 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		_fail("Desk target does not have its expected BoxShape3D")
 		return
 	var desk_shape := desk_collision.shape as BoxShape3D
+	var nightstand := _world.get_node_or_null("BedroomFurniture/NightstandInteraction") as Area3D
+	var lamp := _world.get_node_or_null("BedroomFurniture/LampInteraction") as Area3D
+	if nightstand == null or lamp == null:
+		_fail("Nightstand or lamp interaction Area3D is missing")
+		return
+	var nightstand_collision := nightstand.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var lamp_collision := lamp.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if nightstand_collision == null or lamp_collision == null or not (nightstand_collision.shape is BoxShape3D) or not (lamp_collision.shape is BoxShape3D):
+		_fail("Nightstand/lamp interaction shapes are not valid boxes")
+		return
+	var nightstand_shape := nightstand_collision.shape as BoxShape3D
+	var lamp_shape := lamp_collision.shape as BoxShape3D
+	var nightstand_top := nightstand_collision.global_position.y + nightstand_shape.size.y * nightstand_collision.global_transform.basis.y.length() * 0.5
+	var lamp_bottom := lamp_collision.global_position.y - lamp_shape.size.y * lamp_collision.global_transform.basis.y.length() * 0.5
+	if lamp_bottom <= nightstand_top + 0.02:
+		_fail("Lamp and nightstand interaction targets overlap vertically (lamp bottom %.3f, cabinet top %.3f)" % [lamp_bottom, nightstand_top])
+		return
+	var computer_collision := computer.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if computer_collision == null or not (computer_collision.shape is BoxShape3D):
+		_fail("Computer target does not have its fitted CRT BoxShape3D")
+		return
+	var computer_shape := computer_collision.shape as BoxShape3D
+	var desk_top_y := desk_collision.global_position.y + desk_shape.size.y * desk_collision.global_transform.basis.y.length() * 0.5
+	var crt_bottom_y := computer_collision.global_position.y - computer_shape.size.y * computer_collision.global_transform.basis.y.length() * 0.5
+	if crt_bottom_y <= desk_top_y + 0.05:
+		_fail("CRT interaction target still overlaps the tabletop interaction target")
+		return
 
 	# Aim at a clear tabletop point away from the monitor. From this approach
 	# angle the legacy horizontal-only assist still considers the computer
@@ -64,6 +100,22 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	if assisted_target != computer:
 		_fail("Regression setup did not reproduce the overlapping mobile computer-assist candidate")
 		return
+
+	# Looking above the monitor at the same horizontal heading must not
+	# trigger the computer assist; the target must also be inside the 3D aim cone.
+	var high_origin := computer.global_position + Vector3(0.0, 2.2, 2.0)
+	_aim_camera_at(camera, high_origin, high_origin + Vector3(0.0, 0.0, -1.0))
+	await physics_frame
+	await physics_frame
+	assisted_target = _world.call("_get_mobile_computer_target", camera.global_position, -camera.global_transform.basis.z) as Node3D
+	if assisted_target != null:
+		_fail("Computer assist accepted a target far below the camera reticle")
+		return
+
+	# Restore the tabletop aim before checking exact-ray priority.
+	_aim_camera_at(camera, desk_origin, tabletop_point)
+	await physics_frame
+	await physics_frame
 
 	var ray_query := PhysicsRayQueryParameters3D.create(
 		camera.global_position,
