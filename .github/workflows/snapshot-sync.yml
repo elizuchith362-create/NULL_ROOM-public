@@ -278,3 +278,4 @@ jobs:
 
 # Trigger snapshot: add moving collision to uploaded wardrobe door leaves 2026-12-05
 # Trigger snapshot for wardrobe swing-path and interaction-priority fixes 2026-12-06.
+# Trigger snapshot for mobile interaction depth assertion correction 2026-12-06.
