@@ -207,7 +207,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 
 	# The legacy chapter dialogue uses the silent-feedback path. It must still
 	# toggle the 3D door state and run both hinge tweens instead of skipping them.
-	world.call("_toggle_wardrobe_interaction", [false])
+	world.callv("_toggle_wardrobe_interaction", [false])
 	if not bool(world.get("wardrobe_is_open")):
 		_fail("Silent/legacy wardrobe interaction changed no 3D open state")
 		return
@@ -219,7 +219,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if left_pivot.rotation_degrees.y >= 0.0 or right_pivot.rotation_degrees.y <= 0.0:
 		_fail("Silent/legacy wardrobe interaction did not open both hinged leaves")
 		return
-	world.call("_toggle_wardrobe_interaction", [false])
+	world.callv("_toggle_wardrobe_interaction", [false])
 	var silent_close_tween := world.get("wardrobe_tween") as Tween
 	if silent_close_tween == null:
 		_fail("Silent/legacy wardrobe close did not start the hinge animation")
