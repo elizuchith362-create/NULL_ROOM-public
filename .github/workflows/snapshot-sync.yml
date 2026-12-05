@@ -249,3 +249,4 @@ jobs:
 # trigger-sync: retain CRT-only interaction bounds and protect tabletop ray priority 2026-12-05
 # sync-trigger: keyboard title navigation now skips disabled continue action 2026-12-05-2
 # sync-trigger: wardrobe open arc corrected to 82 degrees and verified in world space 2026-12-05
+# sync-trigger: relax wardrobe world-space swing measurement tolerance after measured runtime check 2026-12-05
