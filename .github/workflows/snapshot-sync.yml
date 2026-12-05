@@ -97,6 +97,7 @@ jobs:
             --exclude='/.github/workflows/snapshot-sync.yml' \
             --exclude='/.github/workflows/deploy-pages.yml' \
             --exclude='/.github/workflows/game-tests.yml' \
+            --exclude='/.github/workflows/*.gd' \
             .private-source/ ./
 
           rm -rf .private-source .circleci
