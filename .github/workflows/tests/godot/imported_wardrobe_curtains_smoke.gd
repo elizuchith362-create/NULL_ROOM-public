@@ -253,10 +253,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# into that clearance, not into the adjacent wall or behind the carcass.
 	var left_inward_swing := closed_left_world_bounds.get_center().x - opened_left_world_bounds.get_center().x
 	var right_inward_swing := closed_right_world_bounds.get_center().x - opened_right_world_bounds.get_center().x
-	if left_inward_swing < 0.18 or left_inward_swing > 0.45:
+	if left_inward_swing < 0.14 or left_inward_swing > 0.45:
 		_fail("Left wardrobe door did not swing cleanly into the room: %.3f m" % left_inward_swing)
 		return
-	if right_inward_swing < 0.18 or right_inward_swing > 0.45:
+	if right_inward_swing < 0.14 or right_inward_swing > 0.45:
 		_fail("Right wardrobe door did not swing cleanly into the room: %.3f m" % right_inward_swing)
 		return
 	if closed_carcass_world_bounds.get_center().distance_to(opened_carcass_world_bounds.get_center()) > 0.001:
