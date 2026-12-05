@@ -136,7 +136,7 @@ const FOOTSTEP_SOURCE_STEP_SECONDS: float = 0.48
 const FOOTSTEP_INTERVAL_MIN: float = 0.42
 const FOOTSTEP_INTERVAL_MAX: float = 0.56
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 180000
-const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
+const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 420000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 200000
 const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
 const ROOM_SFX_MAX_DURATION := {
@@ -481,8 +481,8 @@ func _setup_imported_bookshelf_book_stack() -> void:
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
-	# The supplied desk/chair GLB is ~402k triangles. Keep the procedural set on
-	# mobile/Web so it does not need to be loaded and discarded at scene startup.
+	# The supplied desk/chair GLB is ~402k triangles. Give this single combined
+	# assembly a dedicated 420k mobile/Web ceiling; other assets keep tighter budgets.
 	if _should_use_mobile_asset_budget() and 402204 > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
 		print("Mobile render budget: using the procedural desk/chair; optimized source is 402,204 triangles.")
 		return
@@ -534,6 +534,8 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).visible = false
 	desk.add_child(imported_set)
+	if _should_use_mobile_asset_budget():
+		print("Mobile optimized desk/chair set loaded: 402,204 triangles within the dedicated 420,000 triangle budget.")
 
 
 # Collect the imported mesh bounds in the GLB scene-root coordinate space.

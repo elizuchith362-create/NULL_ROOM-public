@@ -523,9 +523,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp, bookshelf and book-stack models, materials, collisions and interactions.")
 	world.queue_free()
 	await process_frame
-	# Run a second startup with the mobile budget forced on. The oversized desk/chair
-	# remains procedural, while the optimized mirror is deliberately inside its own
-	# 200k triangle budget and must load with a generated reflective pane.
+	# Run a second startup with the mobile budget forced on. The supplied combined
+	# desk/chair GLB is intentionally admitted under its dedicated 420k ceiling,
+	# while the optimized mirror remains under its separate 200k ceiling.
 	var mobile_world := packed_scene.instantiate() as Node3D
 	if mobile_world == null:
 		_fail("Unable to instantiate the mobile-budget validation world")
@@ -537,16 +537,29 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 
 	var mobile_desk := mobile_world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
 	var mobile_desk_top := mobile_world.get_node_or_null("BedroomFurniture/Desk/Top") as MeshInstance3D
+	var mobile_chair := mobile_world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
 	var mobile_chair_seat := mobile_world.get_node_or_null("BedroomFurniture/DeskChair/Seat") as MeshInstance3D
-	var mobile_imported_desk := mobile_world.get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet")
-	if mobile_desk == null or mobile_desk_top == null or not mobile_desk_top.visible or mobile_imported_desk != null:
-		_fail("Mobile budget fallback did not keep the procedural desk visible without loading the over-budget GLB")
+	var mobile_imported_desk := mobile_world.get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet") as Node3D
+	if mobile_desk == null or mobile_desk_top == null or mobile_desk_top.visible or mobile_imported_desk == null:
+		_fail("Mobile budget did not load the supplied optimized desk/chair GLB or hide the old tabletop")
 		return
-	if mobile_chair_seat == null or not mobile_chair_seat.visible:
-		_fail("Mobile budget fallback did not keep the procedural chair seat visible")
+	if not _validate_imported_geometry(mobile_imported_desk, "Mobile optimized desk/chair"):
+		_fail("Mobile optimized desk/chair geometry/UV/material validation failed")
 		return
+	if mobile_chair == null or mobile_chair_seat == null or mobile_chair_seat.visible:
+		_fail("Mobile optimized desk/chair did not hide the old chair seat marker")
+		return
+	var mobile_desk_collision := mobile_desk.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if mobile_desk_collision == null or mobile_desk_collision.shape == null or mobile_desk_collision.disabled:
+		_fail("Mobile optimized desk lost its original tabletop collision")
+		return
+	for collision_path in ["SeatCollision", "BackCollision", "LegFrontLeftCollision", "LegFrontRightCollision", "LegRearLeftCollision", "LegRearRightCollision"]:
+		var mobile_chair_collision := mobile_chair.get_node_or_null(collision_path) as CollisionShape3D
+		if mobile_chair_collision == null or mobile_chair_collision.shape == null or mobile_chair_collision.disabled:
+			_fail("Mobile optimized chair lost an original collision: " + collision_path)
+			return
 	if _valid_interaction_from_world(mobile_world, "BedroomFurniture/DeskInteraction", "desk_interaction") == null:
-		_fail("Mobile desk fallback lost its original interaction area")
+		_fail("Mobile optimized desk lost its original interaction area")
 		return
 	var mobile_mirror_root := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
 	var mobile_mirror_fit := mobile_world.get_node_or_null("BedroomFurniture/FullLengthMirror/OptimizedMirrorFit") as Node3D
@@ -571,7 +584,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var mobile_mirror_material := mobile_mirror_glass.material_override as StandardMaterial3D
 	if mobile_mirror_material == null or mobile_mirror_material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED or mobile_mirror_glass.layers != 2 or mobile_mirror_glass.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
-		_fail("Mobile generated mirror pane lost its opaque reflective material or reflection-probe layer")
+		_fail("Mobile optimized mirror pane lost its opaque reflective material or reflection-probe layer")
 		return
 	if (mobile_legacy_mirror_frame != null and mobile_legacy_mirror_frame.visible) or (mobile_legacy_mirror_glass != null and mobile_legacy_mirror_glass.visible):
 		_fail("Legacy procedural mirror frame/glass remains visible behind the optimized mobile mirror")
@@ -580,7 +593,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Mobile optimized mirror lost its original interaction area")
 		return
 
-	print("Mobile furniture smoke passed: procedural desk/chair fallback and optimized ornate mirror with generated reflective pane.")
+	print("Mobile furniture smoke passed: optimized mobile desk/chair and optimized ornate mirror with reflective pane.")
 	mobile_world.queue_free()
 	await process_frame
 	quit(0)
