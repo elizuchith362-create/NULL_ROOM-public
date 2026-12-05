@@ -74,6 +74,51 @@ test('NULL ROOM title artwork remains untouched; only the hidden selection dot a
 });
 
 
+test('title selection dot is temporary on touch devices', async ({ browser }) => {
+  const context = await browser.newContext({
+    viewport: { width: 390, height: 844 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true
+  });
+  const page = await context.newPage();
+  try {
+    await page.goto('http://127.0.0.1:4173/index.html?title-touch-test=1');
+
+    expect(await page.evaluate(() =>
+      window.matchMedia('(hover: hover) and (pointer: fine)').matches
+    )).toBe(false);
+
+    const settingsButton = page.locator('#titleMenu > button').nth(2);
+    const dotVisibility = () => settingsButton.evaluate(element =>
+      getComputedStyle(element, '::after').visibility
+    );
+    expect(await dotVisibility()).toBe('hidden');
+
+    await page.evaluate(() => {
+      const button = document.querySelectorAll('#titleMenu > button')[2];
+      window.__titleTouchDotEvents = [];
+      button.addEventListener('pointerdown', event => {
+        window.__titleTouchDotEvents.push({
+          pointerType: event.pointerType,
+          visibility: getComputedStyle(button, '::after').visibility
+        });
+      });
+    });
+
+    await settingsButton.tap();
+    await expect(page.locator('#settingsPanel')).toBeVisible();
+    const touchDown = await page.evaluate(() => window.__titleTouchDotEvents[0]);
+    expect(touchDown).toEqual({ pointerType: 'touch', visibility: 'visible' });
+
+    await expect.poll(dotVisibility).toBe('hidden');
+    await expect(settingsButton).not.toHaveClass(/is-pointed/);
+  } finally {
+    await context.close();
+  }
+});
+
+
 test('direct Godot export URL routes players through the real title shell', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/godot/index.html?entry-test=1', {
     waitUntil: 'domcontentloaded'

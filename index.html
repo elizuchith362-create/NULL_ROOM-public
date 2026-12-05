@@ -915,8 +915,11 @@ function switchScene(scene){
  const titleScreen=document.querySelector('#titleScreen'),settingsPanel=document.querySelector('#settingsPanel');
  // Drive the selection dot from real pointer events instead of CSS :hover,
  // which can become sticky on touch browsers or be misreported by headless CI.
+ const titleCanHover=window.matchMedia('(hover: hover) and (pointer: fine)').matches;
  document.querySelectorAll('#titleMenu > button').forEach(button=>{
-  button.addEventListener('mouseenter',()=>button.classList.add('is-pointed'));
+  // Some touch browsers synthesize mouseenter after a tap. Only accept this
+  // fallback when the primary input can really hover; touch uses pointerdown/up.
+  button.addEventListener('mouseenter',()=>{if(titleCanHover)button.classList.add('is-pointed')});
   button.addEventListener('mouseleave',()=>button.classList.remove('is-pointed'));
   button.addEventListener('pointerenter',event=>{
    if(event.pointerType!=='touch')button.classList.add('is-pointed');
