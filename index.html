@@ -916,6 +916,8 @@ function switchScene(scene){
  // Drive the selection dot from real pointer events instead of CSS :hover,
  // which can become sticky on touch browsers or be misreported by headless CI.
  document.querySelectorAll('#titleMenu > button').forEach(button=>{
+  button.addEventListener('mouseenter',()=>button.classList.add('is-pointed'));
+  button.addEventListener('mouseleave',()=>button.classList.remove('is-pointed'));
   button.addEventListener('pointerenter',event=>{
    if(event.pointerType!=='touch')button.classList.add('is-pointed');
   });
