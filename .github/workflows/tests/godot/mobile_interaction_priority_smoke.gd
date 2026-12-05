@@ -82,8 +82,9 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	var computer_shape := computer_collision.shape as BoxShape3D
 	var desk_top_y := desk_collision.global_position.y + desk_shape.size.y * desk_collision.global_transform.basis.y.length() * 0.5
 	var crt_bottom_y := computer_collision.global_position.y - computer_shape.size.y * computer_collision.global_transform.basis.y.length() * 0.5
-	if crt_bottom_y <= desk_top_y + 0.05:
-		_fail("CRT interaction target still overlaps the tabletop interaction target")
+	var clearance := crt_bottom_y - desk_top_y
+	if clearance <= 0.05:
+		_fail("CRT/tabletop clearance failure: desk_top_y=%.4f crt_bottom_y=%.4f clearance=%.4f desk_global=%s desk_basis_y=%.4f desk_shape_y=%.4f computer_global=%s computer_basis_y=%.4f computer_shape_y=%.4f" % [desk_top_y, crt_bottom_y, clearance, str(desk_collision.global_position), desk_collision.global_transform.basis.y.length(), desk_shape.size.y, str(computer_collision.global_position), computer_collision.global_transform.basis.y.length(), computer_shape.size.y])
 		return
 
 	# Aim at a clear tabletop point away from the monitor. From this approach
