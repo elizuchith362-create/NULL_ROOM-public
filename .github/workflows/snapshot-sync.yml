@@ -283,3 +283,5 @@ jobs:
 # Trigger snapshot for wardrobe swing-path and interaction-priority fixes 2026-12-06.
 # Trigger snapshot for mobile interaction depth assertion correction 2026-12-06.
 # Trigger snapshot for shallow window-frame protrusion regression 2026-12-06.
+
+# Trigger snapshot after successful Godot telemetry bridge browser regression 2026-12-06.
