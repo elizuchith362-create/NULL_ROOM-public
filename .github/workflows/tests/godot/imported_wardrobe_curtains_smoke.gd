@@ -247,6 +247,22 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# The imported wardrobe source has its base at local Y=0. It must be grounded
 	# even though the retired placeholder body was centred at Y=1.296.
 	var imported_wardrobe_bounds := _global_root_mesh_bounds(wardrobe_model)
+	print("Wardrobe world-bounds diagnostic: root=%s root_scale=%s parent=%s parent_scale=%s bounds=%s" % [
+		str(wardrobe_model.global_transform),
+		str(wardrobe_model.scale),
+		str(wardrobe_model.get_parent().global_transform),
+		str((wardrobe_model.get_parent() as Node3D).global_transform.basis.get_scale()),
+		str(imported_wardrobe_bounds)
+	])
+	for contributor in _mesh_instances(wardrobe_model):
+		if contributor.mesh == null:
+			continue
+		print("Wardrobe mesh diagnostic: name=%s local=%s global=%s world=%s" % [
+			str(contributor.get_path()),
+			str(contributor.get_aabb()),
+			str(contributor.global_transform),
+			str(_global_root_mesh_bounds(contributor))
+		])
 	if absf(imported_wardrobe_bounds.position.y) > 0.05:
 		_fail("Imported wardrobe is floating above the floor: base Y=%.3f m" % imported_wardrobe_bounds.position.y)
 		return
