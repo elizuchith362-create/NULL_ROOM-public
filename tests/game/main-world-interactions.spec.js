@@ -40,6 +40,16 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await expect.poll(() => gameFrame.evaluate(el => !!el.contentWindow.__NULLROOM_TEST__), {
     timeout: 15000
   }).toBe(true);
+  // While the legacy canvas is running, Chromium can stall direct cross-frame
+  // evaluation. Use a request/response mailbox through postMessage instead.
+  await page.evaluate(() => {
+    window.__NULLROOM_LEGACY_TEST_MAILBOX = null;
+    window.addEventListener('message', event => {
+      if (event.source !== document.querySelector('#gameFrame')?.contentWindow ||
+          event.data?.type !== 'nullroom-legacy-test-state') return;
+      window.__NULLROOM_LEGACY_TEST_MAILBOX = event.data;
+    });
+  });
 
   const worldFrame = page.locator('#godotWorldFrame');
   await expect(worldFrame).toBeAttached();
@@ -138,9 +148,16 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state?.hostAudioMuted === true;
   }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
   await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
-  await expect.poll(() => gameFrame.evaluate(el => {
-    return el.contentWindow.__NULLROOM_TEST__?.getFullState().state;
-  }), { timeout: 10000 }).toBe('play');
+  await page.evaluate(() => {
+    document.querySelector('#gameFrame').contentWindow.postMessage({
+      type: 'nullroom-request-legacy-test-state',
+      requestId: 'legacy-start-state'
+    }, '*');
+  });
+  await expect.poll(() => page.evaluate(() => {
+    const result = window.__NULLROOM_LEGACY_TEST_MAILBOX;
+    return result?.requestId === 'legacy-start-state' ? result.snapshot?.state : null;
+  }), { timeout: 10000, message: 'Legacy game did not acknowledge its started state through the parent mailbox' }).toBe('play');
 
   await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
   // Capture the last live Godot heartbeat before switching back. The host
