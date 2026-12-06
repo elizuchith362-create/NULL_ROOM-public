@@ -1441,13 +1441,13 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 			(child as MeshInstance3D).visible = false
 
 	wardrobe.add_child(imported_root)
-	# The imported root and both fitted hinges now have their final world transform.
-	# Capture that pose before enabling physics-driven transform synchronization.
+	# All three imported meshes share a floor-level Y=0 base. Apply this final
+	# parent-space adjustment BEFORE enabling physics sync on the hinge bodies.
+	# Otherwise AnimatableBody3D captures the temporary pre-flooring world pose.
+	imported_root.global_position.y = 0.0
 	for hinge in [left_pivot, right_pivot]:
 		if hinge is AnimatableBody3D:
 			(hinge as AnimatableBody3D).sync_to_physics = true
-	# All three imported meshes share a floor-level Y=0 base.
-	imported_root.global_position.y = 0.0
 	# The legacy wardrobe box was authored for the placeholder dimensions.
 	# Refit that permanent blocker to the imported carcass only, so it cannot
 	# occupy the moving door panels' swept area or leave the carcass unprotected.
