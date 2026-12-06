@@ -1,3 +1,4 @@
+# Sync final world-space wardrobe door alignment and world-bounds regression from private release/3d-latest 2026-12-06.
 # Trigger private snapshot for wardrobe per-mesh world transform diagnostics 2026-12-06.
 # Trigger private 3D snapshot for wardrobe world-height calibration after imported transform measurement 2026-12-06.
 # Trigger private 3D snapshot for the wardrobe height and lower door-fit correction 2026-12-06.
