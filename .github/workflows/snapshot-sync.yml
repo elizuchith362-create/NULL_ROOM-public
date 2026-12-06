@@ -334,3 +334,5 @@ jobs:
 # Sync full-width CRT glass cap after root-space geometry correction 2026-12-06.
 
 # Trigger snapshot for full-width CRT glass cap and corrected computer fit 2026-12-06.
+
+# Trigger snapshot for full browser regression of the compact computer and CRT alignment 2026-12-06.
