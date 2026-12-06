@@ -320,3 +320,5 @@ jobs:
 # Trigger source refresh after wardrobe hinge physics-sync correction
 
 # Sync wardrobe hinge transform stage diagnostics, private release/3d-latest 2026-12-06.
+
+# Trigger snapshot for reduced wardrobe height and matching regression from private release/3d-latest 2026-12-06.
