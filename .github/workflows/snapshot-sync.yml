@@ -1,3 +1,4 @@
+# Deploy request: sync the latest private 3D wardrobe proportions and run the tested Pages release 2026-12-06.
 # Sync post-return Escape regression to host-mirrored state 2026-12-06.
 # Sync node-driven wardrobe hinge physics-frame regression 2026-12-06.
 # Sync node-driven wardrobe hinges to preserve final world-space leaf alignment 2026-12-06.
