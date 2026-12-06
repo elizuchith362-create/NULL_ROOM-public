@@ -108,7 +108,7 @@ jobs:
           set -euo pipefail
           FINGERPRINT="$(
             {
-              git ls-tree HEAD:.github/workflows | grep -vE ' (game-tests|deploy-pages|snapshot-sync)\\.yml
+              git ls-tree HEAD:.github/workflows | grep -v 'game-tests.yml' | grep -v 'deploy-pages.yml' | grep -v 'snapshot-sync.yml' || true
               git ls-tree HEAD:assets 2>/dev/null || true
             } | LC_ALL=C sort | sha256sum | cut -d' ' -f1
           )"
