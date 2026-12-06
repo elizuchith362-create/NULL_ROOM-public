@@ -13,11 +13,17 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 | `vintage_computer_set_20261206.glb` | 19,470,716 bytes (uploaded locally; repository copy pending) | Replacement computer assembly; 329,570 vertices / 497,250 triangles; target 0.72 m world scale |
 | `rear_door.glb` | 5,468,192 bytes | Fixed rear-door casing and leaf; original locked-door collision remains |
 | `optimized_wall_clock.glb` | 1,915,148 bytes | Current clock shell; original three animated hand pivots remain |
-| `Operable_Double_Door_Wardrobe.glb` | 13,076,400 bytes | Current wardrobe: fixed carcass plus separate left/right door-pivot meshes |
+| `Operable_Double_Door_Wardrobe.glb` | 8,470,752 bytes (generated during CI) | Uploaded carcass plus mirrored left/right doors; independent pivots, 1.70 m leaves, preserved PBR/UV data |
 | `20261203203413_990d241e.glb` | 6,469,984 bytes | Newly uploaded independent wooden window frame; transparent glass, night view and interaction remain separate |
 | `full_length_mirror_optimized.glb` | 9,732,688 bytes | Ornate mirror frame; a glass surface is generated when the source contains frame only |
 | `bookshelf_optimized_mobile.glb` | 7,999,116 bytes | Uploaded bookshelf visual |
 | `antique_book_stack_mobile_optimized.glb` | 4,312,696 bytes | Four-book stack placed on the bookshelf |
+
+## Wardrobe source and generation
+
+- The two uploaded source files remain at repository root: `20261206155806_678e54e3.glb` (carcass, 5,338,624 bytes) and `20261206160453_f8aaa67e.glb` (single door leaf, 3,276,712 bytes).
+- `scripts/build_wardrobe_model.py` builds `assets/furniture/Operable_Double_Door_Wardrobe.glb` before Godot import. It rotates the door upright, mirrors it, fits both leaves to the measured carcass, preserves UV/PBR maps, and verifies a zero-width centre seam and zero outer gaps.
+- The generated GLB is a build product, not a manually edited binary checked into the source branch. Godot imports it during the same CI run that validates the native hinge pivots, collision and animation.
 
 ## Integration rules
 

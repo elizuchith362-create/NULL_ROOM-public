@@ -1,6 +1,6 @@
 # NULL_ROOM 衣柜替换交接说明
 
-当前目标：暂停衣柜视觉开发，交由其他 AI 重新制作模型。旧 GLB 已从开发分支移除；场景中的碰撞、交互、开合占位逻辑暂时保留，避免卧室主场景失去衣柜位置和交互接口。
+当前状态：两个新源模型已上传到仓库根目录。`scripts/build_wardrobe_model.py` 会在 CI 中把柜体与单扇门板组装成完整双开门 GLB；Godot 场景继续保留原有碰撞、交互和动画接口。生成模型尚需通过 Godot 导入与运行时回归验收。
 
 ## 衣柜相关文件与代码位置
 
@@ -10,7 +10,7 @@
 - 常量：`WARDROBE_MODEL_PATH`、`WARDROBE_MODEL_SCALE`（文件顶部常量区）。
 - 状态变量：`wardrobe_is_open`、左右门轴、动画 Tween、导入模型引用。
 - 导入模型适配：`_setup_native_wardrobe_model()`、`_setup_imported_wardrobe_visual()`。
-- GLB 几何/门板适配：`_find_wardrobe_meshes()`、`_wardrobe_*()`、`_fit_wardrobe_doors_to_carcass()`、`_replace_native_wardrobe_hinge()`、`_close_wardrobe_body_center_join()`。
+- GLB 几何/门板适配：`_find_wardrobe_meshes()`、`_wardrobe_*()`、`_fit_wardrobe_doors_to_carcass()`、`_replace_native_wardrobe_hinge()`。
 - 临时占位柜：`_activate_animated_wardrobe_fallback()`、`_setup_animated_wardrobe_cabinet()`、`_add_wardrobe_box()`、`_move_wardrobe_component()`。
 - 开合：`_set_wardrobe_visual_state()`、`_toggle_wardrobe_interaction()`、`_set_legacy_wardrobe_state()`。
 - 交互反馈：`_show_wardrobe_panel()`。
@@ -40,7 +40,17 @@
 - 新 GLB 存在时，继续验证导入模型、门轴、碰撞、闭合缝隙与开合动画。
 - 新 GLB 不存在时，验证临时占位柜的交互和双门动画；窗户/窗帘测试仍继续执行。
 
-### 5. 已移除的旧模型
+### 5. 新模型生成流程
+
+- 源柜体：`20261206155806_678e54e3.glb`。
+- 单扇门板：`20261206160453_f8aaa67e.glb`。
+- 生成脚本：`scripts/build_wardrobe_model.py`。
+- 输出路径：`.github/workflows/assets/furniture/Operable_Double_Door_Wardrobe.glb`。
+- 输出节点：`Wardrobe_Body`、`Door_Left_Pivot/Door_Left_Mesh`、`Door_Right_Pivot/Door_Right_Mesh`。
+- 当前目标：柜体高 1.96 m、两扇门高 1.70 m、底部净空 60 mm、顶部净空约 200 mm；中心接缝和外侧边缘由实测 bounds 拟合。
+- 不再使用旧模型专用的 `_close_wardrobe_body_center_join()` 固定顶点坐标修补。
+
+### 6. 已移除的旧模型
 旧文件：`.github/workflows/assets/furniture/Operable_Double_Door_Wardrobe.glb`
 
 旧 GLB 已从 `release/3d-latest` 删除。不要再把旧模型恢复为默认模型。

@@ -275,11 +275,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		if absf(imported_wardrobe_bounds.position.y) > 0.05:
 			_fail("Imported wardrobe is floating above the floor: base Y=%.3f m" % imported_wardrobe_bounds.position.y)
 			return
-		if not wardrobe_model.scale.is_equal_approx(Vector3(1.90, 2.15, 1.70)):
-			_fail("Wardrobe scale must preserve the lowered 1.77 m room fit: %s" % str(wardrobe_model.scale))
+		if not wardrobe_model.scale.is_equal_approx(Vector3(1.90, 2.0193, 1.70)):
+			_fail("Wardrobe scale must produce the measured 1.96 m carcass height: %s" % str(wardrobe_model.scale))
 			return
-		if absf(imported_wardrobe_bounds.size.y - 1.77) > 0.04:
-			_fail("Wardrobe is still too tall for the bedroom: %.3f m (target 1.77 m)" % imported_wardrobe_bounds.size.y)
+		if absf(imported_wardrobe_bounds.size.y - 1.96) > 0.04:
+			_fail("Wardrobe carcass height does not match the 1.96 m room target: %.3f m" % imported_wardrobe_bounds.size.y)
 			return
 		if wardrobe_body == null or wardrobe_body.visible or wardrobe_carcass == null or not wardrobe_carcass.visible:
 			_fail("Legacy wardrobe body must be hidden while the uploaded carcass remains visible")
@@ -326,8 +326,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				_fail("Wardrobe moving door collider is not on the player-solid collision layer")
 				return
 		var closed_carcass_model_bounds := _model_root_node_mesh_bounds(wardrobe_model, wardrobe_carcass)
-		if closed_carcass_model_bounds.size.x < 0.66 or closed_carcass_model_bounds.size.x > 0.68:
-			_fail("Wardrobe carcass centre join was not closed to the measured width: %.4f m" % closed_carcass_model_bounds.size.x)
+		if absf(closed_carcass_model_bounds.size.x - 0.575487) > 0.003:
+			_fail("Wardrobe carcass bounds do not match the uploaded source width: %.4f m" % closed_carcass_model_bounds.size.x)
 			return
 		if wardrobe_collision == null or not (wardrobe_collision.shape is BoxShape3D):
 			_fail("Wardrobe permanent carcass blocker is missing its fitted box collider")
@@ -349,7 +349,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		var left_leaf_world_bounds := _global_root_mesh_bounds(left_leaf)
 		var right_leaf_world_bounds := _global_root_mesh_bounds(right_leaf)
 		var carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
-		var expected_door_bottom_y := carcass_world_bounds.position.y + 0.06 * wardrobe_model.global_transform.basis.y.length()
+		var expected_door_bottom_y := carcass_world_bounds.position.y + 0.06
+		var expected_model_bottom_reveal := 0.06 / wardrobe_model.global_transform.basis.y.length()
 		if absf(left_leaf_world_bounds.position.y - expected_door_bottom_y) > 0.01 or absf(right_leaf_world_bounds.position.y - expected_door_bottom_y) > 0.01:
 			_fail("Wardrobe door leaves are vertically detached from the carcass: bottoms=%.3f/%.3f expected=%.3f" % [
 				left_leaf_world_bounds.position.y, right_leaf_world_bounds.position.y, expected_door_bottom_y
@@ -360,8 +361,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				left_leaf_world_bounds.end.y, right_leaf_world_bounds.end.y, carcass_world_bounds.end.y
 			])
 			return
-		if absf(left_leaf_world_bounds.size.y - 1.44) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.44) > 0.04:
-			_fail("Wardrobe door leaves must be shortened to approximately 1.44 m: %.3f / %.3f m" % [
+		if absf(left_leaf_world_bounds.size.y - 1.70) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.70) > 0.04:
+			_fail("Wardrobe door leaves must match the 1.70 m target height: %.3f / %.3f m" % [
 				left_leaf_world_bounds.size.y, right_leaf_world_bounds.size.y
 			])
 			return
@@ -385,7 +386,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		var right_bottom_reveal := closed_right_model_bounds.position.y - closed_carcass_model_bounds.position.y
 		var left_top_reveal := closed_carcass_model_bounds.end.y - closed_left_model_bounds.end.y
 		var right_top_reveal := closed_carcass_model_bounds.end.y - closed_right_model_bounds.end.y
-		if absf(left_bottom_reveal - 0.06) > 0.0015 or absf(right_bottom_reveal - 0.06) > 0.0015:
+		if absf(left_bottom_reveal - expected_model_bottom_reveal) > 0.0015 or absf(right_bottom_reveal - expected_model_bottom_reveal) > 0.0015:
 			_fail("Wardrobe doors are still mounted too high: bottom reveals=%.4f / %.4f m" % [
 				left_bottom_reveal, right_bottom_reveal
 			])

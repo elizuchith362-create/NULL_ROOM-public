@@ -30,8 +30,9 @@ const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 # WARDROBE HANDOFF: see WARDROBE_AI_HANDOFF.md; replace only the model adapter when the new GLB arrives.
 # Expected structure and hinge contract are documented there. The previous GLB is removed.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
-# Temporary placeholder dimensions only; do not use these as the new model target.
-const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.15, 1.70)
+# The uploaded carcass is 1.011084 m tall. Combined with the wardrobe's 0.96 Y scale,
+# this produces a 1.96 m carcass in the room; the paired doors are fitted to 1.70 m.
+const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.0193, 1.70)
 # Door leaves occupy 1.70 m of the measured 1.96 m carcass, leaving 60 mm below and 200 mm above.
 const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.70 / 1.96
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
@@ -1073,7 +1074,8 @@ func _fit_wardrobe_doors_to_carcass(
 	model_root: Node3D,
 	carcass_bounds: AABB,
 	left_pivot: Node3D,
-	right_pivot: Node3D
+	right_pivot: Node3D,
+	world_y_scale: float
 ) -> bool:
 	# Fitting deltas are measured in model-root space. Keep both hinges directly
 	# under that root so local offsets cannot be misinterpreted through a parent.
@@ -1160,11 +1162,11 @@ func _fit_wardrobe_doors_to_carcass(
 	left_leaf.position += left_pivot.transform.basis.inverse() * (old_left_pivot_position - left_pivot.position)
 	right_leaf.position += right_pivot.transform.basis.inverse() * (old_right_pivot_position - right_pivot.position)
 
-	# The source GLB placed the leaves 98 mm above the carcass base. Under the
-	# old 3.01 Y scale that became an obvious ~30 cm floating lower reveal.
-	# Set a deliberate 60 mm lower reveal and move the hinge bodies themselves;
-	# their child meshes and collision boxes remain in the same rigid assembly.
-	var target_door_bottom_y := carcass_bounds.position.y + 0.06
+	# Convert the requested 60 mm in-room lower reveal back into model-root
+	# units using the final inherited Y scale. The same world-space target is
+	# checked again after parenting, so non-unit root/furniture scales stay correct.
+	var target_bottom_reveal_model := 0.06 / maxf(world_y_scale, 0.001)
+	var target_door_bottom_y := carcass_bounds.position.y + target_bottom_reveal_model
 	var prefit_left_vertical := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var prefit_right_vertical := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
 	left_pivot.position.y += target_door_bottom_y - prefit_left_vertical.position.y
@@ -1195,7 +1197,7 @@ func _fit_wardrobe_doors_to_carcass(
 	var right_bottom_reveal := fitted_right_bounds.position.y - carcass_bounds.position.y
 	var left_top_reveal := carcass_bounds.end.y - fitted_left_bounds.end.y
 	var right_top_reveal := carcass_bounds.end.y - fitted_right_bounds.end.y
-	var expected_top_reveal := carcass_bounds.size.y - 0.06 - target_leaf_height
+	var expected_top_reveal := carcass_bounds.size.y - target_bottom_reveal_model - target_leaf_height
 	# The leaf's minimum-Z face is its back face. It must sit 3 mm
 	# forward of the carcass front; the maximum-Z face is the outer door face
 	# and is intentionally farther forward by the full door thickness.
@@ -1211,8 +1213,8 @@ func _fit_wardrobe_doors_to_carcass(
 		absf(fitted_gap - target_seam_gap) <= 0.0015
 		and absf(left_outer_gap) <= 0.0015
 		and absf(right_outer_gap) <= 0.0015
-		and absf(left_bottom_reveal - 0.06) <= 0.0015
-		and absf(right_bottom_reveal - 0.06) <= 0.0015
+		and absf(left_bottom_reveal - target_bottom_reveal_model) <= 0.0015
+		and absf(right_bottom_reveal - target_bottom_reveal_model) <= 0.0015
 		and absf(left_top_reveal - right_top_reveal) <= 0.0015
 		and absf(left_top_reveal - expected_top_reveal) <= 0.002
 		and absf(right_top_reveal - expected_top_reveal) <= 0.002
@@ -1338,86 +1340,6 @@ func _replace_native_wardrobe_hinge(
 	])
 	return pivot
 
-func _close_wardrobe_body_center_join(body_mesh: MeshInstance3D) -> bool:
-	if body_mesh == null or body_mesh.mesh == null:
-		return false
-	var source_mesh := body_mesh.mesh
-	if source_mesh.get_blend_shape_count() > 0:
-		push_error("Wardrobe body join correction does not support blend-shaped carcass meshes.")
-		return false
-
-	# Measured from the uploaded Operable_Double_Door_Wardrobe.glb:
-	# left body island ends at X=0.007977 m and right island starts at
-	# X=0.032943 m. The baked 24.967 mm gap is closed by translating only
-	# geometry on the right side of the measured midpoint.
-	const JOIN_SPLIT_X := 0.02046
-	const JOIN_SHIFT_X := 0.024967
-	const EXPECTED_LEFT_EDGE := 0.007977
-	const EXPECTED_RIGHT_EDGE := 0.032943
-	const SOURCE_EDGE_TOLERANCE := 0.002
-	var source_bounds := source_mesh.get_aabb()
-	var source_vertices_min_right := INF
-	var source_vertices_max_left := -INF
-	var source_right_vertex_count := 0
-	var source_left_vertex_count := 0
-	for surface_index in range(source_mesh.get_surface_count()):
-		var source_arrays: Array = source_mesh.surface_get_arrays(surface_index)
-		if source_arrays.size() <= Mesh.ARRAY_VERTEX or typeof(source_arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
-			push_error("Wardrobe body join validation found a surface without packed vertices.")
-			return false
-		var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-		for vertex in source_vertices:
-			if vertex.x > JOIN_SPLIT_X:
-				source_vertices_min_right = minf(source_vertices_min_right, vertex.x)
-				source_right_vertex_count += 1
-			else:
-				source_vertices_max_left = maxf(source_vertices_max_left, vertex.x)
-				source_left_vertex_count += 1
-	if (
-		source_left_vertex_count < 1000
-		or source_right_vertex_count < 1000
-		or absf(source_vertices_max_left - EXPECTED_LEFT_EDGE) > SOURCE_EDGE_TOLERANCE
-		or absf(source_vertices_min_right - EXPECTED_RIGHT_EDGE) > SOURCE_EDGE_TOLERANCE
-		or absf(source_vertices_min_right - source_vertices_max_left - JOIN_SHIFT_X) > SOURCE_EDGE_TOLERANCE
-	):
-		push_error("Wardrobe body join source geometry no longer matches the measured two-island gap; refusing fixed-coordinate correction. bounds=%s left_edge=%.5f right_edge=%.5f" % [
-			source_bounds, source_vertices_max_left, source_vertices_min_right
-		])
-		return false
-	var rebuilt_mesh := ArrayMesh.new()
-	var moved_vertex_count := 0
-	for surface_index in range(source_mesh.get_surface_count()):
-		var arrays: Array = source_mesh.surface_get_arrays(surface_index)
-		if arrays.size() <= Mesh.ARRAY_VERTEX or typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
-			return false
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		for vertex_index in range(vertices.size()):
-			if vertices[vertex_index].x > JOIN_SPLIT_X:
-				vertices[vertex_index].x -= JOIN_SHIFT_X
-				moved_vertex_count += 1
-		arrays[Mesh.ARRAY_VERTEX] = vertices
-		rebuilt_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), arrays)
-		var surface_material := source_mesh.surface_get_material(surface_index)
-		if surface_material != null:
-			rebuilt_mesh.surface_set_material(surface_index, surface_material)
-	if moved_vertex_count != source_right_vertex_count or rebuilt_mesh.get_surface_count() != source_mesh.get_surface_count():
-		push_error("Wardrobe body join correction moved an unexpected vertex count (%d / %d)." % [
-			moved_vertex_count, source_right_vertex_count
-		])
-		return false
-	var corrected_bounds := rebuilt_mesh.get_aabb()
-	if absf(corrected_bounds.position.x - source_bounds.position.x) > 0.001 or absf(corrected_bounds.end.x - (source_bounds.end.x - JOIN_SHIFT_X)) > 0.002:
-		push_error("Wardrobe body join correction produced unexpected bounds: before=%s after=%s" % [
-			source_bounds, corrected_bounds
-		])
-		return false
-	body_mesh.mesh = rebuilt_mesh
-	print("Wardrobe body centre join closed: shift=%.5f m; moved_vertices=%d; new_bounds=%s" % [
-		JOIN_SHIFT_X, moved_vertex_count, body_mesh.get_aabb()
-	])
-	return true
-
-
 func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	if not ResourceLoader.exists(WARDROBE_MODEL_PATH):
 		return false
@@ -1439,7 +1361,7 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	# carcass mesh. Applying it to only the first of several meshes would leave
 	# the remaining body geometry untouched and could preserve a visible seam.
 	if body_meshes.size() != 1:
-		push_error("Operable wardrobe must contain exactly one complete Wardrobe_Body mesh for the measured centre-join correction; found %d." % body_meshes.size())
+		push_error("Operable wardrobe must contain exactly one complete Wardrobe_Body mesh for stable carcass bounds; found %d." % body_meshes.size())
 		imported_root.free()
 		return false
 	var body := body_meshes[0]
@@ -1453,10 +1375,6 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	var right_source_mesh := _find_named_glb_mesh(imported_root, "Door_Right_Pivot", "Door_Right_Mesh")
 	if left_source_mesh == null or right_source_mesh == null:
 		push_error("Operable wardrobe GLB is missing one of the complete door-leaf meshes.")
-		imported_root.free()
-		return false
-	if not _close_wardrobe_body_center_join(body):
-		push_error("Operable wardrobe body centre join could not be closed.")
 		imported_root.free()
 		return false
 	var carcass_model_bounds := _wardrobe_node_mesh_bounds_in_model(imported_root, body_node)
@@ -1480,7 +1398,8 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB has an invalid left or right hinge mesh.")
 		imported_root.free()
 		return false
-	if not _fit_wardrobe_doors_to_carcass(imported_root, carcass_model_bounds, left_pivot, right_pivot):
+	var wardrobe_world_y_scale := WARDROBE_MODEL_SCALE.y * wardrobe.global_transform.basis.y.length()
+	if not _fit_wardrobe_doors_to_carcass(imported_root, carcass_model_bounds, left_pivot, right_pivot, wardrobe_world_y_scale):
 		push_error("Operable wardrobe door leaves could not be fitted flush to the carcass.")
 		imported_root.free()
 		return false
@@ -1512,7 +1431,7 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	# The source-space fit alone is insufficient when physics bodies are
 	# reparented under the scaled/rotated furniture hierarchy.
 	var carcass_world_bounds := _wardrobe_mesh_bounds_in_world(body)
-	var target_leaf_bottom_y := carcass_world_bounds.position.y + 0.06 * imported_root.global_transform.basis.y.length()
+	var target_leaf_bottom_y := carcass_world_bounds.position.y + 0.06
 	for leaf_name in ["WardrobeDoorLeft", "WardrobeDoorRight"]:
 		var leaf := imported_root.find_child(leaf_name, true, false) as MeshInstance3D
 		var hinge := leaf.get_parent() as Node3D if leaf != null else null
