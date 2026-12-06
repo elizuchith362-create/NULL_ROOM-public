@@ -302,3 +302,4 @@ jobs:
 # Trigger snapshot after successful Godot telemetry bridge browser regression 2026-12-06.
 
 # Trigger source snapshot after restoring the canonical private-branch browser regression 2026-12-06.
+# Trigger source snapshot for legacy iframe state mailbox regression fix 2026-12-06.
