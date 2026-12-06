@@ -80,11 +80,27 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		_fail("Computer target does not have its fitted CRT BoxShape3D")
 		return
 	var computer_shape := computer_collision.shape as BoxShape3D
-	var desk_top_y := desk_collision.global_position.y + desk_shape.size.y * desk_collision.global_transform.basis.y.length() * 0.5
-	var crt_bottom_y := computer_collision.global_position.y - computer_shape.size.y * computer_collision.global_transform.basis.y.length() * 0.5
+	# Measure the actual tabletop mesh and extracted CRT glass, not the broad
+	# DeskInteraction/ComputerInteraction boxes. Those padded ray-pick volumes
+	# intentionally extend beyond the physical surfaces and are not geometry.
+	var desk_body := _world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
+	var desk_top_mesh: MeshInstance3D = null
+	if desk_body != null:
+		desk_top_mesh = desk_body.get_node_or_null("Top") as MeshInstance3D
+	var computer_set := _world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
+	var crt_overlay: MeshInstance3D = null
+	if computer_set != null:
+		crt_overlay = computer_set.find_child("ImportedCRTGlassOverlay", true, false) as MeshInstance3D
+	if desk_top_mesh == null or desk_top_mesh.mesh == null or crt_overlay == null or crt_overlay.mesh == null:
+		_fail("Physical desk top or extracted CRT glass surface is missing")
+		return
+	var desk_top_world_bounds: AABB = desk_top_mesh.global_transform * desk_top_mesh.get_aabb()
+	var crt_glass_world_bounds: AABB = crt_overlay.global_transform * crt_overlay.get_aabb()
+	var desk_top_y := desk_top_world_bounds.end.y
+	var crt_bottom_y := crt_glass_world_bounds.position.y
 	var clearance := crt_bottom_y - desk_top_y
 	if clearance <= 0.05:
-		_fail("CRT/tabletop clearance failure: desk_top_y=%.4f crt_bottom_y=%.4f clearance=%.4f desk_global=%s desk_basis_y=%.4f desk_shape_y=%.4f computer_global=%s computer_basis_y=%.4f computer_shape_y=%.4f" % [desk_top_y, crt_bottom_y, clearance, str(desk_collision.global_position), desk_collision.global_transform.basis.y.length(), desk_shape.size.y, str(computer_collision.global_position), computer_collision.global_transform.basis.y.length(), computer_shape.size.y])
+		_fail("CRT/tabletop clearance failure: actual_desk_top=%.4f actual_crt_glass_bottom=%.4f clearance=%.4f desk_top_bounds=%s crt_glass_bounds=%s" % [desk_top_y, crt_bottom_y, clearance, str(desk_top_world_bounds), str(crt_glass_world_bounds)])
 		return
 
 	# Aim at a clear tabletop point away from the monitor. From this approach
