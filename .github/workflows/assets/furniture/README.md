@@ -22,7 +22,7 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 
 - `optimized_computer_set.glb` is the active computer model. Its complete assembly is scaled down by 10% from the previous fit while preserving the authored proportions; it remains below the 550,000-triangle mobile budget and replaces the old monitor, keyboard and mouse visuals. The original ComputerInteraction area and seated/standing flow remain.
 - The desk/chair GLB is visual-only. The desk and chair retain separate collision bodies, the ComputerInteraction area, and the seat transition.
-- `Operable_Double_Door_Wardrobe.glb` contains a fixed `Wardrobe_Body` plus separate left/right door meshes under pivot-named nodes. In the uploaded file both pivot nodes are at the model origin. The left leaf occupies negative model X and hinges on its outer -X edge; the right leaf occupies positive model X and hinges on its outer +X edge. `main_world.gd` derives both real hinges from the transformed door-mesh bounds and offsets each leaf to preserve the closed silhouette. `WardrobeDoorController.gd` animates the leaves inward in opposite directions (the GLB has no baked animation clips). The original wardrobe collision and interaction group remain.
+- The previous wardrobe GLB has been removed pending a complete replacement. See `WARDROBE_AI_HANDOFF.md` for the exact importer contract, preserved scene nodes, controller, tests and audio. The temporary articulated placeholder remains active; collision and interaction are preserved.
 - The new window GLB contains the independent frame. The original transparent pane, distant night scenery, and WindowInteraction area are retained; legacy window trim and curtain meshes are hidden to prevent doubled geometry. The roller blind is generated separately with lightweight primitives.
 - The rear door remains locked. Its uploaded casing/leaf are visual replacements; the original collision barrier is preserved.
 - The optimized clock shell is used with the existing hour, minute and second pivots, preserving ticking and story animation.
@@ -31,4 +31,4 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 
 ## Validation
 
-The current Godot smoke tests cover imported furniture geometry/materials, wardrobe open/close interaction, window aperture alignment, computer model visibility, original collision bodies, and mobile interaction input. Browser regression covers title entry, the live 3D room, room/computer interaction, and the embedded v4 game bridge.
+The current Godot smoke tests cover imported furniture geometry/materials, window aperture alignment, computer model visibility, original collision bodies, and mobile interaction input. Wardrobe-specific GLB assertions are conditional and resume when the replacement asset is restored. Browser regression covers title entry, the live 3D room, room/computer interaction, and the embedded v4 game bridge.

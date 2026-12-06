@@ -27,12 +27,10 @@ const BED_MODEL_PATH: String = "res://assets/bed/20261203170524_b269ac59.glb"
 # The imported GLB is centered on X/Z with its base at Y=0.
 # Scaled beneath BedroomFurniture/Bed, this fits the existing bed footprint.
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
-# The new GLB carries a fixed carcass and two independently hinged door leaves.
+# WARDROBE HANDOFF: see WARDROBE_AI_HANDOFF.md; replace only the model adapter when the new GLB arrives.
+# Expected structure and hinge contract are documented there. The previous GLB is removed.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
-# Lower the whole wardrobe after visual review: retain its original width/depth,
-# but bring the carcass to about 1.77 m and door leaves to 1.44 m.
-# BedroomFurniture contributes a 0.96 Y scale; this keeps the cabinet clearly
-# below the 2.6 m ceiling without stretching the door proportions.
+# Temporary placeholder dimensions only; do not use these as the new model target.
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.15, 1.70)
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
@@ -51,8 +49,10 @@ const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_computer_set.glb"
 # The desk parent scales X/Z by 0.68 but Y by 0.85. Compensate that
 # anisotropy so the monitor keeps its authored aspect ratio in world space.
-# Keep the complete assembly proportional while reducing its footprint by 10%.
-const COMPUTER_SET_SCALE := Vector3(1.62, 1.35, 0.81)
+# Keep the complete assembly proportional while reducing its footprint by about 18% after the user's mobile review.
+# Reduced another 10% after mobile footage review; all axes use the same factor
+# so the CRT, tower, keyboard and mouse retain their authored proportions.
+const COMPUTER_SET_SCALE := Vector3(1.20, 1.00, 0.59)
 const COMPUTER_SET_TABLETOP_Y: float = 0.94
 # Center the uploaded GLB's measured source bounds on the desktop:
 # source centre X=-0.1378, Z=0.0658.
@@ -1537,8 +1537,12 @@ func _setup_imported_wardrobe_visual() -> void:
 		return
 	if _setup_native_wardrobe_model(wardrobe):
 		return
-	push_error("Operable wardrobe GLB is missing or invalid: " + WARDROBE_MODEL_PATH)
-	_activate_animated_wardrobe_fallback(wardrobe, "native operable wardrobe GLB is missing or failed validation")
+	if ResourceLoader.exists(WARDROBE_MODEL_PATH):
+		push_error("Operable wardrobe GLB exists but failed validation: " + WARDROBE_MODEL_PATH)
+		_activate_animated_wardrobe_fallback(wardrobe, "native operable wardrobe GLB failed validation")
+	else:
+		push_warning("Wardrobe GLB intentionally removed for replacement; keeping the temporary articulated placeholder.")
+		_activate_animated_wardrobe_fallback(wardrobe, "waiting for replacement wardrobe model")
 
 func _add_wardrobe_box(
 	parent: Node3D,
@@ -2191,9 +2195,9 @@ func _setup_legacy_computer_screen() -> void:
 	computer_screen_light = OmniLight3D.new()
 	computer_screen_light.name = "ComputerScreenLight"
 	computer_screen_light.position = Vector3(0.0, 1.34, -0.04)
-	computer_screen_light.light_color = Color(0.24, 0.62, 0.82, 1.0)
+	computer_screen_light.light_color = Color(0.34, 0.66, 0.76, 1.0)
 	computer_screen_light.light_energy = 0.0
-	computer_screen_light.omni_range = 0.78
+	computer_screen_light.omni_range = 0.82
 	computer_screen_light.shadow_enabled = false
 	desk.add_child(computer_screen_light)
 
@@ -2210,6 +2214,19 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 	for mesh_node in mesh_nodes:
 		var source_mesh := mesh_node as MeshInstance3D
 		if source_mesh == null or not (source_mesh.mesh is ArrayMesh):
+			continue
+		# All screen-region measurements are expressed in imported_set local space.
+		# The old code filtered root-space coordinates against mesh-local vertices,
+		# then parented the overlay under that transformed mesh; this displaced the
+		# blue cap off the CRT glass on the phone build.
+		var mesh_to_imported := Transform3D.IDENTITY
+		var transform_cursor: Node = source_mesh
+		while transform_cursor != imported_set:
+			if not (transform_cursor is Node3D):
+				break
+			mesh_to_imported = (transform_cursor as Node3D).transform * mesh_to_imported
+			transform_cursor = transform_cursor.get_parent()
+		if transform_cursor != imported_set:
 			continue
 		var source_array_mesh := source_mesh.mesh as ArrayMesh
 		for surface_index in range(source_array_mesh.get_surface_count()):
@@ -2248,9 +2265,9 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				if index_a >= source_vertices.size() or index_b >= source_vertices.size() or index_c >= source_vertices.size():
 					continue
 
-				var vertex_a := source_vertices[index_a]
-				var vertex_b := source_vertices[index_b]
-				var vertex_c := source_vertices[index_c]
+				var vertex_a := mesh_to_imported * source_vertices[index_a]
+				var vertex_b := mesh_to_imported * source_vertices[index_b]
+				var vertex_c := mesh_to_imported * source_vertices[index_c]
 				var face_cross := (vertex_b - vertex_a).cross(vertex_c - vertex_a)
 				if face_cross.length_squared() < 0.000000000000000001:
 					continue
@@ -2266,17 +2283,27 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 
 				var outward_normal := face_normal
 				if face_normal.z >= 0.0:
-					for vertex_index in [index_a, index_b, index_c]:
-						positive_vertices.append(source_vertices[vertex_index] + outward_normal * 0.001)
-						positive_normals.append(outward_normal)
-						positive_uvs.append(source_uvs[vertex_index])
+					positive_vertices.append(vertex_a + outward_normal * 0.001)
+					positive_vertices.append(vertex_b + outward_normal * 0.001)
+					positive_vertices.append(vertex_c + outward_normal * 0.001)
+					positive_normals.append(outward_normal)
+					positive_normals.append(outward_normal)
+					positive_normals.append(outward_normal)
+					positive_uvs.append(source_uvs[index_a])
+					positive_uvs.append(source_uvs[index_b])
+					positive_uvs.append(source_uvs[index_c])
 					positive_triangle_count += 1
 				else:
 					outward_normal = -face_normal
-					for vertex_index in [index_a, index_b, index_c]:
-						negative_vertices.append(source_vertices[vertex_index] + outward_normal * 0.001)
-						negative_normals.append(outward_normal)
-						negative_uvs.append(source_uvs[vertex_index])
+					negative_vertices.append(vertex_a + outward_normal * 0.001)
+					negative_vertices.append(vertex_b + outward_normal * 0.001)
+					negative_vertices.append(vertex_c + outward_normal * 0.001)
+					negative_normals.append(outward_normal)
+					negative_normals.append(outward_normal)
+					negative_normals.append(outward_normal)
+					negative_uvs.append(source_uvs[index_a])
+					negative_uvs.append(source_uvs[index_b])
+					negative_uvs.append(source_uvs[index_c])
 					negative_triangle_count += 1
 
 			var screen_vertices := PackedVector3Array()
@@ -2303,10 +2330,20 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 			for vertex in screen_vertices:
 				screen_face_max_z = maxf(screen_face_max_z, vertex.z)
 			var cap_z := screen_face_max_z + 0.002
-			var cap_min_x := -0.278
-			var cap_max_x := 0.028
-			var cap_min_y := 0.242
-			var cap_max_y := 0.478
+			# Use the extracted glass vertices themselves for the cap bounds.
+			# Fixed model-root coordinates drifted when the source mesh carried
+			# its own transform, creating the detached blue rectangle seen on mobile.
+			var cap_min_x := INF
+			var cap_max_x := -INF
+			var cap_min_y := INF
+			var cap_max_y := -INF
+			for glass_vertex in screen_vertices:
+				cap_min_x = minf(cap_min_x, glass_vertex.x)
+				cap_max_x = maxf(cap_max_x, glass_vertex.x)
+				cap_min_y = minf(cap_min_y, glass_vertex.y)
+				cap_max_y = maxf(cap_max_y, glass_vertex.y)
+			if cap_max_x - cap_min_x < 0.05 or cap_max_y - cap_min_y < 0.05:
+				continue
 			var cap_vertices := PackedVector3Array([
 				Vector3(cap_min_x, cap_min_y, cap_z),
 				Vector3(cap_max_x, cap_min_y, cap_z),
@@ -2344,9 +2381,9 @@ uniform float crt_power : hint_range(0.0, 1.0) = 0.0;
 void fragment() {
 	float scanline = 0.975 + 0.025 * sin(UV.y * 480.0);
 	vec3 off_color = vec3(0.003, 0.007, 0.010);
-	vec3 live_color = vec3(0.10, 0.34, 0.46) * scanline;
+	vec3 live_color = vec3(0.13, 0.39, 0.50) * scanline;
 	ALBEDO = mix(off_color, live_color, crt_power);
-	EMISSION = vec3(0.07, 0.28, 0.42) * crt_power;
+	EMISSION = vec3(0.10, 0.34, 0.46) * crt_power;
 }
 """
 			computer_screen_shader_material = ShaderMaterial.new()
@@ -2358,7 +2395,7 @@ void fragment() {
 			screen_overlay.mesh = overlay_mesh
 			screen_overlay.material_override = computer_screen_shader_material
 			screen_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-			source_mesh.add_child(screen_overlay)
+			imported_set.add_child(screen_overlay)
 			return true
 
 	push_warning("Imported computer CRT glass could not be isolated; the uploaded computer remains visible, but its screen surface has no interactive CRT overlay.")
@@ -2420,7 +2457,7 @@ func _set_computer_screen_power(is_on: bool, animate: bool = true) -> void:
 				computer_screen_tween.tween_property(computer_screen_material, "emission_energy_multiplier", 0.0, maxf(0.05, 0.22 * normalized_emission))
 
 	if computer_screen_light != null:
-		var target_light_energy := 0.16 if is_on else 0.0
+		var target_light_energy := 0.22 if is_on else 0.0
 		if not animate:
 			computer_screen_light.light_energy = target_light_energy
 		else:
@@ -2508,7 +2545,7 @@ func _setup_imported_computer_set_visual() -> void:
 				continue
 			unified_material.metallic = 0.0
 			unified_material.roughness = maxf(unified_material.roughness, 0.78)
-			unified_material.albedo_color = unified_material.albedo_color * Color(1.0, 0.96, 0.90, 1.0)
+			unified_material.albedo_color = unified_material.albedo_color * Color(1.0, 0.985, 0.96, 1.0)
 			mesh_instance.set_surface_override_material(surface_index, unified_material)
 	print("Uploaded computer model accepted: %d triangles." % computer_triangle_count)
 
@@ -2528,10 +2565,11 @@ func _setup_imported_computer_set_visual() -> void:
 		computer_screen_light = OmniLight3D.new()
 		computer_screen_light.name = "ComputerScreenLight"
 		desk.add_child(computer_screen_light)
+	# Repositioned from measured CRT bounds in _fit_computer_interaction_to_crt_glass().
 	computer_screen_light.position = Vector3(0.02, 1.43, 0.30)
-	computer_screen_light.light_color = Color(0.24, 0.62, 0.82, 1.0)
+	computer_screen_light.light_color = Color(0.34, 0.66, 0.76, 1.0)
 	computer_screen_light.light_energy = 0.0
-	computer_screen_light.omni_range = 0.78
+	computer_screen_light.omni_range = 0.82
 	computer_screen_light.shadow_enabled = false
 	if not _setup_imported_computer_screen_surface(computer_set):
 		# Keep the imported computer as the single visible assembly. Restoring the
@@ -2558,8 +2596,11 @@ func _fit_computer_interaction_to_crt_glass(computer_set: Node3D, desk: Node3D) 
 	var glass_bounds := _compute_visible_mesh_bounds_in_space([overlay], desk)
 	if glass_bounds.size.x <= 0.05 or glass_bounds.size.y <= 0.05:
 		return false
-	# The overlay is the measured glass surface itself. Add a modest border
-	# around its face and enough depth for a forgiving mobile interaction target.
+	# The overlay is the measured glass surface itself. Centre the screen light
+	# on that face so blue spill covers the display instead of one corner.
+	if computer_screen_light != null:
+		computer_screen_light.position = glass_bounds.get_center() + Vector3(0.0, 0.0, 0.24)
+	# Add a modest border and enough depth for mobile interaction.
 	return _apply_interaction_area_bounds(
 		interaction,
 		glass_bounds.position + glass_bounds.size * 0.5,
