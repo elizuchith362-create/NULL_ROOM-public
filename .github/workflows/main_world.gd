@@ -1485,21 +1485,15 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 			return false
 		print("Wardrobe world-space fit: %s leaf=%s carcass=%s" % [leaf_name, leaf_world_bounds, carcass_world_bounds])
 	print("Wardrobe hinge stage=parented_before_sync root_local=%s root_global=%s left_local=%s left_global=%s right_local=%s right_global=%s" % [imported_root.position, imported_root.global_position, left_pivot.position, left_pivot.global_position, right_pivot.position, right_pivot.global_position])
+	# Door hinges are animated by Tween through Node3D transforms. Keep
+	# sync_to_physics disabled: enabling it makes AnimatableBody3D restore the
+	# physics-side pose captured before the final world-space door correction,
+	# which lifts both leaves above the carcass on the next physics tick.
 	for hinge in [left_pivot, right_pivot]:
 		if hinge is AnimatableBody3D:
-			var hinge_body := hinge as AnimatableBody3D
-			hinge_body.sync_to_physics = true
-			# The final world-space correction above happens after the imported
-			# hierarchy is attached. Explicitly seed the physics server with that
-			# corrected pose; otherwise the first physics tick can restore the
-			# pre-correction transform captured when the body was created.
-			hinge_body.force_update_transform()
-			PhysicsServer3D.body_set_state(
-				hinge_body.get_rid(),
-				PhysicsServer3D.BODY_STATE_TRANSFORM,
-				hinge_body.global_transform
-			)
-	print("Wardrobe hinge stage=sync_enabled left_local=%s left_global=%s right_local=%s right_global=%s" % [left_pivot.position, left_pivot.global_position, right_pivot.position, right_pivot.global_position])
+			(hinge as AnimatableBody3D).sync_to_physics = false
+			hinge.force_update_transform()
+	print("Wardrobe hinge stage=node_driven left_local=%s left_global=%s right_local=%s right_global=%s" % [left_pivot.position, left_pivot.global_position, right_pivot.position, right_pivot.global_position])
 	# The legacy wardrobe box was authored for the placeholder dimensions.
 	# Refit that permanent blocker to the imported carcass only, so it cannot
 	# occupy the moving door panels' swept area or leave the carcass unprotected.
