@@ -29,11 +29,11 @@ const BED_MODEL_PATH: String = "res://assets/bed/20261203170524_b269ac59.glb"
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 # The new GLB carries a fixed carcass and two independently hinged door leaves.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
-# Keep the uploaded cabinet noticeably below the 2.6 m ceiling.
-# The GLB carcass source height is 0.85589 m and its door leaves are 0.698 m.
-# BedroomFurniture contributes a 0.96 Y scale, so 2.385 makes the carcass 1.96 m
-# and each leaf about 1.60 m in world space. X/Z remain unchanged to preserve fit.
-const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.385, 1.70)
+# Lower the whole wardrobe after visual review: retain its original width/depth,
+# but bring the carcass to about 1.77 m and door leaves to 1.44 m.
+# BedroomFurniture contributes a 0.96 Y scale; this keeps the cabinet clearly
+# below the 2.6 m ceiling without stretching the door proportions.
+const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.15, 1.70)
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.

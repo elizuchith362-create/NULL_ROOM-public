@@ -266,11 +266,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if absf(imported_wardrobe_bounds.position.y) > 0.05:
 		_fail("Imported wardrobe is floating above the floor: base Y=%.3f m" % imported_wardrobe_bounds.position.y)
 		return
-	if not wardrobe_model.scale.is_equal_approx(Vector3(1.90, 2.385, 1.70)):
-		_fail("Wardrobe scale must preserve the compact 1.96 m room fit: %s" % str(wardrobe_model.scale))
+	if not wardrobe_model.scale.is_equal_approx(Vector3(1.90, 2.15, 1.70)):
+		_fail("Wardrobe scale must preserve the lowered 1.77 m room fit: %s" % str(wardrobe_model.scale))
 		return
-	if absf(imported_wardrobe_bounds.size.y - 1.96) > 0.04:
-		_fail("Wardrobe is still too tall for the bedroom: %.3f m (target 1.96 m)" % imported_wardrobe_bounds.size.y)
+	if absf(imported_wardrobe_bounds.size.y - 1.77) > 0.04:
+		_fail("Wardrobe is still too tall for the bedroom: %.3f m (target 1.77 m)" % imported_wardrobe_bounds.size.y)
 		return
 	if wardrobe_body == null or wardrobe_body.visible or wardrobe_carcass == null or not wardrobe_carcass.visible:
 		_fail("Legacy wardrobe body must be hidden while the uploaded carcass remains visible")
@@ -351,8 +351,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			left_leaf_world_bounds.end.y, right_leaf_world_bounds.end.y, carcass_world_bounds.end.y
 		])
 		return
-	if absf(left_leaf_world_bounds.size.y - 1.60) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.60) > 0.04:
-		_fail("Wardrobe door leaves must be shortened to approximately 1.60 m: %.3f / %.3f m" % [
+	if absf(left_leaf_world_bounds.size.y - 1.44) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.44) > 0.04:
+		_fail("Wardrobe door leaves must be shortened to approximately 1.44 m: %.3f / %.3f m" % [
 			left_leaf_world_bounds.size.y, right_leaf_world_bounds.size.y
 		])
 		return
