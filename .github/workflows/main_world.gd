@@ -1239,7 +1239,9 @@ func _replace_native_wardrobe_hinge(
 	pivot.name = pivot_node_name
 	pivot.collision_layer = 1
 	pivot.collision_mask = 0
-	pivot.sync_to_physics = true
+	# Enable physics sync only after the fitted assembly enters the live scene tree.
+	# Otherwise AnimatableBody3D may restore its pre-parenting physics pose.
+	pivot.sync_to_physics = false
 	model_root.add_child(pivot)
 	pivot.transform = pivot_transform_in_model
 
@@ -1439,6 +1441,11 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 			(child as MeshInstance3D).visible = false
 
 	wardrobe.add_child(imported_root)
+	# The imported root and both fitted hinges now have their final world transform.
+	# Capture that pose before enabling physics-driven transform synchronization.
+	for hinge in [left_pivot, right_pivot]:
+		if hinge is AnimatableBody3D:
+			(hinge as AnimatableBody3D).sync_to_physics = true
 	# All three imported meshes share a floor-level Y=0 base.
 	imported_root.global_position.y = 0.0
 	# The legacy wardrobe box was authored for the placeholder dimensions.
