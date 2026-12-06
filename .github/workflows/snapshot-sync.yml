@@ -322,3 +322,5 @@ jobs:
 # Sync wardrobe hinge transform stage diagnostics, private release/3d-latest 2026-12-06.
 
 # Trigger snapshot for reduced wardrobe height and matching regression from private release/3d-latest 2026-12-06.
+
+# Sync reduced computer, CRT coordinate-space fix, and wardrobe replacement handoff from private release/3d-latest 2026-12-06.
