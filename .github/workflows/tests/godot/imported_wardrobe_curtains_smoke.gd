@@ -560,8 +560,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		if not moving_collision.transform.is_equal_approx(expected_open_collision):
 			_fail("Wardrobe collider did not rotate with its visual door leaf")
 			return
-		if not (pivot as AnimatableBody3D).sync_to_physics:
-			_fail("Opened wardrobe hinge is not synchronizing animated collision to physics")
+		if (pivot as AnimatableBody3D).sync_to_physics:
+			_fail("Wardrobe hinge must remain node-driven; physics synchronization overrides its fitted world transform")
 			return
 	if opened_left_angle >= 0.0 or opened_right_angle <= 0.0:
 		_fail("Wardrobe leaves did not swing inward into the room in opposing directions")
@@ -577,6 +577,20 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var opened_left_world_bounds := _global_root_mesh_bounds(left_pivot)
 	var opened_right_world_bounds := _global_root_mesh_bounds(right_pivot)
 	var opened_carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
+	# Let the physics server process at least one full frame. Node-driven
+	# AnimatableBody3D hinges must retain their fitted height instead of being
+	# snapped back to their pre-fit transform by physics synchronization.
+	await physics_frame
+	var post_physics_left_bounds := _global_root_mesh_bounds(left_pivot)
+	var post_physics_right_bounds := _global_root_mesh_bounds(right_pivot)
+	if (
+		post_physics_left_bounds.position.distance_to(opened_left_world_bounds.position) > 0.005
+		or post_physics_right_bounds.position.distance_to(opened_right_world_bounds.position) > 0.005
+		or absf(post_physics_left_bounds.end.y - opened_left_world_bounds.end.y) > 0.005
+		or absf(post_physics_right_bounds.end.y - opened_right_world_bounds.end.y) > 0.005
+	):
+		_fail("Wardrobe door world-space bounds changed after a physics frame")
+		return
 	# A symmetric double-door wardrobe does not create different Z-depth
 	# centres: both leaves swing forward by the same amount. Verify the actual
 	# geometry instead: the panels remain separated across the cabinet width,
