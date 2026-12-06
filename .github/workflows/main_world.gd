@@ -83,6 +83,8 @@ var wardrobe_imported_closed_model: Node3D
 var wardrobe_animated_interior: Node3D
 var window_blind_is_raised := false
 var window_blind_mesh: MeshInstance3D
+var window_blind_collision: CollisionShape3D
+var window_blind_collision_full_height: float = 0.0
 var window_blind_tween: Tween
 var window_blind_lowered_position := Vector3.ZERO
 var window_blind_raised_position := Vector3.ZERO
@@ -1111,7 +1113,7 @@ func _fit_wardrobe_doors_to_carcass(
 	# The source leaves are narrower than the carcass. Fit each complete leaf
 	# to one half of the carcass before closing the centre seam; the old code
 	# only closed the seam and left a 27.5 mm uncovered strip on each outer side.
-	var target_seam_gap := -0.001
+	var target_seam_gap := -0.012
 	var target_leaf_width := (carcass_bounds.size.x - target_seam_gap) * 0.5
 	var left_width_ratio := target_leaf_width / left_bounds.size.x
 	var right_width_ratio := target_leaf_width / right_bounds.size.x
@@ -1890,32 +1892,28 @@ func _setup_imported_window_visual() -> void:
 	glass_center_world.x = wall_inner_face_x - glass_offset_world
 	window_root.global_position = glass_center_world
 
-	# Four matte-grey backing panes sit inside the wall thickness, behind the
-	# glass. The wall remains a continuous plaster shell around the aperture;
-	# these panels close the four visible window quadrants without floating trim.
+	# Two tall rectangular grey panes, left and right. The uploaded frame owns
+	# the centre mullion; do not divide the opening into four square quadrants.
 	var backing_root := Node3D.new()
-	backing_root.name = "FourPaneGreyBacking"
+	backing_root.name = "TwoTallGreyWindowPanes"
 	add_child(backing_root)
 	var backing_material := StandardMaterial3D.new()
 	backing_material.albedo_color = Color(0.34, 0.35, 0.36, 1.0)
 	backing_material.roughness = 0.96
 	backing_material.metallic = 0.0
 	var backing_mesh := BoxMesh.new()
-	backing_mesh.size = Vector3(0.028, opening_height * 0.49, opening_width * 0.49)
-	var pane_index := 0
-	for y_sign in [-1.0, 1.0]:
-		for z_sign in [-1.0, 1.0]:
-			var pane := MeshInstance3D.new()
-			pane.name = "GreyPane_%d" % pane_index
-			pane.mesh = backing_mesh
-			pane.material_override = backing_material
-			backing_root.add_child(pane)
-			pane.global_position = Vector3(
-				wall_inner_face_x - wall_thickness_world * 0.28,
-				opening_center_world.y + y_sign * opening_height * 0.25,
-				opening_center_world.z + z_sign * opening_width * 0.25
-			)
-			pane_index += 1
+	backing_mesh.size = Vector3(0.028, opening_height * 0.96, opening_width * 0.485)
+	for z_sign in [-1.0, 1.0]:
+		var pane := MeshInstance3D.new()
+		pane.name = "GreyTallPane_Left" if z_sign < 0.0 else "GreyTallPane_Right"
+		pane.mesh = backing_mesh
+		pane.material_override = backing_material
+		backing_root.add_child(pane)
+		pane.global_position = Vector3(
+			wall_inner_face_x - wall_thickness_world * 0.28,
+			opening_center_world.y,
+			opening_center_world.z + z_sign * opening_width * 0.25
+		)
 
 	# The legacy frame mesh is larger than its glass insert. Scaling only the
 	# parent to the outer frame left a visible plaster gap around the pane.
@@ -2109,6 +2107,22 @@ func _setup_imported_window_visual() -> void:
 	blind.material_override = blind_material
 	blind.position = Vector3.ZERO
 	roller_root.add_child(blind)
+
+	# Physical curtain blocker follows the visible cloth instead of remaining
+	# as a full-height invisible wall after the blind is raised.
+	var blind_body := StaticBody3D.new()
+	blind_body.name = "AnimatedCurtainCollision"
+	blind_body.collision_layer = 1
+	blind_body.collision_mask = 1
+	roller_root.add_child(blind_body)
+	var blind_collision := CollisionShape3D.new()
+	blind_collision.name = "CurtainClothCollider"
+	var blind_box := BoxShape3D.new()
+	blind_box.size = Vector3(blind_width * 0.94, blind_height * 0.94, 0.055 / curtains_depth_scale)
+	blind_collision.shape = blind_box
+	blind_body.add_child(blind_collision)
+	window_blind_collision = blind_collision
+	window_blind_collision_full_height = blind_box.size.y
 
 	# The pleats are built into the cloth surface itself. A continuous wave mesh
 	# avoids the old paper-board silhouette and the detached dark box ridges.
@@ -4889,6 +4903,21 @@ func _setup_fallback_window_blind() -> void:
 	hem.material_override = pleat_material
 	cloth.add_child(hem)
 
+	var fallback_blind_body := StaticBody3D.new()
+	fallback_blind_body.name = "FallbackCurtainCollision"
+	fallback_blind_body.collision_layer = 1
+	fallback_blind_body.collision_mask = 1
+	curtain_root.add_child(fallback_blind_body)
+	var fallback_blind_collision := CollisionShape3D.new()
+	fallback_blind_collision.name = "CurtainClothCollider"
+	var fallback_blind_box := BoxShape3D.new()
+	fallback_blind_box.size = Vector3(cloth_width * 0.94, cloth_height * 0.94, 0.055)
+	fallback_blind_collision.shape = fallback_blind_box
+	fallback_blind_collision.position = cloth.position
+	fallback_blind_body.add_child(fallback_blind_collision)
+	window_blind_collision = fallback_blind_collision
+	window_blind_collision_full_height = fallback_blind_box.size.y
+
 	# Remove every old static curtain part (folds, hems, rod and ties too), not
 	# just the two large cloth panels. Otherwise those pieces can remain buried
 	# in the plaster and form a second, immovable curtain silhouette.
@@ -4952,6 +4981,10 @@ func _toggle_window_blind() -> void:
 	var target_scale_y := 0.07 if window_blind_is_raised else 1.0
 	window_blind_tween.tween_property(window_blind_mesh, "position", target_position, 0.82)
 	window_blind_tween.tween_property(window_blind_mesh, "scale:y", target_scale_y, 0.82)
+	if window_blind_collision != null and is_instance_valid(window_blind_collision) and window_blind_collision.shape is BoxShape3D:
+		var collider_box := window_blind_collision.shape as BoxShape3D
+		window_blind_tween.tween_property(collider_box, "size:y", window_blind_collision_full_height * target_scale_y, 0.82)
+		window_blind_tween.tween_property(window_blind_collision, "position:y", target_position.y, 0.82)
 	_show_interaction_text("窗帘", "你把窗帘拉了起来。" if window_blind_is_raised else "你把窗帘放了下来。")
 
 

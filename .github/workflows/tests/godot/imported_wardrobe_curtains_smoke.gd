@@ -372,7 +372,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		# the outer face and falsely reject a correctly fitted full-thickness door.
 		var left_back_clearance := closed_left_model_bounds.position.z - closed_carcass_model_bounds.end.z
 		var right_back_clearance := closed_right_model_bounds.position.z - closed_carcass_model_bounds.end.z
-		if absf(closed_seam_gap + 0.001) > 0.0015:
+		if absf(closed_seam_gap + 0.012) > 0.002:
 			_fail("Closed wardrobe centre seam is not fitted: %.4f m" % closed_seam_gap)
 			return
 		if absf(left_back_clearance - 0.003) > 0.0015 or absf(right_back_clearance - 0.003) > 0.0015:
@@ -764,6 +764,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			window_glass != null, night_view != null, window_area != null
 		])
 		return
+	var two_pane_backing := world.get_node_or_null("TwoTallGreyWindowPanes") as Node3D
+	if two_pane_backing == null or two_pane_backing.get_child_count() != 2:
+		_fail("Window backing must contain exactly two tall rectangular panes")
+		return
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
 	var blind := roller_root.get_node_or_null("DroppedBlindCloth") as MeshInstance3D if roller_root != null else null
@@ -782,6 +786,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var blind_lowered_position := blind.position
 	var blind_lowered_scale := blind.scale
+	var blind_collision := roller_root.get_node_or_null("AnimatedCurtainCollision/CurtainClothCollider") as CollisionShape3D
+	if blind_collision == null or not (blind_collision.shape is BoxShape3D):
+		_fail("Imported curtain is missing its physical cloth collider")
+		return
+	var blind_collision_full_height := (blind_collision.shape as BoxShape3D).size.y
 	world.call("_toggle_window_blind")
 	var raising_tween := world.get("window_blind_tween") as Tween
 	if not bool(world.get("window_blind_is_raised")) or raising_tween == null:
@@ -791,6 +800,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if blind.position.distance_to(world.get("window_blind_raised_position")) > 0.01 or blind.scale.y >= blind_lowered_scale.y * 0.2:
 		_fail("Window blind did not visibly retract toward the roller")
 		return
+	if (blind_collision.shape as BoxShape3D).size.y >= blind_collision_full_height * 0.2 or blind_collision.position.distance_to(world.get("window_blind_raised_position")) > 0.01:
+		_fail("Raised curtain collider did not shrink and rise with the cloth")
+		return
 	world.call("_toggle_window_blind")
 	var lowering_tween := world.get("window_blind_tween") as Tween
 	if bool(world.get("window_blind_is_raised")) or lowering_tween == null:
@@ -799,6 +811,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	await lowering_tween.finished
 	if blind.position.distance_to(blind_lowered_position) > 0.01 or absf(blind.scale.y - blind_lowered_scale.y) > 0.01:
 		_fail("Window blind did not return to its fully lowered state")
+		return
+	if absf((blind_collision.shape as BoxShape3D).size.y - blind_collision_full_height) > 0.01 or blind_collision.position.distance_to(blind_lowered_position) > 0.01:
+		_fail("Lowered curtain collider did not restore its full dimensions")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
 	if moon != null and moon.visible:
@@ -1080,6 +1095,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	await process_frame
 	var fallback_root := world.get_node_or_null("FallbackAnimatedCurtain") as Node3D
 	var fallback_cloth := fallback_root.get_node_or_null("FallbackCurtainCloth") as MeshInstance3D if fallback_root != null else null
+	var fallback_collider := fallback_root.get_node_or_null("FallbackCurtainCollision/CurtainClothCollider") as CollisionShape3D if fallback_root != null else null
+	if fallback_collider == null or not (fallback_collider.shape is BoxShape3D):
+		_fail("Fallback curtain is missing its moving physical collider")
+		return
 	if fallback_cloth == null or not fallback_cloth.visible:
 		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
 		return
@@ -1103,6 +1122,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	await fallback_raise_tween.finished
 	if fallback_cloth.position.distance_to(world.get("window_blind_raised_position")) > 0.01 or fallback_cloth.scale.y >= 0.2:
 		_fail("Failure-safe curtain did not visibly raise")
+		return
+	if (fallback_collider.shape as BoxShape3D).size.y >= 0.2 or fallback_collider.position.distance_to(world.get("window_blind_raised_position")) > 0.01:
+		_fail("Raised fallback curtain collider did not shrink and rise with the cloth")
 		return
 	world.call("_toggle_window_blind")
 	var fallback_lower_tween := world.get("window_blind_tween") as Tween

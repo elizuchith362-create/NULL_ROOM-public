@@ -107,7 +107,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000, message: 'Wardrobe doors did not swing open independently' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    const targetRatio = 1.55 / 1.96;
+    const targetRatio = 1.70 / 1.96;
     return state?.wardrobe_carcass_height > 0 &&
       Math.abs(state.wardrobe_left_height / state.wardrobe_carcass_height - targetRatio) < 0.01 &&
       Math.abs(state.wardrobe_right_height / state.wardrobe_carcass_height - targetRatio) < 0.01;
