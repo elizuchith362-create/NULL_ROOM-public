@@ -1,3 +1,4 @@
+# Revalidate current private-source snapshot 819d1df after deployment event recovery 2026-12-06.
 name: NULL ROOM 3D Regression Tests
 
 # Validate the public snapshot, then hand the exact tested Web export to Pages deployment.
