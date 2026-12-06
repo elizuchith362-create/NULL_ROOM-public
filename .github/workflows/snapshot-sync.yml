@@ -1,3 +1,4 @@
+# Sync node-driven wardrobe hinges to preserve final world-space leaf alignment 2026-12-06.
 # Sync corrected wardrobe hinge physics-server pose after final world-space alignment 2026-12-06.
 # Sync final world-space wardrobe door alignment and world-bounds regression from private release/3d-latest 2026-12-06.
 # Trigger private snapshot for wardrobe per-mesh world transform diagnostics 2026-12-06.
