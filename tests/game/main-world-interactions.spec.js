@@ -176,6 +176,49 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }, { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot did not restore the seated computer desktop after returning from DARK RUINS' }).toBe(true);
   console.log('Godot computer session after return:', JSON.stringify(await readGodotState()));
 
+  // Route Escape through the Godot _input handler itself. Focus is explicitly
+  // returned to the Godot iframe by the host, but the mailbox keeps this check
+  // deterministic on browsers that do not restore keyboard focus immediately.
+  const readGodotMailbox = () => page.evaluate(() => {
+    const child = window.NULLROOM_GODOT_HOST?.getWorldFrame?.()?.contentWindow;
+    return {
+      command: child?.__NULLROOM_E2E_COMMAND || '',
+      result: child?.__NULLROOM_E2E_COMMAND_RESULT || '',
+      error: child?.__NULLROOM_E2E_COMMAND_ERROR || '',
+      state: child?.__NULLROOM_E2E_STATE || null
+    };
+  });
+  const escapeCommandAcknowledged = async () => {
+    const mailbox = await readGodotMailbox();
+    return mailbox.command === '' && mailbox.result === 'press-escape' && !mailbox.error;
+  };
+  const sendEscapeCommand = () => page.evaluate(() => {
+    const child = window.NULLROOM_GODOT_HOST?.getWorldFrame?.()?.contentWindow;
+    if (child) child.__NULLROOM_E2E_COMMAND = 'press-escape';
+  });
+  await sendEscapeCommand();
+  try {
+    await expect.poll(escapeCommandAcknowledged, {
+      timeout: 8000,
+      intervals: [250, 500, 1000],
+      message: 'Godot did not acknowledge the first Escape command'
+    }).toBe(true);
+  } catch (firstEscapeAckError) {
+    await sendEscapeCommand();
+    await expect.poll(escapeCommandAcknowledged, {
+      timeout: 15000,
+      intervals: [250, 500, 1000],
+      message: 'Godot did not process the Escape input event after retry'
+    }).toBe(true);
+  }
+  await expect.poll(async () => (await readGodotMailbox()).state?.computer_panel_visible === false, {
+    timeout: 10000,
+    message: 'Godot did not hide the computer panel after closing'
+  }).toBe(true);
+  await expect.poll(async () => (await readGodotMailbox()).state?.player_seated === false, {
+    timeout: 15000,
+    message: 'Player did not finish standing up after returning from DARK RUINS'
+  }).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });
