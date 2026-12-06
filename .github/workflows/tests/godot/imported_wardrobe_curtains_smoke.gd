@@ -339,6 +339,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var closed_right_model_bounds := _model_root_mesh_bounds(wardrobe_model, right_leaf)
 	var left_leaf_world_bounds := _global_root_mesh_bounds(left_leaf)
 	var right_leaf_world_bounds := _global_root_mesh_bounds(right_leaf)
+	var carcass_world_bounds := _global_root_mesh_bounds(wardrobe_carcass)
+	var expected_door_bottom_y := carcass_world_bounds.position.y + 0.06 * wardrobe_model.global_transform.basis.y.length()
+	if absf(left_leaf_world_bounds.position.y - expected_door_bottom_y) > 0.01 or absf(right_leaf_world_bounds.position.y - expected_door_bottom_y) > 0.01:
+		_fail("Wardrobe door leaves are vertically detached from the carcass: bottoms=%.3f/%.3f expected=%.3f" % [
+			left_leaf_world_bounds.position.y, right_leaf_world_bounds.position.y, expected_door_bottom_y
+		])
+		return
+	if left_leaf_world_bounds.end.y >= carcass_world_bounds.end.y or right_leaf_world_bounds.end.y >= carcass_world_bounds.end.y:
+		_fail("Wardrobe door leaves extend above the carcass top: door_tops=%.3f/%.3f carcass_top=%.3f" % [
+			left_leaf_world_bounds.end.y, right_leaf_world_bounds.end.y, carcass_world_bounds.end.y
+		])
+		return
 	if absf(left_leaf_world_bounds.size.y - 1.60) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.60) > 0.04:
 		_fail("Wardrobe door leaves must be shortened to approximately 1.60 m: %.3f / %.3f m" % [
 			left_leaf_world_bounds.size.y, right_leaf_world_bounds.size.y

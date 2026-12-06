@@ -1030,6 +1030,22 @@ func _wardrobe_mesh_bounds_in_model(model_root: Node3D, mesh_instance: MeshInsta
 	return combined if has_bounds else AABB()
 
 
+func _wardrobe_mesh_bounds_in_world(mesh_instance: MeshInstance3D) -> AABB:
+	if mesh_instance == null or mesh_instance.mesh == null:
+		return AABB()
+	var local_bounds := mesh_instance.get_aabb()
+	var world_bounds := AABB()
+	var has_bounds := false
+	for corner_index in range(8):
+		var point := mesh_instance.global_transform * local_bounds.get_endpoint(corner_index)
+		if not has_bounds:
+			world_bounds = AABB(point, Vector3.ZERO)
+			has_bounds = true
+		else:
+			world_bounds = world_bounds.expand(point)
+	return world_bounds if has_bounds else AABB()
+
+
 func _fit_wardrobe_doors_to_carcass(
 	model_root: Node3D,
 	carcass_bounds: AABB,
@@ -1447,6 +1463,27 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	# parent-space adjustment BEFORE enabling physics sync on the hinge bodies.
 	# Otherwise AnimatableBody3D captures the temporary pre-flooring world pose.
 	imported_root.global_position.y = 0.0
+	# Revalidate and correct the actual world-space leaf placement after the
+	# imported root inherits BedroomFurniture's non-uniform parent transform.
+	# The source-space fit alone is insufficient when physics bodies are
+	# reparented under the scaled/rotated furniture hierarchy.
+	var carcass_world_bounds := _wardrobe_mesh_bounds_in_world(body)
+	var target_leaf_bottom_y := carcass_world_bounds.position.y + 0.06 * imported_root.global_transform.basis.y.length()
+	for leaf_name in ["WardrobeDoorLeft", "WardrobeDoorRight"]:
+		var leaf := imported_root.find_child(leaf_name, true, false) as MeshInstance3D
+		var hinge := leaf.get_parent() as Node3D if leaf != null else null
+		if leaf == null or hinge == null:
+			push_error("Wardrobe world-space fit could not resolve leaf/hinge: " + leaf_name)
+			imported_root.queue_free()
+			return false
+		var leaf_world_bounds := _wardrobe_mesh_bounds_in_world(leaf)
+		hinge.global_position.y += target_leaf_bottom_y - leaf_world_bounds.position.y
+		leaf_world_bounds = _wardrobe_mesh_bounds_in_world(leaf)
+		if absf(leaf_world_bounds.position.y - target_leaf_bottom_y) > 0.002 or leaf_world_bounds.end.y >= carcass_world_bounds.end.y:
+			push_error("Wardrobe world-space door fit failed for %s: leaf=%s carcass=%s target_bottom=%.4f" % [leaf_name, leaf_world_bounds, carcass_world_bounds, target_leaf_bottom_y])
+			imported_root.queue_free()
+			return false
+		print("Wardrobe world-space fit: %s leaf=%s carcass=%s" % [leaf_name, leaf_world_bounds, carcass_world_bounds])
 	print("Wardrobe hinge stage=parented_before_sync root_local=%s root_global=%s left_local=%s left_global=%s right_local=%s right_global=%s" % [imported_root.position, imported_root.global_position, left_pivot.position, left_pivot.global_position, right_pivot.position, right_pivot.global_position])
 	for hinge in [left_pivot, right_pivot]:
 		if hinge is AnimatableBody3D:
