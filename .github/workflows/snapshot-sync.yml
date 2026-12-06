@@ -285,3 +285,5 @@ jobs:
 # Trigger snapshot for shallow window-frame protrusion regression 2026-12-06.
 
 # Trigger snapshot after successful Godot telemetry bridge browser regression 2026-12-06.
+
+# Trigger source snapshot after restoring the canonical private-branch browser regression 2026-12-06.
