@@ -266,7 +266,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if absf(imported_wardrobe_bounds.position.y) > 0.05:
 		_fail("Imported wardrobe is floating above the floor: base Y=%.3f m" % imported_wardrobe_bounds.position.y)
 		return
-	if not wardrobe_model.scale.is_equal_approx(Vector3(1.90, 1.62, 1.70)):
+	if not wardrobe_model.scale.is_equal_approx(Vector3(1.90, 2.385, 1.70)):
 		_fail("Wardrobe scale must preserve the compact 1.96 m room fit: %s" % str(wardrobe_model.scale))
 		return
 	if absf(imported_wardrobe_bounds.size.y - 1.96) > 0.04:

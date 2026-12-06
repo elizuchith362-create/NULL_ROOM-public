@@ -30,10 +30,10 @@ const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 # The new GLB carries a fixed carcass and two independently hinged door leaves.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
 # Keep the uploaded cabinet noticeably below the 2.6 m ceiling.
-# The previous 2.20 m carcass / 1.80 m leaves looked oversized in first-person;
-# this fit brings the cabinet to about 1.96 m and the moving leaves to about 1.60 m.
-# X/Z remain unchanged so the cabinet join, door coverage and hinge spacing stay intact.
-const WARDROBE_MODEL_SCALE := Vector3(1.90, 1.62, 1.70)
+# The GLB carcass source height is 0.85589 m and its door leaves are 0.698 m.
+# BedroomFurniture contributes a 0.96 Y scale, so 2.385 makes the carcass 1.96 m
+# and each leaf about 1.60 m in world space. X/Z remain unchanged to preserve fit.
+const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.385, 1.70)
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.
@@ -1232,14 +1232,14 @@ func _replace_native_wardrobe_hinge(
 
 	var source_parent := hinge_source.get_parent()
 	source_parent.remove_child(hinge_source)
-	# Each animated leaf is also a moving physics body. Without this,
-	# the visual doors swing correctly but the player can walk straight through
-	# them and the first-person camera clips into the cabinet interior.
+	# Each animated leaf is a moving physics body. Keep transform ownership on
+	# the Node3D/Tween side; sync_to_physics can restore the pre-fit physics pose
+	# after the model is parented under BedroomFurniture's scaled transform.
 	var pivot := AnimatableBody3D.new()
 	pivot.name = pivot_node_name
 	pivot.collision_layer = 1
 	pivot.collision_mask = 0
-	pivot.sync_to_physics = true
+	pivot.sync_to_physics = false
 	model_root.add_child(pivot)
 	pivot.transform = pivot_transform_in_model
 
