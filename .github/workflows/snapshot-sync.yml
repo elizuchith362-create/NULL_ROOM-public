@@ -313,3 +313,5 @@ jobs:
 # Sync measured wardrobe world-space height and stable hinge transform ownership 2026-12-06.
 
 # Trigger source refresh after wardrobe hinge physics-sync correction
+
+# Sync delayed wardrobe hinge physics synchronization from private release/3d-latest 2026-12-06.
