@@ -250,6 +250,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if absf(imported_wardrobe_bounds.position.y) > 0.05:
 		_fail("Imported wardrobe is floating above the floor: base Y=%.3f m" % imported_wardrobe_bounds.position.y)
 		return
+	if not wardrobe_model.scale.is_equal_approx(Vector3(1.90, 2.68, 1.70)):
+		_fail("Wardrobe scale must preserve the shortened 2.20 m room fit: %s" % str(wardrobe_model.scale))
+		return
+	if absf(imported_wardrobe_bounds.size.y - 2.20) > 0.04:
+		_fail("Wardrobe is still too tall for the bedroom: %.3f m (target 2.20 m)" % imported_wardrobe_bounds.size.y)
+		return
 	if wardrobe_body == null or wardrobe_body.visible or wardrobe_carcass == null or not wardrobe_carcass.visible:
 		_fail("Legacy wardrobe body must be hidden while the uploaded carcass remains visible")
 		return
@@ -315,6 +321,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 
 	var closed_left_model_bounds := _model_root_mesh_bounds(wardrobe_model, left_leaf)
 	var closed_right_model_bounds := _model_root_mesh_bounds(wardrobe_model, right_leaf)
+	var left_leaf_world_bounds := _global_root_mesh_bounds(left_leaf)
+	var right_leaf_world_bounds := _global_root_mesh_bounds(right_leaf)
+	if absf(left_leaf_world_bounds.size.y - 1.80) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.80) > 0.04:
+		_fail("Wardrobe door leaves must be shortened to approximately 1.80 m: %.3f / %.3f m" % [
+			left_leaf_world_bounds.size.y, right_leaf_world_bounds.size.y
+		])
+		return
 	var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
 	# Match runtime fitting: the door BACK (minimum Z) sits 3 mm
 	# in front of the carcass front. Checking maximum Z here would inspect
@@ -331,6 +344,20 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	var left_outer_gap := closed_left_model_bounds.position.x - closed_carcass_model_bounds.position.x
 	var right_outer_gap := closed_carcass_model_bounds.end.x - closed_right_model_bounds.end.x
+	var left_bottom_reveal := closed_left_model_bounds.position.y - closed_carcass_model_bounds.position.y
+	var right_bottom_reveal := closed_right_model_bounds.position.y - closed_carcass_model_bounds.position.y
+	var left_top_reveal := closed_carcass_model_bounds.end.y - closed_left_model_bounds.end.y
+	var right_top_reveal := closed_carcass_model_bounds.end.y - closed_right_model_bounds.end.y
+	if absf(left_bottom_reveal - 0.06) > 0.0015 or absf(right_bottom_reveal - 0.06) > 0.0015:
+		_fail("Wardrobe doors are still mounted too high: bottom reveals=%.4f / %.4f m" % [
+			left_bottom_reveal, right_bottom_reveal
+		])
+		return
+	if absf(left_top_reveal - right_top_reveal) > 0.0015 or left_top_reveal <= 0.08:
+		_fail("Wardrobe door top reveals are not balanced after lowering: %.4f / %.4f m" % [
+			left_top_reveal, right_top_reveal
+		])
+		return
 	if absf(left_outer_gap) > 0.0015 or absf(right_outer_gap) > 0.0015:
 		_fail("Closed wardrobe leaves do not cover both carcass outer edges: %.4f / %.4f m" % [
 			left_outer_gap, right_outer_gap

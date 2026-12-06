@@ -29,9 +29,10 @@ const BED_MODEL_PATH: String = "res://assets/bed/20261203170524_b269ac59.glb"
 const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 # The new GLB carries a fixed carcass and two independently hinged door leaves.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
-# Scaled with the wardrobe parent transforms, the model fills the old footprint
-# at roughly 1.06 m wide x 2.47 m tall x 0.44 m deep.
-const WARDROBE_MODEL_SCALE := Vector3(1.90, 3.01, 1.70)
+# Keep the wardrobe below the ceiling instead of stretching it to nearly the
+# full 2.6 m room height. With the wardrobe parent's 0.96 Y scale this gives
+# a 2.20 m cabinet and approximately 1.80 m tall door leaves.
+const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.68, 1.70)
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.
@@ -1101,6 +1102,16 @@ func _fit_wardrobe_doors_to_carcass(
 	left_leaf.position += left_pivot.transform.basis.inverse() * (old_left_pivot_position - left_pivot.position)
 	right_leaf.position += right_pivot.transform.basis.inverse() * (old_right_pivot_position - right_pivot.position)
 
+	# The source GLB placed the leaves 98 mm above the carcass base. Under the
+	# old 3.01 Y scale that became an obvious ~30 cm floating lower reveal.
+	# Set a deliberate 60 mm lower reveal and move the hinge bodies themselves;
+	# their child meshes and collision boxes remain in the same rigid assembly.
+	var target_door_bottom_y := carcass_bounds.position.y + 0.06
+	var prefit_left_vertical := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
+	var prefit_right_vertical := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
+	left_pivot.position.y += target_door_bottom_y - prefit_left_vertical.position.y
+	right_pivot.position.y += target_door_bottom_y - prefit_right_vertical.position.y
+
 	# Refit the moving collision boxes after scaling/repositioning the visual
 	# leaves. Their transforms inherit the leaf scale so the collider follows
 	# the complete animated panel rather than the narrower source mesh.
@@ -1122,19 +1133,29 @@ func _fit_wardrobe_doors_to_carcass(
 	var fitted_gap := fitted_right_bounds.position.x - fitted_left_bounds.end.x
 	var left_outer_gap := fitted_left_bounds.position.x - carcass_bounds.position.x
 	var right_outer_gap := carcass_bounds.end.x - fitted_right_bounds.end.x
+	var left_bottom_reveal := fitted_left_bounds.position.y - carcass_bounds.position.y
+	var right_bottom_reveal := fitted_right_bounds.position.y - carcass_bounds.position.y
+	var left_top_reveal := carcass_bounds.end.y - fitted_left_bounds.end.y
+	var right_top_reveal := carcass_bounds.end.y - fitted_right_bounds.end.y
 	# The leaf's minimum-Z face is its back face. It must sit 3 mm
 	# forward of the carcass front; the maximum-Z face is the outer door face
 	# and is intentionally farther forward by the full door thickness.
 	var fitted_back_clearance_left := fitted_left_bounds.position.z - carcass_bounds.end.z
 	var fitted_back_clearance_right := fitted_right_bounds.position.z - carcass_bounds.end.z
-	print("Wardrobe full-width fit: seam=%.4f outer_gaps=%.4f/%.4f back_clearance=%.4f/%.4f scale=%.4f/%.4f" % [
-		fitted_gap, left_outer_gap, right_outer_gap, fitted_back_clearance_left, fitted_back_clearance_right,
+	print("Wardrobe fit: seam=%.4f outer_gaps=%.4f/%.4f vertical_reveals bottom=%.4f/%.4f top=%.4f/%.4f back_clearance=%.4f/%.4f scale=%.4f/%.4f" % [
+		fitted_gap, left_outer_gap, right_outer_gap,
+		left_bottom_reveal, right_bottom_reveal, left_top_reveal, right_top_reveal,
+		fitted_back_clearance_left, fitted_back_clearance_right,
 		left_width_ratio, right_width_ratio
 	])
 	return (
 		absf(fitted_gap - target_seam_gap) <= 0.0015
 		and absf(left_outer_gap) <= 0.0015
 		and absf(right_outer_gap) <= 0.0015
+		and absf(left_bottom_reveal - 0.06) <= 0.0015
+		and absf(right_bottom_reveal - 0.06) <= 0.0015
+		and absf(left_top_reveal - right_top_reveal) <= 0.0015
+		and left_top_reveal > 0.08
 		and absf(fitted_back_clearance_left - 0.003) <= 0.0015
 		and absf(fitted_back_clearance_right - 0.003) <= 0.0015
 	)
