@@ -1144,12 +1144,12 @@ func _fit_wardrobe_doors_to_carcass(
 	left_leaf.position += left_pivot.transform.basis.inverse() * left_model_delta
 	right_leaf.position += right_pivot.transform.basis.inverse() * right_model_delta
 
-	# Positive Z is the cabinet front. Recess the complete door panel 20 mm
+	# Positive Z is the cabinet front. Recess the complete door panel 80 mm
 	# behind the carcass front plane so it reads as part of the cabinet body.
 	var fitted_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var fitted_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
-	var target_door_back_z_left := carcass_bounds.end.z - fitted_left.size.z - 0.020
-	var target_door_back_z_right := carcass_bounds.end.z - fitted_right.size.z - 0.020
+	var target_door_back_z_left := carcass_bounds.end.z - fitted_left.size.z - 0.080
+	var target_door_back_z_right := carcass_bounds.end.z - fitted_right.size.z - 0.080
 	left_leaf.position += left_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_left - fitted_left.position.z)
 	right_leaf.position += right_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_right - fitted_right.position.z)
 
@@ -1199,7 +1199,7 @@ func _fit_wardrobe_doors_to_carcass(
 	var left_top_reveal := carcass_bounds.end.y - fitted_left_bounds.end.y
 	var right_top_reveal := carcass_bounds.end.y - fitted_right_bounds.end.y
 	var expected_top_reveal := carcass_bounds.size.y - target_bottom_reveal_model - target_leaf_height
-	# Require the complete door panel to sit 20 mm behind the carcass front.
+	# Require the complete door panel to sit 80 mm behind the carcass front.
 	var fitted_front_alignment_left := fitted_left_bounds.end.z - carcass_bounds.end.z
 	var fitted_front_alignment_right := fitted_right_bounds.end.z - carcass_bounds.end.z
 	print("Wardrobe fit: seam=%.4f outer_gaps=%.4f/%.4f vertical_reveals bottom=%.4f/%.4f top=%.4f/%.4f front_alignment=%.4f/%.4f scale=%.4f/%.4f" % [
@@ -1218,8 +1218,8 @@ func _fit_wardrobe_doors_to_carcass(
 		and absf(left_top_reveal - expected_top_reveal) <= 0.002
 		and absf(right_top_reveal - expected_top_reveal) <= 0.002
 		and left_top_reveal > 0.08
-		and absf(fitted_front_alignment_left + 0.020) <= 0.0015
-		and absf(fitted_front_alignment_right + 0.020) <= 0.0015
+		and absf(fitted_front_alignment_left + 0.080) <= 0.0015
+		and absf(fitted_front_alignment_right + 0.080) <= 0.0015
 	)
 
 func _replace_native_wardrobe_hinge(

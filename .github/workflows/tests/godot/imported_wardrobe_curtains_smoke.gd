@@ -367,11 +367,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			])
 			return
 		var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
-		# The complete door panel is recessed 20 mm behind the carcass front.
+		# The complete door panel is recessed 80 mm behind the carcass front.
 		var left_front_alignment := closed_left_model_bounds.end.z - closed_carcass_model_bounds.end.z
 		var right_front_alignment := closed_right_model_bounds.end.z - closed_carcass_model_bounds.end.z
-		if absf(left_front_alignment + 0.020) > 0.0015 or absf(right_front_alignment + 0.020) > 0.0015:
-			_fail("Closed wardrobe outer faces are not recessed 20 mm into the carcass: %.4f / %.4f m" % [
+		if absf(left_front_alignment + 0.080) > 0.0015 or absf(right_front_alignment + 0.080) > 0.0015:
+			_fail("Closed wardrobe outer faces are not recessed 80 mm into the carcass: %.4f / %.4f m" % [
 				left_front_alignment, right_front_alignment
 			])
 			return
