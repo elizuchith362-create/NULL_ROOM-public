@@ -140,7 +140,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Install Playwright Chromium
-        if: steps.scope.outputs.full_browser == 'true' || steps.scope.outputs.title_browser == 'true'
+        if: steps.scope.outputs.full_browser == 'true' || steps.scope.outputs.title_browser == 'true' || steps.build_mode.outputs.build == 'true'
         run: npx playwright install chromium
 
       - name: Install build dependencies only when a Godot build is needed
