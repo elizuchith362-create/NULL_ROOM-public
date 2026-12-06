@@ -53,7 +53,7 @@ const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_comput
 # Reduced another 10% after mobile footage review; all axes use the same factor
 # so the CRT, tower, keyboard and mouse retain their authored proportions.
 const COMPUTER_SET_SCALE := Vector3(1.20, 1.00, 0.59)
-const COMPUTER_SET_TABLETOP_Y: float = 0.94
+const COMPUTER_SET_TABLETOP_Y: float = 1.02
 # Center the uploaded GLB's measured source bounds on the desktop:
 # source centre X=-0.1378, Z=0.0658.
 const COMPUTER_SET_ALIGNMENT_X: float = 0.289
