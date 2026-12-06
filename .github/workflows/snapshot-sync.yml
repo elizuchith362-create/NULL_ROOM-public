@@ -330,3 +330,5 @@ jobs:
 # Sync the computer tabletop clearance correction after the reduced-scale CRT fit regression 2026-12-06.
 
 # Trigger snapshot after correcting CRT-to-desktop clearance for the reduced computer 2026-12-06.
+
+# Sync full-width CRT glass cap after root-space geometry correction 2026-12-06.
