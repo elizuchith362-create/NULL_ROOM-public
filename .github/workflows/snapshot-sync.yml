@@ -110,7 +110,7 @@ jobs:
           import os
           from pathlib import Path
 
-          workflow = Path(".github/workflows/game-tests.yml")
+          workflow = Path(".private-source/.github/workflows/game-tests.yml")
           text = workflow.read_text(encoding="utf-8")
           expected_header = "# Public snapshot CI: run the 3D regression and web-export checks on main."
           if expected_header not in text:
