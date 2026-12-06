@@ -56,6 +56,20 @@ jobs:
                 case "$path" in
                   .github/workflows/deploy-pages.yml|.github/workflows/snapshot-sync.yml)
                     ;;
+                  .github/workflows/tests/godot/*)
+                    GODOT_CHECKS=true
+                    TITLE_ONLY=false
+                    ;;
+                  .github/workflows/assets/*|.github/workflows/Audio/*|.github/workflows/*.glb|.github/workflows/*.gltf|.github/workflows/*.obj|.github/workflows/*.mtl|.github/workflows/*.png|.github/workflows/*.jpg|.github/workflows/*.jpeg|.github/workflows/*.webp|.github/workflows/*.svg|.github/workflows/*.wav|.github/workflows/*.ogg|.github/workflows/*.mp3|.github/workflows/*.ttf|.github/workflows/*.otf|.github/workflows/*.import|.github/workflows/*.res)
+                    GODOT_CHECKS=true
+                    TITLE_ONLY=false
+                    echo "Asset-only change: run Godot import/smoke checks and rebuild the Web export; skip the full browser suite."
+                    ;;
+                  .github/workflows/main_world.gd|.github/workflows/main_world.tscn|.github/workflows/project.godot|.github/workflows/addons/*|.github/workflows/*.gd|.github/workflows/*.tscn|.github/workflows/*.tres)
+                    GODOT_CHECKS=true
+                    FULL_BROWSER=true
+                    TITLE_ONLY=false
+                    ;;
                   .github/workflows/*)
                     GODOT_CHECKS=true
                     FULL_BROWSER=true
@@ -141,7 +155,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Install Playwright Chromium
-        if: steps.scope.outputs.full_browser == 'true' || steps.scope.outputs.title_browser == 'true' || steps.build_mode.outputs.build == 'true'
+        if: steps.scope.outputs.full_browser == 'true' || steps.scope.outputs.title_browser == 'true'
         run: npx playwright install chromium
 
       - name: Install build dependencies only when a Godot build is needed
@@ -294,7 +308,7 @@ jobs:
           done
 
       - name: Run full browser gameplay regression
-        if: steps.scope.outputs.full_browser == 'true' || steps.build_mode.outputs.build == 'true'
+        if: steps.scope.outputs.full_browser == 'true'
         run: timeout --signal=TERM --kill-after=30s 15m npm test
 
       - name: Run focused title-page regression
