@@ -4,7 +4,7 @@ This repository is a clean public snapshot of the active NULL_ROOM 3D developmen
 
 - Source repository: the private `NULL_ROOM` repository
 - Source branch: release/3d-latest
-- Source revision: dc06de54ccfb1f596e1c390cda0f69d26d77908c
+- Source revision: e958216109128006ff1e15c01bff5d6dda82c7e9
 - Snapshot date: 2026-12-06
 - Project directory: `.github/workflows/`
 - Engine used by CI: Godot 4.7.2

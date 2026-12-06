@@ -1239,7 +1239,7 @@ func _replace_native_wardrobe_hinge(
 	pivot.name = pivot_node_name
 	pivot.collision_layer = 1
 	pivot.collision_mask = 0
-	pivot.sync_to_physics = false
+	pivot.sync_to_physics = true
 	model_root.add_child(pivot)
 	pivot.transform = pivot_transform_in_model
 
