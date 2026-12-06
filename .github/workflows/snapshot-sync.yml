@@ -314,4 +314,4 @@ jobs:
 
 # Trigger source refresh after wardrobe hinge physics-sync correction
 
-# Sync wardrobe hinge physics only after final floor alignment, private release/3d-latest 2026-12-06.
+# Sync wardrobe hinge transform stage diagnostics, private release/3d-latest 2026-12-06.
