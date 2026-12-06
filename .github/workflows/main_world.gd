@@ -1244,6 +1244,7 @@ func _replace_native_wardrobe_hinge(
 	pivot.sync_to_physics = false
 	model_root.add_child(pivot)
 	pivot.transform = pivot_transform_in_model
+	print("Wardrobe hinge stage=create %s local=%s global=%s root_global=%s" % [pivot_node_name, pivot.position, pivot.global_position, model_root.global_position])
 
 	var leaf := MeshInstance3D.new()
 	leaf.name = leaf_node_name
@@ -1423,6 +1424,7 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe door leaves could not be fitted flush to the carcass.")
 		imported_root.free()
 		return false
+	print("Wardrobe hinge stage=fit left_local=%s right_local=%s" % [left_pivot.position, right_pivot.position])
 
 	body_node.name = "ImportedWardrobeCarcass"
 	imported_root.name = "OptimizedWardrobeModel"
@@ -1445,9 +1447,11 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	# parent-space adjustment BEFORE enabling physics sync on the hinge bodies.
 	# Otherwise AnimatableBody3D captures the temporary pre-flooring world pose.
 	imported_root.global_position.y = 0.0
+	print("Wardrobe hinge stage=parented_before_sync root_local=%s root_global=%s left_local=%s left_global=%s right_local=%s right_global=%s" % [imported_root.position, imported_root.global_position, left_pivot.position, left_pivot.global_position, right_pivot.position, right_pivot.global_position])
 	for hinge in [left_pivot, right_pivot]:
 		if hinge is AnimatableBody3D:
 			(hinge as AnimatableBody3D).sync_to_physics = true
+	print("Wardrobe hinge stage=sync_enabled left_local=%s left_global=%s right_local=%s right_global=%s" % [left_pivot.position, left_pivot.global_position, right_pivot.position, right_pivot.global_position])
 	# The legacy wardrobe box was authored for the placeholder dimensions.
 	# Refit that permanent blocker to the imported carcass only, so it cannot
 	# occupy the moving door panels' swept area or leave the carcass unprotected.
