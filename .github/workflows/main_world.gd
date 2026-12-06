@@ -174,6 +174,11 @@ var room_sfx_cutoff_timer: Timer
 var active_room_sfx_name := ""
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
+var furniture_editor_enabled := false
+var furniture_editor_poll_timer := 0.0
+var furniture_editor_base_transforms: Dictionary = {}
+var furniture_editor_saved_camera_transform := Transform3D.IDENTITY
+var furniture_editor_camera_active := false
 const FALL_RECOVERY_Y := -3.0
 
 # Runtime effects use short clips matched to their interactions. The original
@@ -3485,6 +3490,10 @@ func _ready() -> void:
 	clock_event_completed = _legacy_story_flag("clock_ch3_event_seen")
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
+	if OS.has_feature("web"):
+		furniture_editor_enabled = bool(JavaScriptBridge.eval("(new URLSearchParams(window.location.search).get('editor') === '1') || (window.parent && new URLSearchParams(window.parent.location.search).get('editor') === '1')"))
+		if furniture_editor_enabled:
+			_capture_furniture_editor_baselines()
 	_notify_web_host("world-ready")
 
 func _exit_tree() -> void:
@@ -3619,6 +3628,11 @@ func _process(delta: float) -> void:
 		_process_host_return_signal()
 	if e2e_telemetry_enabled:
 		_process_e2e_commands()
+	if furniture_editor_enabled:
+		furniture_editor_poll_timer -= delta
+		if furniture_editor_poll_timer <= 0.0:
+			furniture_editor_poll_timer = 0.06
+			_process_furniture_editor_command()
 	if clock_event_completed and not clock_event_active:
 		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + delta * 6.0, 360.0)
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
@@ -5627,3 +5641,135 @@ func _notify_web_host(action: String) -> void:
 	if OS.has_feature("web"):
 		var script := "window.parent.postMessage({type:'nullroom-godot', action:'%s', version:1}, '*');" % action
 		JavaScriptBridge.eval(script)
+
+
+func _capture_furniture_editor_baselines() -> void:
+	await get_tree().process_frame
+	var model := get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
+	if model == null:
+		push_warning("Furniture editor: imported wardrobe model is not available.")
+		return
+	var left := model.get_node_or_null("Door_Left_Pivot/WardrobeDoorLeft") as Node3D
+	var right := model.get_node_or_null("Door_Right_Pivot/WardrobeDoorRight") as Node3D
+	var body := model.find_child("ImportedWardrobeCarcass", true, false) as Node3D
+	for pair in [["cabinet", model], ["body", body], ["left", left], ["right", right]]:
+		var key := str(pair[0])
+		var node := pair[1] as Node3D
+		if node != null:
+			furniture_editor_base_transforms[key] = {"position": node.position, "rotation": node.rotation, "scale": node.scale}
+	JavaScriptBridge.eval("window.__NULLROOM_EDITOR_READY = " + ("true" if furniture_editor_base_transforms.size() >= 3 else "false") + ";", true)
+
+
+func _process_furniture_editor_command() -> void:
+	var raw := str(JavaScriptBridge.eval("JSON.stringify(window.__NULLROOM_EDITOR_COMMAND || null)", true))
+	if raw.is_empty() or raw == "null":
+		return
+	JavaScriptBridge.eval("window.__NULLROOM_EDITOR_COMMAND = null;", true)
+	var parsed: Variant = JSON.parse_string(raw)
+	if not parsed is Dictionary:
+		return
+	var command: Dictionary = parsed
+	match str(command.get("action", "")):
+		"apply":
+			_apply_furniture_editor_transform(command)
+		"view":
+			_set_furniture_editor_view(str(command.get("view", "front")))
+		"restore_view":
+			_restore_furniture_editor_view()
+		"reset":
+			_reset_furniture_editor_target(str(command.get("target", "left")))
+		"status":
+			_publish_furniture_editor_status()
+
+
+func _get_furniture_editor_node(target: String) -> Node3D:
+	var model := get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
+	if model == null:
+		return null
+	match target:
+		"cabinet":
+			return model
+		"body":
+			return model.find_child("ImportedWardrobeCarcass", true, false) as Node3D
+		"left":
+			return model.find_child("WardrobeLeftDoorPivot", true, false).get_node_or_null("WardrobeDoorLeft") as Node3D if model.find_child("WardrobeLeftDoorPivot", true, false) != null else null
+		"right":
+			return model.find_child("WardrobeRightDoorPivot", true, false).get_node_or_null("WardrobeDoorRight") as Node3D if model.find_child("WardrobeRightDoorPivot", true, false) != null else null
+	return null
+
+
+func _apply_furniture_editor_transform(command: Dictionary) -> void:
+	var target := str(command.get("target", "left"))
+	var node := _get_furniture_editor_node(target)
+	if node == null:
+		return
+	var p: Array = command.get("position", [0.0, 0.0, 0.0])
+	var r: Array = command.get("rotation", [0.0, 0.0, 0.0])
+	var s: Array = command.get("scale", [1.0, 1.0, 1.0])
+	if p.size() != 3 or r.size() != 3 or s.size() != 3:
+		return
+	var base: Dictionary = furniture_editor_base_transforms.get(target, {})
+	var base_p: Vector3 = base.get("position", node.position)
+	var base_r: Vector3 = base.get("rotation", node.rotation)
+	var base_s: Vector3 = base.get("scale", node.scale)
+	node.position = base_p + Vector3(float(p[0]), float(p[1]), float(p[2]))
+	node.rotation = base_r + Vector3(deg_to_rad(float(r[0])), deg_to_rad(float(r[1])), deg_to_rad(float(r[2])))
+	node.scale = base_s * Vector3(float(s[0]), float(s[1]), float(s[2]))
+	_publish_furniture_editor_status()
+
+
+func _reset_furniture_editor_target(target: String) -> void:
+	var node := _get_furniture_editor_node(target)
+	var base: Dictionary = furniture_editor_base_transforms.get(target, {})
+	if node == null or base.is_empty():
+		return
+	node.position = base["position"]
+	node.rotation = base["rotation"]
+	node.scale = base["scale"]
+	_publish_furniture_editor_status()
+
+
+func _set_furniture_editor_view(view_name: String) -> void:
+	if not furniture_editor_camera_active:
+		furniture_editor_saved_camera_transform = view_camera.global_transform
+		furniture_editor_camera_active = true
+	var model := get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
+	if model == null:
+		return
+	var center := model.global_position + Vector3(0.0, 1.0, 0.0)
+	var offset := Vector3(0.0, 0.0, 3.8)
+	match view_name:
+		"side":
+			offset = Vector3(3.5, 0.2, 0.0)
+		"threequarter":
+			offset = Vector3(2.7, 0.25, 2.7)
+		"back":
+			offset = Vector3(0.0, 0.0, -3.8)
+		"front":
+			offset = Vector3(0.0, 0.0, 3.8)
+	view_camera.global_position = center + offset
+	view_camera.look_at(center, Vector3.UP)
+
+
+func _restore_furniture_editor_view() -> void:
+	if furniture_editor_camera_active:
+		view_camera.global_transform = furniture_editor_saved_camera_transform
+		furniture_editor_camera_active = false
+
+
+func _publish_furniture_editor_status() -> void:
+	var payload: Dictionary = {}
+	for target in ["cabinet", "body", "left", "right"]:
+		var node := _get_furniture_editor_node(target)
+		var base: Dictionary = furniture_editor_base_transforms.get(target, {})
+		if node == null or base.is_empty():
+			continue
+		var bp: Vector3 = base["position"]
+		var br: Vector3 = base["rotation"]
+		var bs: Vector3 = base["scale"]
+		payload[target] = {
+			"position": [node.position.x - bp.x, node.position.y - bp.y, node.position.z - bp.z],
+			"rotation": [rad_to_deg(node.rotation.x - br.x), rad_to_deg(node.rotation.y - br.y), rad_to_deg(node.rotation.z - br.z)],
+			"scale": [node.scale.x / maxf(bs.x, 0.0001), node.scale.y / maxf(bs.y, 0.0001), node.scale.z / maxf(bs.z, 0.0001)]
+		}
+	JavaScriptBridge.eval("window.__NULLROOM_EDITOR_STATE = " + JSON.stringify(payload) + ";", true)
