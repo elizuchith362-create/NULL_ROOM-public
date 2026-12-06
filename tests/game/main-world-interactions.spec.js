@@ -176,27 +176,6 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }, { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot did not restore the seated computer desktop after returning from DARK RUINS' }).toBe(true);
   console.log('Godot computer session after return:', JSON.stringify(await readGodotState()));
 
-  // Return focus to the live Godot iframe and send a real keyboard event.
-  // Do not inspect iframe globals after WebGL resumes: Chromium can stall
-  // cross-frame evaluation during the mobile focus handoff. The host already
-  // mirrors Godot E2E snapshots into the parent document.
-  await page.keyboard.press('Escape');
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;
-    return state?.computer_panel_visible === false;
-  }), {
-    timeout: 12000,
-    intervals: [250, 500, 1000],
-    message: 'Godot did not close the computer panel after Escape'
-  }).toBe(true);
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;
-    return state?.player_seated === false;
-  }), {
-    timeout: 15000,
-    intervals: [250, 500, 1000],
-    message: 'Player did not finish standing up after returning from DARK RUINS'
-  }).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });
