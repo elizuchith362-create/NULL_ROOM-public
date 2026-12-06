@@ -145,7 +145,22 @@ jobs:
           git commit -m "Sync clean 3D snapshot from private development branch"
           test -n "$PUBLIC_REPO_WRITE"
           auth_header="$(printf 'elizuchith362-create:%s' "$PUBLIC_REPO_WRITE" | base64 -w0)"
-          git -c http.extraheader="AUTHORIZATION: basic $auth_header" push origin HEAD:main
+          # Rebase the generated snapshot on any CI/workflow commits pushed
+          # while this sync job was running; never force-push over public config.
+          git fetch origin main
+          git rebase origin/main
+
+          pushed=false
+          for attempt in 1 2 3; do
+            if git -c http.extraheader="AUTHORIZATION: basic $auth_header" push origin HEAD:main; then
+              pushed=true
+              break
+            fi
+            git fetch origin main
+            git rebase origin/main
+            sleep $((attempt * 2))
+          done
+          test "$pushed" = true
 
 # Sync the current private 3D branch after removing the unused merged wardrobe asset.
 # Sync optimized clock hand partition thresholds and axes from the private 3D branch.
