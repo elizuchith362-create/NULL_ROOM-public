@@ -2330,20 +2330,13 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 			for vertex in screen_vertices:
 				screen_face_max_z = maxf(screen_face_max_z, vertex.z)
 			var cap_z := screen_face_max_z + 0.002
-			# Use the extracted glass vertices themselves for the cap bounds.
-			# Fixed model-root coordinates drifted when the source mesh carried
-			# its own transform, creating the detached blue rectangle seen on mobile.
-			var cap_min_x := INF
-			var cap_max_x := -INF
-			var cap_min_y := INF
-			var cap_max_y := -INF
-			for glass_vertex in screen_vertices:
-				cap_min_x = minf(cap_min_x, glass_vertex.x)
-				cap_max_x = maxf(cap_max_x, glass_vertex.x)
-				cap_min_y = minf(cap_min_y, glass_vertex.y)
-				cap_max_y = maxf(cap_max_y, glass_vertex.y)
-			if cap_max_x - cap_min_x < 0.05 or cap_max_y - cap_min_y < 0.05:
-				continue
+			# The measured CRT glass envelope is in imported_set local space.
+			# Keep a full-width cap over the complete display; using only the
+			# surviving tessellated triangles left the left/right glass edges dark.
+			var cap_min_x := -0.278
+			var cap_max_x := 0.028
+			var cap_min_y := 0.242
+			var cap_max_y := 0.478
 			var cap_vertices := PackedVector3Array([
 				Vector3(cap_min_x, cap_min_y, cap_z),
 				Vector3(cap_max_x, cap_min_y, cap_z),
