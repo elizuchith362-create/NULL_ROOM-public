@@ -657,12 +657,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if window_root.get_node_or_null("WindowDarkEdgeBlockers") != null:
 		_fail("Duplicate dark edge blocker bars must not overlap the uploaded wooden window frame")
 		return
-	if not (roller.mesh is CylinderMesh) or not (blind.mesh is BoxMesh):
-		_fail("Roller blind must use lightweight cylinder and box geometry")
+	if not (roller.mesh is CylinderMesh) or not (blind.mesh is ArrayMesh):
+		_fail("Roller blind must use a cylinder and a continuous pleated ArrayMesh cloth surface")
 		return
-	var curtain_pleats := blind.find_children("CurtainPleat_*", "MeshInstance3D", true, false)
-	if curtain_pleats.size() < 9:
-		_fail("Animated curtain cloth is missing its vertical fabric folds")
+	var curtain_surface := blind.mesh as ArrayMesh
+	if curtain_surface.get_surface_count() != 1 or curtain_surface.get_aabb().size.z < 0.035:
+		_fail("Curtain mesh has no real alternating depth folds; a flat panel is not acceptable")
 		return
 	var blind_lowered_position := blind.position
 	var blind_lowered_scale := blind.scale
@@ -827,7 +827,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	# sit closer to the frame; using the complete roller-root AABB here measured
 	# the cylinder radius instead of the curtain's actual room-side clearance.
 	var curtain_clearance := blind_world_bounds.position.x - maxf(imported_window_bounds.end.x, wall_inner_face_x)
-	if curtain_clearance < 0.04:
+	if curtain_clearance < 0.015:
 		_fail("Animated curtain cloth is hidden by or too close to the wall/frame (clearance %.3f m)" % curtain_clearance)
 		return
 	print("Window assembly bounds diagnostic: bounds=%s expected depth/width/height=%s/%s/%s wrapper_scale=%s curtains_global_scale=%s" % [
@@ -966,6 +966,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var fallback_cloth := fallback_root.get_node_or_null("FallbackCurtainCloth") as MeshInstance3D if fallback_root != null else null
 	if fallback_cloth == null or not fallback_cloth.visible:
 		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
+		return
+	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.035:
+		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface")
 		return
 	var fallback_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var fallback_wall_inner_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5

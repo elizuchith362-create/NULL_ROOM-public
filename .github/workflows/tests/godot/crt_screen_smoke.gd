@@ -37,6 +37,10 @@ func _run_crt_screen_smoke_test() -> void:
 	if normals.size() != vertices.size() or uvs.size() != vertices.size():
 		_fail("CRT overlay must preserve a normal and UV for every vertex")
 		return
+	var glass_bounds := mesh.get_aabb()
+	if glass_bounds.size.x < 0.30 or glass_bounds.size.y < 0.23:
+		_fail("CRT glass overlay must cover the complete display instead of isolated jagged triangles: %s" % str(glass_bounds.size))
+		return
 
 	var screen_material := overlay.material_override as ShaderMaterial
 	if screen_material == null:

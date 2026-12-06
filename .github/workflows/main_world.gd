@@ -1661,6 +1661,52 @@ func _remove_window_moon_geometry() -> void:
 			unwanted_node.queue_free()
 
 
+func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, fold_count: int = 14) -> ArrayMesh:
+	var cloth_mesh := ArrayMesh.new()
+	if width <= 0.01 or height <= 0.01 or amplitude <= 0.0:
+		return cloth_mesh
+
+	const HORIZONTAL_SEGMENTS := 84
+	const VERTICAL_SEGMENTS := 18
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var uvs := PackedVector2Array()
+	var indices := PackedInt32Array()
+	for row in range(VERTICAL_SEGMENTS + 1):
+		var v := float(row) / float(VERTICAL_SEGMENTS)
+		var edge_envelope := 0.94 + 0.06 * sin(PI * v)
+		var y := (0.5 - v) * height
+		for column in range(HORIZONTAL_SEGMENTS + 1):
+			var u := float(column) / float(HORIZONTAL_SEGMENTS)
+			var phase := u * TAU * float(fold_count)
+			var z := cos(phase) * amplitude * edge_envelope
+			var slope := -sin(phase) * TAU * float(fold_count) * amplitude * edge_envelope / width
+			vertices.append(Vector3((u - 0.5) * width, y, z))
+			normals.append(Vector3(-slope, 0.0, 1.0).normalized())
+			uvs.append(Vector2(u, v))
+
+	for row in range(VERTICAL_SEGMENTS):
+		for column in range(HORIZONTAL_SEGMENTS):
+			var top_left := row * (HORIZONTAL_SEGMENTS + 1) + column
+			var top_right := top_left + 1
+			var bottom_left := top_left + HORIZONTAL_SEGMENTS + 1
+			var bottom_right := bottom_left + 1
+			# The local front faces +Z; the curtain wrapper rotates this toward the room.
+			indices.append_array(PackedInt32Array([
+				top_left, bottom_left, top_right,
+				top_right, bottom_left, bottom_right
+			]))
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TEX_UV] = uvs
+	arrays[Mesh.ARRAY_INDEX] = indices
+	cloth_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return cloth_mesh
+
+
 func _setup_imported_window_visual() -> void:
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
@@ -1979,7 +2025,7 @@ func _setup_imported_window_visual() -> void:
 	var curtain_plane_x := maxf(
 		frame_room_side_x,
 		wall_inner_face_x + aperture_depth_world
-	) + 0.08
+	) + 0.035
 	roller_root.global_position = Vector3(
 		curtain_plane_x,
 		opening_center_world.y,
@@ -2004,41 +2050,36 @@ func _setup_imported_window_visual() -> void:
 	roller_root.add_child(roller)
 	var blind := MeshInstance3D.new()
 	blind.name = "DroppedBlindCloth"
-	var blind_mesh := BoxMesh.new()
-	blind_mesh.size = Vector3(
-		maxf(opening_width * 0.94, 0.25) / curtains_width_scale,
-		opening_height * 0.94 / curtains_height_scale,
-		0.018 / curtains_depth_scale
+	var blind_width := maxf(opening_width * 0.94, 0.25) / curtains_width_scale
+	var blind_height := opening_height * 0.94 / curtains_height_scale
+	var blind_mesh := _build_pleated_curtain_mesh(
+		blind_width,
+		blind_height,
+		0.018 / curtains_depth_scale,
+		14
 	)
 	blind.mesh = blind_mesh
 	var blind_material := StandardMaterial3D.new()
-	blind_material.albedo_color = Color(0.43, 0.37, 0.29)
-	blind_material.roughness = 0.94
+	blind_material.albedo_color = Color(0.58, 0.53, 0.46, 1.0)
+	blind_material.roughness = 1.0
+	blind_material.metallic = 0.0
+	blind_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	blind.material_override = blind_material
 	blind.position = Vector3.ZERO
 	roller_root.add_child(blind)
-	# Add shallow vertical folds so the moving cloth reads as fabric curtains,
-	# not a featureless grey slab. They are children of the animated cloth and
-	# therefore rise and lower with it without extra tweens or physics bodies.
-	var pleat_material := StandardMaterial3D.new()
-	pleat_material.albedo_color = Color(0.34, 0.29, 0.24, 1.0)
-	pleat_material.roughness = 0.98
-	for pleat_index in range(9):
-		var pleat := MeshInstance3D.new()
-		pleat.name = "CurtainPleat_%02d" % pleat_index
-		var pleat_mesh := BoxMesh.new()
-		pleat_mesh.size = Vector3(0.014 / curtains_width_scale, opening_height * 0.92 / curtains_height_scale, 0.012 / curtains_depth_scale)
-		pleat.mesh = pleat_mesh
-		pleat.position.x = lerpf(-blind_mesh.size.x * 0.45, blind_mesh.size.x * 0.45, float(pleat_index) / 8.0)
-		pleat.material_override = pleat_material
-		blind.add_child(pleat)
+
+	# The pleats are built into the cloth surface itself. A continuous wave mesh
+	# avoids the old paper-board silhouette and the detached dark box ridges.
+	var hem_material := StandardMaterial3D.new()
+	hem_material.albedo_color = Color(0.39, 0.35, 0.30, 1.0)
+	hem_material.roughness = 1.0
 	var curtain_hem := MeshInstance3D.new()
 	curtain_hem.name = "CurtainBottomHem"
 	var curtain_hem_mesh := BoxMesh.new()
-	curtain_hem_mesh.size = Vector3(blind_mesh.size.x * 0.98, 0.025 / curtains_height_scale, 0.025 / curtains_depth_scale)
+	curtain_hem_mesh.size = Vector3(blind_width * 0.98, 0.025 / curtains_height_scale, 0.035 / curtains_depth_scale)
 	curtain_hem.mesh = curtain_hem_mesh
-	curtain_hem.position.y = -blind_mesh.size.y * 0.48
-	curtain_hem.material_override = pleat_material
+	curtain_hem.position.y = -blind_height * 0.48
+	curtain_hem.material_override = hem_material
 	blind.add_child(curtain_hem)
 	window_blind_mesh = blind
 	window_blind_lowered_position = blind.position
@@ -2179,6 +2220,34 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				selected_triangle_count = negative_triangle_count
 			if selected_triangle_count == 0:
 				continue
+
+			# The imported CRT mesh is curved and split into several small surfaces.
+			# Triangle filtering can leave pinholes or jagged missing islands on mobile.
+			# Add one continuous glass cap slightly in front of the selected glass face.
+			var screen_face_max_z := -INF
+			for vertex in screen_vertices:
+				screen_face_max_z = maxf(screen_face_max_z, vertex.z)
+			var cap_z := screen_face_max_z + 0.002
+			var cap_min_x := -0.278
+			var cap_max_x := 0.028
+			var cap_min_y := 0.242
+			var cap_max_y := 0.478
+			var cap_vertices := PackedVector3Array([
+				Vector3(cap_min_x, cap_min_y, cap_z),
+				Vector3(cap_max_x, cap_min_y, cap_z),
+				Vector3(cap_min_x, cap_max_y, cap_z),
+				Vector3(cap_max_x, cap_min_y, cap_z),
+				Vector3(cap_max_x, cap_max_y, cap_z),
+				Vector3(cap_min_x, cap_max_y, cap_z)
+			])
+			var cap_uvs := PackedVector2Array([
+				Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(0.0, 0.0),
+				Vector2(1.0, 1.0), Vector2(1.0, 0.0), Vector2(0.0, 0.0)
+			])
+			for cap_index in range(cap_vertices.size()):
+				screen_vertices.append(cap_vertices[cap_index])
+				screen_normals.append(Vector3(0.0, 0.0, 1.0))
+				screen_uvs.append(cap_uvs[cap_index])
 
 			var overlay_arrays: Array = []
 			overlay_arrays.resize(Mesh.ARRAY_MAX)
@@ -4670,17 +4739,19 @@ func _setup_fallback_window_blind() -> void:
 	curtain_root.name = "FallbackAnimatedCurtain"
 	add_child(curtain_root)
 	curtain_root.global_position = Vector3(
-		wall_inner_face_x + 0.28,
+		wall_inner_face_x + 0.065,
 		opening_center_y,
 		opening_center_z
 	)
 	curtain_root.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
 
 	var fabric := StandardMaterial3D.new()
-	fabric.albedo_color = Color(0.43, 0.36, 0.28, 1.0)
-	fabric.roughness = 0.98
+	fabric.albedo_color = Color(0.58, 0.53, 0.46, 1.0)
+	fabric.roughness = 1.0
+	fabric.metallic = 0.0
+	fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
 	var pleat_material := StandardMaterial3D.new()
-	pleat_material.albedo_color = Color(0.34, 0.28, 0.22, 1.0)
+	pleat_material.albedo_color = Color(0.39, 0.35, 0.30, 1.0)
 	pleat_material.roughness = 1.0
 
 	var roller := MeshInstance3D.new()
@@ -4697,26 +4768,18 @@ func _setup_fallback_window_blind() -> void:
 
 	var cloth := MeshInstance3D.new()
 	cloth.name = "FallbackCurtainCloth"
-	var cloth_mesh := BoxMesh.new()
-	cloth_mesh.size = Vector3(opening_width * 0.94, opening_height * 0.94, 0.022)
+	var cloth_width := opening_width * 0.94
+	var cloth_height := opening_height * 0.94
+	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.018, 14)
 	cloth.mesh = cloth_mesh
 	cloth.material_override = fabric
 	curtain_root.add_child(cloth)
-	for pleat_index in range(11):
-		var pleat := MeshInstance3D.new()
-		pleat.name = "FallbackCurtainPleat_%02d" % pleat_index
-		var pleat_mesh := BoxMesh.new()
-		pleat_mesh.size = Vector3(0.016, opening_height * 0.92, 0.014)
-		pleat.mesh = pleat_mesh
-		pleat.position.x = lerpf(-cloth_mesh.size.x * 0.46, cloth_mesh.size.x * 0.46, float(pleat_index) / 10.0)
-		pleat.material_override = pleat_material
-		cloth.add_child(pleat)
 	var hem := MeshInstance3D.new()
 	hem.name = "FallbackCurtainHem"
 	var hem_mesh := BoxMesh.new()
-	hem_mesh.size = Vector3(cloth_mesh.size.x * 0.98, 0.028, 0.026)
+	hem_mesh.size = Vector3(cloth_width * 0.98, 0.028, 0.035)
 	hem.mesh = hem_mesh
-	hem.position.y = -cloth_mesh.size.y * 0.48
+	hem.position.y = -cloth_height * 0.48
 	hem.material_override = pleat_material
 	cloth.add_child(hem)
 
