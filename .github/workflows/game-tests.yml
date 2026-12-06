@@ -6,6 +6,21 @@ on:
   push:
     branches:
       - main
+    paths:
+      - '.github/workflows/**'
+      - '!.github/workflows/game-tests.yml'
+      - '!.github/workflows/snapshot-sync.yml'
+      - '!.github/workflows/deploy-pages.yml'
+      - 'scripts/**'
+      - 'assets/**'
+      - 'tests/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - 'playwright.config.*'
+      - 'index.html'
+      - 'title-background.webp'
+      - '20261206155806_678e54e3.glb'
+      - '20261206160453_f8aaa67e.glb'
   pull_request:
     branches:
       - main
@@ -60,6 +75,11 @@ jobs:
                     GODOT_CHECKS=true
                     TITLE_ONLY=false
                     ;;
+                  20261206155806_678e54e3.glb|20261206160453_f8aaa67e.glb)
+                    GODOT_CHECKS=true
+                    TITLE_ONLY=false
+                    echo "Uploaded wardrobe source model changed: regenerate the double-door GLB and run Godot smoke tests."
+                    ;;
                   .github/workflows/assets/*|.github/workflows/Audio/*|.github/workflows/*.glb|.github/workflows/*.gltf|.github/workflows/*.obj|.github/workflows/*.mtl|.github/workflows/*.png|.github/workflows/*.jpg|.github/workflows/*.jpeg|.github/workflows/*.webp|.github/workflows/*.svg|.github/workflows/*.wav|.github/workflows/*.ogg|.github/workflows/*.mp3|.github/workflows/*.ttf|.github/workflows/*.otf|.github/workflows/*.import|.github/workflows/*.res)
                     GODOT_CHECKS=true
                     TITLE_ONLY=false
@@ -74,6 +94,11 @@ jobs:
                     GODOT_CHECKS=true
                     FULL_BROWSER=true
                     TITLE_ONLY=false
+                    ;;
+                  scripts/build_wardrobe_model.py)
+                    GODOT_CHECKS=true
+                    TITLE_ONLY=false
+                    echo "Wardrobe model generator changed: rebuild the model and run Godot smoke tests."
                     ;;
                   tests/game/title-screen.spec.js|index.html|title-background.webp)
                     TITLE_BROWSER=true
@@ -111,6 +136,7 @@ jobs:
               git ls-tree HEAD:.github/workflows | grep -v 'game-tests.yml' | grep -v 'deploy-pages.yml' | grep -v 'snapshot-sync.yml' || true
               git ls-tree HEAD:scripts 2>/dev/null || true
               git ls-tree HEAD:assets 2>/dev/null || true
+              git ls-tree HEAD -- 20261206155806_678e54e3.glb 20261206160453_f8aaa67e.glb || true
             } | LC_ALL=C sort | sha256sum | cut -d' ' -f1
           )"
           echo "value=$FINGERPRINT" >> "$GITHUB_OUTPUT"
@@ -196,6 +222,26 @@ jobs:
             python3 -m pip install --target build/font-tools --disable-pip-version-check fonttools==4.63.0
           fi
           PYTHONPATH=build/font-tools python3 scripts/build_cjk_font.py
+
+      - name: Ensure Python pip for wardrobe model generation
+        if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
+        run: python3 -m pip --version || (sudo apt-get update && sudo apt-get install -y python3-pip)
+
+      - name: Cache wardrobe model generation tooling
+        if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
+        uses: actions/cache@v4
+        with:
+          path: build/model-tools
+          key: wardrobe-model-tools-${{ runner.os }}-trimesh-4.11.1-v1
+
+      - name: Generate and validate operable wardrobe model
+        if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
+        run: |
+          set -euo pipefail
+          if [ ! -d build/model-tools/trimesh ]; then
+            python3 -m pip install --target build/model-tools --disable-pip-version-check trimesh==4.11.1 numpy pillow
+          fi
+          PYTHONPATH=build/model-tools python3 scripts/build_wardrobe_model.py
 
       - name: Cache Godot runtime and Web export templates
         if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
