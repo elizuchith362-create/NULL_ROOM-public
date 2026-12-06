@@ -105,12 +105,22 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return state?.wardrobe_open === true && state.wardrobe_animation_ready === true &&
       Math.abs(state.wardrobe_left_angle + 82) < 1 && Math.abs(state.wardrobe_right_angle - 82) < 1;
   }), { timeout: 10000, message: 'Wardrobe doors did not swing open independently' }).toBe(true);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    const targetRatio = 1.70 / 1.96;
+    return state?.wardrobe_carcass_height > 0 &&
+      Math.abs(state.wardrobe_left_height / state.wardrobe_carcass_height - targetRatio) < 0.01 &&
+      Math.abs(state.wardrobe_right_height / state.wardrobe_carcass_height - targetRatio) < 0.01;
+  }), { timeout: 10000, message: 'Wardrobe door panels do not match the corrected height proportion' }).toBe(true);
   await sendWorldCommand('interact');
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    const targetRatio = 1.70 / 1.96;
     return state?.wardrobe_open === false &&
       Math.abs(state.wardrobe_left_angle) < 1 &&
-      Math.abs(state.wardrobe_right_angle) < 1;
+      Math.abs(state.wardrobe_right_angle) < 1 &&
+      Math.abs(state.wardrobe_left_height / state.wardrobe_carcass_height - targetRatio) < 0.01 &&
+      Math.abs(state.wardrobe_right_height / state.wardrobe_carcass_height - targetRatio) < 0.01;
   }), { timeout: 10000, message: 'Wardrobe doors did not return to the closed angle' }).toBe(true);
 
   await worldFrame.evaluate(frame => {

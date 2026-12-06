@@ -20,7 +20,7 @@ func _run_crt_screen_smoke_test() -> void:
 
 	var overlay := _find_named_node(world, "ImportedCRTGlassOverlay") as MeshInstance3D
 	if overlay == null or not (overlay.mesh is ArrayMesh):
-		_fail("CRT glass overlay was not generated from optimized_computer_set.glb")
+		_fail("CRT glass overlay was not generated from the active uploaded computer GLB")
 		return
 
 	var mesh := overlay.mesh as ArrayMesh
@@ -40,6 +40,20 @@ func _run_crt_screen_smoke_test() -> void:
 	var glass_bounds := mesh.get_aabb()
 	if glass_bounds.size.x < 0.30 or glass_bounds.size.y < 0.23:
 		_fail("CRT glass overlay must cover the complete display instead of isolated jagged triangles: %s" % str(glass_bounds.size))
+		return
+
+	var imported_computer_profile := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
+	if imported_computer_profile == null:
+		_fail("Imported computer root is missing")
+		return
+	if not bool(imported_computer_profile.get_meta("uses_new_computer_profile", false)):
+		_fail("Legacy computer profile must not be used after replacement")
+		return
+	if glass_bounds.size.x < 0.60 or glass_bounds.size.y < 0.33:
+		_fail("Replacement CRT cap does not span the measured full-width glass: %s" % str(glass_bounds.size))
+		return
+	if str(imported_computer_profile.get_meta("source_model_path", "")) != "res://assets/furniture/vintage_computer_set_20261206.glb":
+		_fail("Replacement computer profile did not load the new GLB path")
 		return
 
 	var screen_material := overlay.material_override as ShaderMaterial

@@ -32,6 +32,8 @@ const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
 # Temporary placeholder dimensions only; do not use these as the new model target.
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.15, 1.70)
+# Door leaves occupy 1.70 m of the measured 1.96 m carcass, leaving 60 mm below and 200 mm above.
+const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.70 / 1.96
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.
@@ -46,18 +48,15 @@ const DESK_CHAIR_SET_MOBILE_MODEL_PATH: String = "res://assets/furniture/desk_ch
 # Parent Desk scale 0.85 and BedroomFurniture X/Z scale 0.8 are included in these dimensions.
 const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
-const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/optimized_computer_set.glb"
-# The desk parent scales X/Z by 0.68 but Y by 0.85. Compensate that
-# anisotropy so the monitor keeps its authored aspect ratio in world space.
-# Keep the complete assembly proportional while reducing its footprint by about 18% after the user's mobile review.
-# Reduced another 10% after mobile footage review; all axes use the same factor
-# so the CRT, tower, keyboard and mouse retain their authored proportions.
-const COMPUTER_SET_SCALE := Vector3(1.20, 1.00, 0.59)
-const COMPUTER_SET_TABLETOP_Y: float = 1.02
-# Center the uploaded GLB's measured source bounds on the desktop:
-# source centre X=-0.1378, Z=0.0658.
-const COMPUTER_SET_ALIGNMENT_X: float = 0.289
-const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.074
+const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/vintage_computer_set_20261206.glb"
+# New upload bounds: X[-0.4062, 0.5416], Y[0, 0.5415], Z[-0.2752, 0.3224].
+# Desk world scale is (0.68, 0.85, 0.68); these local factors yield a uniform
+# 0.72 world scale. The model base is at Y=0 and the CRT faces +Z.
+const COMPUTER_SET_SCALE := Vector3(1.0588, 0.8471, 1.0588)
+const COMPUTER_SET_TABLETOP_Y: float = 0.82
+# Centre the new model's measured source bounds on the desktop.
+const COMPUTER_SET_ALIGNMENT_X: float = -0.0717
+const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.0250
 
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
 const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/optimized_wall_clock.glb"
@@ -1046,6 +1045,30 @@ func _wardrobe_mesh_bounds_in_world(mesh_instance: MeshInstance3D) -> AABB:
 	return world_bounds if has_bounds else AABB()
 
 
+func _wardrobe_node_bounds_in_world(root: Node) -> AABB:
+	if root == null:
+		return AABB()
+	var combined := AABB()
+	var has_bounds := false
+	var meshes: Array[MeshInstance3D] = []
+	if root is MeshInstance3D:
+		meshes.append(root as MeshInstance3D)
+	for candidate in root.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := candidate as MeshInstance3D
+		if mesh_instance != null and mesh_instance.mesh != null:
+			meshes.append(mesh_instance)
+	for mesh_instance in meshes:
+		var bounds := _wardrobe_mesh_bounds_in_world(mesh_instance)
+		if bounds.size.length_squared() <= 0.000001:
+			continue
+		if not has_bounds:
+			combined = bounds
+			has_bounds = true
+		else:
+			combined = combined.merge(bounds)
+	return combined if has_bounds else AABB()
+
+
 func _fit_wardrobe_doors_to_carcass(
 	model_root: Node3D,
 	carcass_bounds: AABB,
@@ -1070,10 +1093,17 @@ func _fit_wardrobe_doors_to_carcass(
 	# valid in model space only when the imported leaf X axes are parallel to
 	# the wardrobe root X axis; reject rotated/skewed source transforms rather
 	# than silently creating a door whose measured width cannot be corrected.
-	var left_axis_x := _wardrobe_transform_in_model(model_root, left_leaf).basis.x.normalized()
-	var right_axis_x := _wardrobe_transform_in_model(model_root, right_leaf).basis.x.normalized()
+	var left_transform_in_model := _wardrobe_transform_in_model(model_root, left_leaf)
+	var right_transform_in_model := _wardrobe_transform_in_model(model_root, right_leaf)
+	var left_axis_x := left_transform_in_model.basis.x.normalized()
+	var right_axis_x := right_transform_in_model.basis.x.normalized()
+	var left_axis_y := left_transform_in_model.basis.y.normalized()
+	var right_axis_y := right_transform_in_model.basis.y.normalized()
 	if absf(absf(left_axis_x.dot(Vector3.RIGHT)) - 1.0) > 0.001 or absf(absf(right_axis_x.dot(Vector3.RIGHT)) - 1.0) > 0.001:
 		push_error("Wardrobe door model-space X axes must be parallel to model-root X before width fitting.")
+		return false
+	if absf(absf(left_axis_y.dot(Vector3.UP)) - 1.0) > 0.001 or absf(absf(right_axis_y.dot(Vector3.UP)) - 1.0) > 0.001:
+		push_error("Wardrobe door model-space Y axes must be parallel to model-root Y before height fitting.")
 		return false
 
 	# The source leaves are narrower than the carcass. Fit each complete leaf
@@ -1089,6 +1119,17 @@ func _fit_wardrobe_doors_to_carcass(
 
 	left_leaf.scale.x *= left_width_ratio
 	right_leaf.scale.x *= right_width_ratio
+
+	# Explicitly shorten both leaves to the target proportion of the measured carcass.
+	# This fixes the over-tall panels while retaining the cabinet width and centre seam.
+	var target_leaf_height := carcass_bounds.size.y * WARDROBE_DOOR_HEIGHT_RATIO
+	var left_height_ratio := target_leaf_height / left_bounds.size.y
+	var right_height_ratio := target_leaf_height / right_bounds.size.y
+	if left_height_ratio < 0.55 or left_height_ratio > 1.20 or right_height_ratio < 0.55 or right_height_ratio > 1.20:
+		push_error("Wardrobe door height correction is outside safe bounds: %.3f / %.3f" % [left_height_ratio, right_height_ratio])
+		return false
+	left_leaf.scale.y *= left_height_ratio
+	right_leaf.scale.y *= right_height_ratio
 
 	# Move the scaled leaves by their measured model-space outer edges. This
 	# keeps both doors centred on the carcass even when imported pivots differ.
@@ -1154,6 +1195,7 @@ func _fit_wardrobe_doors_to_carcass(
 	var right_bottom_reveal := fitted_right_bounds.position.y - carcass_bounds.position.y
 	var left_top_reveal := carcass_bounds.end.y - fitted_left_bounds.end.y
 	var right_top_reveal := carcass_bounds.end.y - fitted_right_bounds.end.y
+	var expected_top_reveal := carcass_bounds.size.y - 0.06 - target_leaf_height
 	# The leaf's minimum-Z face is its back face. It must sit 3 mm
 	# forward of the carcass front; the maximum-Z face is the outer door face
 	# and is intentionally farther forward by the full door thickness.
@@ -1172,6 +1214,8 @@ func _fit_wardrobe_doors_to_carcass(
 		and absf(left_bottom_reveal - 0.06) <= 0.0015
 		and absf(right_bottom_reveal - 0.06) <= 0.0015
 		and absf(left_top_reveal - right_top_reveal) <= 0.0015
+		and absf(left_top_reveal - expected_top_reveal) <= 0.002
+		and absf(right_top_reveal - expected_top_reveal) <= 0.002
 		and left_top_reveal > 0.08
 		and absf(fitted_back_clearance_left - 0.003) <= 0.0015
 		and absf(fitted_back_clearance_right - 0.003) <= 0.0015
@@ -2195,14 +2239,14 @@ func _setup_legacy_computer_screen() -> void:
 	computer_screen_light = OmniLight3D.new()
 	computer_screen_light.name = "ComputerScreenLight"
 	computer_screen_light.position = Vector3(0.0, 1.34, -0.04)
-	computer_screen_light.light_color = Color(0.34, 0.66, 0.76, 1.0)
+	computer_screen_light.light_color = Color(0.28, 0.52, 0.78, 1.0)
 	computer_screen_light.light_energy = 0.0
 	computer_screen_light.omni_range = 0.82
 	computer_screen_light.shadow_enabled = false
 	desk.add_child(computer_screen_light)
 
 
-func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
+func _setup_imported_computer_screen_surface(imported_set: Node3D, use_new_model_profile: bool = false) -> bool:
 	# Extract the actual CRT glass triangles from the imported high-poly computer mesh.
 	# The mesh is densely tessellated, so use a small degeneracy threshold rather than
 	# discarding valid sub-millimeter triangles from the screen surface.
@@ -2275,11 +2319,22 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 				if absf(face_normal.z) < 0.78:
 					continue
 				var center := (vertex_a + vertex_b + vertex_c) / 3.0
-				# Keep the measured CRT-glass region of the optimized_computer_set.glb.
-				if center.x < -0.275 or center.x > 0.025:
-					continue
-				if center.y < 0.245 or center.y > 0.475 or center.z < 0.06:
-					continue
+				# The replacement is a single combined mesh. Its CRT is the broad
+				# +Z-facing plane measured at Z≈-0.133; use its own glass bounds.
+				if use_new_model_profile:
+					if face_normal.z < 0.90:
+						continue
+					if center.x < -0.18 or center.x > 0.46:
+						continue
+					if center.y < 0.18 or center.y > 0.55:
+						continue
+					if center.z < -0.15 or center.z > -0.11:
+						continue
+				else:
+					if center.x < -0.275 or center.x > 0.025:
+						continue
+					if center.y < 0.245 or center.y > 0.475 or center.z < 0.06:
+						continue
 
 				var outward_normal := face_normal
 				if face_normal.z >= 0.0:
@@ -2330,13 +2385,17 @@ func _setup_imported_computer_screen_surface(imported_set: Node3D) -> bool:
 			for vertex in screen_vertices:
 				screen_face_max_z = maxf(screen_face_max_z, vertex.z)
 			var cap_z := screen_face_max_z + 0.002
-			# The measured CRT glass envelope is in imported_set local space.
-			# Keep a full-width cap over the complete display; using only the
-			# surviving tessellated triangles left the left/right glass edges dark.
+			# Keep a continuous cap over the complete display so mobile rendering
+			# cannot leave dark slivers at either edge of the curved glass.
 			var cap_min_x := -0.278
 			var cap_max_x := 0.028
 			var cap_min_y := 0.242
 			var cap_max_y := 0.478
+			if use_new_model_profile:
+				cap_min_x = -0.17
+				cap_max_x = 0.455
+				cap_min_y = 0.194
+				cap_max_y = 0.543
 			var cap_vertices := PackedVector3Array([
 				Vector3(cap_min_x, cap_min_y, cap_z),
 				Vector3(cap_max_x, cap_min_y, cap_z),
@@ -2374,9 +2433,9 @@ uniform float crt_power : hint_range(0.0, 1.0) = 0.0;
 void fragment() {
 	float scanline = 0.975 + 0.025 * sin(UV.y * 480.0);
 	vec3 off_color = vec3(0.003, 0.007, 0.010);
-	vec3 live_color = vec3(0.13, 0.39, 0.50) * scanline;
+	vec3 live_color = vec3(0.08, 0.28, 0.52) * scanline;
 	ALBEDO = mix(off_color, live_color, crt_power);
-	EMISSION = vec3(0.10, 0.34, 0.46) * crt_power;
+	EMISSION = vec3(0.05, 0.20, 0.42) * crt_power;
 }
 """
 			computer_screen_shader_material = ShaderMaterial.new()
@@ -2479,9 +2538,11 @@ func _setup_imported_computer_set_visual() -> void:
 	if not ResourceLoader.exists(COMPUTER_SET_MODEL_PATH):
 		push_error("Required uploaded computer model is missing: " + COMPUTER_SET_MODEL_PATH)
 		return
-	var computer_scene := load(COMPUTER_SET_MODEL_PATH) as PackedScene
+	var selected_computer_model_path := COMPUTER_SET_MODEL_PATH
+	var use_new_model_profile := true
+	var computer_scene := load(selected_computer_model_path) as PackedScene
 	if computer_scene == null:
-		push_error("Required uploaded computer model could not be loaded: " + COMPUTER_SET_MODEL_PATH)
+		push_error("Uploaded computer model could not be loaded: " + selected_computer_model_path)
 		return
 	var computer_set := computer_scene.instantiate() as Node3D
 	if computer_set == null:
@@ -2543,6 +2604,8 @@ func _setup_imported_computer_set_visual() -> void:
 	print("Uploaded computer model accepted: %d triangles." % computer_triangle_count)
 
 	computer_set.name = "ImportedVintageComputerSet"
+	computer_set.set_meta("source_model_path", selected_computer_model_path)
+	computer_set.set_meta("uses_new_computer_profile", true)
 	computer_set.position = Vector3(COMPUTER_SET_ALIGNMENT_X, COMPUTER_SET_TABLETOP_Y, COMPUTER_SET_DEPTH_ALIGNMENT_Z)
 	computer_set.scale = COMPUTER_SET_SCALE
 
@@ -2564,7 +2627,7 @@ func _setup_imported_computer_set_visual() -> void:
 	computer_screen_light.light_energy = 0.0
 	computer_screen_light.omni_range = 0.82
 	computer_screen_light.shadow_enabled = false
-	if not _setup_imported_computer_screen_surface(computer_set):
+	if not _setup_imported_computer_screen_surface(computer_set, use_new_model_profile):
 		# Keep the imported computer as the single visible assembly. Restoring the
 		# old scene-authored monitor here stacked two CRTs in the same position and
 		# made the uploaded model appear not to have replaced the old one.
@@ -3814,6 +3877,18 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			"window.__NULLROOM_GODOT_AUDIO_CONTEXT ? window.__NULLROOM_GODOT_AUDIO_CONTEXT.state : 'missing'",
 			true
 		))
+	var wardrobe_left_door_height := 0.0
+	var wardrobe_right_door_height := 0.0
+	var wardrobe_carcass_height := 0.0
+	if wardrobe_imported_closed_model != null and is_instance_valid(wardrobe_imported_closed_model):
+		var left_height_mesh := wardrobe_imported_closed_model.find_child("WardrobeDoorLeft", true, false) as MeshInstance3D
+		var right_height_mesh := wardrobe_imported_closed_model.find_child("WardrobeDoorRight", true, false) as MeshInstance3D
+		var carcass_height_node := wardrobe_imported_closed_model.find_child("ImportedWardrobeCarcass", true, false)
+		var carcass_height_bounds := _wardrobe_node_bounds_in_world(carcass_height_node)
+		if left_height_mesh != null and right_height_mesh != null and carcass_height_bounds.size.y > 0.01:
+			wardrobe_left_door_height = _wardrobe_mesh_bounds_in_world(left_height_mesh).size.y
+			wardrobe_right_door_height = _wardrobe_mesh_bounds_in_world(right_height_mesh).size.y
+			wardrobe_carcass_height = carcass_height_bounds.size.y
 	var state := {
 		"ready": true,
 		"room_audio_unlocked": room_audio_unlocked,
@@ -3856,6 +3931,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"door_open": door_is_open,
 		"lamp_on": bedside_lamp_is_on,
 		"wardrobe_open": wardrobe_is_open,
+		"wardrobe_left_height": wardrobe_left_door_height,
+		"wardrobe_right_height": wardrobe_right_door_height,
+		"wardrobe_carcass_height": wardrobe_carcass_height,
 		"wardrobe_left_angle": wardrobe_left_door_pivot.rotation_degrees.y if wardrobe_left_door_pivot != null and is_instance_valid(wardrobe_left_door_pivot) else 0.0,
 		"wardrobe_right_angle": wardrobe_right_door_pivot.rotation_degrees.y if wardrobe_right_door_pivot != null and is_instance_valid(wardrobe_right_door_pivot) else 0.0,
 		"wardrobe_animation_ready": wardrobe_left_door_pivot != null and is_instance_valid(wardrobe_left_door_pivot) and wardrobe_right_door_pivot != null and is_instance_valid(wardrobe_right_door_pivot),

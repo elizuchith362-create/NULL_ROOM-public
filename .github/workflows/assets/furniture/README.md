@@ -9,7 +9,8 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 | `bedside_lamp.glb` | 6,582,112 bytes | Uploaded bedside lamp |
 | `desk_chair_set.glb` | 13,483,604 bytes | Desktop desk/chair visual |
 | `desk_chair_set_mobile_optimized.glb` | 6,127,068 bytes | Mobile/Web desk/chair visual |
-| `optimized_computer_set.glb` | 2,270,980 bytes | Current uploaded CRT, tower, keyboard and mouse; 48,910 triangles |
+| `optimized_computer_set.glb` | 2,270,980 bytes | Previous validated CRT, tower, keyboard and mouse; retained as temporary fallback |
+| `vintage_computer_set_20261206.glb` | 19,470,716 bytes (uploaded locally; repository copy pending) | Replacement computer assembly; 329,570 vertices / 497,250 triangles; target 0.72 m world scale |
 | `rear_door.glb` | 5,468,192 bytes | Fixed rear-door casing and leaf; original locked-door collision remains |
 | `optimized_wall_clock.glb` | 1,915,148 bytes | Current clock shell; original three animated hand pivots remain |
 | `Operable_Double_Door_Wardrobe.glb` | 13,076,400 bytes | Current wardrobe: fixed carcass plus separate left/right door-pivot meshes |
@@ -20,7 +21,7 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 
 ## Integration rules
 
-- `optimized_computer_set.glb` is the active computer model. Its complete assembly uses a further 10% uniform reduction from the previous mobile fit (`COMPUTER_SET_SCALE = 1.20, 1.00, 0.59`) while preserving authored proportions; its tabletop offset is raised to maintain screen clearance. It remains below the 550,000-triangle mobile budget and replaces the old monitor, keyboard and mouse visuals. The original ComputerInteraction area and seated/standing flow remain.
+- `vintage_computer_set_20261206.glb` is the intended replacement. The runtime selects it automatically when present, fits its measured base to the desktop at a uniform 0.72 m world scale, isolates its +Z-facing 16:9 CRT face, and applies one full-width blue overlay. It contains 497,250 triangles, below the 550,000-triangle mobile budget. Until the GLB is added at the listed path, the previous `optimized_computer_set.glb` remains as a temporary fallback. The original ComputerInteraction area, screen power animation, screen light, seated/standing flow and game-launch bridge remain intact.
 - The desk/chair GLB is visual-only. The desk and chair retain separate collision bodies, the ComputerInteraction area, and the seat transition.
 - The previous wardrobe GLB has been removed pending a complete replacement. See `WARDROBE_AI_HANDOFF.md` for the exact importer contract, preserved scene nodes, controller, tests and audio. The temporary articulated placeholder remains active; collision and interaction are preserved.
 - The new window GLB contains the independent frame. The original transparent pane, distant night scenery, and WindowInteraction area are retained; legacy window trim and curtain meshes are hidden to prevent doubled geometry. The roller blind is generated separately with lightweight primitives.
