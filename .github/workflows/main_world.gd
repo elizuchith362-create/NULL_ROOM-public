@@ -31,10 +31,10 @@ const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 # Expected structure and hinge contract are documented there. The previous GLB is removed.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
 # The uploaded carcass is 1.011084 m tall. Combined with the wardrobe's 0.96 Y scale,
-# this produces a 1.96 m carcass in the room; the paired doors are fitted to 1.55 m.
+# this produces a 1.96 m carcass in the room; the paired doors are fitted to 1.70 m.
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.0193, 1.70)
-# Door leaves occupy 1.55 m of the measured 1.96 m carcass, leaving 60 mm below and 350 mm above.
-const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.55 / 1.96
+# Door leaves occupy 1.70 m of the measured 1.96 m carcass, leaving 60 mm below and 200 mm above.
+const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.70 / 1.96
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.
@@ -1144,15 +1144,14 @@ func _fit_wardrobe_doors_to_carcass(
 	left_leaf.position += left_pivot.transform.basis.inverse() * left_model_delta
 	right_leaf.position += right_pivot.transform.basis.inverse() * right_model_delta
 
-	# Positive Z is the cabinet front in this GLB. The door's BACK face
-	# (the minimum-Z side of its bounds) must sit 3 mm in front of the carcass.
-	# Aligning the door's maximum-Z face to the carcass front buries the whole
-	# leaf inside the carcass by one full door thickness, creating a large side gap.
+	# Positive Z is the cabinet front. Recess the complete door panel 20 mm
+	# behind the carcass front plane so it reads as part of the cabinet body.
 	var fitted_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var fitted_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
-	var target_door_back_z := carcass_bounds.end.z + 0.003
-	left_leaf.position += left_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z - fitted_left.position.z)
-	right_leaf.position += right_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z - fitted_right.position.z)
+	var target_door_back_z_left := carcass_bounds.end.z - fitted_left.size.z - 0.020
+	var target_door_back_z_right := carcass_bounds.end.z - fitted_right.size.z - 0.020
+	left_leaf.position += left_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_left - fitted_left.position.z)
+	right_leaf.position += right_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_right - fitted_right.position.z)
 
 	# Put the hinge axes on the carcass outer edges. Preserve each leaf's
 	# current model-space pose while moving its pivot, so the closed silhouette
@@ -1200,15 +1199,13 @@ func _fit_wardrobe_doors_to_carcass(
 	var left_top_reveal := carcass_bounds.end.y - fitted_left_bounds.end.y
 	var right_top_reveal := carcass_bounds.end.y - fitted_right_bounds.end.y
 	var expected_top_reveal := carcass_bounds.size.y - target_bottom_reveal_model - target_leaf_height
-	# The leaf's minimum-Z face is its back face. It must sit 3 mm
-	# forward of the carcass front; the maximum-Z face is the outer door face
-	# and is intentionally farther forward by the full door thickness.
-	var fitted_back_clearance_left := fitted_left_bounds.position.z - carcass_bounds.end.z
-	var fitted_back_clearance_right := fitted_right_bounds.position.z - carcass_bounds.end.z
-	print("Wardrobe fit: seam=%.4f outer_gaps=%.4f/%.4f vertical_reveals bottom=%.4f/%.4f top=%.4f/%.4f back_clearance=%.4f/%.4f scale=%.4f/%.4f" % [
+	# Require the complete door panel to sit 20 mm behind the carcass front.
+	var fitted_front_alignment_left := fitted_left_bounds.end.z - carcass_bounds.end.z
+	var fitted_front_alignment_right := fitted_right_bounds.end.z - carcass_bounds.end.z
+	print("Wardrobe fit: seam=%.4f outer_gaps=%.4f/%.4f vertical_reveals bottom=%.4f/%.4f top=%.4f/%.4f front_alignment=%.4f/%.4f scale=%.4f/%.4f" % [
 		fitted_gap, left_outer_gap, right_outer_gap,
 		left_bottom_reveal, right_bottom_reveal, left_top_reveal, right_top_reveal,
-		fitted_back_clearance_left, fitted_back_clearance_right,
+		fitted_front_alignment_left, fitted_front_alignment_right,
 		left_width_ratio, right_width_ratio
 	])
 	return (
@@ -1221,8 +1218,8 @@ func _fit_wardrobe_doors_to_carcass(
 		and absf(left_top_reveal - expected_top_reveal) <= 0.002
 		and absf(right_top_reveal - expected_top_reveal) <= 0.002
 		and left_top_reveal > 0.08
-		and absf(fitted_back_clearance_left - 0.003) <= 0.0015
-		and absf(fitted_back_clearance_right - 0.003) <= 0.0015
+		and absf(fitted_front_alignment_left - (fitted_left_bounds.size.z - 0.020)) <= 0.0015
+		and absf(fitted_front_alignment_right - (fitted_right_bounds.size.z - 0.020)) <= 0.0015
 	)
 
 func _replace_native_wardrobe_hinge(
@@ -1383,7 +1380,7 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 	print("Wardrobe carcass mesh count=%d; aggregate bounds=%s" % [body_meshes.size(), carcass_model_bounds])
 	var left_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, left_source_mesh)
 	var right_model_bounds := _wardrobe_mesh_bounds_in_model(imported_root, right_source_mesh)
-	print("Wardrobe closed-fit source bounds: carcass=%s left=%s right=%s seam_gap=%.4f back_clearance=%.4f/%.4f" % [
+	print("Wardrobe closed-fit source bounds: carcass=%s left=%s right=%s seam_gap=%.4f front_alignment=%.4f/%.4f" % [
 		carcass_model_bounds, left_model_bounds, right_model_bounds,
 		right_model_bounds.position.x - left_model_bounds.end.x,
 		left_model_bounds.position.z - carcass_model_bounds.end.z,

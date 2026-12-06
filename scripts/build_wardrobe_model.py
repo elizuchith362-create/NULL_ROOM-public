@@ -13,9 +13,9 @@ from PIL import Image
 BODY_DEFAULT = Path('20261206155806_678e54e3.glb')
 DOOR_DEFAULT = Path('20261206160453_f8aaa67e.glb')
 OUTPUT_DEFAULT = Path('.github/workflows/assets/furniture/Operable_Double_Door_Wardrobe.glb')
-DOOR_HEIGHT_RATIO = 1.55 / 1.96
+DOOR_HEIGHT_RATIO = 1.70 / 1.96
 LOWER_REVEAL = 0.06
-FRONT_CLEARANCE = 0.003
+FRONT_CLEARANCE = -0.020
 DOOR_THICKNESS_SCALE = 1.5
 
 
@@ -156,7 +156,7 @@ def main() -> None:
     center_x = float((body_bounds[0, 0] + body_bounds[1, 0]) * 0.5)
     door.vertices[:, 0] += body_bounds[0, 0]
     door.vertices[:, 1] += float(body_bounds[0, 1]) + LOWER_REVEAL
-    door.vertices[:, 2] += float(body_bounds[1, 2]) + FRONT_CLEARANCE
+    door.vertices[:, 2] += float(body_bounds[1, 2]) - float(door.extents[2]) + FRONT_CLEARANCE
 
     left = door
     right = left.copy()
@@ -210,11 +210,11 @@ def main() -> None:
     if abs(seam_gap) > 1e-5 or abs(left_outer) > 1e-5 or abs(right_outer) > 1e-5:
         raise RuntimeError(f'Door edges do not meet carcass exactly: seam={seam_gap}, outer={left_outer}/{right_outer}')
     if abs(float(exported_left.extents[1]) - target_leaf_height) > 1e-4 or height_delta > 1e-5:
-        raise RuntimeError('Door leaf heights are not equal to the 1.55/1.96 carcass ratio')
+        raise RuntimeError('Door leaf heights are not equal to the restored 1.70/1.96 carcass ratio')
     if exported_left.extents[2] <= 0.035:
         raise RuntimeError('Door panel is too thin for the runtime moving collider')
-    if abs(float(lb[0, 2] - bb[1, 2]) - FRONT_CLEARANCE) > 1e-5:
-        raise RuntimeError('Door backs are not positioned 3 mm in front of the carcass')
+    if abs(float(lb[1, 2] - bb[1, 2]) - FRONT_CLEARANCE) > 1e-5:
+        raise RuntimeError('Door backs are not positioned 20 mm behind the carcass front plane')
 
     triangles = sum(len(mesh.faces) for mesh in node_map.values())
     print(f'Created {args.output} ({args.output.stat().st_size:,} bytes)')

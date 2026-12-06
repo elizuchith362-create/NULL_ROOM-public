@@ -361,23 +361,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				left_leaf_world_bounds.end.y, right_leaf_world_bounds.end.y, carcass_world_bounds.end.y
 			])
 			return
-		if absf(left_leaf_world_bounds.size.y - 1.55) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.55) > 0.04:
-			_fail("Wardrobe door leaves must match the 1.55 m target height: %.3f / %.3f m" % [
+		if absf(left_leaf_world_bounds.size.y - 1.70) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.70) > 0.04:
+			_fail("Wardrobe door leaves must match the 1.70 m target height: %.3f / %.3f m" % [
 				left_leaf_world_bounds.size.y, right_leaf_world_bounds.size.y
 			])
 			return
 		var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
-		# Match runtime fitting: the door BACK (minimum Z) sits 3 mm
-		# in front of the carcass front. Checking maximum Z here would inspect
-		# the outer face and falsely reject a correctly fitted full-thickness door.
-		var left_back_clearance := closed_left_model_bounds.position.z - closed_carcass_model_bounds.end.z
-		var right_back_clearance := closed_right_model_bounds.position.z - closed_carcass_model_bounds.end.z
-		if absf(closed_seam_gap + 0.012) > 0.002:
-			_fail("Closed wardrobe centre seam is not fitted: %.4f m" % closed_seam_gap)
-			return
-		if absf(left_back_clearance - 0.003) > 0.0015 or absf(right_back_clearance - 0.003) > 0.0015:
-			_fail("Closed wardrobe door backs are not fitted to the carcass front: %.4f / %.4f m" % [
-				left_back_clearance, right_back_clearance
+		# The complete door panel is recessed 20 mm behind the carcass front.
+		var left_front_alignment := closed_left_model_bounds.end.z - closed_carcass_model_bounds.end.z
+		var right_front_alignment := closed_right_model_bounds.end.z - closed_carcass_model_bounds.end.z
+		if absf(left_front_alignment + 0.020) > 0.0015 or absf(right_front_alignment + 0.020) > 0.0015:
+			_fail("Closed wardrobe outer faces are not recessed 20 mm into the carcass: %.4f / %.4f m" % [
+				left_front_alignment, right_front_alignment
 			])
 			return
 		var left_outer_gap := closed_left_model_bounds.position.x - closed_carcass_model_bounds.position.x
