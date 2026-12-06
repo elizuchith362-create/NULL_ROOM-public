@@ -20,7 +20,7 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 
 ## Integration rules
 
-- `optimized_computer_set.glb` is the active computer model. Its complete assembly is scaled down by 10% from the previous fit while preserving the authored proportions; it remains below the 550,000-triangle mobile budget and replaces the old monitor, keyboard and mouse visuals. The original ComputerInteraction area and seated/standing flow remain.
+- `optimized_computer_set.glb` is the active computer model. Its complete assembly uses a further 10% uniform reduction from the previous mobile fit (`COMPUTER_SET_SCALE = 1.20, 1.00, 0.59`) while preserving authored proportions; its tabletop offset is raised to maintain screen clearance. It remains below the 550,000-triangle mobile budget and replaces the old monitor, keyboard and mouse visuals. The original ComputerInteraction area and seated/standing flow remain.
 - The desk/chair GLB is visual-only. The desk and chair retain separate collision bodies, the ComputerInteraction area, and the seat transition.
 - The previous wardrobe GLB has been removed pending a complete replacement. See `WARDROBE_AI_HANDOFF.md` for the exact importer contract, preserved scene nodes, controller, tests and audio. The temporary articulated placeholder remains active; collision and interaction are preserved.
 - The new window GLB contains the independent frame. The original transparent pane, distant night scenery, and WindowInteraction area are retained; legacy window trim and curtain meshes are hidden to prevent doubled geometry. The roller blind is generated separately with lightweight primitives.
