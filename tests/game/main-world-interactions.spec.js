@@ -1,5 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
+// Keep full browser coverage for the 2026-12-06 computer scale and CRT glass alignment pass.
+
 
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
   test.setTimeout(180000);
