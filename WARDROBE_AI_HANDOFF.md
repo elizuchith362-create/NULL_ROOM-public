@@ -47,7 +47,7 @@
 - 生成脚本：`scripts/build_wardrobe_model.py`。
 - 输出路径：`.github/workflows/assets/furniture/Operable_Double_Door_Wardrobe.glb`。
 - 输出节点：`Wardrobe_Body`、`Door_Left_Pivot/Door_Left_Mesh`、`Door_Right_Pivot/Door_Right_Mesh`。
-- 当前目标：柜体高 1.96 m、两扇门高 1.70 m、底部净空 60 mm、顶部净空约 200 mm；中心接缝和外侧边缘由实测 bounds 拟合。
+- 当前目标：柜体高 1.96 m、两扇门高 1.55 m、底部净空 60 mm、顶部净空约 200 mm；中心接缝和外侧边缘由实测 bounds 拟合。
 - 不再使用旧模型专用的 `_close_wardrobe_body_center_join()` 固定顶点坐标修补。
 
 ### 6. 已移除的旧模型

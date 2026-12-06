@@ -361,8 +361,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				left_leaf_world_bounds.end.y, right_leaf_world_bounds.end.y, carcass_world_bounds.end.y
 			])
 			return
-		if absf(left_leaf_world_bounds.size.y - 1.70) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.70) > 0.04:
-			_fail("Wardrobe door leaves must match the 1.70 m target height: %.3f / %.3f m" % [
+		if absf(left_leaf_world_bounds.size.y - 1.55) > 0.04 or absf(right_leaf_world_bounds.size.y - 1.55) > 0.04:
+			_fail("Wardrobe door leaves must match the 1.55 m target height: %.3f / %.3f m" % [
 				left_leaf_world_bounds.size.y, right_leaf_world_bounds.size.y
 			])
 			return

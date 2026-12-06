@@ -31,10 +31,10 @@ const BED_MODEL_SCALE := Vector3(3.425, 2.0, 3.5)
 # Expected structure and hinge contract are documented there. The previous GLB is removed.
 const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door_Wardrobe.glb"
 # The uploaded carcass is 1.011084 m tall. Combined with the wardrobe's 0.96 Y scale,
-# this produces a 1.96 m carcass in the room; the paired doors are fitted to 1.70 m.
+# this produces a 1.96 m carcass in the room; the paired doors are fitted to 1.55 m.
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.0193, 1.70)
-# Door leaves occupy 1.70 m of the measured 1.96 m carcass, leaving 60 mm below and 200 mm above.
-const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.70 / 1.96
+# Door leaves occupy 1.55 m of the measured 1.96 m carcass, leaving 60 mm below and 350 mm above.
+const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.55 / 1.96
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.

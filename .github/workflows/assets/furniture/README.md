@@ -13,7 +13,7 @@ This inventory documents only the GLBs referenced by the active 3D runtime on `r
 | `vintage_computer_set_20261206.glb` | 19,470,716 bytes (uploaded locally; repository copy pending) | Replacement computer assembly; 329,570 vertices / 497,250 triangles; target 0.72 m world scale |
 | `rear_door.glb` | 5,468,192 bytes | Fixed rear-door casing and leaf; original locked-door collision remains |
 | `optimized_wall_clock.glb` | 1,915,148 bytes | Current clock shell; original three animated hand pivots remain |
-| `Operable_Double_Door_Wardrobe.glb` | 8,470,752 bytes (generated during CI) | Uploaded carcass plus mirrored left/right doors; independent pivots, 1.70 m leaves, preserved PBR/UV data |
+| `Operable_Double_Door_Wardrobe.glb` | 8,470,752 bytes (generated during CI) | Uploaded carcass plus mirrored left/right doors; independent pivots, 1.55 m leaves, preserved PBR/UV data |
 | `20261203203413_990d241e.glb` | 6,469,984 bytes | Newly uploaded independent wooden window frame; transparent glass, night view and interaction remain separate |
 | `full_length_mirror_optimized.glb` | 9,732,688 bytes | Ornate mirror frame; a glass surface is generated when the source contains frame only |
 | `bookshelf_optimized_mobile.glb` | 7,999,116 bytes | Uploaded bookshelf visual |
