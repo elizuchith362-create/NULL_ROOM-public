@@ -133,11 +133,11 @@ jobs:
             ~/.npm
             node_modules
             ~/.cache/ms-playwright
-          key: node-playwright-${{ runner.os }}-node22-${{ hashFiles('package-lock.json') }}-pw1.56.0-v2
+          key: node-playwright-${{ runner.os }}-node22-${{ hashFiles('package.json') }}-pw1.56.0-v2
 
       - name: Install locked project dependencies
         if: steps.node_cache.outputs.cache-hit != 'true'
-        run: npm ci --no-audit --no-fund
+        run: npm install --no-audit --no-fund
 
       - name: Install Playwright Chromium
         if: steps.scope.outputs.full_browser == 'true' || steps.scope.outputs.title_browser == 'true'
