@@ -1218,8 +1218,8 @@ func _fit_wardrobe_doors_to_carcass(
 		and absf(left_top_reveal - expected_top_reveal) <= 0.002
 		and absf(right_top_reveal - expected_top_reveal) <= 0.002
 		and left_top_reveal > 0.08
-		and absf(fitted_front_alignment_left - (fitted_left_bounds.size.z - 0.020)) <= 0.0015
-		and absf(fitted_front_alignment_right - (fitted_right_bounds.size.z - 0.020)) <= 0.0015
+		and absf(fitted_front_alignment_left + 0.020) <= 0.0015
+		and absf(fitted_front_alignment_right + 0.020) <= 0.0015
 	)
 
 func _replace_native_wardrobe_hinge(
