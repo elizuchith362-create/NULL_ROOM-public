@@ -3326,7 +3326,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     bossRewardStarted:level6BossRewardStarted,
     bossAftermathTimer:level6BossAftermathTimer,
     mapPlatformCount: platforms.length,
-    platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,fragile:!!p.fragile})),
+    platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,fragile:!!p.fragile,solid:p.solid!==false,visible:p.visible!==false})),
     input:{left:!!keys.left,right:!!keys.right,up:!!keys.up,down:!!keys.down,jump:!!keys.jump,wallJump:!!keys.wallJump,attack:!!keys.attack,downSlash:!!keys.downSlash,interact:!!keys.interact,skill:!!keys.skill,skill2:!!keys.skill2,parkour:!!keys.parkour},
     mapDecorationCount: level6Decorations.length,
     mapSectionCount: level6Sections.length,
@@ -3346,7 +3346,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
      base: e.base ?? e.x, range: e.range ?? 0, stunTimer: e.stunTimer || 0
     })),
     platforms: (platforms || []).map(p => ({
-     x: p.x, y: p.y, w: p.w, h: p.h, moving: !!p.moving, ground: !!p.ground, label:p.label||'', role:p.role||'',
+     x: p.x, y: p.y, w: p.w, h: p.h, moving: !!p.moving, ground: !!p.ground, solid:p.solid!==false, visible:p.visible!==false, label:p.label||'', role:p.role||'',
      baseX: p.baseX ?? p.x, range: p.range ?? 0, phase: p.phase ?? 0
     })),
     hazards: (hazards || []).map(h => ({ x: h.x, y: h.y ?? 151, w: h.w, h: h.h || 10 })),
