@@ -2193,6 +2193,16 @@ function update(){
   });
   const roof=platforms.find(pl=>pl.role==='tower-roof');
   if(roof&&p.vy<0&&p.x+p.w>roof.x&&p.x<roof.x+roof.w&&oldY>=roof.y+roof.h&&p.y<roof.y+roof.h){p.y=roof.y+roof.h;p.vy=0;}
+  // The lock walls are physical scenery, but the arena also needs a horizontal safety bound:
+  // wing flight, rewind or a high jump must not bypass the walls by passing over their tops.
+  if(level6BossArenaLocked){
+   const arena=platforms.find(pl=>pl.role==='boss-arena-floor');
+   if(arena){
+    const minX=arena.x,maxX=arena.x+arena.w-p.w;
+    if(p.x<minX){p.x=minX;p.vx=0;p.launchVx=0;}
+    if(p.x>maxX){p.x=maxX;p.vx=0;p.launchVx=0;}
+   }
+  }
  }
  hazards.forEach(h=>{
   const hy=level===6?(h.y??151):145,hh=level===6?(h.h||10):6;
