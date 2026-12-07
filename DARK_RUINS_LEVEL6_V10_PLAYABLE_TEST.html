@@ -1636,7 +1636,7 @@ function update(){
  }
  if(state!=='play')return;
  // Boss entrance is a one-time event, gated by a stable landing on the actual arena floor.
- if(isBossArenaLanding(player)){
+ if(isBossArenaLanding(player)&&(!window.__NULLROOM_TEST__||realtimeAutoTest)){
   beginBossArenaEncounter();
   return;
  }
