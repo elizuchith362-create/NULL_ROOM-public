@@ -11,6 +11,7 @@ on:
       - 'dark_ruins_v4.html'
       - 'index.html'
       - 'DARK_RUINS_LEVEL6_MAP_V10_SECRET_EXPLORATION.json'
+      - 'DARK_RUINS_MAP_EDITOR_V10_SECRET_EXPLORATION.html'
       - 'bedroom_scene.png'
       - 'bedroom_scene_lights_off.png'
       - 'hallway_scene.png'
