@@ -23,22 +23,22 @@ test('level 7 loads the full sky-prison ACT map and retains Android touch contro
 
   expect(state.level).toBe(7);
   expect(state.state).toBe('play');
-  expect(state.worldWidth).toBe(7820);
+  expect(state.worldWidth).toBe(9960);
   expect(state.worldHeight).toBe(805);
   expect(state.player).toMatchObject({ x: 24, y: 133, on: true });
-  expect(state.mapPlatformCount).toBe(76);
-  expect(state.movingPlatformCount).toBe(6);
+  expect(state.mapPlatformCount).toBe(92);
+  expect(state.movingPlatformCount).toBe(8);
   expect(state.level7SecretRoomCount).toBe(2);
   expect(state.level7SecretFound).toEqual([false, false]);
-  expect(state.level7EnemyCount).toBe(32);
-  expect(state.level7HazardCount).toBe(15);
-  expect(state.level7ArrowTrapCount).toBe(12);
+  expect(state.level7EnemyCount).toBe(42);
+  expect(state.level7HazardCount).toBe(20);
+  expect(state.level7ArrowTrapCount).toBe(16);
   expect(state.level7EnemyTypes).toEqual(
     expect.arrayContaining(['normal', 'hunter', 'stormflyer', 'jailerSword', 'jailerArcher'])
   );
   expect(state.touchControlsPresent).toBe(true);
   expect(state.downSlashUnlocked).toBe(false);
-  expect(state.spikeGeometry.length).toBe(15);
+  expect(state.spikeGeometry.length).toBe(20);
   expect(state.level7SecretRoomLabels).toEqual([
     '隐藏牢房 A：云端档案室',
     '隐藏牢房 B：无名囚室'
@@ -131,7 +131,7 @@ test('armored crossbow jailer aims and releases a real hostile arrow', async ({ 
   const state = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     const all = api.getFullState().enemies;
-    const index = all.findIndex(e => e.type === 'jailerArcher');
+    const index = all.findIndex(e => e.type === 'jailerArcher' && e.x > 1900);
     if (index < 0) throw new Error('Crossbow jailer did not spawn');
 
     api.setPlayer({ x: 1800, y: -22, vx: 0, vy: 0, on: true, inv: 0, face: 1 });
