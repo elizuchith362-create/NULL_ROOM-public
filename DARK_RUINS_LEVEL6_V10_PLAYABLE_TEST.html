@@ -944,7 +944,7 @@ function pixelText(t,x,y,size=8,col='#d0c7ba'){ctx.fillStyle=col;ctx.font=`${siz
 function setBossOverlayText(id,value){const el=document.getElementById(id);if(el&&el.textContent!==value)el.textContent=value;}
 function updateBossTextOverlay(){
  const boss=level===6&&Array.isArray(enemies)?enemies.find(e=>e.type==='ironOath'):null;
- const hudVisible=!!(boss&&boss.alive&&(state==='play'||state==='boss_intro'));
+ const hudVisible=!!(boss&&boss.alive&&level6BossIntroPlayed&&(state==='play'||state==='boss_intro'));
  const hud=document.getElementById('bossHud');if(hud)hud.classList.toggle('visible',hudVisible);
  if(hudVisible){
   const maxHp=Math.max(1,Number(boss.maxHp)||1),hp=Math.max(0,Number(boss.hp)||0);
@@ -1587,7 +1587,7 @@ function update(){
  }
  if(state!=='play')return;
  // Boss entrance is a one-time cinematic when the player steps onto the forehead arena.
- if(level===6&&!level6BossIntroPlayed&&!window.__NULLROOM_TEST__&&player.x>=650&&player.y>-2380&&player.y<-2180){
+ if(level===6&&!level6BossIntroPlayed&&(!window.__NULLROOM_TEST__||realtimeAutoTest)&&player.x>=650&&player.y>-2380&&player.y<-2180){
   level6BossIntroPlayed=true;state='dialogue';player.vx=0;player.vy=0;player.on=true;const boss=enemies.find(e=>e.type==='ironOath');if(boss){boss.state='guard';boss.vx=0;}startBossPreFightDialogue();return;
  }
  // V10 H1300→H1500 awakening transition: a scripted world event, not a player skill or ordinary jump.
@@ -2629,6 +2629,7 @@ function playSfx(name){sfxHistory.push({name,tick});if(sfxHistory.length>120)sfx
 }}
 document.getElementById('audioToggle').addEventListener('click',()=>{audioEnabled=!audioEnabled;document.getElementById('audioToggle').textContent=audioEnabled?'声音：开':'声音：关';if(audioEnabled){initAudio();if(audioCtx&&musicGain)musicGain.gain.setTargetAtTime(gameActive?.92:0,audioCtx.currentTime,.12);}else if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.08);});
 
+const realtimeAutoTest = new URLSearchParams(location.search).get('realtime') === '1';
 let lastTime = 0;
 const FPS = 60;
 const frameDuration = 1000 / FPS;
@@ -2636,9 +2637,9 @@ let accumulator = 0;
 
 function loop(time) {
     requestAnimationFrame(loop);
-    // In Playwright autotest mode, frames are advanced only by __NULLROOM_TEST__.autoStep().
-    // Do not let the browser's real-time RAF loop race the deterministic frame driver.
-    if (window.__NULLROOM_TEST__) { lastTime = time; accumulator = 0; draw(); return; }
+    // Keep deterministic Playwright runs paused unless realtime=1 explicitly opts into
+    // the normal RAF loop (used by the manual test console and live-play regression tests).
+    if (window.__NULLROOM_TEST__ && !realtimeAutoTest) { lastTime = time; accumulator = 0; draw(); return; }
     if (!lastTime) { lastTime = time; return; }
     let delta = time - lastTime;
     lastTime = time;
