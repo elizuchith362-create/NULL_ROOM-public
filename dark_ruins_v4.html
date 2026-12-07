@@ -1435,7 +1435,112 @@ function drawLevel6Backdrop(){
  ctx.restore();
 }
 
+
+function drawLevel7Backdrop(){
+ const sky=ctx.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,'#10192f');sky.addColorStop(.42,'#263d62');sky.addColorStop(.76,'#526783');sky.addColorStop(1,'#192239');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+ const glow=ctx.createRadialGradient(W*.68,H*.29,3,W*.68,H*.34,Math.max(W,H)*.62);
+ glow.addColorStop(0,'rgba(189,209,226,.24)');glow.addColorStop(1,'rgba(68,93,130,0)');
+ ctx.fillStyle=glow;ctx.fillRect(0,0,W,H);
+ ctx.save();
+ const yShift=camY*.08;
+ for(let layer=0;layer<3;layer++){
+  const parallax=.035+layer*.035,base=H*(.48+layer*.17)-yShift*(.25+layer*.2);
+  ctx.globalAlpha=.18+layer*.10;ctx.fillStyle=['#17243b','#202c43','#182238'][layer];
+  ctx.beginPath();ctx.moveTo(0,H);
+  for(let x=0;x<=W+24;x+=24){
+   const ridge=base+Math.sin((x+cam*.06*parallax)*.012+layer)*12+Math.sin((x-cam*.04)*.031)*5;
+   ctx.lineTo(x,ridge);
+  }
+  ctx.lineTo(W,H);ctx.closePath();ctx.fill();
+ }
+ ctx.globalAlpha=1;
+ // Islands, cloudbanks and broken chains sell the height: prison architecture hangs in open air.
+ const cloudScroll=(cam*.08)%160;
+ for(let i=-1;i<7;i++){
+  const x=i*92-cloudScroll;
+  const y=18+(i%3)*22-(camY*.035);
+  ctx.fillStyle=i%2?'rgba(204,218,232,.16)':'rgba(174,198,219,.13)';
+  ctx.beginPath();ctx.ellipse(x+20,y,38,7,0,0,Math.PI*2);ctx.ellipse(x+52,y+3,27,5,0,0,Math.PI*2);ctx.fill();
+ }
+ for(let i=0;i<8;i++){
+  const x=((i*83-cam*.16+620)%620)-90;
+  const islandY=H*.62+(i%3)*19-(camY*.045);
+  ctx.fillStyle='#172136';ctx.beginPath();ctx.moveTo(x,islandY);ctx.lineTo(x+66,islandY);ctx.lineTo(x+53,islandY+12);ctx.lineTo(x+42,islandY+30);ctx.lineTo(x+17,islandY+19);ctx.closePath();ctx.fill();
+  ctx.fillStyle='#56647a';ctx.fillRect(x+6,islandY-2,54,2);
+  ctx.fillStyle='rgba(222,171,113,.48)';if(i%2===0)ctx.fillRect(x+25,islandY+3,3,5);
+ }
+ // Far hanging prison towers: arches, tiny barred windows and dangling chains, never collision geometry.
+ for(let i=-1;i<7;i++){
+  const x=i*82-((cam*.11)%82);
+  const top=16+(i%4)*15-(camY*.055);
+  const bottom=H*.84+(i%3)*8;
+  ctx.fillStyle='#111a2c';ctx.fillRect(x,top+14,22,bottom-top-14);
+  ctx.fillStyle='#29354b';ctx.fillRect(x-3,top+10,28,5);
+  ctx.fillStyle='#536078';ctx.fillRect(x+3,top+13,2,bottom-top-13);
+  ctx.fillStyle='#090f1d';ctx.fillRect(x+6,top+27,10,19);
+  ctx.strokeStyle='rgba(171,185,205,.35)';ctx.lineWidth=1;
+  for(let k=0;k<4;k++){ctx.beginPath();ctx.moveTo(x+7+k*3,top+27);ctx.lineTo(x+7+k*3,bottom-2);ctx.stroke();}
+  if(i%2===0){ctx.strokeStyle='rgba(194,151,103,.36)';ctx.beginPath();ctx.moveTo(x+11,top+52);ctx.lineTo(x+11,top+91);ctx.stroke();}
+ }
+ // A high, distant horizon gives the impression that the entire jail hangs above a cloud sea.
+ ctx.globalAlpha=.34;ctx.fillStyle='#b3c5d8';ctx.fillRect(0,H*.86,W,1);ctx.globalAlpha=1;
+ const mist=ctx.createLinearGradient(0,H*.68,0,H);
+ mist.addColorStop(0,'rgba(140,168,200,0)');mist.addColorStop(1,'rgba(8,14,29,.46)');
+ ctx.fillStyle=mist;ctx.fillRect(0,H*.68,W,H*.32);
+ ctx.restore();
+}
+function drawLevel7Decorations(){
+ level7Decorations.forEach(d=>{
+  const x=Math.round(d.x),y=Math.round(d.y),w=d.w||40,h=d.h||42,pulse=Math.floor(tick/12)%2;
+  if(d.type==='chain'){
+   rect(x,y,2,h,'#242b3b');
+   for(let yy=y+4;yy<y+h;yy+=9){rect(x-1,yy,4,2,'#596071');rect(x,yy+2,2,3,'#31394b');}
+  }else if(d.type==='window'){
+   rect(x,y+9,w, h-9,'#1a2335');rect(x+4,y+12,w-8,h-16,'#8aa4bf');
+   rect(x+7,y+15,w-14,h-22,'#30445e');rect(x+w/2-2,y+12,4,h-16,'#1a2435');
+   rect(x+2,y+6,w-4,4,'#5b5963');rect(x+5,y+3,w-10,3,'#776e6b');
+  }else if(d.type==='cell'){
+   rect(x,y,w,h,'#1d2635');rect(x+2,y+2,w-4,2,'#706d70');rect(x+2,y+h-3,w-4,2,'#4b4c5b');
+   for(let bx=x+7;bx<x+w-3;bx+=8){rect(bx,y+4,2,h-8,'#7d8791');rect(bx,y+7,1,h-14,'#313a4d');}
+   rect(x+w/2-6,y+h-13,12,9,'#101725');
+  }else if(d.type==='bar'){
+   rect(x,y,2,h,'#6a7380');rect(x+w,y,2,h,'#6a7380');
+   for(let bx=x+4;bx<x+Math.max(w,36);bx+=7)rect(bx,y,2,h,'#79818b');
+   rect(x-2,y,Math.max(w,36)+6,3,'#4f5562');
+  }else if(d.type==='torch'){
+   rect(x,y+5,3,12,'#57443b');rect(x-2,y+4,7,3,'#86705b');
+   rect(x,y-2,3,6,pulse?'#ffd17c':'#e88d56');rect(x-2,y-1,2,4,'#f7bd76');
+   rect(x+2,y+1,2,3,'#fff0b1');
+  }else if(d.type==='cage'){
+   rect(x,y,w,2,'#626c7c');rect(x,y+h-2,w,2,'#515c6e');
+   for(let bx=x+4;bx<x+w;bx+=7)rect(bx,y,2,h,'#76808e');
+   rect(x+w/2-5,y+h/2-3,10,6,'#111a27');
+  }else if(d.type==='skull'){
+   rect(x+2,y+1,9,8,'#b8b8b3');rect(x+1,y+4,11,4,'#d1c9ba');
+   rect(x+3,y+4,2,2,'#273044');rect(x+8,y+4,2,2,'#273044');
+   rect(x+5,y+8,4,3,'#8a8a8d');rect(x+3,y+10,2,2,'#b8b8b3');rect(x+8,y+10,2,2,'#b8b8b3');
+  }else if(d.type==='banner'){
+   rect(x,y,2,h,'#473f48');rect(x-1,y+5,w||20,Math.max(18,h-10),'#6a424e');
+   rect(x+2,y+8,(w||20)-4,2,'#b49a83');rect(x+4,y+16,3,Math.max(4,h-27),'#9a6b6b');
+   rect(x+(w||20)-5,y+16,2,Math.max(4,h-27),'#9a6b6b');
+  }else if(d.type==='gate'){
+   rect(x,y,w,h,'#222b3a');rect(x+4,y+4,w-8,h-4,'#0c1321');
+   for(let bx=x+8;bx<x+w-4;bx+=8)rect(bx,y+5,2,h-8,'#777d84');
+   rect(x+2,y,w-4,3,'#b08a66');
+  }else if(d.type==='chest'){
+   const open=level7SecretFound[d.secretIndex];
+   rect(x,y+6,w, h-6,open?'#443c3e':'#5a4238');
+   rect(x,y+5,w,5,open?'#605d62':'#b18a55');
+   rect(x+w/2-2,y+7,4,6,'#d5be88');
+   if(!open){ctx.save();ctx.globalAlpha=.34+(pulse?0.18:0);ctx.fillStyle='#e8c68b';ctx.fillRect(x-5,y-4,w+10,h+9);ctx.restore();}
+  }
+ });
+}
+
 function drawBg(){
+ if(level===7){drawLevel7Backdrop();return;}
  if(level===6){
   drawLevel6Backdrop();
   return;
@@ -1695,8 +1800,12 @@ function getPlayerMeleeSlashBox(p){
 
 function drawWorld(){
  ctx.save();ctx.translate(-cam,-camY);
- if(level!==6){for(let i=0;i<18;i++){let x=i*67+8;rect(x,125,5,26,'#292633');rect(x-2,122,9,4,'#39313a');if(i%3===0)rect(x+7,136,8,3,'#47363b');}}
- if(level===6){
+ if(level!==6&&level!==7){for(let i=0;i<18;i++){let x=i*67+8;rect(x,125,5,26,'#292633');rect(x-2,122,9,4,'#39313a');if(i%3===0)rect(x+7,136,8,3,'#47363b');}}
+ if(level===7){
+  platforms.filter(p=>p.ground&&isPlatformActive(p)).forEach(g=>{rect(g.x,g.y,g.w,g.h,'#293344');rect(g.x,g.y,g.w,2,'#a18b79');for(let xx=g.x;xx<g.x+g.w;xx+=18){rect(xx+3,g.y+7,6,2,'#495366');rect(xx+12,g.y+16,3,2,'#171f30');}});
+  pits.forEach(q=>rect(q.x,q.y??151,q.w,q.h||36,'#060b16'));
+  drawLevel7Decorations();
+ }else if(level===6){
   platforms.filter(p=>p.ground&&isPlatformActive(p)).forEach(g=>{
    rect(g.x,g.y,g.w,g.h,'#29252b');rect(g.x,g.y,g.w,2,'#65504b');
    for(let xx=g.x;xx<g.x+g.w;xx+=16){rect(xx+2,g.y+6,4,1,'#493a3d');rect(xx+10,g.y+Math.min(g.h-3,14),3,2,'#181a22');}
@@ -1723,8 +1832,9 @@ function drawWorld(){
    rect(p.x,p.y+p.h-1,p.w,1,'#171923');
    return;
   }
-  rect(p.x,p.y,p.w,p.h,wall?'#39343e':(p.moving?'#62536d':'#51434a'));
-  rect(p.x,p.y,p.w,Math.min(2,p.h),p.moving?'#c0a0d9':'#9a7868');
+  rect(p.x,p.y,p.w,p.h,wall?'#39343e':(p.moving?'#62536d':(level===7?'#414a5a':'#51434a')));
+  rect(p.x,p.y,p.w,Math.min(2,p.h),p.moving?(level===7?'#b8c2cd':'#c0a0d9'):(level===7?'#b09a80':'#9a7868'));
+  if(level===7&&!wall&&p.w>18){rect(p.x+5,p.y+3,Math.max(1,p.w-10),1,'#687386');if(p.moving){rect(p.x+3,p.y+p.h-2,Math.max(1,p.w-6),1,'#8e786e');}}
   if(p.role==='tower-wall'){
    // 守望塔真实连续墙体：高亮外缘、暗色内缘与石缝，让墙的轮廓清楚可见。
    rect(p.x,p.y,2,p.h,'#b49a83');rect(p.x+p.w-2,p.y,2,p.h,'#211d26');
@@ -1786,6 +1896,31 @@ function drawWorld(){
   if(e.type==='ironOath'){
    if(e.phase>=2){const glow=e.phase===3?'#8d454b':'#51404a';rect(e.x+10,e.y-5,18,1,glow);rect(e.x+7,e.y-3,24,1,'#25202a');}
    ctx.save();if((e.bloodRageTimer||0)>0){ctx.filter='sepia(1) saturate(7) hue-rotate(320deg) brightness(1.05) contrast(1.12)';ctx.shadowColor='#ff263d';ctx.shadowBlur=7;}drawIronOath(e);ctx.restore();return;
+  }
+  if(e.type==='jailerSword'||e.type==='jailerArcher'){
+   const x=Math.round(e.x),y=Math.round(e.y),flash=e.hit>0,dir=e.dir||1;
+   const armor=flash?'#ddd0c1':'#626b78',steel='#a0a5a8',dark='#303847',bone='#d5d0c2';
+   rect(x+2,y+20,15,2,'#0a101a');rect(x+3,y+16,5,6,dark);rect(x+11,y+16,5,6,dark);
+   rect(x+2,y+18,6,3,steel);rect(x+11,y+18,6,3,steel);
+   rect(x+3,y+7,12,12,dark);rect(x+2,y+9,15,8,armor);rect(x+4,y+10,11,6,'#48515f');
+   rect(x+1,y+7,6,7,steel);rect(x+12,y+7,6,7,steel);rect(x+4,y+12,10,2,'#927d63');
+   rect(x+4,y+1,10,8,bone);rect(x+3,y,12,3,steel);rect(x+5,y+3,3,2,'#202b3a');rect(x+10,y+3,3,2,'#202b3a');
+   rect(x+5,y+6,8,1,dark);rect(x+7,y+7,4,2,'#9a8d83');
+   rect(x+3,y-2,12,3,steel);rect(x+2,y+1,3,3,'#8a919a');rect(x+13,y+1,3,3,'#8a919a');
+   if(e.type==='jailerSword'){
+    const sx=dir===1?x+15:x-7;
+    rect(sx,y+8,6,12,dark);rect(sx+1,y+9,4,9,steel);rect(sx+2,y+11,2,5,'#3c4654');
+    const wx=dir===1?x+17:x-7;
+    rect(wx,y+11,3,9,'#574b43');rect(wx-2,y+6,7,7,steel);rect(wx-1,y+7,5,3,'#c0b59e');
+    if(e.state==='windup'){rect(dir===1?x+19:x-13,y+7,10,1,'#e2b979');rect(dir===1?x+23:x-13,y+4,2,3,'#e2b979');}
+    if(e.state==='swing'){rect(dir===1?x+18:x-17,y+8,15,2,'#f0d39c');rect(dir===1?x+26:x-17,y+5,2,8,'#a2b2c5');}
+   }else{
+    const bx=dir===1?x+16:x-8;
+    rect(bx,y+10,8,3,'#574c48');rect(bx+2,y+8,2,8,'#b2a48b');rect(bx+1,y+9,8,1,steel);rect(bx+1,y+14,8,1,steel);
+    if(e.state==='aim'){rect(dir===1?x+24:x-11,y+9,6,1,'#f2d49a');rect(dir===1?x+28:x-11,y+7,2,5,'#e4ba7b');}
+   }
+   if(e.hp<(e.maxHp||10)){rect(x,y-5,18,2,'#202838');rect(x,y-5,18*Math.max(0,e.hp/(e.maxHp||10)),2,'#ae6d5e');}
+   return;
   }
   let x=e.x,y=e.y,flash=e.hit>0;
   const hunter=e.type==='hunter';
