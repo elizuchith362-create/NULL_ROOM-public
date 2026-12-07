@@ -25,12 +25,7 @@ test('torch-baseline integrated map restores all canonical V10 platforms and dec
     expect(embedded[key], `embedded V10 ${key} must match the canonical map`).toEqual(spec[key]);
   }
 
-  const expectedPlatforms = spec.platforms.map(p => {
-    if (p.x === 620 && p.y === -2260 && p.w === 320 && p.h === 48) {
-      return { x: 590, y: -2260, w: 356, h: 48 };
-    }
-    return { x: p.x, y: p.y, w: p.w, h: p.h };
-  });
+  const expectedPlatforms = spec.platforms.map(({ x, y, w, h }) => ({ x, y, w, h }));
 
   expect(embedded.platforms).toHaveLength(104);
   expect(embedded.platforms.map(({ x, y, w, h }) => ({ x, y, w, h })))
@@ -42,7 +37,7 @@ test('torch-baseline integrated map restores all canonical V10 platforms and dec
   expect(embedded.crushers).toHaveLength(4);
 
   const arena = embedded.platforms.find(p => p.role === 'boss-arena-floor');
-  expect(arena).toMatchObject({ x: 590, y: -2260, w: 356, h: 48 });
+  expect(arena).toMatchObject({ x: 620, y: -2260, w: 320, h: 48 });
 
   const topFloor = embedded.platforms.find(p => p.label === '五层观景室 · 顶层平台');
   expect(topFloor).toMatchObject({ x: 946, y: -2448, w: 132, h: 18 });
