@@ -3409,7 +3409,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
      x: player.x, y: player.y, hp: player.hp, max: player.max,
      vx: player.vx, vy: player.vy, on: !!player.on, face: player.face || 1,
      standingPlatformIndex: platforms.indexOf(player.standingPlatform), standingPlatformRole:player.standingPlatform?.role||'',
-     inv: player.inv || 0, w: player.w || 10, h: player.h || 16, jumpsRemaining: player.jumpsRemaining ?? 2, downSlashTimer:player.downSlashTimer||0, spikeBounceActive:!!player.spikeBounceActive, spikeBounceJumpAvailable:!!player.spikeBounceJumpAvailable, wallClimbing:!!wallClimb.active, wallStamina:Math.round(wallClimb.stamina*100)/100, wallExhausted:!!wallClimb.exhausted, wallHeightUsed:Math.round(wallClimb.usedHeight*100)/100, wallHeightMax:WALL_CLIMB_MAX_HEIGHT, lastDamageInfo: player.lastDamageInfo || null
+     inv: player.inv || 0, w: player.w || 10, h: player.h || 16, jumpsRemaining: player.jumpsRemaining ?? 2, jumpMaxHeight:player.jumpMaxHeight??68, downSlashTimer:player.downSlashTimer||0, spikeBounceActive:!!player.spikeBounceActive, spikeBounceJumpAvailable:!!player.spikeBounceJumpAvailable, wallClimbing:!!wallClimb.active, wallStamina:Math.round(wallClimb.stamina*100)/100, wallExhausted:!!wallClimb.exhausted, wallHeightUsed:Math.round(wallClimb.usedHeight*100)/100, wallHeightMax:WALL_CLIMB_MAX_HEIGHT, lastDamageInfo: player.lastDamageInfo || null
     } : null,
     enemies: (enemies || []).map(e => ({
      x: e.x, y: e.y, w: e.w, h: e.h, alive: !!e.alive, type: e.type || 'normal',

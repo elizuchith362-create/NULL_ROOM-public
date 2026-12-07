@@ -707,7 +707,7 @@ function reset(){
  level6Lift=null;level6LiftTriggered=false;
  level6SpringCooldowns=[];level6SpringLaunchCount=0;level6BossIntroPlayed=false;level6BossIntroTimer=0;level6BossDeathPending=false;level6BossRewardStarted=false;level6BossAftermathTimer=0;level6BossArenaLocked=false;level6HiddenTowerEntryPlatforms=[];
  const startHp = level >= 3 ? 6 : 5;
- player={x:level===6?V10_LEVEL6_MAP.start.x:24,y:level===6?V10_LEVEL6_MAP.start.y:133,w:10,h:18,vx:0,vy:0,launchVx:0,hp:startHp,max:startHp,baseAtk:1,face:1,on:true,atk:0,atkCd:0,inv:0,dead:false,jumpHold:0,jumpsRemaining:2,jumpStartY:level===6?V10_LEVEL6_MAP.start.y:133,ignorePlatform:null,standingPlatform:null,lastSafeX:level===6?V10_LEVEL6_MAP.start.x:24,lastSafeY:level===6?V10_LEVEL6_MAP.start.y:133,stunTimer:0};
+ player={x:level===6?V10_LEVEL6_MAP.start.x:24,y:level===6?V10_LEVEL6_MAP.start.y:133,w:10,h:18,vx:0,vy:0,launchVx:0,hp:startHp,max:startHp,baseAtk:1,face:1,on:true,atk:0,atkCd:0,inv:0,dead:false,jumpHold:0,jumpsRemaining:2,jumpStartY:level===6?V10_LEVEL6_MAP.start.y:133,jumpMaxHeight:68,ignorePlatform:null,standingPlatform:null,lastSafeX:level===6?V10_LEVEL6_MAP.start.x:24,lastSafeY:level===6?V10_LEVEL6_MAP.start.y:133,stunTimer:0};
  arrowTraps=[];arrows=[];pits=[];fireballs=[];crushers=[];
  jumpQueued=false;longJumpApplied=false;interactQueued=false;nearExit=false;prevAttackKey=false;prevDownSlashKey=false;keys.downSlash=false;activeInteractable=null;interactables=[];
  wallClimb={active:false,wall:null,side:0,usedHeight:0,stamina:100,exhausted:false,frameDy:0,wallJumpCooldown:0};
@@ -2160,9 +2160,28 @@ function update(){
      spawn(ropeAnchor.x,ropeAnchor.y,'#e6d5ff',8);playSfx('ropeShoot');
  }
  if(!ropeActive && !crossbowAiming && !wallClimb.active && !wingsActive) {
-     if(jumpQueued){if(p.spikeBounceJumpAvailable){p.spikeBounceJumpAvailable=false;p.vy=SPIKE_BOUNCE_SHORT_JUMP_VELOCITY;p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;longJumpApplied=true;p.jumpStartY=p.y;spawn(p.x+5,p.y+18,'#b99be8',5);playSfx('jump');}else{if(p.on)p.jumpsRemaining=(level===6&&parkourSkill!=='doubleJump')?1:2;if((p.jumpsRemaining||0)>0){p.jumpsRemaining--;p.vy=-4.0;p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;longJumpApplied=false;p.jumpStartY=p.y;spawn(p.x+5,p.y+18,p.jumpsRemaining===0?'#b99be8':'#81747a',p.jumpsRemaining===0?7:3);playSfx('jump');}else{jumpQueued=false;}}}
+     if(jumpQueued){
+         if(p.spikeBounceJumpAvailable){
+             p.spikeBounceJumpAvailable=false;
+             p.vy=SPIKE_BOUNCE_SHORT_JUMP_VELOCITY;
+             p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;
+             longJumpApplied=true;p.jumpStartY=p.y;p.jumpMaxHeight=68;
+             spawn(p.x+5,p.y+18,'#b99be8',5);playSfx('jump');
+         }else{
+             if(p.on)p.jumpsRemaining=(level===6&&parkourSkill!=='doubleJump')?1:2;
+             if((p.jumpsRemaining||0)>0){
+                 p.jumpsRemaining--;
+                 p.vy=-4.0;p.on=false;p.standingPlatform=null;p.jumpHold=0;
+                 jumpQueued=false;longJumpApplied=false;p.jumpStartY=p.y;
+                 const isSecondJump=parkourSkill==='doubleJump'&&p.jumpsRemaining===0;
+                 p.jumpMaxHeight=isSecondJump?34:72;
+                 spawn(p.x+5,p.y+18,isSecondJump?'#b99be8':'#81747a',isSecondJump?7:3);
+                 playSfx('jump');
+             }else{jumpQueued=false;}
+         }
+     }
      if(keys.jump&&p.vy<0&&!longJumpApplied){p.jumpHold++;if(p.jumpHold<18){p.vy-=0.35;if(p.vy<-7.0)p.vy=-7.0;}else{longJumpApplied=true;}}
-     if(p.vy < 0 && p.y < p.jumpStartY - 68){ p.vy = 0; longJumpApplied = true; }
+     if(p.vy < 0 && p.y < p.jumpStartY - (p.jumpMaxHeight||68)){ p.vy = 0; longJumpApplied = true; }
      if(!keys.jump&&p.vy<-2.0&&!longJumpApplied){p.vy=-2.0;longJumpApplied=true;}
  }
 
@@ -3248,7 +3267,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
      x: player.x, y: player.y, hp: player.hp, max: player.max,
      vx: player.vx, vy: player.vy, on: !!player.on, face: player.face || 1,
      standingPlatformIndex: platforms.indexOf(player.standingPlatform),
-     inv: player.inv || 0, w: player.w || 10, h: player.h || 16, jumpsRemaining: player.jumpsRemaining ?? 2, downSlashTimer:player.downSlashTimer||0, spikeBounceJumpAvailable:!!player.spikeBounceJumpAvailable, wallClimbing:!!wallClimb.active, wallStamina:Math.round(wallClimb.stamina*100)/100, wallExhausted:!!wallClimb.exhausted, wallHeightUsed:Math.round(wallClimb.usedHeight*100)/100, wallHeightMax:WALL_CLIMB_MAX_HEIGHT, lastDamageInfo: player.lastDamageInfo || null
+     inv: player.inv || 0, w: player.w || 10, h: player.h || 16, jumpsRemaining: player.jumpsRemaining ?? 2, jumpMaxHeight:player.jumpMaxHeight??68, downSlashTimer:player.downSlashTimer||0, spikeBounceJumpAvailable:!!player.spikeBounceJumpAvailable, wallClimbing:!!wallClimb.active, wallStamina:Math.round(wallClimb.stamina*100)/100, wallExhausted:!!wallClimb.exhausted, wallHeightUsed:Math.round(wallClimb.usedHeight*100)/100, wallHeightMax:WALL_CLIMB_MAX_HEIGHT, lastDamageInfo: player.lastDamageInfo || null
     } : null,
     input:{left:!!keys.left,right:!!keys.right,up:!!keys.up,down:!!keys.down,jump:!!keys.jump,attack:!!keys.attack,downSlash:!!keys.downSlash},
     enemies: (enemies || []).map(e => ({

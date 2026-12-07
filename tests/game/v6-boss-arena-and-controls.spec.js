@@ -237,13 +237,17 @@ test('Boss 战结束后不再显示重复的“战斗开始”字幕', async ({ 
   await expect(page.locator('#message')).toHaveText('');
 });
 
-test('二段跳最大高度为第一段跳的一半，水平移动机制不被改动', async ({ page }) => {
-  async function measureJumpHeight(jumpsRemaining, onGround) {
-    await page.goto(BASE + '/dark_ruins_v4.html?autotest=1');
-    return page.evaluate(({jumpsRemaining,onGround}) => {
+test('V4 与 V10：二段跳高度上限统一为第一段72px、第二段34px', async ({ page }) => {
+  async function measureJumpHeight(runtime, jumpsRemaining, onGround) {
+    const route = runtime === 'V10'
+      ? '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1'
+      : '/dark_ruins_v4.html?autotest=1';
+    await page.goto(BASE + route);
+    return page.evaluate(({runtime,jumpsRemaining,onGround}) => {
       const api = window.__NULLROOM_TEST__;
-      api.setLevel(6);
-      api.selectParkour('doubleJump');
+      if (runtime === 'V10') api.startV10Level6();
+      else api.setLevel(6);
+      if (!api.selectParkour('doubleJump')) throw new Error('无法启用二段跳能力');
       const startY = 100;
       api.setPlayer({
         x: 300, y: startY, vx: 0, vy: 0, on: onGround,
@@ -259,14 +263,26 @@ test('二段跳最大高度为第一段跳的一半，水平移动机制不被�
         if (i > 2 && player.vy >= 0) break;
       }
       api.autoInput({jump:false});
-      return startY - minY;
-    }, {jumpsRemaining,onGround});
+      const state = api.getFullState().player;
+      return {height:startY-minY,cap:state.jumpMaxHeight};
+    }, {runtime,jumpsRemaining,onGround});
   }
 
-  const firstJumpHeight = await measureJumpHeight(2, true);
-  const secondJumpHeight = await measureJumpHeight(1, false);
-  expect(firstJumpHeight).toBeGreaterThan(64);
-  expect(firstJumpHeight).toBeLessThan(76);
-  expect(secondJumpHeight).toBeGreaterThan(firstJumpHeight * 0.4);
-  expect(secondJumpHeight).toBeLessThan(firstJumpHeight * 0.6);
+  const results = {};
+  for (const runtime of ['V4','V10']) {
+    results[runtime] = {
+      first: await measureJumpHeight(runtime,2,true),
+      second: await measureJumpHeight(runtime,1,false)
+    };
+    expect(results[runtime].first.cap).toBe(72);
+    expect(results[runtime].second.cap).toBe(34);
+    expect(results[runtime].first.height).toBeGreaterThan(64);
+    expect(results[runtime].first.height).toBeLessThanOrEqual(73);
+    expect(results[runtime].second.height).toBeGreaterThan(30);
+    expect(results[runtime].second.height).toBeLessThanOrEqual(35);
+    expect(results[runtime].second.height).toBeGreaterThan(results[runtime].first.height*0.4);
+    expect(results[runtime].second.height).toBeLessThan(results[runtime].first.height*0.6);
+  }
+  expect(Math.abs(results.V4.first.height-results.V10.first.height)).toBeLessThanOrEqual(1);
+  expect(Math.abs(results.V4.second.height-results.V10.second.height)).toBeLessThanOrEqual(1);
 });
