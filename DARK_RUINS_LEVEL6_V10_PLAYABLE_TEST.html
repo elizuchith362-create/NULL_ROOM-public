@@ -648,7 +648,7 @@ function reset(){
  camY=0;
  level6Lift=null;level6LiftTriggered=false;
  level6SpringCooldowns=[];level6SpringLaunchCount=0;level6BossIntroPlayed=false;level6BossIntroTimer=0;level6BossDeathPending=false;level6BossRewardStarted=false;level6BossAftermathTimer=0;level6BossArenaLocked=false;level6HiddenTowerEntryPlatforms=[];
- const startHp = (level === 3 || level === 4 || level === 5) ? 6 : 5;
+ const startHp = level >= 3 ? 6 : 5;
  player={x:level===6?V10_LEVEL6_MAP.start.x:24,y:level===6?V10_LEVEL6_MAP.start.y:133,w:10,h:18,vx:0,vy:0,launchVx:0,hp:startHp,max:startHp,baseAtk:1,face:1,on:true,atk:0,atkCd:0,inv:0,dead:false,jumpHold:0,jumpsRemaining:2,jumpStartY:level===6?V10_LEVEL6_MAP.start.y:133,ignorePlatform:null,standingPlatform:null,lastSafeX:level===6?V10_LEVEL6_MAP.start.x:24,lastSafeY:level===6?V10_LEVEL6_MAP.start.y:133,stunTimer:0};
  arrowTraps=[];arrows=[];pits=[];fireballs=[];crushers=[];
  jumpQueued=false;longJumpApplied=false;interactQueued=false;nearExit=false;prevAttackKey=false;activeInteractable=null;interactables=[];
