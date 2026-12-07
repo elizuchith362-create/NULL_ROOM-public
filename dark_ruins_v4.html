@@ -171,7 +171,7 @@ function isBossArenaLanding(p){
 }
 let arrowTraps=[],arrows=[],pits=[];let fireballs=[];let ironOathDamageTexts=[];
 let mageVisible=false,mageWorldX=88,mageDialogueIndex=0,mageDialoguePhase='';
-let audioCtx=null,audioMaster=null,musicGain=null,musicTimer=null,audioEnabled=true,gameActive=false,musicStep=0,audioResumePromise=null;
+let audioCtx=null,audioMaster=null,musicGain=null,musicTimer=null,audioEnabled=true,gameActive=false,musicStep=0;
 const hpfill=document.getElementById('hpfill'),temphpfill=document.getElementById('temphpfill'),msg=document.getElementById('message'),magicStatus=document.getElementById('magicStatus');
 const rand=(a,b)=>a+Math.random()*(b-a);
 
@@ -2641,26 +2641,11 @@ function initAudio(){
     }
    },450);
   }
-  if(audioCtx.state==='suspended')ensureAudioRunning();
-   if(gameActive&&audioEnabled&&audioCtx.state==='running')musicGain.gain.setTargetAtTime(.92,audioCtx.currentTime,.18);
+  if(audioCtx.state==='suspended')audioCtx.resume();
+   if(gameActive&&audioEnabled)musicGain.gain.setTargetAtTime(.92,audioCtx.currentTime,.18);
  }catch(err){console.warn('Audio unavailable',err);}
 }
-function ensureAudioRunning(){
- if(!audioCtx)return Promise.resolve(false);
- if(audioCtx.state==='running')return Promise.resolve(true);
- if(audioResumePromise)return audioResumePromise;
- try{
-  audioResumePromise=audioCtx.resume().then(()=>audioCtx.state==='running').catch(err=>{console.warn('Audio resume was blocked; waiting for another user gesture.',err);return false;}).finally(()=>{audioResumePromise=null;});
-  return audioResumePromise;
- }catch(err){console.warn('Audio resume failed.',err);audioResumePromise=null;return Promise.resolve(false);}
-}
-function unlockAudioFromGesture(){
- if(!audioEnabled)return;
- if(!audioCtx)initAudio();
- if(audioCtx&&audioCtx.state!=='running')ensureAudioRunning().then(running=>{if(running&&gameActive&&musicGain)musicGain.gain.setTargetAtTime(.92,audioCtx.currentTime,.16);});
-}
-['pointerdown','touchstart','keydown'].forEach(eventName=>window.addEventListener(eventName,unlockAudioFromGesture,{capture:true,passive:true}));
-function setGameActive(active){gameActive=!!active;if(!gameActive){Object.keys(keys).forEach(k=>{keys[k]=false;const el=document.querySelector('[data-key=\"'+k+'\"]');if(el)el.classList.remove('active');});jumpQueued=false;wallJumpQueued=false;interactQueued=false;prevParkourKey=false;prevSkillKey=false;prevAttackKey=false;prevDownSlashKey=false;}if(!audioCtx)return;if(gameActive&&audioEnabled&&audioCtx.state!=='running')ensureAudioRunning().then(running=>{if(running&&gameActive&&musicGain)musicGain.gain.setTargetAtTime(.92,audioCtx.currentTime,.16);});if(musicGain&&audioCtx.state==='running'){musicGain.gain.setTargetAtTime((gameActive&&audioEnabled)?.92:0,audioCtx.currentTime,.16);}}
+function setGameActive(active){gameActive=!!active;if(!gameActive){Object.keys(keys).forEach(k=>{keys[k]=false;const el=document.querySelector('[data-key=\"'+k+'\"]');if(el)el.classList.remove('active');});jumpQueued=false;wallJumpQueued=false;interactQueued=false;prevParkourKey=false;prevSkillKey=false;prevAttackKey=false;prevDownSlashKey=false;}if(!audioCtx)return;if(audioCtx.state==='suspended'&&gameActive)audioCtx.resume();if(musicGain){musicGain.gain.setTargetAtTime((gameActive&&audioEnabled)?.92:0,audioCtx.currentTime,.16);}}
 window.addEventListener('message',e=>{
  if(!e.data||e.data.type!=='nullroom-game-active')return;
  setGameActive(e.data.active);
@@ -2680,9 +2665,8 @@ window.addEventListener('message',e=>{
   document.getElementById('startscreen').style.display='flex';
  }
 });
-function tone(freq,duration,type='sine',volume=.12,slide=0){if(!audioCtx||!audioEnabled)return;if(audioCtx.state!=='running'){ensureAudioRunning().then(running=>{if(running&&audioEnabled)tone(freq,duration,type,volume,slide);});return;}volume=Math.min(.32,volume*1.28);const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,now);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide),now+duration);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+duration);o.connect(g);g.connect(audioMaster);o.start(now);o.stop(now+duration+.02);}
-function playSfx(name){sfxHistory.push({name,tick});if(sfxHistory.length>120)sfxHistory.shift();if(!audioCtx||!audioEnabled)return;if(audioCtx.state!=='running'){ensureAudioRunning().then(running=>{if(running&&audioEnabled)playSfxNow(name);});return;}playSfxNow(name);}
-function playSfxNow(name){if(!audioCtx||!audioEnabled||audioCtx.state!=='running')return;switch(name){
+function tone(freq,duration,type='sine',volume=.12,slide=0){if(!audioCtx||!audioEnabled)return;volume=Math.min(.32,volume*1.28);const now=audioCtx.currentTime,o=audioCtx.createOscillator(),g=audioCtx.createGain();o.type=type;o.frequency.setValueAtTime(freq,now);if(slide)o.frequency.exponentialRampToValueAtTime(Math.max(30,freq+slide),now+duration);g.gain.setValueAtTime(volume,now);g.gain.exponentialRampToValueAtTime(.001,now+duration);o.connect(g);g.connect(audioMaster);o.start(now);o.stop(now+duration+.02);}
+function playSfx(name){sfxHistory.push({name,tick});if(sfxHistory.length>120)sfxHistory.shift();if(!audioCtx||!audioEnabled)return;if(audioCtx.state==='suspended')audioCtx.resume();switch(name){
  case'jump':tone(180,.16,'triangle',.11,150);break;
  case'slash':tone(520,.10,'sawtooth',.08,-360);tone(240,.08,'triangle',.06,-100);break;
  case'downSlash':tone(740,.13,'sawtooth',.12,-520);tone(190,.16,'triangle',.10,170);break;
@@ -3480,23 +3464,6 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
   console.warn("[DARK RUINS] 兼容补丁未生效：", e);
  }
 
-
- window.addEventListener('message', event => {
-  if (event.source !== window.parent || event.data?.type !== 'nullroom-request-legacy-test-state') return;
-  const api = window.__NULLROOM_TEST__;
-  let snapshot = null;
-  try {
-   const fullState = api && typeof api.getFullState === 'function' ? api.getFullState() : null;
-   if (fullState) snapshot = { state: fullState.state, level: fullState.level };
-  } catch (error) {
-   snapshot = { error: String(error) };
-  }
-  window.parent.postMessage({
-   type: 'nullroom-legacy-test-state',
-   requestId: String(event.data.requestId || ''),
-   snapshot
-  }, '*');
- });
 
  console.log("[DARK RUINS] AUTO TEST API 2.0 + 3.0 READY");
 }

@@ -1,7 +1,0 @@
-# Godot 4+ specific ignores
-.godot/
-/android/
-
-# Generated during Codespaces/CI font preparation
-assets/fonts/null_room_cjk_ui_subset.ttf
-assets/fonts/required-glyphs.txt

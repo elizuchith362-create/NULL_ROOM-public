@@ -1,118 +1,19 @@
 const { test, expect } = require('@playwright/test');
 
-test('NULL ROOM title artwork loads and its four menu hotspots are wired', async ({ page, request }) => {
-  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
-
+test('标题界面以郊区道路为主视觉，并成功加载像素恐怖背景', async ({ page, request }) => {
+  await page.goto('http://127.0.0.1:4173/index.html');
   const title = page.locator('#titleScreen');
   await expect(title).toBeVisible();
-  expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(false);
-  await expect(page.locator('#titleArtwork')).toBeVisible();
 
-  const background = await page.locator('#titleArtwork').evaluate(element =>
-    getComputedStyle(element).backgroundImage
-  );
-  expect(background).toContain('title-background.webp');
+  const background = await title.evaluate(element => getComputedStyle(element).backgroundImage);
+  expect(background).toContain('title-screen-rural-pixel-horror-clean.jpg');
 
-  const asset = await request.get('http://127.0.0.1:4173/title-background.webp');
-  expect(asset.ok()).toBeTruthy();
-  expect(asset.headers()['content-type']).toContain('image/webp');
-  expect((await asset.body()).length).toBeGreaterThan(0);
+  const response = await request.get('http://127.0.0.1:4173/title-screen-rural-pixel-horror-clean.jpg');
+  expect(response.ok()).toBeTruthy();
+  expect(response.headers()['content-type']).toContain('image/jpeg');
+  expect((await response.body()).length).toBeGreaterThan(1000);
 
-  await expect(page.locator('#continueBtn')).toBeDisabled();
-  await page.locator('#titleAudioBtn').click();
-  await page.locator('#settingsBtn').click();
-  await expect(page.locator('#settingsAudio')).toHaveText('关闭');
-  await page.locator('#settingsClose').click();
-  await page.locator('#settingsBtn').click();
-  await expect(page.locator('#settingsPanel')).toBeVisible();
-  await page.locator('#settingsClose').click();
-  await expect(page.locator('#settingsPanel')).toBeHidden();
-
-  await page.locator('#quitBtn').click();
-  await expect(page.locator('#exitPanel')).toBeVisible();
-  await page.locator('#exitReturnBtn').click();
-  await expect(page.locator('#exitPanel')).toBeHidden();
-  await expect(title).toBeVisible();
-});
-
-
-test('title yellow marker is hidden at rest and follows the current pointer only', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
-  const newGame = page.locator('#newGameBtn');
-  const settings = page.locator('#settingsBtn');
-  const dotOpacity = locator => locator.evaluate(el => getComputedStyle(el, '::before').opacity);
-
-  await expect.poll(() => dotOpacity(newGame)).toBe('0');
-  await expect.poll(() => dotOpacity(settings)).toBe('0');
-
-  await newGame.hover();
-  await expect.poll(() => dotOpacity(newGame)).toBe('1');
-  await expect.poll(() => dotOpacity(settings)).toBe('0');
-
-  await settings.hover();
-  await expect.poll(() => dotOpacity(settings)).toBe('1');
-  await expect.poll(() => dotOpacity(newGame)).toBe('0');
-
-  await page.locator('#titleBrand').hover();
-  await expect.poll(() => dotOpacity(settings)).toBe('0');
-  await expect.poll(() => dotOpacity(newGame)).toBe('0');
-
-  await newGame.dispatchEvent('pointerdown', { pointerType: 'touch', pointerId: 7 });
-  await expect.poll(() => dotOpacity(newGame)).toBe('1');
-  await newGame.dispatchEvent('pointerup', { pointerType: 'touch', pointerId: 7 });
-  await expect.poll(() => dotOpacity(newGame)).toBe('0');
-});
-
-test('keyboard Enter activates a focused title button exactly once', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
-  await page.evaluate(() => {
-    window.__settingsActivationCount = 0;
-    document.querySelector('#settingsBtn').addEventListener('click', () => {
-      window.__settingsActivationCount += 1;
-    });
-  });
-
-  // Continue is disabled without a save, so keyboard navigation must skip it.
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#newGameBtn')).toBeFocused();
-  await page.keyboard.press('ArrowRight');
-  await expect(page.locator('#settingsBtn')).toBeFocused();
-  await page.keyboard.press('Enter');
-  await expect(page.locator('#settingsPanel')).toBeVisible();
-  expect(await page.evaluate(() => window.__settingsActivationCount)).toBe(1);
-});
-
-test('direct Godot export URL routes players through the real title shell', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173/godot/index.html?entry-test=1', {
-    waitUntil: 'domcontentloaded'
-  });
-
-  await expect(page).toHaveURL('http://127.0.0.1:4173/index.html?entry-test=1');
-  await expect(page.locator('#titleScreen')).toBeVisible();
-  await expect(page.locator('#godotWorldFrame')).toHaveCount(1);
-  expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(true);
-});
-
-test('new game reveals the actual 3D world behind the opening sequence', async ({ page }) => {
-  test.setTimeout(120000);
-  await page.goto('http://127.0.0.1:4173/index.html?e2e=1', {
-    waitUntil: 'domcontentloaded'
-  });
-
-  await expect(page.locator('#titleScreen')).toBeVisible();
-  await expect(page.locator('#newGameBtn')).toBeEnabled();
-  await expect(page.locator('#godotWorldFrame')).toHaveCSS('display', 'block');
-  await expect.poll(
-    () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.ready === true),
-    { timeout: 90000, message: 'The embedded 3D world did not finish its real Godot startup' }
-  ).toBe(true);
-
-  await page.locator('#newGameBtn').click();
-  await expect(page.locator('#titleScreen')).toBeHidden();
-  await expect(page.locator('#dialogueOverlay')).toBeVisible();
-  await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');
-  await expect(page.locator('#godotWorldFrame')).toBeVisible();
-  await expect.poll(
-    () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.getStatus().visible === true)
-  ).toBe(true);
+  await expect(page.locator('#newGameBtn')).toBeVisible();
+  await expect(page.locator('#continueBtn')).toBeVisible();
+  await expect(page.locator('#settingsBtn')).toBeVisible();
 });

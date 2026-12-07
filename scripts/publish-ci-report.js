@@ -35,36 +35,13 @@ async function request(method, endpoint, body) {
   return data;
 }
 async function main() {
-  // Report publication is optional. Missing a project-level token must never
-  // turn an otherwise successful source-test job into a failed CI build.
-  if (!token) {
-    console.warn('GITHUB_REPORT_TOKEN is not configured; skipping optional GitHub report publication.');
-    return;
-  }
+  if (!token) throw new Error('GITHUB_REPORT_TOKEN is missing in CircleCI Project Settings → Environment Variables.');
   const report = readJson('test-results/results.json');
   const failures = [], skipped = [], flaky = [];
   if (report) for (const suite of report.suites || []) collect(suite, failures, skipped, flaky);
   const reportAvailable = report !== null;
   const reportError = reportAvailable ? null : 'Playwright JSON report is missing or invalid; inspect the CircleCI steps before npm test completed.';
   const stats = report?.stats || {};
-  // Playwright owns and clears its default test-results output directory at test
-  // startup. Keep CI command logs in build/ci-logs, then read both paths for
-  // compatibility with older jobs that may still have archived the legacy path.
-  const ciLogDirectories = ['build/ci-logs', 'test-results/ci-logs'];
-  const ciLogs = [];
-  for (const directory of ciLogDirectories) {
-    if (!fs.existsSync(directory)) continue;
-    const files = fs.readdirSync(directory)
-      .filter(name => name.endsWith('.log'))
-      .sort();
-    for (const file of files) {
-      const fullPath = directory + '/' + file;
-      const raw = fs.readFileSync(fullPath, 'utf8');
-      const lines = raw.split(/\r?\n/);
-      const tail = lines.slice(-180).join('\n').slice(-16000);
-      ciLogs.push({ file: fullPath, tail, truncated: raw.length > tail.length });
-    }
-  }
   const timestamp = new Date().toISOString();
   const md = [
     '# NULL_ROOM CI 测试报告', '',
@@ -77,9 +54,7 @@ async function main() {
     '- Passed：' + (reportAvailable ? (stats.expected ?? '未知') : '未知'),
     '- Failed：' + (reportAvailable ? (stats.unexpected ?? failures.length) : '未知（报告缺失）'),
     '- Flaky：' + (stats.flaky ?? '未知'),
-    '- Skipped：' + (stats.skipped ?? '未知'), '', '## CI 阶段日志', '',
-    ...(ciLogs.length ? ciLogs.flatMap(log => ['### ' + log.file, '', '~~~~text', log.tail, '~~~~', '']) : ['没有找到归档的阶段日志。', '']),
-    '## Flaky 测试明细', ''
+    '- Skipped：' + (stats.skipped ?? '未知'), '', '## Flaky 测试明细', ''
   ];
   if (!flaky.length) md.push('未检测到“失败后重试通过”的测试明细。', '');
   for (const f of flaky) md.push('### ' + f.title, '', ...f.attempts.map(a => '- Retry ' + a.retry + '：' + a.status + (a.durationMs == null ? '' : '（' + a.durationMs + 'ms）') + (a.error ? '\\n  ' + a.error.replace(/\\n/g, '\\n  ') : '')), '');
@@ -91,7 +66,7 @@ async function main() {
   else if (!failures.length) md.push('未提取到失败项。');
   for (const f of failures) md.push('### ' + f.title, '', '状态：' + f.status, '', '\`\`\`text', f.error || '(无错误堆栈)', '\`\`\`', '');
   const json = JSON.stringify({ generatedAt: timestamp, repository, branch: process.env.CIRCLE_BRANCH || null,
-    commit: testedSha || null, buildUrl: process.env.CIRCLE_BUILD_URL || null, suite: reportSuite, reportAvailable, reportError, stats, failures, skipped, flaky, ciLogs }, null, 2);
+    commit: testedSha || null, buildUrl: process.env.CIRCLE_BUILD_URL || null, suite: reportSuite, reportAvailable, reportError, stats, failures, skipped, flaky }, null, 2);
   try { await request('GET', '/repos/' + repository + '/git/ref/heads/' + reportBranch); }
   catch (e) {
     if (e.status !== 404 || !testedSha) throw e;

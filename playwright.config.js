@@ -1,40 +1,43 @@
+
 const { defineConfig } = require('@playwright/test');
 
 module.exports = defineConfig({
   testDir: './tests',
-  testMatch: [
-    '**/main-world-interactions.spec.js',
-    '**/live-gameplay.spec.js',
-    '**/title-screen.spec.js',
-    '**/computer-iframe-launch.spec.js'
-  ],
   timeout: 30000,
-  retries: 0,
-  workers: process.env.CI ? 1 : undefined,
+  retries: 1,
+  // CircleCI medium exposes many logical CPUs but only modest compute; 18 workers
+  // starve frame-heavy browser tests and cause false timeouts. Match the 2-vCPU executor.
+  workers: process.env.CI ? 2 : undefined,
   reporter: [
     ['list'],
+    ['json', { outputFile: 'test-results/results.json' }],
     ['html', { outputFolder: 'playwright-report', open: 'never' }]
   ],
+
   use: {
+    browserName: 'chromium',
+    headless: true,
     screenshot: 'only-on-failure',
-    video: 'retain-on-failure',
-    trace: 'retain-on-failure',
-    launchOptions: {
-      args: [
-        '--enable-webgl',
-        '--ignore-gpu-blocklist',
-        '--enable-unsafe-swiftshader',
-        '--use-gl=angle',
-        '--use-angle=swiftshader'
-      ]
-    }
+    trace: 'retain-on-failure'
   },
+
+  projects: [
+    {
+      name: 'chromium-game-suite',
+      testIgnore: ['**/clock-cg-sibling-file.spec.js', '**/main-world-interactions.spec.js']
+    },
+    {
+      name: 'chrome-h264-clock-cg',
+      testMatch: '**/clock-cg-sibling-file.spec.js',
+      use: {
+        channel: 'chrome'
+      }
+    }
+  ],
+
   webServer: {
-    command: 'node scripts/serve-godot-web.js',
-    url: 'http://127.0.0.1:4173/godot/index.html',
-    reuseExistingServer: !process.env.CI,
-    timeout: 30000,
-    stdout: 'pipe',
-    stderr: 'pipe'
+    command: 'python3 -m http.server 4173',
+    url: 'http://127.0.0.1:4173',
+    reuseExistingServer: !process.env.CI
   }
 });

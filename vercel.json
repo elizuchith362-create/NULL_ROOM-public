@@ -1,0 +1,5 @@
+{
+  "rewrites": [
+    { "source": "/", "destination": "/dark_ruins_v4.html" }
+  ]
+}

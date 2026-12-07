@@ -1,9 +1,0 @@
-{
-  "schema_version": 1,
-  "request_id": "nullroom-android-debug-export-finalize-20261201",
-  "status": "queued",
-  "tests": [
-    "android_export"
-  ],
-  "requested_at": "2026-12-01T15:40:00+08:00"
-}

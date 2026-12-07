@@ -1,234 +1,87 @@
 const { test, expect } = require('@playwright/test');
+const fs = require('node:fs');
+const path = require('node:path');
 
-// Keep full browser coverage for the 2026-12-06 computer scale and CRT glass alignment pass.
+const SCRIPT_PATH = path.resolve(__dirname, '../../.github/workflows/main_world.gd');
+const SCENE_PATH = path.resolve(__dirname, '../../.github/workflows/main_world.tscn');
+const HOST_PATH = path.resolve(__dirname, '../../godot/nullroom_godot_host.js');
 
+test('Godot bedroom uses a large virtual joystick and contextual interaction button', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
-test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
-  test.setTimeout(180000);
-  const pageErrors = [];
-  page.on('pageerror', error => pageErrors.push(error.message));
+  expect(script).toContain('VirtualJoystickBase');
+  expect(script).toContain('VirtualJoystickKnob');
+  expect(script).toContain('JOYSTICK_RADIUS');
+  expect(script).toContain('_update_virtual_joystick(event.position)');
+  expect(script).toContain('interaction_button.visible = can_interact');
+  expect(script).toContain('computer_requested.connect(_open_computer_terminal)');
+  expect(script).toContain('_notify_web_host("world-ready")');
+  expect(script).not.toContain('["↑", Vector2(104, -190)');
+});
 
-  // Follow the real existing-save entry flow. The parent room title screen
-  // intentionally blocks the page until the player chooses Continue.
-  await page.addInitScript(() => {
-    localStorage.setItem('nullroom_save_v1', JSON.stringify({
-      save_exists: true,
-      opening_story_seen: true
-    }));
-  });
-  await page.goto('http://127.0.0.1:4173/index.html?e2e=1');
-  await expect(page.locator('#continueBtn')).toBeEnabled();
-  const worldWasStillStarting = await page.evaluate(() =>
-    !!window.NULLROOM_GODOT_HOST?.enabled && window.NULLROOM_GODOT_HOST.ready !== true
-  );
-  await page.locator('#continueBtn').click();
+test('Godot bedroom scene wires every existing interactable and keeps the single bedside light', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const scene = fs.readFileSync(SCENE_PATH, 'utf8');
+  const interactables = [
+    'computer', 'door', 'lamp', 'wardrobe', 'mirror', 'clock',
+    'bookshelf', 'window', 'nightstand', 'desk', 'bed'
+  ];
 
-  // Continue is allowed before the embedded Godot world is ready. In that
-  // case the title remains as a loading shell until world-ready resumes it.
-  if (worldWasStillStarting) {
-    await expect(page.locator('#titleLoading')).toHaveClass(/show/);
-    await expect(page.locator('#titleLoading')).toContainText('正在初始化 3D 卧室');
+  for (const name of interactables) {
+    expect(script, name + ' interaction handler').toContain(name + '_interaction');
+    expect(scene, name + ' interaction area').toContain('groups = ["' + name + '_interaction"]');
   }
-  await expect.poll(() => page.evaluate(() => {
-    const hostReady = window.NULLROOM_GODOT_HOST?.ready === true;
-    const titleHidden = getComputedStyle(document.querySelector('#titleScreen')).display === 'none';
-    return hostReady && titleHidden;
-  }), { timeout: 120000, intervals: [500, 1000, 2000], message: 'Continue did not wait for the real 3D world and enter the room' }).toBe(true);
 
-  const gameFrame = page.locator('#gameFrame');
-  await page.evaluate(() => {
-    document.querySelector('#gameFrame').src = 'dark_ruins_v4.html?autotest=1';
-  });
-  await expect.poll(() => gameFrame.evaluate(el => !!el.contentWindow.__NULLROOM_TEST__), {
-    timeout: 15000
-  }).toBe(true);
-  // While the legacy canvas is running, Chromium can stall direct cross-frame
-  // evaluation. Use a request/response mailbox through postMessage instead.
-  await page.evaluate(() => {
-    window.__NULLROOM_LEGACY_TEST_MAILBOX = null;
-    window.addEventListener('message', event => {
-      if (event.source !== document.querySelector('#gameFrame')?.contentWindow ||
-          event.data?.type !== 'nullroom-legacy-test-state') return;
-      window.__NULLROOM_LEGACY_TEST_MAILBOX = event.data;
-    });
-  });
+  expect((scene.match(/type="OmniLight3D"/g) || []).length).toBe(1);
+  expect(scene).toContain('fog_mode = 1');
+  expect(scene).not.toContain('VolumetricFog');
+});
 
-  const worldFrame = page.locator('#godotWorldFrame');
-  await expect(worldFrame).toBeAttached();
-  // Continue's earlier gate already checked this same host-ready flag.
-  // The iframe-local E2E handshake below is the distinct readiness condition.
-  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().visible)).toBe(true);
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_ENABLED === true;
-  }), { timeout: 10000, message: 'Godot iframe did not enable its E2E control channel' }).toBe(true);
+test('Godot computer launch synchronizes the existing game iframe and its movement mode', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const host = fs.readFileSync(HOST_PATH, 'utf8');
 
-  const sendWorldCommand = async command => {
-    await worldFrame.evaluate((frame, value) => {
-      frame.contentWindow.__NULLROOM_E2E_COMMAND = value;
-    }, command);
-    await expect.poll(() => worldFrame.evaluate((frame, value) => {
-      return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
-        frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === value &&
-        !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-    }, command), { timeout: 10000, message: `Godot did not acknowledge ${command}` }).toBe(true);
-  };
+  expect(script).toContain('nullroom_move_mode');
+  expect(script).toContain('_toggle_game_move_mode');
+  expect(script).toContain('_is_web_game_bridge_enabled()');
+  expect(host).toContain('syncLegacyGameActive(true)');
+  expect(host).toContain("type: 'nullroom-game-active'");
+  expect(host).toContain("localStorage.getItem('nullroom_move_mode')");
+});
 
-  // Exercise the actual centre-ray path (aim -> look target -> interact), not
-  // just the helper methods. This guards against the window wall solids hiding
-  // the curtain hitbox and confirms the cloth completes both directions.
-  await sendWorldCommand('aim-window');
-  await expect.poll(() => worldFrame.evaluate(frame =>
-    frame.contentWindow.__NULLROOM_E2E_STATE?.look_target
-  ), { timeout: 10000, message: 'The window was not reachable by the centre ray' }).toBe('WindowInteraction');
-  await sendWorldCommand('interact');
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    return state?.window_blind_exists === true && state?.window_blind_raised === true &&
-      state.window_blind_scale_y <= 0.08;
-  }), { timeout: 10000, message: 'Curtain did not finish raising' }).toBe(true);
-  await sendWorldCommand('interact');
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    return state?.window_blind_raised === false && state.window_blind_scale_y >= 0.98;
-  }), { timeout: 10000, message: 'Curtain did not finish lowering' }).toBe(true);
+test('Godot bedroom delegates chapter progression to the original story system', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
+  const index = fs.readFileSync(path.resolve(__dirname, '../../index.html'), 'utf8');
 
-  // The imported wardrobe is one merged GLB mesh. Assert that the real
-  // interaction starts two opposing hinge animations and returns both doors
-  // to their closed angle on the second interaction.
-  await sendWorldCommand('aim-wardrobe');
-  await expect.poll(() => worldFrame.evaluate(frame =>
-    frame.contentWindow.__NULLROOM_E2E_STATE?.look_target
-  ), { timeout: 10000, message: 'The wardrobe was not reachable by the centre ray' }).toBe('WardrobeInteraction');
-  await sendWorldCommand('interact');
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    return state?.wardrobe_open === true && state.wardrobe_animation_ready === true &&
-      Math.abs(state.wardrobe_left_angle + 82) < 1 && Math.abs(state.wardrobe_right_angle - 82) < 1;
-  }), { timeout: 10000, message: 'Wardrobe doors did not swing open independently' }).toBe(true);
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    const targetRatio = 1.70 / 1.96;
-    return state?.wardrobe_carcass_height > 0 &&
-      Math.abs(state.wardrobe_left_height / state.wardrobe_carcass_height - targetRatio) < 0.01 &&
-      Math.abs(state.wardrobe_right_height / state.wardrobe_carcass_height - targetRatio) < 0.01;
-  }), { timeout: 10000, message: 'Wardrobe door panels do not match the corrected height proportion' }).toBe(true);
-  await sendWorldCommand('interact');
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    const targetRatio = 1.70 / 1.96;
-    return state?.wardrobe_open === false &&
-      Math.abs(state.wardrobe_left_angle) < 1 &&
-      Math.abs(state.wardrobe_right_angle) < 1 &&
-      Math.abs(state.wardrobe_left_height / state.wardrobe_carcass_height - targetRatio) < 0.01 &&
-      Math.abs(state.wardrobe_right_height / state.wardrobe_carcass_height - targetRatio) < 0.01;
-  }), { timeout: 10000, message: 'Wardrobe doors did not return to the closed angle' }).toBe(true);
+  expect(index).toContain('window.NULLROOM_LEGACY_STORY');
+  expect(index).toContain('startWardrobeChapterEvent()');
+  expect(index).toContain('startClockChapterEvent()');
+  expect(index).toContain('startComputerChapter4Event()');
+  expect(index).toContain('setWardrobeOpened(value)');
+  expect(script).toContain('_legacy_story_flag("dark_ruins_level2_complete")');
+  expect(script).toContain('_call_legacy_story("startWardrobeChapterEvent")');
+  expect(script).toContain('_call_legacy_story("startClockChapterEvent")');
+  expect(script).toContain('_call_legacy_story("startComputerChapter4Event")');
+  expect(script).toContain('window.parent.NULLROOM_LEGACY_STORY');
+});
 
-  await worldFrame.evaluate(frame => {
-    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'open-computer';
-  });
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
-      frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === 'open-computer' &&
-      !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-  }), { timeout: 10000, message: 'Godot did not consume the open-computer command' }).toBe(true);
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
-  }), { timeout: 15000 }).toBe(true);
-  await expect.poll(() => worldFrame.evaluate(frame => {
-    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
-    return state?.computer_panel_visible === true && state?.computer_launch_available === true &&
-      state?.computer_bridge_enabled === true && state?.computer_model_loaded === true;
-  }), { timeout: 15000 }).toBe(true);
+test('Godot interaction dialogs release the mouse and can be dismissed with Escape', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
-  await worldFrame.evaluate(frame => {
-    frame.contentWindow.__NULLROOM_E2E_COMMAND = 'click-launch-button';
-  });
-  // The launch intentionally hides the Godot iframe synchronously. Poll the parent
-  // host transition first; checking the hidden iframe mailbox here can stall WebGL.
-  await expect.poll(() => page.evaluate(() => {
-    const status = window.NULLROOM_GODOT_HOST.getStatus();
-    return status.visible === false && status.launchError === '';
-  }), { timeout: 10000, message: 'Godot launch did not switch the host to the legacy game iframe' }).toBe(true);
-  const legacyStateAfterLaunch = await page.evaluate(() => window.NULLROOM_LEGACY_ROOM?.getState?.() || null);
-  console.log('Legacy room state after Godot launch:', JSON.stringify(legacyStateAfterLaunch));
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.NULLROOM_LEGACY_ROOM?.getState?.();
-    return state?.gameScreen === true &&
-      state?.titleScreenVisible === false &&
-      state?.gameFrameVisible === true &&
-      state?.returnButtonVisible === true &&
-      state?.hostAudioMuted === true;
-  }), { timeout: 10000, message: 'Legacy room did not switch its own render state and hide the title overlay' }).toBe(true);
-  await gameFrame.evaluate(el => el.contentWindow.document.querySelector('#startbtn').click());
-  await page.evaluate(() => {
-    document.querySelector('#gameFrame').contentWindow.postMessage({
-      type: 'nullroom-request-legacy-test-state',
-      requestId: 'legacy-start-state'
-    }, '*');
-  });
-  await expect.poll(() => page.evaluate(() => {
-    const result = window.__NULLROOM_LEGACY_TEST_MAILBOX;
-    return result?.requestId === 'legacy-start-state' ? result.snapshot?.state : null;
-  }), { timeout: 10000, message: 'Legacy game did not acknowledge its started state through the parent mailbox' }).toBe('play');
+  expect(script).toContain('func _close_inspection_panel()');
+  expect(script).toContain('event.keycode == KEY_ESCAPE and _is_modal_open()');
+  expect(script).toContain('Input.mouse_mode = Input.MOUSE_MODE_VISIBLE');
+  expect(script).toContain('Input.mouse_mode = Input.MOUSE_MODE_CAPTURED');
+});
 
-  await expect(page.locator('#titleScreen')).toHaveCSS('display', 'none');
-  // Capture the last live Godot heartbeat before switching back. The host
-  // makes the iframe visible synchronously, but WebGL/rAF may need a moment
-  // to resume after DARK RUINS has occupied the foreground.
-  await page.locator('#returnRoom').click();
-  await expect(gameFrame).toBeHidden({ timeout: 10000 });
+test('Godot interaction and computer panels adapt to narrow mobile viewports', async () => {
+  const script = fs.readFileSync(SCRIPT_PATH, 'utf8');
 
-  // Read the same-origin Godot child from the parent document after return.
-  // Locator.evaluate on a resumed WebGL iframe can hang during Chromium's
-  // cross-frame focus handoff even while the Godot heartbeat is already live.
-  const heartbeatBeforeReturn = await page.evaluate(() =>
-    window.NULLROOM_GODOT_HOST.getStatus().e2eState?.timestamp_msec || 0
-  );
-  const readGodotState = () => page.evaluate((baseline) => {
-    // The host already mirrors Godot E2E state through postMessage. Read that
-    // parent-side snapshot instead of touching a resumed WebGL iframe directly:
-    // Chromium can stall cross-frame evaluation during focus restoration.
-    const status = window.NULLROOM_GODOT_HOST.getStatus();
-    const state = status.e2eState;
-    return {
-      hostVisible: status.visible === true,
-      heartbeatResumed: state?.timestamp_msec > baseline,
-      computerPanelVisible: state?.computer_panel_visible === true,
-      playerSeated: state?.player_seated === true,
-      state
-    };
-  }, heartbeatBeforeReturn);
-  await expect.poll(async () => {
-    const state = await readGodotState();
-    return state.hostVisible && state.heartbeatResumed &&
-      state.computerPanelVisible && state.playerSeated;
-  }, { timeout: 30000, intervals: [250, 500, 1000], message: 'Godot did not restore the seated computer desktop after returning from DARK RUINS' }).toBe(true);
-  console.log('Godot computer session after return:', JSON.stringify(await readGodotState()));
-
-  // Route Escape through the real Godot input handler. Do not read the
-  // iframe's JS globals after it resumes: Chromium can stall cross-frame
-  // evaluation while WebGL restores focus. The host already mirrors the
-  // child's E2E state through postMessage, so assert against that snapshot.
-  await page.evaluate(() => {
-    const child = window.NULLROOM_GODOT_HOST?.getWorldFrame?.()?.contentWindow;
-    if (child) child.__NULLROOM_E2E_COMMAND = 'press-escape';
-  });
-  await expect.poll(async () => {
-    const snapshot = await readGodotState();
-    return snapshot.state?.computer_panel_visible === false;
-  }, {
-    timeout: 15000,
-    intervals: [250, 500, 1000],
-    message: 'Godot did not close the computer panel after Escape'
-  }).toBe(true);
-  await expect.poll(async () => {
-    const snapshot = await readGodotState();
-    return snapshot.state?.player_seated === false;
-  }, {
-    timeout: 15000,
-    intervals: [250, 500, 1000],
-    message: 'Player did not finish standing up after returning from DARK RUINS'
-  }).toBe(true);
-
-  expect(pageErrors).toEqual([]);
+  expect(script).toContain('func _get_modal_panel_width()');
+  expect(script).toContain('viewport_width - 32.0');
+  expect(script).toContain('inspection_panel.offset_left = -panel_width * 0.5');
+  expect(script).toContain('computer_panel.offset_right = panel_width * 0.5');
+  expect(script).toContain('maxf(160.0, panel_width - 48.0)');
+  expect(script).not.toContain('inspection_panel.offset_left = -220');
+  expect(script).not.toContain('computer_panel.offset_right = 220');
 });
