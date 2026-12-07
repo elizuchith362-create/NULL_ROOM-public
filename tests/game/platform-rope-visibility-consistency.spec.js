@@ -1,0 +1,116 @@
+const { test, expect } = require('@playwright/test');
+const BASE = 'http://127.0.0.1:4173';
+
+async function enterRuntime(page, runtime) {
+  const route = runtime === 'V10'
+    ? '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1'
+    : '/dark_ruins_v4.html?autotest=1';
+  await page.goto(BASE + route);
+  return page.evaluate(runtime => {
+    const api = window.__NULLROOM_TEST__;
+    if (runtime === 'V10') api.startV10Level6();
+    else api.setLevel(6);
+    if (!api.selectParkour('doubleJump')) throw new Error('无法选择测试跑酷技能');
+    return { audit: api.getPlatformAuditForTest(), full: api.getFullState() };
+  }, runtime);
+}
+
+for (const runtime of ['V4', 'V10']) {
+  test(runtime + '：104个平台的显示状态与物理碰撞状态逐一一致', async ({ page }) => {
+    const result = await page.evaluate(async () => {
+      const api = window.__NULLROOM_TEST__;
+      if (!api.selectParkour('doubleJump')) throw new Error('无法选择二段跳');
+      const audit = api.getPlatformAuditForTest();
+      const mismatches = audit.filter(p => !p.consistent);
+      const missing = [];
+      for (const surface of audit.filter(p => p.landingCollision)) {
+        const before = api.getFullState();
+        const platform = before.platforms[surface.index];
+        const player = before.player;
+        const xOffset = surface.role === 'boss-arena-floor'
+          ? 2
+          : Math.max(0, Math.min(platform.w - player.w, (platform.w - player.w) / 2));
+        const x = platform.x + xOffset;
+        const beforeSprings = before.springLaunchCount || 0;
+        api.setPlayer({
+          x, y: platform.y - player.h - 1.5, vx: 0, vy: 2, on: false,
+          standingPlatform: null, ignorePlatform: null, launchVx: 0,
+          hp: 999, max: 999, inv: 9999, springLiftTimer: 0,
+          spikeBounceActive: false, spikeBounceJumpAvailable: false, downSlashTimer: 0
+        });
+        api.step(1);
+        const after = api.getFullState();
+        const landedIndex = after.player.standingPlatformIndex;
+        const landedPlatform = after.platforms[landedIndex];
+        const equivalentSurface = !!landedPlatform &&
+          Math.abs(landedPlatform.y - platform.y) <= 0.5 &&
+          landedPlatform.x < x + player.w && landedPlatform.x + landedPlatform.w > x;
+        const triggeredSpring = (after.springLaunchCount || 0) > beforeSprings;
+        if (landedIndex !== surface.index && !equivalentSurface && !triggeredSpring) {
+          missing.push({
+            index: surface.index, label: surface.label, role: surface.role,
+            expected: { x: platform.x, y: platform.y, w: platform.w, h: platform.h },
+            landedIndex, landed: landedPlatform ? { x: landedPlatform.x, y: landedPlatform.y, role: landedPlatform.role } : null,
+            player: after.player
+          });
+        }
+      }
+      return {
+        count: audit.length,
+        rendered: audit.filter(p => p.rendered).length,
+        walkable: audit.filter(p => p.landingCollision).length,
+        structural: audit.filter(p => p.structuralCollision).length,
+        retired: audit.filter(p => !p.rendered).length,
+        mismatches, missing
+      };
+    });
+    expect(result.count).toBe(104);
+    expect(result.rendered).toBe(94);
+    expect(result.walkable).toBe(91);
+    expect(result.structural).toBe(3);
+    expect(result.retired).toBe(10);
+    expect(result.mismatches).toEqual([]);
+    expect(result.missing, JSON.stringify(result.missing, null, 2)).toEqual([]);
+  });
+
+  test(runtime + '：绳索可抓到水平偏移超过70px但仍在有效距离内的平台', async ({ page }) => {
+    const result = await page.evaluate(runtime => {
+      const api = window.__NULLROOM_TEST__;
+      if (runtime === 'V10') api.startV10Level6();
+      else api.setLevel(6);
+      api.grantSkill('rope');
+      api.setPlayer({
+        x: 619, y: -109, vx: 0, vy: 0, on: false, face: 1,
+        standingPlatform: null, ignorePlatform: null, inv: 9999
+      });
+      api.autoInput({ skill: true });
+      api.autoStep(1);
+      api.autoInput({ skill: false });
+      return api.getFullState();
+    }, runtime);
+    expect(result.ropeActive).toBe(true);
+    expect(result.ropeTargetPlatform).not.toBe(null);
+    expect(result.ropeTargetPlatform.x).toBe(700);
+    expect(result.ropeTargetPlatform.y).toBe(-149);
+  });
+
+  test(runtime + '：绳头不能穿过头顶实体障碍，也不能抓取隐藏平台', async ({ page }) => {
+    const result = await page.evaluate(runtime => {
+      const api = window.__NULLROOM_TEST__;
+      if (runtime === 'V10') api.startV10Level6();
+      else api.setLevel(6);
+      const probe = { x: 45, y: 0, w: 10, h: 18 };
+      const hiddenAndVisible = api.getRopeTargetForTest(probe, [
+        { x: 30, y: -50, w: 40, h: 6, visible: false, solid: false, role: 'retired-overlap-platform' },
+        { x: 30, y: -80, w: 40, h: 6 }
+      ], []);
+      const blockedPath = api.getRopeTargetForTest({ x: 45, y: 100, w: 10, h: 18 }, [
+        { x: 30, y: -10, w: 40, h: 7 },
+        { x: 35, y: 40, w: 30, h: 8, role: 'tower-roof' }
+      ], []);
+      return { hiddenAndVisible, blockedPath };
+    }, runtime);
+    expect(result.hiddenAndVisible).toMatchObject({ index: 1, x: 30, y: -80 });
+    expect(result.blockedPath).toBe(null);
+  });
+}
