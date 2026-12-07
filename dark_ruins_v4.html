@@ -1890,7 +1890,7 @@ function updateIronOath(e,p){
  if(e.state==='dash'){
    const remaining=e.dashDistance-e.dashTravelled;
    if(remaining<=0){
-     e.state='stagger';e.stateTimer=bloodRage?12:18;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;
+     e.state='stagger';e.stateTimer=bloodRage?110:180;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;
      e.vx=0;shake=3;spawn(e.x+e.w/2,e.y+e.h-1,'#c19a6d',16);
      return;
    }
@@ -1900,7 +1900,7 @@ function updateIronOath(e,p){
    const configuredMax=Number.isFinite(e.dashMaxX)?e.dashMaxX:lane.maxX;
    e.dashMinX=Math.max(lane.minX,Math.min(lane.maxX,configuredMin));
    e.dashMaxX=Math.max(e.dashMinX,Math.min(lane.maxX,configuredMax));
-   if(e.dashMaxX-e.dashMinX<1){e.state='stagger';e.stateTimer=bloodRage?12:18;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;e.vx=0;return;}
+   if(e.dashMaxX-e.dashMinX<1){e.state='stagger';e.stateTimer=bloodRage?110:180;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;e.vx=0;return;}
    e.x=Math.max(e.dashMinX,Math.min(e.dashMaxX,e.x));
    let moveLeft=step;
    while(moveLeft>0.0001){
@@ -1919,7 +1919,7 @@ function updateIronOath(e,p){
      e.dashHitPlayer=true;hurt(2,e);p.vx=e.dir*2.2;p.vy=-1.2;
    }
    if(e.dashTravelled>=e.dashDistance){
-     e.state='stagger';e.stateTimer=bloodRage?12:18;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;
+     e.state='stagger';e.stateTimer=bloodRage?110:180;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;
      shake=3;spawn(e.x+e.w/2,e.y+e.h-1,'#c19a6d',16);
    }
    return;
@@ -1927,7 +1927,7 @@ function updateIronOath(e,p){
  if(e.state==='guard'||e.state==='approach'){
    // 血怒状态会加快移动和动作节奏，不提高单次攻击伤害。
    if(dist>=88&&dist<=190&&e.dashCooldown<=0){e.dir=toward;e.state='dash_windup';e.stateTimer=Math.max(12,Math.round((phase===3?26:(phase===2?30:34))*haste));const dashLane=ironOathDashLane(e);e.dashMinX=dashLane.minX;e.dashMaxX=dashLane.maxX;e.dashDistance=dashLane.distance;e.dashTravelled=0;e.dashBounces=0;e.dashHitPlayer=false;e.dashCooldown=0;playSfx('ironOathWarning');return;}
-   if(dist>58){e.state='approach';e.dir=toward;const lane=ironOathDashLane(e);e.x=Math.max(lane.minX,Math.min(lane.maxX,e.x+toward*(phase===1?.52:phase===2?.65:.78)*(bloodRage?1.45:1)));}
+   if(dist>58){e.state='approach';e.dir=toward;const lane=ironOathDashLane(e);e.x=Math.max(lane.minX,Math.min(lane.maxX,e.x+toward*(phase===1?.65:phase===2?.81:.98)*(bloodRage?1.45:1)));}
    else if(e.cooldown>0)e.cooldown--;
    else{e.attackHit=false;if(dist<31){e.state='shield_windup';e.stateTimer=Math.max(8,Math.round((phase===3?18:23)*haste));}else{e.state='hammer_windup';e.stateTimer=Math.max(10,Math.round((phase===3?25:(phase===2?32:40))*haste));}}
    if(e.cooldown<=0 && e.state==='approach' && dist<58){e.cooldown=0;}
