@@ -146,20 +146,20 @@ test('V10 额头广场的铁誓冲刺限制在 Boss 场地，并完成至少两�
   });
   expect(apiReady.state).toBe('dash');
   expect(apiReady.dashMinX).toBe(638);
-  expect(apiReady.dashMaxX).toBe(894);
-  expect(apiReady.dashDistance).toBe(514);
+  expect(apiReady.dashMaxX).toBe(884);
+  expect(apiReady.dashDistance).toBe(494);
   await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.setBossState({
       x: 640, dir: -1, state: 'dash', stateTimer: 0,
-      dashTravelled: 0, dashBounces: 0, dashDistance: 514,
-      dashSpeed: 3.8, dashMinX: 638, dashMaxX: 894, dashHitPlayer: true
+      dashTravelled: 0, dashBounces: 0, dashDistance: 494,
+      dashSpeed: 3.8, dashMinX: 638, dashMaxX: 884, dashHitPlayer: true
     });
     api.autoStep(150);
   });
   const result = await page.evaluate(() => window.__NULLROOM_TEST__.getBossState());
   expect(result.dashBounces).toBeGreaterThanOrEqual(2);
-  expect(result.dashTravelled).toBeGreaterThanOrEqual(514);
+  expect(result.dashTravelled).toBeGreaterThanOrEqual(494);
   expect(errors).toEqual([]);
 });
 
