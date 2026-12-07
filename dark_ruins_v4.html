@@ -1777,11 +1777,18 @@ function clampIronOathToArena(e){
 }
 function ironOathDashLane(e){
  const footY=e.y+e.h;
- const floor=platforms.filter(pl=>isPlatformLandingSurface(pl)&&!pl.moving&&Math.abs(pl.y-footY)<=8&&pl.x<=e.x+e.w/2&&pl.x+pl.w>=e.x+e.w/2).sort((a,b)=>b.w-a.w)[0];
- const minX=floor?floor.x+8:8;
- const maxX=floor?floor.x+floor.w-e.w-8:worldWidth-e.w-8;
- const safeMax=Math.max(minX+40,maxX);
- return {minX,maxX:safeMax,distance:(safeMax-minX)*IRON_OATH_DASH_ROUND_TRIPS+2};
+ // 第六关固定使用命名竞技场地面，避免 Boss 冲出平台投影后误选整张世界的移动轨道。
+ const floor=level===6
+  ? platforms.find(pl=>pl.role==='boss-arena-floor')
+  : platforms.filter(pl=>isPlatformLandingSurface(pl)&&!pl.moving&&Math.abs(pl.y-footY)<=8&&pl.x<=e.x+e.w/2&&pl.x+pl.w>=e.x+e.w/2).sort((a,b)=>b.w-a.w)[0];
+ const playerWidth=Math.max(0,Number(player?.w)||10);
+ const edgePadding=8;
+ const minX=Math.max(8,(floor?floor.x:0)+edgePadding+playerWidth);
+ const worldMax=Math.max(minX,worldWidth-e.w-edgePadding-playerWidth);
+ const rawMax=floor?floor.x+floor.w-e.w-edgePadding-playerWidth:worldMax;
+ const maxX=Math.min(worldMax,Math.max(minX,rawMax));
+ const laneWidth=Math.max(0,maxX-minX);
+ return {minX,maxX,distance:laneWidth*IRON_OATH_DASH_ROUND_TRIPS+2};
 }
 function beginIronOathBloodRage(e){
  if(!e||!e.alive||e.hp<=3||(e.bloodRageUses||0)>=IRON_OATH_BLOOD_RAGE_MAX_USES||(e.bloodRageCooldown||0)>0||(e.bloodRageTimer||0)>0||e.state==='bloodrage_windup')return false;
@@ -1828,6 +1835,10 @@ function blockIronOathAttack(e,p){
 
 function updateIronOath(e,p){
  if(e.state==='dead')return;
+ if(level===6){
+  const lane=ironOathDashLane(e);
+  e.x=Math.max(lane.minX,Math.min(lane.maxX,Number.isFinite(e.x)?e.x:lane.minX));
+ }
  if(e.hit>0)e.hit--;if(e.waveTimer>0)e.waveTimer--;
  if(level===6&&!level6BossIntroPlayed&&!['dash_windup','dash','bloodrage_windup','stagger','hammer_windup','hammer_slam','hammer_recover','shield_bash','shield_recover'].includes(e.state)){e.vx=0;return;}
  if(e.bloodRageCooldown>0)e.bloodRageCooldown--;if(e.bloodRageCheckTimer>0)e.bloodRageCheckTimer--;
@@ -1860,8 +1871,13 @@ function updateIronOath(e,p){
   return;
  }
  if(e.state==='stagger'){
-   // 冲刺后的硬直期间完全停止移动，恢复原版完整眩晕窗口。
-   if(e.stateTimer<=0){e.state='guard';e.staggerReason='';e.cooldown=Math.max(e.cooldown,35);}return;
+   const dashRecovery=e.staggerReason==='dash_recovery';
+   if(e.stateTimer<=0){
+     e.state='guard';
+     e.staggerReason='';
+     e.cooldown=dashRecovery?0:Math.max(e.cooldown||0,35);
+   }
+   return;
  }
  if(e.state==='dash_windup'){
    if(e.stateTimer<=0){
@@ -1874,14 +1890,18 @@ function updateIronOath(e,p){
  if(e.state==='dash'){
    const remaining=e.dashDistance-e.dashTravelled;
    if(remaining<=0){
-     e.state='stagger';e.stateTimer=bloodRage?110:180;e.staggerReason='dash_recovery';e.cooldown=bloodRage?65:90;e.dashCooldown=420;
+     e.state='stagger';e.stateTimer=bloodRage?12:18;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;
      e.vx=0;shake=3;spawn(e.x+e.w/2,e.y+e.h-1,'#c19a6d',16);
      return;
    }
    const step=Math.min(e.dashSpeed,remaining);
-   let lane=ironOathDashLane(e);
-   e.dashMinX=Number.isFinite(e.dashMinX)&&e.dashMaxX>e.dashMinX?e.dashMinX:lane.minX;
-   e.dashMaxX=Number.isFinite(e.dashMaxX)&&e.dashMaxX>e.dashMinX?e.dashMaxX:lane.maxX;
+   const lane=ironOathDashLane(e);
+   const configuredMin=Number.isFinite(e.dashMinX)?e.dashMinX:lane.minX;
+   const configuredMax=Number.isFinite(e.dashMaxX)?e.dashMaxX:lane.maxX;
+   e.dashMinX=Math.max(lane.minX,Math.min(lane.maxX,configuredMin));
+   e.dashMaxX=Math.max(e.dashMinX,Math.min(lane.maxX,configuredMax));
+   if(e.dashMaxX-e.dashMinX<1){e.state='stagger';e.stateTimer=bloodRage?12:18;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;e.vx=0;return;}
+   e.x=Math.max(e.dashMinX,Math.min(e.dashMaxX,e.x));
    let moveLeft=step;
    while(moveLeft>0.0001){
      const wallX=e.dir>0?e.dashMaxX:e.dashMinX;
@@ -1899,7 +1919,7 @@ function updateIronOath(e,p){
      e.dashHitPlayer=true;hurt(2,e);p.vx=e.dir*2.2;p.vy=-1.2;
    }
    if(e.dashTravelled>=e.dashDistance){
-     e.state='stagger';e.stateTimer=bloodRage?110:180;e.staggerReason='dash_recovery';e.cooldown=bloodRage?65:90;e.dashCooldown=420;
+     e.state='stagger';e.stateTimer=bloodRage?12:18;e.staggerReason='dash_recovery';e.cooldown=0;e.dashCooldown=420;
      shake=3;spawn(e.x+e.w/2,e.y+e.h-1,'#c19a6d',16);
    }
    return;
@@ -1907,7 +1927,7 @@ function updateIronOath(e,p){
  if(e.state==='guard'||e.state==='approach'){
    // 血怒状态会加快移动和动作节奏，不提高单次攻击伤害。
    if(dist>=88&&dist<=190&&e.dashCooldown<=0){e.dir=toward;e.state='dash_windup';e.stateTimer=Math.max(12,Math.round((phase===3?26:(phase===2?30:34))*haste));const dashLane=ironOathDashLane(e);e.dashMinX=dashLane.minX;e.dashMaxX=dashLane.maxX;e.dashDistance=dashLane.distance;e.dashTravelled=0;e.dashBounces=0;e.dashHitPlayer=false;e.dashCooldown=0;playSfx('ironOathWarning');return;}
-   if(dist>58){e.state='approach';e.dir=toward;e.x+=toward*(phase===1?.52:phase===2?.65:.78)*(bloodRage?1.45:1);}
+   if(dist>58){e.state='approach';e.dir=toward;const lane=ironOathDashLane(e);e.x=Math.max(lane.minX,Math.min(lane.maxX,e.x+toward*(phase===1?.52:phase===2?.65:.78)*(bloodRage?1.45:1)));}
    else if(e.cooldown>0)e.cooldown--;
    else{e.attackHit=false;if(dist<31){e.state='shield_windup';e.stateTimer=Math.max(8,Math.round((phase===3?18:23)*haste));}else{e.state='hammer_windup';e.stateTimer=Math.max(10,Math.round((phase===3?25:(phase===2?32:40))*haste));}}
    if(e.cooldown<=0 && e.state==='approach' && dist<58){e.cooldown=0;}
