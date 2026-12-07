@@ -217,7 +217,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
  const playerX=p.x+playerW/2;
  // 以角色头顶中心为唯一检测线，不再从头部内部偏移，也不做左右扇形吸附。
  const rayOriginY=p.y;
- const maxDistance=150,minDistance=8;
+ const maxDistance=150,minDistance=0.5;
  const hits=[];
  platformList.forEach((pl,index)=>{
   if(!isPlatformActive(pl))return;
@@ -231,7 +231,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
   if(hit)hits.push({kind:'hazard',hazard,index,...hit});
  });
  const blocksRope=(hit)=>hit.kind!=='platform'||hit.platform.ground||!isPlatformLandingSurface(hit.platform);
- // 先按射线实际命中距离排序；同一距离时，障碍物优先于可抓平台。
+ // 以射线实际命中距离排序；同距离时，实体墙、屋顶、地面和尖刺优先阻断。
  hits.sort((a,b)=>{
   const distanceOrder=a.distance-b.distance;
   if(Math.abs(distanceOrder)>0.001)return distanceOrder;
@@ -240,7 +240,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
  });
  if(!hits.length)return null;
  const first=hits[0];
- // 最近实体过近或超出射程时直接阻断，绝不越过它抓取更高的平台。
+ // 头部已嵌入实体（距离近似为零）时必须阻断；但 1–7px 的正常平台间隙不再误判为不可抓。
  if(first.distance<minDistance||first.distance>maxDistance)return null;
  if(first.kind!=='platform')return null;
  const pl=first.platform;
@@ -255,6 +255,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
   return platformRectsOverlap(landingBox,hazardBox);
  });
  if(blockedByHazard)return null;
+ // 射线交点只负责判定遮挡；钩爪实际锚定到平台可站立的顶面。
  return {platform:pl,anchorX:playerX,anchorY:pl.y,rayHitY:first.hitY,landingX,distance:first.distance,dx:0,dy:first.distance,vertical:true};
 }
 
@@ -1014,8 +1015,11 @@ function reset(){
  document.getElementById('startbtn').textContent=level===6?'进入守望者第六关':(ironOathTestMode?'进入铁誓战场':(level===5?'进入第五关':level===4?'进入第四关':(level===3?'进入第三关':(level===2?'进入第二关':'踏入遗迹'))));
 }
 
+function hasLivingBossForExit(){
+ return (enemies||[]).some(e=>e.alive&&(e.type==='ironOath'||e.type==='boss'||e.isBoss===true));
+}
 function canUseExit(){
- if(level!==6)return true;
+ if(level!==6)return !hasLivingBossForExit();
  const boss=(enemies||[]).find(e=>e.type==='ironOath');
  return !!(level6BossIntroPlayed&&boss&&!boss.alive&&Number(boss.hp)<=0&&level6BossRewardStarted&&!level6BossArenaLocked);
 }
@@ -1185,24 +1189,108 @@ function updateBossTextOverlay(){
   }
  }
 }
+function drawLevel6Backdrop(){
+ // 分层遗迹远景：只负责气氛与纵深，不参与碰撞，也不覆盖可行走平台。
+ const scrollX=((cam*.055)%128+128)%128;
+ const scrollY=((camY*.018)%96+96)%96;
+ const sky=ctx.createLinearGradient(0,0,0,H);
+ sky.addColorStop(0,'#090d19');
+ sky.addColorStop(.42,'#111a2b');
+ sky.addColorStop(.78,'#1a1b2b');
+ sky.addColorStop(1,'#211923');
+ ctx.fillStyle=sky;ctx.fillRect(0,0,W,H);
+
+ ctx.save();
+ // 远处冷光与低处暖雾，亮度压低，避免抢过角色和平台。
+ const cold=ctx.createRadialGradient(W*.48,H*.34,2,W*.48,H*.42,155);
+ cold.addColorStop(0,'rgba(85,119,154,.24)');
+ cold.addColorStop(1,'rgba(12,18,31,0)');
+ ctx.fillStyle=cold;ctx.fillRect(0,0,W,H);
+ const warm=ctx.createRadialGradient(W*.78,H*.73,1,W*.78,H*.73,82);
+ warm.addColorStop(0,'rgba(177,104,72,.19)');
+ warm.addColorStop(1,'rgba(177,104,72,0)');
+ ctx.fillStyle=warm;ctx.fillRect(0,0,W,H);
+
+ // 云层与远山：缓慢视差，给垂直攀登路线提供连续的空间参照。
+ for(let i=0;i<6;i++){
+  const x=((i*91-scrollX*.38+480)%480)-80;
+  const y=18+(i%3)*15-(scrollY*.12);
+  ctx.globalAlpha=.10+(i%2)*.035;
+  ctx.fillStyle=i%2?'#52647b':'#384a65';
+  ctx.beginPath();ctx.ellipse(x,y,31+(i%3)*7,5+(i%2)*2,0,0,Math.PI*2);ctx.fill();
+ }
+ ctx.globalAlpha=1;
+ ctx.fillStyle='#101827';
+ ctx.beginPath();ctx.moveTo(0,112);
+ for(let x=0;x<=W;x+=20){
+  const ridge=104+Math.sin((x+scrollX*.35)*.025)*10+Math.sin((x+scrollX*.18)*.061)*5;
+  ctx.lineTo(x,ridge);
+ }
+ ctx.lineTo(W,H);ctx.lineTo(0,H);ctx.closePath();ctx.globalAlpha=.55;ctx.fill();ctx.globalAlpha=1;
+
+ // 遥远的断柱、拱廊和塔影。全部是低对比度剪影，不再绘制整屏灰色分区。
+ for(let i=-1;i<8;i++){
+  const x=i*58-((cam*.065)%58);
+  const top=34+(i%4)*13-(scrollY*.22);
+  const width=13+(i%3)*4;
+  const base=145+(i%2)*5;
+  ctx.fillStyle=i%2?'#121c2b':'#172033';
+  ctx.fillRect(x,top+12,width,base-top-12);
+  ctx.fillRect(x-3,top+10,width+6,4);
+  ctx.fillRect(x+2,top+5,Math.max(3,width-4),5);
+  ctx.fillStyle='#20283a';
+  ctx.fillRect(x+2,top+18,1,base-top-18);
+  if(i%2===0){
+   ctx.strokeStyle='#29344a';ctx.lineWidth=1.5;
+   ctx.beginPath();ctx.moveTo(x-5,top+13);
+   ctx.quadraticCurveTo(x+width/2,top-9,x+width+5,top+13);ctx.stroke();
+  }
+  if(i%3===1){
+   ctx.fillStyle='#8c624f';ctx.globalAlpha=.62;
+   ctx.fillRect(x+Math.floor(width/2)-1,top+28,2,7);
+   ctx.fillRect(x+Math.floor(width/2)-1,top+42,2,5);
+   ctx.globalAlpha=1;
+  }
+ }
+
+ // 远方守望塔群：剪影、屋脊、几扇细小的暖窗，避免空荡的纯色背景。
+ for(let i=0;i<15;i++){
+  const x=((i*31-scrollX*.22+430)%430)-55;
+  const base=151;
+  const bh=16+(i*17%39);
+  const bw=7+(i%3)*3;
+  ctx.fillStyle=i%2?'#111827':'#151b2a';
+  ctx.fillRect(x,base-bh,bw,bh);
+  ctx.fillRect(x-2,base-bh-3,bw+4,3);
+  ctx.fillStyle='#293047';
+  ctx.fillRect(x+1,base-bh+4,1,Math.max(2,bh-7));
+  if(i%3===0){
+   ctx.fillStyle='#b9825c';ctx.globalAlpha=.56;
+   ctx.fillRect(x+Math.floor(bw/2)-1,base-bh+8,2,4);
+   ctx.globalAlpha=1;
+  }
+ }
+ // 两侧巨型石肋的弧线，强化“攀登古代巨像内部”的空间感。
+ ctx.strokeStyle='#293347';ctx.lineWidth=2;ctx.globalAlpha=.6;
+ ctx.beginPath();ctx.moveTo(-28,178);ctx.bezierCurveTo(12,126,10,42,72,6);ctx.stroke();
+ ctx.beginPath();ctx.moveTo(W+28,178);ctx.bezierCurveTo(W-12,126,W-10,42,W-72,6);ctx.stroke();
+ ctx.globalAlpha=.28;ctx.strokeStyle='#546078';ctx.lineWidth=1;
+ for(let y=22;y<H;y+=31){
+  const yy=y-(scrollY*.25);
+  ctx.beginPath();ctx.moveTo(0,yy);ctx.lineTo(18,yy+3);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(W,yy+8);ctx.lineTo(W-16,yy+5);ctx.stroke();
+ }
+ ctx.globalAlpha=1;
+ const haze=ctx.createLinearGradient(0,H*.66,0,H);
+ haze.addColorStop(0,'rgba(22,25,39,0)');
+ haze.addColorStop(1,'rgba(8,10,18,.38)');
+ ctx.fillStyle=haze;ctx.fillRect(0,H*.66,W,H*.34);
+ ctx.restore();
+}
+
 function drawBg(){
  if(level===6){
-  // 真实遗迹环境底图：保留深蓝石墙、细窄竖向石缝和暖色远光；
-  // 不再使用整屏分区灰色蒙版或大块假墙贴片。
-  rect(0,0,W,H,'#090c15');
-  for(let i=0;i<13;i++){
-   const x=(i*37+((camY*.08)%37)+37)%W;
-   rect(x,0,1,H,'#18202d');
-   rect((x+1)%W,0,1,H,'#0d1420');
-   const jointY=((i*29+Math.round(camY*.15))%H);
-   rect((x+19)%W,jointY,2,5,'#151b28');
-  }
-  // 低对比度的石墙横向接缝，提供空间纵深但不遮住关卡几何。
-  ctx.globalAlpha=.28;
-  for(let y=62;y<H;y+=92)rect(0,y,W,1,'#1a2030');
-  ctx.globalAlpha=1;
-  const glowY=H*.48+Math.sin(tick*.025)*4;
-  ctx.globalAlpha=.09;ctx.fillStyle='#b86b58';ctx.beginPath();ctx.ellipse(W*.5,glowY,W*.31,24,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
+  drawLevel6Backdrop();
   return;
  }
  rect(0,0,W,H,'#0b0d16');
@@ -1329,51 +1417,124 @@ function drawV10Decorations(){
  if(level!==6)return;
  level6Decorations.forEach(d=>{
   const x=d.x,y=d.y,w=Math.max(2,d.w||8),h=Math.max(2,d.h||8),t=d.type||'rune';
-  // 只保留火炬、锁链、窗、旗帜、钟、苔藓和机关等实体环境物件。
-  // 大块浮雕/壁画/石拱/铭牌属于容易形成灰墙的假贴片，统一不绘制。
-  if(['relief','mural','arch','plaque'].includes(t))return;
+  ctx.save();
   if(t==='chain'){
-   rect(x+w/2-1,y,2,h,'#45414b');for(let yy=y+2;yy<y+h;yy+=7)rect(x+w/2-2,yy,4,2,'#82716b');
+   rect(x+w/2-1,y,2,h,'#343443');
+   for(let yy=y+2;yy<y+h;yy+=7){rect(x+w/2-2,yy,4,2,'#857467');rect(x+w/2-1,yy+2,2,2,'#4d4650');}
   }else if(t==='torch'){
-   rect(x+w*.42,y+h*.45,w*.18,h*.55,'#75604c');rect(x+w*.25,y+h*.1,w*.5,h*.35,tick%24<12?'#e2a05d':'#c46d42');rect(x+w*.4,y,w*.2,h*.22,'#f4d18a');
+   rect(x+w*.42,y+h*.45,w*.18,h*.55,'#63513f');
+   rect(x+w*.25,y+h*.1,w*.5,h*.35,tick%24<12?'#d78c4c':'#a9573e');
+   rect(x+w*.4,y,w*.2,h*.22,'#f0c47a');
+   ctx.globalAlpha=.22;ctx.fillStyle='#d88755';ctx.beginPath();ctx.arc(x+w/2,y+h*.2,Math.max(5,w*.8),0,Math.PI*2);ctx.fill();
   }else if(t==='window'||t==='panorama'){
-   rect(x,y,w,h,'#292d3d');rect(x+2,y+2,w-4,h-4,t==='panorama'?'#29465a':'#354d60');rect(x+2,y+h*.62,w-4,Math.max(2,h*.18),'#9a7868');rect(x+w*.48,y,2,h,'#8f8175');
+   rect(x,y,w,1,'#806e65');rect(x,y+h-1,w,1,'#604f4d');
+   rect(x,y,1,h,'#806e65');rect(x+w-1,y,1,h,'#604f4d');
+   rect(x+2,y+2,Math.max(1,w-4),Math.max(1,h-4),t==='panorama'?'#29465a':'#354d60');
+   rect(x+2,y+h*.68,Math.max(1,w-4),Math.max(1,h*.12),'#ba8a62');
+   rect(x+w*.48,y+1,1,Math.max(1,h-2),'#9d8975');
+   if(t==='panorama'){rect(x+3,y+h*.26,Math.max(1,w*.24),Math.max(1,h*.28),'#91a5b4');rect(x+w*.62,y+h*.2,Math.max(1,w*.24),Math.max(1,h*.32),'#d2a16a');}
   }else if(t==='banner'){
-   rect(x,y,w,h,'#56323d');rect(x+2,y+3,Math.max(2,w-4),2,'#b18b72');rect(x+w/2-1,y+3,2,h-5,'#8c6a67');
+   rect(x+w*.46,y,2,Math.max(2,h*.16),'#9c866d');
+   rect(x+1,y+h*.15,Math.max(2,w-2),Math.max(2,h*.78),'#4b2d3a');
+   rect(x+3,y+h*.25,Math.max(1,w-6),1,'#b18b72');
+   rect(x+w/2-1,y+h*.25,2,Math.max(1,h*.55),'#926c66');
   }else if(t==='cellbars'){
-   rect(x,y,w,h,'#282833');for(let xx=x+3;xx<x+w;xx+=6)rect(xx,y,2,h,'#9b8874');rect(x,y+h-3,w,2,'#b59b7d');
+   rect(x,y,w,h,'#151a28');
+   for(let xx=x+3;xx<x+w;xx+=6){rect(xx,y+1,1,Math.max(1,h-2),'#9b8874');rect(xx+1,y+1,1,Math.max(1,h-2),'#3f3b47');}
+   rect(x,y+h-3,w,2,'#b59b7d');
   }else if(t==='clockface'){
-   ctx.strokeStyle='#b69a73';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x+w/2,y+h/2,Math.min(w,h)/2-1,0,Math.PI*2);ctx.stroke();ctx.beginPath();ctx.moveTo(x+w/2,y+h/2);ctx.lineTo(x+w/2,y+3);ctx.moveTo(x+w/2,y+h/2);ctx.lineTo(x+w*.72,y+h*.62);ctx.stroke();
+   ctx.strokeStyle='#b69a73';ctx.lineWidth=1;ctx.beginPath();ctx.arc(x+w/2,y+h/2,Math.max(1,Math.min(w,h)/2-1),0,Math.PI*2);ctx.stroke();
+   ctx.beginPath();ctx.moveTo(x+w/2,y+h/2);ctx.lineTo(x+w/2,y+3);ctx.moveTo(x+w/2,y+h/2);ctx.lineTo(x+w*.72,y+h*.62);ctx.stroke();
+   rect(x+w/2-1,y+h/2-1,2,2,'#e0c18b');
   }else if(t==='gear'){
-   rect(x+w*.18,y+h*.18,w*.64,h*.64,'#8c755a');rect(x+w*.36,y+h*.36,w*.28,h*.28,'#292733');rect(x+w*.42,y,w*.16,h*.18,'#b0966d');rect(x+w*.42,y+h*.82,w*.16,h*.18,'#b0966d');
+   ctx.strokeStyle='#9d8562';ctx.lineWidth=1.5;ctx.beginPath();ctx.arc(x+w/2,y+h/2,Math.max(2,Math.min(w,h)*.34),0,Math.PI*2);ctx.stroke();
+   ctx.strokeStyle='#5d4b40';ctx.lineWidth=2;
+   for(let a=0;a<8;a++){const ang=a*Math.PI/4;ctx.beginPath();ctx.moveTo(x+w/2+Math.cos(ang)*w*.3,y+h/2+Math.sin(ang)*h*.3);ctx.lineTo(x+w/2+Math.cos(ang)*w*.48,y+h/2+Math.sin(ang)*h*.48);ctx.stroke();}
+   ctx.fillStyle='#292733';ctx.beginPath();ctx.arc(x+w/2,y+h/2,Math.max(1,Math.min(w,h)*.12),0,Math.PI*2);ctx.fill();
   }else if(t==='arch'){
-   rect(x,y,w,Math.max(2,h*.18),'#786b68');rect(x,y+h*.18,Math.max(2,w*.12),h*.82,'#5a515c');rect(x+w*.88,y+h*.18,Math.max(2,w*.12),h*.82,'#5a515c');
+   // 只画拱门轮廓与石块接缝，门洞内部保持透明，不再盖成一整片假墙。
+   ctx.strokeStyle='#75675f';ctx.lineWidth=Math.max(1,Math.min(2,w*.035));
+   ctx.beginPath();ctx.moveTo(x+2,y+h);ctx.lineTo(x+2,y+h*.48);
+   ctx.quadraticCurveTo(x+2,y+h*.08,x+w/2,y+h*.08);
+   ctx.quadraticCurveTo(x+w-2,y+h*.08,x+w-2,y+h*.48);
+   ctx.lineTo(x+w-2,y+h);ctx.stroke();
+   ctx.strokeStyle='#302b39';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(x+5,y+h);ctx.lineTo(x+5,y+h*.5);
+   ctx.quadraticCurveTo(x+5,y+h*.17,x+w/2,y+h*.17);
+   ctx.quadraticCurveTo(x+w-5,y+h*.17,x+w-5,y+h*.5);
+   ctx.lineTo(x+w-5,y+h);ctx.stroke();
+   rect(x+w*.43,y+h*.05,Math.max(2,w*.14),Math.max(2,h*.1),'#9a8066');
+   rect(x+1,y+h-3,Math.max(2,w*.12),2,'#b08d69');
+   rect(x+w*.88,y+h-3,Math.max(2,w*.11),2,'#765f5c');
   }else if(t==='rune'||t==='seal'){
-   rect(x+w*.45,y,Math.max(2,w*.1),h,'#9f8c77');rect(x+w*.18,y+h*.25,w*.64,2,t==='seal'?'#b58c69':'#75859a');rect(x+w*.28,y+h*.68,w*.44,2,'#9f8c77');
+   ctx.strokeStyle=t==='seal'?'#b58c69':'#75859a';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(x+w*.5,y+1);ctx.lineTo(x+w*.5,y+h-1);
+   ctx.moveTo(x+w*.18,y+h*.28);ctx.lineTo(x+w*.82,y+h*.28);
+   ctx.moveTo(x+w*.28,y+h*.72);ctx.lineTo(x+w*.72,y+h*.72);ctx.stroke();
+   rect(x+w*.42,y+h*.43,Math.max(2,w*.16),Math.max(2,h*.16),'#9f8c77');
   }else if(t==='plaque'){
-   rect(x,y,w,h,'#3d3439');rect(x+1,y+1,w-2,Math.max(1,h-2),'#a48a6b');if(w>24&&h>=7){ctx.fillStyle='#211f29';ctx.font='5px monospace';ctx.fillText(String(d.label||'').slice(0,18),x+2,y+Math.min(h-1,7));}
-  }else if(t==='mural'||t==='relief'){
-   rect(x,y,w,h,'#343440');rect(x+2,y+2,w-4,Math.max(2,h*.16),'#8b746a');rect(x+3,y+h*.42,w-6,2,'#645568');rect(x+w*.25,y+h*.2,2,h*.6,'#a58a6c');rect(x+w*.7,y+h*.25,2,h*.55,'#8b746a');
+   // 铭牌是薄金属嵌片，不画大面积灰色石板。
+   rect(x,y,w,h,'#171b29');
+   rect(x,y,w,1,'#a48a6b');rect(x,y+h-1,w,1,'#69594f');
+   rect(x,y,1,h,'#806d5b');rect(x+w-1,y,1,h,'#806d5b');
+   if(w>20&&h>=5){ctx.fillStyle='#c0a47d';ctx.font='5px monospace';ctx.textBaseline='middle';ctx.fillText(String(d.label||'').slice(0,18),x+2,y+h/2,Math.max(1,w-4));}
+  }else if(t==='mural'){
+   // 小幅像素壁画：画框、山脊、巨像剪影与村庄灯火，不做灰色整块覆盖。
+   rect(x,y,w,h,'#211d2b');
+   rect(x+1,y+1,Math.max(1,w-2),Math.max(1,h-2),'#26374a');
+   rect(x+2,y+h*.68,Math.max(1,w-4),Math.max(1,h*.12),'#b07b55');
+   rect(x+w*.12,y+h*.4,Math.max(2,w*.18),Math.max(2,h*.36),'#111b2b');
+   rect(x+w*.17,y+h*.2,Math.max(2,w*.1),Math.max(2,h*.25),'#6b5d59');
+   rect(x+w*.52,y+h*.38,Math.max(2,w*.12),Math.max(2,h*.3),'#b78662');
+   rect(x+w*.72,y+h*.48,Math.max(2,w*.08),Math.max(2,h*.2),'#e0b477');
+   rect(x+w*.82,y+h*.42,Math.max(2,w*.08),Math.max(2,h*.26),'#c18a62');
+   rect(x+2,y+2,1,Math.max(1,h-4),'#a58a6c');
+  }else if(t==='relief'){
+   // 浮雕只刻轮廓线与层叠纹理，不再用整块色块填满墙面。
+   ctx.strokeStyle='#6f625e';ctx.lineWidth=1;
+   ctx.beginPath();ctx.moveTo(x,y+h*.28);ctx.lineTo(x+w*.18,y+h*.18);ctx.lineTo(x+w*.32,y+h*.34);ctx.lineTo(x+w*.5,y+h*.18);ctx.lineTo(x+w*.68,y+h*.34);ctx.lineTo(x+w*.82,y+h*.18);ctx.lineTo(x+w,y+h*.28);ctx.stroke();
+   ctx.strokeStyle='#302b39';ctx.beginPath();ctx.moveTo(x+2,y+h*.62);ctx.lineTo(x+w*.22,y+h*.52);ctx.lineTo(x+w*.5,y+h*.68);ctx.lineTo(x+w*.78,y+h*.52);ctx.lineTo(x+w-2,y+h*.62);ctx.stroke();
+   for(let xx=x+5;xx<x+w-2;xx+=18)rect(xx,y+h*.78,2,Math.max(2,h*.12),'#9a8066');
+  }else if(t==='rib'){
+   // 石肋由数条弧形脊线构成，保留巨像结构感但不涂成灰色实体墙。
+   for(let k=0;k<4;k++){
+    ctx.strokeStyle=k%2?'#343247':'#62565a';ctx.lineWidth=k===0?2:1;
+    ctx.beginPath();ctx.moveTo(x+2+k*3,y+h-1);
+    ctx.quadraticCurveTo(x+w*.42,y+h*.12+k*3,x+w-2-k*3,y+2+k*3);ctx.stroke();
+   }
   }else if(t==='weaponrack'||t==='armorstand'){
-   rect(x+w*.2,y+h*.12,2,h*.82,'#80684e');rect(x+w*.75,y+h*.12,2,h*.82,'#80684e');rect(x+w*.2,y+h*.3,w*.58,2,'#ad9874');rect(x+w*.2,y+h*.7,w*.58,2,'#ad9874');
+   ctx.strokeStyle='#80684e';ctx.lineWidth=2;ctx.beginPath();
+   ctx.moveTo(x+w*.2,y+h*.12);ctx.lineTo(x+w*.2,y+h*.9);
+   ctx.moveTo(x+w*.75,y+h*.12);ctx.lineTo(x+w*.75,y+h*.9);
+   ctx.moveTo(x+w*.2,y+h*.3);ctx.lineTo(x+w*.78,y+h*.3);
+   ctx.moveTo(x+w*.2,y+h*.7);ctx.lineTo(x+w*.78,y+h*.7);ctx.stroke();
   }else if(t==='cache'||t==='token'||t==='book'){
-   rect(x,y,w,h,t==='book'?'#5b3942':'#91744e');rect(x+1,y+1,w-2,h-2,t==='book'?'#9a6a62':'#c1a16f');rect(x+w*.45,y,2,h,'#493d3b');
+   rect(x,y,w,h,t==='book'?'#362532':'#594838');
+   rect(x+1,y+1,Math.max(1,w-2),Math.max(1,h-2),t==='book'?'#91675d':'#ad8b5d');
+   rect(x+w*.45,y,2,h,'#493d3b');
+   if(t==='token'){rect(x+w*.35,y+h*.35,w*.3,h*.3,'#e5c17c');}
   }else if(t==='crack'||t==='drip'){
-   rect(x,y,w,1,'#a18b79');rect(x+w*.35,y+1,1,Math.max(2,h-2),'#655d68');rect(x+w*.62,y+h*.45,1,Math.max(2,h*.5),'#5c5360');
+   ctx.strokeStyle='#81736d';ctx.lineWidth=1;ctx.beginPath();
+   ctx.moveTo(x,y);ctx.lineTo(x+w*.35,y+h*.3);ctx.lineTo(x+w*.28,y+h*.65);ctx.lineTo(x+w*.62,y+h);ctx.stroke();
+   ctx.strokeStyle='#383443';ctx.beginPath();ctx.moveTo(x+w*.7,y+h*.1);ctx.lineTo(x+w*.58,y+h*.5);ctx.stroke();
   }else if(t==='moss'){
-   rect(x,y+h*.55,w,h*.35,'#344a43');rect(x+w*.2,y+h*.3,w*.22,h*.35,'#49604c');
+   rect(x,y+h*.58,w,h*.18,'#263e38');
+   rect(x+w*.18,y+h*.35,w*.2,h*.32,'#3d5948');
+   rect(x+w*.52,y+h*.46,w*.24,h*.24,'#344d42');
+   rect(x+w*.78,y+h*.6,w*.16,h*.16,'#526247');
   }else if(t==='rivet'){
-   for(let xx=x+2;xx<x+w;xx+=7)rect(xx,y+h*.4,3,3,'#b29a78');
+   for(let xx=x+2;xx<x+w;xx+=7){rect(xx,y+h*.4,2,2,'#b29a78');rect(xx+1,y+h*.4+1,1,1,'#e1c18e');}
   }else if(t==='vent'){
-   rect(x,y,w,h,'#292c38');for(let yy=y+3;yy<y+h-1;yy+=4)rect(x+2,yy,w-4,1,'#86796d');
-  }else{rect(x,y,w,h,'#48434a');}
+   rect(x,y,1,h,'#8b7869');rect(x+w-1,y,1,h,'#574d50');
+   for(let yy=y+3;yy<y+h-1;yy+=4)rect(x+2,yy,Math.max(1,w-4),1,'#86796d');
+  }
+  ctx.restore();
  });
  level6Markers.forEach(m=>{
   if(m.type==='checkpoint'){rect(m.x-1,m.y-12,2,12,'#9a8468');rect(m.x,m.y-12,7,4,'#b69a73');}
   else if(m.type==='boss'){rect(m.x-5,m.y-13,10,2,'#c19a6d');rect(m.x-1,m.y-17,2,6,'#c19a6d');}
  });
 }
-
 function getPlayerMeleeSlashBox(p){
   const left=p.face===1?p.x+p.w-1:p.x-15;
   return {left,right:left+7,top:p.y+4,bottom:p.y+12};

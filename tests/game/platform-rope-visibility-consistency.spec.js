@@ -148,7 +148,7 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.ropeAnchor).toMatchObject({ x: 750, y: -149 });
   });
 
-  test(runtime + '：最近遮挡物太近时绳索不会越过它锁定更高平台', async ({ page }) => {
+  test(runtime + '：头顶近距离第一平台会被抓取，绳索不能穿透它锁定更高平台', async ({ page }) => {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
@@ -157,7 +157,10 @@ for (const runtime of ['V4', 'V10']) {
         { x:100, y:0, w:60, h:7 }
       ], []);
     });
-    expect(result).toBe(null);
+    expect(result).toMatchObject({
+      index: 0, x: 100, y: 42, anchorX: 130, anchorY: 42,
+      rayHitY: 49, distance: 1, vertical: true
+    });
   });
 
   test(runtime + '：绳索只检测头顶直线，不会横向追踪平台边缘', async ({ page }) => {
