@@ -197,49 +197,70 @@ function isPlatformStructuralCollider(pl){
 function platformRectsOverlap(a,b){
  return a.x<b.x+b.w&&a.x+a.w>b.x&&a.y<b.y+b.h&&a.y+a.h>b.y;
 }
-function ropeSegmentHitsRect(x1,y1,x2,y2,rect,padding=1){
- const left=rect.x-padding,right=rect.x+rect.w+padding;
- const top=rect.y-padding,bottom=rect.y+rect.h+padding;
- const dx=x2-x1,dy=y2-y1;
- let tMin=0,tMax=1;
- const p=[-dx,dx,-dy,dy],q=[x1-left,right-x1,y1-top,bottom-y1];
- for(let i=0;i<4;i++){
-  if(Math.abs(p[i])<1e-9){if(q[i]<0)return false;}
-  else{
-   const t=q[i]/p[i];
-   if(p[i]<0){if(t>tMax)return false;if(t>tMin)tMin=t;}
-   else{if(t<tMin)return false;if(t<tMax)tMax=t;}
-  }
- }
- return tMax>=tMin&&tMax>0.001&&tMin<0.999;
+function verticalRopeRayRectHit(x,originY,maxDistance,rect){
+ if(!rect)return null;
+ const left=Number(rect.x),top=Number(rect.y),width=Number(rect.w),height=Number(rect.h);
+ if(!Number.isFinite(left)||!Number.isFinite(top)||!Number.isFinite(width)||!Number.isFinite(height)||width<=0||height<=0)return null;
+ const right=left+width,bottom=top+height;
+ const epsilon=0.001;
+ if(x<left-epsilon||x>right+epsilon)return null;
+ let hitY;
+ // 射线从玩家头顶向上：若起点已经落在实体内部，视为近距离遮挡，不能穿透后方平台。
+ if(originY>=top-epsilon&&originY<=bottom+epsilon)hitY=originY;
+ // 玩家位于实体下方时，第一次接触点是实体底面；实体完全位于玩家下方则不属于头顶射线。
+ else if(originY>bottom)hitY=bottom;
+ else return null;
+ const distance=Math.max(0,originY-hitY);
+ if(distance>maxDistance+epsilon)return null;
+ return {hitX:x,hitY,distance};
 }
 function findRopeAnchorTarget(p,platformList,hazardList){
- if(!p||!Array.isArray(platformList))return null;
- const playerX=p.x+p.w/2;
- const ropeOriginY=p.y+Math.min(4,Math.max(2,p.h*.22));
+ if(!p||!Array.isArray(platformList)||!Number.isFinite(p.x)||!Number.isFinite(p.y))return null;
+ const playerW=Math.max(1,Number(p.w)||10),playerH=Math.max(1,Number(p.h)||18);
+ const playerX=p.x+playerW/2;
+ // 以角色头顶中心为唯一检测线，不再从头部内部偏移，也不做左右扇形吸附。
+ const rayOriginY=p.y+0.5;
  const maxDistance=150,minDistance=8;
- // 从玩家头部中心发出严格竖直射线，先找线上最近的实体，再判断是否可抓。
- const hits=platformList
-  .filter(pl=>isPlatformActive(pl)&&playerX>=pl.x&&playerX<=pl.x+pl.w&&pl.y<ropeOriginY)
-  .map(pl=>({platform:pl,anchorY:pl.y+pl.h,distance:ropeOriginY-(pl.y+pl.h)}))
-  .sort((a,b)=>b.anchorY-a.anchorY);
+ const hits=[];
+ platformList.forEach((pl,index)=>{
+  if(!isPlatformActive(pl))return;
+  const hit=verticalRopeRayRectHit(playerX,rayOriginY,maxDistance,pl);
+  if(hit)hits.push({kind:'platform',platform:pl,index,...hit});
+ });
+ (Array.isArray(hazardList)?hazardList:[]).forEach((hazard,index)=>{
+  const hit=verticalRopeRayRectHit(playerX,rayOriginY,maxDistance,{
+   x:hazard.x,y:hazard.y??145,w:hazard.w,h:hazard.h??10
+  });
+  if(hit)hits.push({kind:'hazard',hazard,index,...hit});
+ });
+ const blocksRope=(hit)=>hit.kind!=='platform'||hit.platform.ground||!isPlatformLandingSurface(hit.platform);
+ // 先按射线实际命中距离排序；同一距离时，障碍物优先于可抓平台。
+ hits.sort((a,b)=>{
+  const distanceOrder=a.distance-b.distance;
+  if(Math.abs(distanceOrder)>0.001)return distanceOrder;
+  const blockOrder=Number(blocksRope(b))-Number(blocksRope(a));
+  return blockOrder||a.index-b.index;
+ });
  if(!hits.length)return null;
- const first=hits[0],pl=first.platform;
- // 最近实体过近、过远或不能作为落脚面时直接阻断，绝不越过它锁定后面的平台。
+ const first=hits[0];
+ // 最近实体过近或超出射程时直接阻断，绝不越过它抓取更高的平台。
  if(first.distance<minDistance||first.distance>maxDistance)return null;
- if(!isPlatformLandingSurface(pl)||pl.ground||pl.w<p.w)return null;
- // 角色当前横向身位必须完整位于平台范围内；不再向左右吸附。
- if(p.x<pl.x-0.001||p.x+p.w>pl.x+pl.w+0.001)return null;
- const landingBox={x:p.x+.5,y:pl.y-p.h+.5,w:Math.max(1,p.w-1),h:Math.max(1,p.h-1)};
+ if(first.kind!=='platform')return null;
+ const pl=first.platform;
+ if(!isPlatformLandingSurface(pl)||pl.ground||pl.w<playerW)return null;
+ // 头顶中心线命中即可挂钩；落绳时再将角色水平校准到平台可承托的范围内。
+ const landingX=Math.max(pl.x,Math.min(pl.x+pl.w-playerW,p.x));
+ const landingBox={x:landingX+0.5,y:pl.y-playerH+0.5,w:Math.max(1,playerW-1),h:Math.max(1,playerH-1)};
  const blockedLanding=platformList.some(other=>other!==pl&&isPlatformActive(other)&&platformRectsOverlap(landingBox,other));
  if(blockedLanding)return null;
- const blockedByHazard=(hazardList||[]).some(h=>{
-  const hy=h.y??145,hh=h.h||10;
-  return playerX>=h.x&&playerX<=h.x+h.w&&hy<ropeOriginY&&hy+hh>first.anchorY;
+ const blockedByHazard=(Array.isArray(hazardList)?hazardList:[]).some(h=>{
+  const hazardBox={x:h.x,y:h.y??145,w:h.w,h:h.h??10};
+  return platformRectsOverlap(landingBox,hazardBox);
  });
  if(blockedByHazard)return null;
- return {platform:pl,anchorX:playerX,anchorY:first.anchorY,distance:first.distance,dx:0,dy:first.distance,vertical:true};
+ return {platform:pl,anchorX:playerX,anchorY:first.hitY,landingX,distance:first.distance,dx:0,dy:first.distance,vertical:true};
 }
+
 const c=document.getElementById('game'),ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const ironOathTestMode = false; // 正式 V4 版本：关卡由主线存档解锁，不强制进入测试场
 const W=320,H=180,keys={left:false,right:false,up:false,down:false,jump:false,wallJump:false,attack:false,downSlash:false,interact:false,skill:false,skill2:false};
@@ -3468,7 +3489,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     const list=Array.isArray(candidatePlatforms)?candidatePlatforms:platforms;
     const target=findRopeAnchorTarget(probe,list,Array.isArray(candidateHazards)?candidateHazards:hazards);
     return target?{index:list.indexOf(target.platform),x:target.platform.x,y:target.platform.y,
-     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,anchorY:target.anchorY,distance:target.distance,dx:target.dx,dy:target.dy,vertical:target.vertical}:null;
+     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,anchorY:target.anchorY,landingX:target.landingX,distance:target.distance,dx:target.dx,dy:target.dy,vertical:target.vertical}:null;
    },
 
   placePlayerOnPlatformForAuditTest(index,x){
