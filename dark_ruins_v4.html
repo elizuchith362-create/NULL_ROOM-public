@@ -1715,15 +1715,15 @@ function update(){
   const arenaFloor=platforms.find(pl=>pl.role==='boss-arena-floor');
   level6HiddenTowerEntryPlatforms=[];
   if(arenaFloor){
-   platforms=platforms.filter(pl=>{
-    if(pl===arenaFloor||pl.role==='tower-wall'||pl.role==='tower-roof')return true;
+   // Preserve stable route indices and disable arena-overlapping ledges in-place.
+   platforms.forEach(pl=>{
+    if(pl===arenaFloor||pl.role==='tower-wall'||pl.role==='tower-roof'||pl.role==='boss-lock-wall')return;
     const overlapsArena=pl.x<arenaFloor.x+arenaFloor.w&&pl.x+pl.w>arenaFloor.x;
     const occupiesArenaAir=pl.y<arenaFloor.y+arenaFloor.h+32&&pl.y+pl.h>arenaFloor.y-260;
     if(overlapsArena&&occupiesArenaAir){
-     if(pl.role==='tower-floor')level6HiddenTowerEntryPlatforms.push(pl);
-     return false;
+     level6HiddenTowerEntryPlatforms.push({platform:pl,visible:pl.visible,solid:pl.solid});
+     pl.visible=false;pl.solid=false;
     }
-    return true;
    });
   }
   const boss=enemies.find(e=>e.type==='ironOath');
@@ -2561,7 +2561,7 @@ function update(){
 
  updateTrapExtras();
  // 铁誓倒下后播放战后短动画，再交给魔法师开启第二次通用魔法选择。
- if(level===6&&!level6BossRewardStarted&&level6BossDeathPending){level6BossRewardStarted=true;level6BossArenaLocked=false;platforms=platforms.filter(pl=>pl.role!=='boss-lock-wall');if(level6HiddenTowerEntryPlatforms.length){platforms.push(...level6HiddenTowerEntryPlatforms);level6HiddenTowerEntryPlatforms=[];}level6BossAftermathTimer=96;state='boss_aftermath';player.vx=0;player.vy=0;player.on=true;mageVisible=false;playSfx('win');shake=3;}
+ if(level===6&&!level6BossRewardStarted&&level6BossDeathPending){level6BossRewardStarted=true;level6BossArenaLocked=false;platforms=platforms.filter(pl=>pl.role!=='boss-lock-wall');if(level6HiddenTowerEntryPlatforms.length){level6HiddenTowerEntryPlatforms.forEach(entry=>{entry.platform.visible=entry.visible;entry.platform.solid=entry.solid;});level6HiddenTowerEntryPlatforms=[];}level6BossAftermathTimer=96;state='boss_aftermath';player.vx=0;player.vy=0;player.on=true;mageVisible=false;playSfx('win');shake=3;}
  // 箭矢更新：支持纵向落箭与横向穿越箭，盾牌仍按玩家朝向格挡。
  arrowTraps.forEach(t=>{
      if(!t.alive)return;
