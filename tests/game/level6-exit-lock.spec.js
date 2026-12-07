@@ -30,12 +30,13 @@ for (const runtime of ['V4', 'V10']) {
       api.step(1);
 
       const full = api.getFullState();
+      const boss = full.boss || (full.enemies || []).find(enemy => enemy.type === 'ironOath');
       return {
         lockedBefore,
         earlyActivation,
         stateAfterEarlyAttempt,
-        bossAlive: full.boss?.alive ?? false,
-        bossHp: full.boss?.hp ?? null,
+        bossAlive: boss?.alive ?? false,
+        bossHp: boss?.hp ?? null,
         bossIntroPlayed: full.bossIntroPlayed,
         bossRewardStarted: full.bossRewardStarted,
         bossArenaLocked: full.bossArenaLocked,
