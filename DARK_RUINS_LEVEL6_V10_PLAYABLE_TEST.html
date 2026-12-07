@@ -705,7 +705,7 @@ function updateTrapExtras(){
   }else if(c.state==='fall'){
    c.vy=Math.min(7,c.vy+0.45);c.y+=c.vy;
    const landing=level===6
-     ? platforms.filter(pl=>pl.solid!==false&&pl.visible!==false&&pl.role!=='tower-wall'&&pl.role!=='boss-lock-wall'&&pl.role!=='tower-roof'&&c.x+c.w>pl.x&&c.x<pl.x+pl.w&&pl.y>=c.y+c.h).sort((a,b)=>a.y-b.y)[0]
+     ? platforms.filter(pl=>isPlatformLandingSurface(pl)&&c.x+c.w>pl.x&&c.x<pl.x+pl.w&&pl.y>=c.y+c.h).sort((a,b)=>a.y-b.y)[0]
      : null;
    const floorY=level===6?(landing?landing.y:151):151;
    if(c.y+c.h>=floorY){
@@ -1697,7 +1697,7 @@ function updateIronOath(e,p){
 
 function findAdjacentClimbWall(p){
  if(level!==6||!p)return null;
- for(const wall of platforms.filter(pl=>pl.role==='tower-wall')){
+ for(const wall of platforms.filter(isPlatformSideBlocker)){
   const vertical=p.y+p.h>wall.y+1&&p.y<wall.y+wall.h-1;
   if(!vertical)continue;
   if(Math.abs((p.x+p.w)-wall.x)<=1.5)return {wall,side:1};

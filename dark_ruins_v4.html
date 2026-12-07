@@ -675,7 +675,7 @@ function updateTrapExtras(){
   }else if(c.state==='fall'){
    c.vy=Math.min(7,c.vy+0.45);c.y+=c.vy;
    const landing=level===6
-     ? platforms.filter(pl=>pl.solid!==false&&pl.visible!==false&&pl.role!=='tower-wall'&&pl.role!=='boss-lock-wall'&&pl.role!=='tower-roof'&&c.x+c.w>pl.x&&c.x<pl.x+pl.w&&pl.y>=c.y+c.h).sort((a,b)=>a.y-b.y)[0]
+     ? platforms.filter(pl=>isPlatformLandingSurface(pl)&&c.x+c.w>pl.x&&c.x<pl.x+pl.w&&pl.y>=c.y+c.h).sort((a,b)=>a.y-b.y)[0]
      : null;
    const floorY=level===6?(landing?landing.y:151):151;
    if(c.y+c.h>=floorY){
@@ -969,7 +969,7 @@ function reset(){
 
 function alignLevel6HazardsToPlatforms(){
  if(level!==6||!Array.isArray(platforms))return;
- const solidPlatforms=platforms.filter(pl=>!pl.ground&&!pl.moving&&pl.role!=='tower-wall'&&pl.role!=='tower-roof'&&pl.role!=='boss-lock-wall'&&pl.w>=20);
+ const solidPlatforms=platforms.filter(pl=>isPlatformLandingSurface(pl)&&!pl.ground&&!pl.moving&&pl.w>=20);
  const nearestSupport=(x,y,width,maxVertical=70)=>{
   const center=x+width/2;
   const candidates=solidPlatforms.filter(pl=>Math.abs((pl.y+pl.h)-y)<=maxVertical&&Math.max(0,pl.x+4-center,center-(pl.x+pl.w-4))<=80);
@@ -3480,7 +3480,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     bossRewardStarted:level6BossRewardStarted,
     bossAftermathTimer:level6BossAftermathTimer,
     mapPlatformCount: platforms.length,
-    platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,fragile:!!p.fragile,solid:p.solid!==false,visible:p.visible!==false})),
+    platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,fragile:!!p.fragile,solid:p.solid!==false,visible:p.visible!==false,broken:!!p.broken,rendered:isPlatformActive(p),landingCollision:isPlatformLandingSurface(p),structuralCollision:isPlatformStructuralCollider(p)})),
     input:{left:!!keys.left,right:!!keys.right,up:!!keys.up,down:!!keys.down,jump:!!keys.jump,wallJump:!!keys.wallJump,attack:!!keys.attack,downSlash:!!keys.downSlash,interact:!!keys.interact,skill:!!keys.skill,skill2:!!keys.skill2,parkour:!!keys.parkour},
     mapDecorationCount: level6Decorations.length,
     mapSectionCount: level6Sections.length,

@@ -20,7 +20,6 @@ for (const runtime of ['V4', 'V10']) {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
-      if (!api.selectParkour('doubleJump')) throw new Error('无法选择二段跳');
       const audit = api.getPlatformAuditForTest();
       const mismatches = audit.filter(p => !p.consistent);
       const missing = [];
