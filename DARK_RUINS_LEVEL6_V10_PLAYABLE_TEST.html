@@ -33,6 +33,22 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 #wallStaminaFill{height:100%;width:100%;background:#b99be8;transition:width .08s}
 #hint{position:absolute;right:3%;top:4%;font-size:clamp(8px,1.1vw,12px);color:#aaa3a0;text-align:right}
 #message{position:absolute;left:50%;top:23%;transform:translateX(-50%);font-size:clamp(11px,2vw,20px);letter-spacing:.16em;color:#e0d7c9;text-shadow:2px 2px #000;white-space:nowrap;text-align:center}
+#bossHud{display:none;position:absolute;z-index:4;left:50%;top:3.5%;transform:translateX(-50%);width:min(46%,380px);padding:7px 10px 6px;border:1px solid rgba(193,154,109,.62);background:linear-gradient(120deg,rgba(13,14,20,.94),rgba(31,25,27,.91));box-shadow:0 3px 15px #0009;color:#e8ddcf;font-family:system-ui,-apple-system,"Noto Sans SC",sans-serif;pointer-events:none}
+#bossHud.visible{display:block}.boss-hud-line{display:flex;align-items:center;justify-content:space-between;gap:10px}
+#bossName{font-size:clamp(12px,1.55vw,15px);font-weight:750;letter-spacing:.2em;color:#e5c99f}
+#bossPhase{font-size:clamp(10px,1.25vw,12px);font-weight:650;color:#c9a987;white-space:nowrap}
+.boss-hp-track{height:6px;margin:5px 0 4px;border:1px solid #695b58;background:#17161b;overflow:hidden}
+#bossHpFill{height:100%;width:100%;background:linear-gradient(90deg,#75414a,#b05b60);transition:width .12s linear}
+.boss-hud-meta{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:clamp(10px,1.15vw,12px);color:#c6b9ad;letter-spacing:.04em}
+#bossAnnouncement{display:none;position:absolute;z-index:5;left:50%;top:50%;transform:translate(-50%,-50%);width:min(82%,620px);padding:14px 18px 13px;border:1px solid rgba(193,154,109,.58);background:linear-gradient(120deg,rgba(9,10,16,.94),rgba(27,22,26,.92));box-shadow:0 8px 28px #000b;text-align:center;pointer-events:none;font-family:Georgia,"Noto Sans SC",serif}
+#bossAnnouncement.visible{display:block}.boss-announcement-title{font-size:clamp(18px,3.2vw,28px);font-weight:600;letter-spacing:.16em;color:#e3c49a;text-shadow:0 2px 8px #000}
+.boss-announcement-subtitle{margin-top:7px;font-size:clamp(12px,1.8vw,16px);font-weight:600;letter-spacing:.08em;color:#f0ddd0}
+.boss-announcement-tagline{margin-top:5px;font-size:clamp(10px,1.35vw,12px);letter-spacing:.12em;color:#bd9a87}
+#bossWorldCue{display:none;position:absolute;z-index:5;transform:translate(-50%,-100%);max-width:46%;padding:4px 9px;border:1px solid rgba(202,111,105,.72);border-radius:4px;background:rgba(22,10,14,.9);color:#ffd8d1;font:750 clamp(10px,1.4vw,14px)/1.15 system-ui,-apple-system,"Noto Sans SC",sans-serif;letter-spacing:.08em;text-align:center;text-shadow:0 1px 3px #000;white-space:nowrap;pointer-events:none;box-shadow:0 2px 9px #0008}
+#bossDamageLayer{position:absolute;inset:0;z-index:3;overflow:hidden;pointer-events:none}
+.boss-damage-text{position:absolute;transform:translate(-50%,-50%);font:800 clamp(10px,1.5vw,14px)/1 system-ui,-apple-system,"Noto Sans SC",sans-serif;letter-spacing:.02em;white-space:nowrap;text-shadow:0 1px 2px #000,0 0 5px #000;pointer-events:none;will-change:top,opacity}
+#bossWorldCue.visible{display:block}#bossWorldCue.cue-bloodrage{border-color:#e35b66;background:rgba(53,9,17,.94);color:#ffb4b8}
+#bossWorldCue.cue-bloodrage-active{border-color:#e35b66;background:rgba(53,9,17,.9);color:#ff777f}#bossWorldCue.cue-dash{border-color:#cc8c65;background:rgba(42,20,14,.92);color:#ffd0a5}
 #audioToggle{position:absolute;left:3%;top:25%;pointer-events:auto;border:1px solid #756b70;background:#15151dcc;color:#ddd2c8;padding:5px 9px;font-size:clamp(9px,1.2vw,12px);z-index:4}
 #touch{position:absolute;inset:0;pointer-events:none}
 .pad{position:absolute;bottom:4%;display:flex;gap:5px;pointer-events:auto}
@@ -93,6 +109,18 @@ h1{margin:0 0 7px;font-family:Georgia,serif;font-size:clamp(22px,5vw,48px);font-
 <body>
 <div id="wrap"><div id="stage">
 <canvas id="game" width="320" height="180" aria-label="DARK RUINS game"></canvas>
+<div id="bossHud" role="group" aria-label="铁誓首领状态">
+ <div class="boss-hud-line"><span id="bossName">IRON OATH</span><span id="bossPhase">阶段 1</span></div>
+ <div class="boss-hp-track"><div id="bossHpFill"></div></div>
+ <div class="boss-hud-meta"><span>守门狱卒 · 铁誓</span><span id="bossHpText">生命 0/0</span></div>
+</div>
+<div id="bossAnnouncement" aria-hidden="true">
+ <div class="boss-announcement-title" id="bossAnnouncementTitle"></div>
+ <div class="boss-announcement-subtitle" id="bossAnnouncementSubtitle"></div>
+ <div class="boss-announcement-tagline" id="bossAnnouncementTagline"></div>
+</div>
+<div id="bossWorldCue" aria-hidden="true"></div>
+<div id="bossDamageLayer" aria-hidden="true"></div>
 <div id="hud">
     <div id="brand">DARK RUINS / 01</div>
     <div id="health"><div id="hpfill"></div><div id="temphpfill"></div></div>
@@ -785,7 +813,7 @@ function reset(){
   registerInteractable({id:'mage_npc_level3',x:mageWorldX-25,y:112,w:58,h:42,label:'与魔法师交谈',onInteract:talkToMageLevel3});
  }
  registerInteractable({id:'exit',x:exit.x-30,y:exit.y-20,w:exit.w+42,h:level===6?exit.h+40:80,label:'PRESS E / 交互',onInteract:activateExit});
- particles=[];ironOathDamageTexts=[];cam=0;camY=0;tick=0;shake=0;updateHealthUI();msg.textContent='';
+ particles=[];const bossDamageLayer=document.getElementById('bossDamageLayer');if(bossDamageLayer)bossDamageLayer.replaceChildren();ironOathDamageTexts=[];cam=0;camY=0;tick=0;shake=0;updateHealthUI();msg.textContent='';
  document.getElementById('brand').textContent=level===6?'DARK RUINS / THE WATCHER · V10':(ironOathTestMode?'DARK RUINS / IRON OATH':`DARK RUINS / 0${level}`);
  document.getElementById('startbtn').textContent=level===6?'进入守望者第六关':(ironOathTestMode?'进入铁誓战场':(level===5?'进入第五关':level===4?'进入第四关':(level===3?'进入第三关':(level===2?'进入第二关':'踏入遗迹'))));
 }
@@ -913,6 +941,48 @@ function talkToMageLevel3(){
 }
 function rect(x,y,w,h,col){ctx.fillStyle=col;ctx.fillRect(Math.round(x),Math.round(y),w,h)}
 function pixelText(t,x,y,size=8,col='#d0c7ba'){ctx.fillStyle=col;ctx.font=`${size}px monospace`;ctx.fillText(t,x,y)}
+function setBossOverlayText(id,value){const el=document.getElementById(id);if(el&&el.textContent!==value)el.textContent=value;}
+function updateBossTextOverlay(){
+ const boss=level===6&&Array.isArray(enemies)?enemies.find(e=>e.type==='ironOath'):null;
+ const hudVisible=!!(boss&&boss.alive&&(state==='play'||state==='boss_intro'));
+ const hud=document.getElementById('bossHud');if(hud)hud.classList.toggle('visible',hudVisible);
+ if(hudVisible){
+  const maxHp=Math.max(1,Number(boss.maxHp)||1),hp=Math.max(0,Number(boss.hp)||0);
+  const fill=document.getElementById('bossHpFill');if(fill)fill.style.width=`${Math.max(0,Math.min(1,hp/maxHp))*100}%`;
+  setBossOverlayText('bossHpText',`生命 ${hp}/${maxHp}`);
+  setBossOverlayText('bossPhase',`阶段 ${boss.phase||1}`);
+ }
+ const announcement=document.getElementById('bossAnnouncement');
+ const mode=level===6&&(state==='boss_intro'||state==='boss_aftermath')?state:'';
+ if(announcement)announcement.classList.toggle('visible',!!mode);
+ if(mode==='boss_intro'){
+  setBossOverlayText('bossAnnouncementTitle','THE IRON OATH');
+  setBossOverlayText('bossAnnouncementSubtitle','守门狱卒 · 铁誓');
+  setBossOverlayText('bossAnnouncementTagline','—— 誓约从未解除 ——');
+ }else if(mode==='boss_aftermath'){
+  setBossOverlayText('bossAnnouncementTitle','THE OATH IS BROKEN');
+  setBossOverlayText('bossAnnouncementSubtitle','古老的誓约终于崩解……');
+  setBossOverlayText('bossAnnouncementTagline','守门塔的封锁已经解除');
+ }
+ const cue=document.getElementById('bossWorldCue');let cueText='',cueMode='';
+ if(boss&&boss.alive&&state==='play'){
+  if(boss.state==='bloodrage_windup'){cueText='狂血蓄势';cueMode='bloodrage';}
+  else if((boss.bloodRageTimer||0)>0){cueText='BLOOD RAGE';cueMode='bloodrage-active';}
+  else if(boss.state==='dash_windup'){cueText='冲刺蓄力';cueMode='dash';}
+ }
+ if(cue){
+  cue.classList.toggle('visible',!!cueText);
+  cue.classList.toggle('cue-bloodrage',cueMode==='bloodrage');
+  cue.classList.toggle('cue-bloodrage-active',cueMode==='bloodrage-active');
+  cue.classList.toggle('cue-dash',cueMode==='dash');
+  if(cue.textContent!==cueText)cue.textContent=cueText;
+  if(cueText&&boss){
+   const sx=(boss.x+(boss.w||38)/2-cam)/W*100,sy=(boss.y-camY-4)/H*100;
+   cue.style.left=`${Math.max(4,Math.min(96,sx))}%`;
+   cue.style.top=`${Math.max(7,Math.min(94,sy))}%`;
+  }
+ }
+}
 function drawBg(){
  if(level===6){
   rect(0,0,W,H,'#090c15');
@@ -1044,8 +1114,8 @@ function drawIronOath(e){
    rect(e.dir===1?x+39:x-12,yy+8,8,2,'#e26d32');
    for(let k=0;k<3;k++)rect(x+(e.dir===1?-7-k*5:38+k*5),yy+13+k*5,5,2,k===0?'#e26d32':'#8d454b');
  }
-  if(e.state==='bloodrage_windup'){const pulse=Math.floor(tick/4)%2===0,elapsed=IRON_OATH_BLOOD_RAGE_WINDUP-Math.max(0,e.stateTimer),spread=6+elapsed*.22;pixelText('ROAR!!',x+7,yy-12,7,pulse?'#ff3d4b':'#ffb09a');ctx.save();ctx.strokeStyle=pulse?'#ff3d4b':'#a82b37';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x+19,yy+18,spread,5+spread*.35,0,0,Math.PI*2);ctx.stroke();ctx.restore();rect(x-5,yy+42,48,1,pulse?'#ff3545':'#8d2935');}
-  if(e.bloodRageTimer>0&&Math.floor(tick/12)%2===0){pixelText('BLOOD RAGE',x+1,yy-8,5,'#ff555f');rect(x+3,yy+43,32,1,'#ff3545');}
+  if(e.state==='bloodrage_windup'){const pulse=Math.floor(tick/4)%2===0,elapsed=IRON_OATH_BLOOD_RAGE_WINDUP-Math.max(0,e.stateTimer),spread=6+elapsed*.22;ctx.save();ctx.strokeStyle=pulse?'#ff3d4b':'#a82b37';ctx.lineWidth=1;ctx.beginPath();ctx.ellipse(x+19,yy+18,spread,5+spread*.35,0,0,Math.PI*2);ctx.stroke();ctx.restore();rect(x-5,yy+42,48,1,pulse?'#ff3545':'#8d2935');}
+  if(e.bloodRageTimer>0&&Math.floor(tick/12)%2===0){rect(x+3,yy+43,32,1,'#ff3545');}
   
  if(e.state==='dead'){
    rect(x+4,yy+31,32,7,'#252a34');rect(x+1,yy+38,38,2,'#10131b');
@@ -1267,7 +1337,7 @@ function drawWorld(){
  ctx.restore();
 }
 function drawParticles(){particles.forEach(a=>{rect(a.x-cam,a.y-camY,2,2,a.col);});
- ironOathDamageTexts.forEach(t=>{ctx.save();ctx.globalAlpha=Math.min(1,t.life/12);pixelText(t.value,Math.round(t.x-cam-String(t.value).length*2),Math.round(t.y-camY),7,t.color);ctx.restore();});
+ ironOathDamageTexts.forEach(t=>{if(!t.element)return;t.element.style.left=`${(t.x-cam)/W*100}%`;t.element.style.top=`${(t.y-camY)/H*100}%`;t.element.style.opacity=String(Math.max(0,Math.min(1,t.life/12)));});
 }
 function spawn(x,y,col,n=6){for(let i=0;i<n;i++)particles.push({x,y,vx:rand(-1.8,1.8),vy:rand(-2,0),life:rand(12,25),col});}
 
@@ -1276,7 +1346,9 @@ function ironOathHasNoShield(e){
  return e.state==='dash_windup'||e.state==='dash'||e.state==='stagger'||e.state==='dead'||e.state==='bloodrage_windup';
 }
 function ironOathDamageText(x,y,value,color){
- ironOathDamageTexts.push({x,y,value:String(value),color,life:42,maxLife:42});
+ const element=document.createElement('span');element.className='boss-damage-text';element.textContent=String(value);element.style.color=color;
+ const layer=document.getElementById('bossDamageLayer');if(layer)layer.appendChild(element);
+ ironOathDamageTexts.push({x,y,value:String(value),color,life:42,maxLife:42,element});
 }
 const IRON_OATH_BLOOD_RAGE_DURATION=600,IRON_OATH_BLOOD_RAGE_WINDUP=72,IRON_OATH_BLOOD_RAGE_COOLDOWN=1500,IRON_OATH_BLOOD_RAGE_MAX_USES=2,IRON_OATH_BLOOD_RAGE_CHECK_INTERVAL=90,IRON_OATH_BLOOD_RAGE_CHANCE=0.65,IRON_OATH_DASH_ROUND_TRIPS=2;
 function ironOathDashLane(e){
@@ -1502,7 +1574,7 @@ function update(){
  tick++;
  // Death effects must keep advancing during boss aftermath/dialogue, not only during active play.
  (enemies||[]).forEach(e=>{if(e.type==='ironOath'&&e.state==='dead'&&e.deathAnimTimer>0){e.deathAnimTimer--;e.deathFallAngle=Math.min(1.32,(1-e.deathAnimTimer/210)*1.32);}});
-  ironOathDamageTexts.forEach(t=>{t.y-=.28;t.life--;});ironOathDamageTexts=ironOathDamageTexts.filter(t=>t.life>0);
+  ironOathDamageTexts.forEach(t=>{t.y-=.28;t.life--;});ironOathDamageTexts=ironOathDamageTexts.filter(t=>{if(t.life>0)return true;if(t.element)t.element.remove();return false;});
  if(state==='boss_intro'){
   level6BossIntroTimer=Math.max(0,level6BossIntroTimer-1);
   if(level6BossIntroTimer===0){state='play';const boss=enemies.find(e=>e.type==='ironOath');if(boss){boss.state='guard';boss.stateTimer=55;boss.cooldown=40;}msg.textContent='守门狱卒·铁誓：战斗开始！';}
@@ -2366,17 +2438,8 @@ function hurt(n, source){
 document.getElementById('gatecontinue').addEventListener('click',()=>{if(state==='dialogue')return;if(state!=='gateText')return;state='won';document.getElementById('gatepanel').style.display='none';showEnd(level===6?'守望者':(level===5?'风暴之心':level===4?'遗迹出口':(level===3?'遗迹尽头':(level===2?'遗迹深处':'遗迹已抵达'))),level===6?'第六关完成：已抵达天空观景室':(level===5?'第五段旅程完成':level===4?'第四段旅程完成':(level===3?'第三段旅程完成':(level===2?'第二段旅程完成':'第一段旅程完成'))));});
 function showEnd(title,sub){document.getElementById('endtitle').textContent=title;document.getElementById('endtext').textContent=sub;document.getElementById('restart').textContent=state==='won'?'返回房间':'重新开始';document.getElementById('endpanel').style.display='flex';try{if(window.parent!==window)window.parent.postMessage({type:'dark-ruins-result',result:state,level:level},'*');}catch(e){}}
 function draw(){
- ctx.save();if(shake)ctx.translate(rand(-1,1),rand(-1,1));drawBg();drawWorld();drawParticles();
+ ctx.save();if(shake)ctx.translate(rand(-1,1),rand(-1,1));drawBg();drawWorld();drawParticles();updateBossTextOverlay();
  let g=ctx.createRadialGradient(160,85,35,160,85,180);g.addColorStop(0,'#0000');g.addColorStop(1,'#03040a99');ctx.fillStyle=g;ctx.fillRect(0,0,W,H);
- if((state==='play'||state==='boss_intro'||state==='boss_aftermath')&&level===6){
-   const boss=enemies.find(e=>e.type==='ironOath');
-   if(boss){pixelText('IRON OATH',112,12,6,'#c19a6d');rect(102,16,116,4,'#171820');rect(103,17,114*Math.max(0,boss.hp/boss.maxHp),2,boss.phase===3?'#9b454b':'#8b6970');pixelText(`HP ${Math.max(0,boss.hp)}/${boss.maxHp}`,102,25,5,'#d6c8b8');pixelText(`P${boss.phase||1}`,222,20,5,'#c19a6d');}
- }
- if(state==='boss_intro'||state==='boss_aftermath'){
-   ctx.fillStyle='rgba(5,6,12,.72)';ctx.fillRect(0,62,W,58);
-   if(state==='boss_intro'){pixelText('THE IRON OATH',94,82,10,'#e3c49a');pixelText('守门狱卒 · 铁誓',105,98,7,'#f0ddd0');pixelText('—— 誓约从未解除 ——',95,111,5,'#bd8c79');}
-   else{pixelText('THE OATH IS BROKEN',78,84,9,'#e3c49a');pixelText('古老的誓约终于崩解……',92,101,6,'#e0cdb8');}
- }
  if(state==='play' && magicType==='rewind' && rewindSnapshot){
      const ghost = rewindSnapshot.player;
      const gx = ghost.x - cam, gy = ghost.y - camY;
@@ -2399,9 +2462,7 @@ function draw(){
      ctx.fillStyle = `rgba(122, 215, 240, ${(rewindFlashTimer / 18) * 0.35})`;
      ctx.fillRect(0, 0, W, H);
  }
- if(state==='play'&&player.x>exit.x-110)pixelText('THE GATE',exit.x-cam-12,level===6?exit.y-camY-8:103,6,'#c6a27d');
- if(state==='play'&&activeInteractable)pixelText(activeInteractable.label||'PRESS E / 交互',Math.max(4,Math.min(250,activeInteractable.x-cam-48)),level===6?Math.max(8,Math.min(H-4,activeInteractable.y-camY-4)):(activeInteractable.id.startsWith('mage_npc')?118:88),5,'#e1c49c');
- ctx.restore();
+   ctx.restore();
 }
 function initAudio(){
  try{
