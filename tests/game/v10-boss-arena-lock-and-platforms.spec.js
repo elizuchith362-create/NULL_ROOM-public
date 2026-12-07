@@ -127,6 +127,19 @@ test('左右封锁墙是真实碰撞墙；铁誓不能越出竞技场；战后�
     api.autoRelease();
     const rightEdgeX = api.getFullState().player.x;
 
+    // Even flight/rewind-style movement above the wall must remain inside the arena bounds.
+    api.setPlayer({
+      x: floor.x + floor.w + 60,
+      y: floor.y - 240,
+      vx: 0,
+      vy: 0,
+      launchVx: 0,
+      on: false,
+      standingPlatform: null
+    });
+    api.autoStep(1);
+    const airborneRightEdgeX = api.getFullState().player.x;
+
     // Press into the left wall.
     api.placePlayerOnPlatform(floorIndex, 591);
     api.autoInput({ left: true });
@@ -161,7 +174,7 @@ test('左右封锁墙是真实碰撞墙；铁誓不能越出竞技场；战后�
     api.autoStep(1);
     const afterDeath = api.getFullState();
     return {
-      rightEdgeX, leftEdgeX, leftBossX, rightBossX,
+      rightEdgeX, airborneRightEdgeX, leftEdgeX, leftBossX, rightBossX,
       lockedAfterDeath: afterDeath.bossArenaLocked,
       wallsAfterDeath: afterDeath.bossLockWallCount,
       towerEntryRestored: afterDeath.platforms.some(p =>
@@ -171,6 +184,7 @@ test('左右封锁墙是真实碰撞墙；铁誓不能越出竞技场；战后�
   });
 
   expect(result.rightEdgeX).toBeLessThanOrEqual(936);
+  expect(result.airborneRightEdgeX).toBeLessThanOrEqual(936);
   expect(result.leftEdgeX).toBeGreaterThanOrEqual(590);
   expect(result.leftBossX).toBeGreaterThanOrEqual(598);
   expect(result.rightBossX).toBeLessThanOrEqual(900);
