@@ -7,24 +7,34 @@ test('V10 铁誓竞技场只保留连续地面，不留下视觉平台或不可�
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.startV10Level6();
+    const before = api.getFullState();
+    const floorIndex = before.platforms.findIndex(p => p.role === 'boss-arena-floor');
+    const floor = before.platforms[floorIndex];
+    const towerFloorIndexBefore = before.platforms.findIndex(p => p.role === 'tower-floor');
+    api.placePlayerOnPlatform(floorIndex, floor.x + floor.w / 2);
+    api.triggerBossArenaForTest();
     const full = api.getFullState();
-    const floor = full.platforms.find(p => p.role === 'boss-arena-floor');
     const overlaps = full.platforms.filter(p =>
       p.role !== 'boss-arena-floor' &&
       p.role !== 'tower-wall' &&
       p.role !== 'tower-roof' &&
+      p.role !== 'boss-lock-wall' &&
+      p.visible !== false && p.solid !== false &&
       p.x < floor.x + floor.w && p.x + p.w > floor.x &&
-      p.y < floor.y && p.y + p.h > floor.y - 220
+      p.y < floor.y && p.y + p.h > floor.y - 260
     );
     return {
       floor,
       overlaps,
-      nonSolidVisible: full.platforms.filter(p => p.visible && !p.solid)
+      towerFloorIndexBefore,
+      towerFloorIndexAfter: full.platforms.findIndex(p => p.role === 'tower-floor'),
+      nonSolidVisible: full.platforms.filter(p => p.visible !== false && p.solid === false)
     };
   });
   expect(result.floor).toBeTruthy();
   expect(result.overlaps).toEqual([]);
   expect(result.nonSolidVisible.filter(p => p.role !== 'tower-wall' && p.role !== 'tower-roof')).toEqual([]);
+  expect(result.towerFloorIndexAfter).toBe(result.towerFloorIndexBefore);
 });
 
 test('BOSS 只有与玩家同一竞技场地面高度时才能触发登场，两侧墙体同时封闭', async ({ page }) => {
