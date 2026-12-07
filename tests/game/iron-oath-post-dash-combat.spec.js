@@ -25,8 +25,8 @@ for (const runtime of ['V4', 'V10']) {
       const bossX = floor.x + 100;
       const bossY = floor.y - 40;
 
-      // 把玩家放在 Boss 近战范围内，强制结束一段短冲刺，检查之后是否切回普通攻击。
-      api.placePlayerOnPlatformForAuditTest(floorIndex, bossX + 42);
+      // 玩家先放在冲刺距离以内但超出近战距离：冷却期间 Boss 必须继续追击。
+      api.placePlayerOnPlatformForAuditTest(floorIndex, bossX + 130);
       api.setBossState({
         x: bossX, y: bossY, dir: 1, state: 'dash', stateTimer: 0,
         dashMinX: floor.x + 18, dashMaxX: floor.x + floor.w - 56,
@@ -40,10 +40,15 @@ for (const runtime of ['V4', 'V10']) {
       api.step(19);
       const duringDashCooldown = api.getBossState();
 
+      // 再把玩家放到贴身距离：Boss 应停止追击并开始普通盾击／重锤前摇。
+      api.placePlayerOnPlatformForAuditTest(floorIndex, duringDashCooldown.x + 42);
+      api.step(1);
+      const afterChaseAttack = api.getBossState();
+
       return {
         immediatelyAfterDash,
         duringDashCooldown,
-        floor: { x: floor.x, w: floor.w },
+        afterChaseAttack,
         errors: api.getErrors()
       };
     }, runtime);
@@ -53,7 +58,10 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.immediatelyAfterDash.stateTimer).toBeLessThanOrEqual(18);
     expect(result.duringDashCooldown.dashCooldown).toBeGreaterThan(0);
     expect(result.duringDashCooldown.dashCooldown).toBeLessThan(420);
-    expect(['shield_windup', 'hammer_windup']).toContain(result.duringDashCooldown.state);
+    expect(result.duringDashCooldown.state).toBe('approach');
+    expect(result.duringDashCooldown.x).toBeGreaterThan(result.immediatelyAfterDash.x);
+    expect(['shield_windup', 'hammer_windup']).toContain(result.afterChaseAttack.state);
+    expect(result.afterChaseAttack.dashCooldown).toBeGreaterThan(0);
     expect(result.errors.playerExists).toBe(true);
     expect(errors).toEqual([]);
   });
