@@ -74,10 +74,9 @@ for (const runtime of ['V4', 'V10']) {
   });
 
   test(runtime + '：绳索可抓到水平偏移超过70px但仍在有效距离内的平台', async ({ page }) => {
-    const result = await page.evaluate(runtime => {
+    await enterRuntime(page, runtime);
+    const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
-      if (runtime === 'V10') api.startV10Level6();
-      else api.setLevel(6);
       api.grantSkill('rope');
       api.setPlayer({
         x: 619, y: -109, vx: 0, vy: 0, on: false, face: 1,
@@ -87,7 +86,7 @@ for (const runtime of ['V4', 'V10']) {
       api.autoStep(1);
       api.autoInput({ skill: false });
       return api.getFullState();
-    }, runtime);
+    });
     expect(result.ropeActive).toBe(true);
     expect(result.ropeTargetPlatform).not.toBe(null);
     expect(result.ropeTargetPlatform.x).toBe(700);
@@ -95,10 +94,9 @@ for (const runtime of ['V4', 'V10']) {
   });
 
   test(runtime + '：绳头不能穿过头顶实体障碍，也不能抓取隐藏平台', async ({ page }) => {
-    const result = await page.evaluate(runtime => {
+    await enterRuntime(page, runtime);
+    const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
-      if (runtime === 'V10') api.startV10Level6();
-      else api.setLevel(6);
       const probe = { x: 45, y: 0, w: 10, h: 18 };
       const hiddenAndVisible = api.getRopeTargetForTest(probe, [
         { x: 30, y: -50, w: 40, h: 6, visible: false, solid: false, role: 'retired-overlap-platform' },
@@ -109,7 +107,7 @@ for (const runtime of ['V4', 'V10']) {
         { x: 35, y: 40, w: 30, h: 8, role: 'tower-roof' }
       ], []);
       return { hiddenAndVisible, blockedPath };
-    }, runtime);
+    });
     expect(result.hiddenAndVisible).toMatchObject({ index: 1, x: 30, y: -80 });
     expect(result.blockedPath).toBe(null);
   });
