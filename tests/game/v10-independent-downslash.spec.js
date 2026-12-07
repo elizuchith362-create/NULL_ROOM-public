@@ -69,7 +69,7 @@ test('V10 下劈输入不能在上升时触发，也不能与普通攻击同时�
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.setPlayer({
-      x: 320, y: -300, vx: 0, vy: -8,
+      x: 320, y: -300, vx: 0, vy: -8, jumpStartY: -300,
       on: false, standingPlatform: null, atkCd: 0, downSlashTimer: 0
     });
     api.autoInput({ downSlash: true });
