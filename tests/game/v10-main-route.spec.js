@@ -19,7 +19,7 @@ async function boot(page) {
 }
 
 function launchPlan(fromIndex, toIndex) {
-  if (fromIndex === 78 && toIndex === 47) return { from: 78, to: 47, x: 665, direction: 'right' };
+  if (fromIndex === 78 && toIndex === 47) return { from: 78, to: 47, x: 685, direction: 'right' };
   const a = MAP.platforms[fromIndex];
   const b = MAP.platforms[toIndex];
   const overlapLeft = Math.max(a.x, b.x);
