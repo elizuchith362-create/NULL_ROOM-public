@@ -1329,6 +1329,9 @@ function drawV10Decorations(){
  if(level!==6)return;
  level6Decorations.forEach(d=>{
   const x=d.x,y=d.y,w=Math.max(2,d.w||8),h=Math.max(2,d.h||8),t=d.type||'rune';
+  // 只保留火炬、锁链、窗、旗帜、钟、苔藓和机关等实体环境物件。
+  // 大块浮雕/壁画/石拱/铭牌属于容易形成灰墙的假贴片，统一不绘制。
+  if(['relief','mural','arch','plaque'].includes(t))return;
   if(t==='chain'){
    rect(x+w/2-1,y,2,h,'#45414b');for(let yy=y+2;yy<y+h;yy+=7)rect(x+w/2-2,yy,4,2,'#82716b');
   }else if(t==='torch'){
@@ -1385,6 +1388,7 @@ function drawWorld(){
    for(let xx=g.x;xx<g.x+g.w;xx+=16){rect(xx+2,g.y+6,4,1,'#493a3d');rect(xx+10,g.y+Math.min(g.h-3,14),3,2,'#181a22');}
   });
   pits.forEach(q=>rect(q.x,q.y??151,q.w,q.h||36,'#05060b'));
+  drawV10Decorations();
   
  }else if(level===3||level===4||level===5){platforms.filter(p=>p.ground&&isPlatformActive(p)).forEach(g=>{for(let x=g.x;x<g.x+g.w;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}});pits.forEach(q=>rect(q.x,151,q.w,29,'#05060b'));}
  else{for(let x=0;x<worldWidth+20;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}}
