@@ -831,7 +831,7 @@ function updateTrapExtras(){
 
 // 绘制：碎裂裂纹、落石、伪出口的门、盾卫骷髅的盾牌
 function drawTrapExtras(){
- if(level!==4&&level!==5&&level!==6)return;
+ if(level!==4&&level!==5&&level!==6&&level!==7)return;
  platforms.forEach(pl=>{
   if(!shouldDrawFragilePlatformOverlay(pl))return;
   rect(pl.x,pl.y,pl.w,pl.h,'#5e4a44');
@@ -1735,7 +1735,7 @@ function drawWorld(){
  });
  drawV10Markers();
  hazards.forEach(h=>{
-  const hy=level===6?(h.y??151):145,spikeHeight=level===6?(h.h||10):6,spikeTop=hy;
+  const hy=(level===6||level===7)?(h.y??151):145,spikeHeight=(level===6||level===7)?(h.h||10):6,spikeTop=hy;
   for(let x=h.x;x<h.x+h.w;x+=7){rect(x,spikeTop+Math.max(0,spikeHeight-2),5,2,'#9a7771');rect(x+2,spikeTop,2,spikeHeight,'#d0a18b');}
  });
  
@@ -2330,7 +2330,7 @@ function update(){
      }
  }
  
- platforms.forEach(pl=>{if(!pl.moving)return;pl.prevX=pl.x;pl.prevY=pl.y;pl.x=pl.baseX+Math.sin((tick+pl.phase)/48)*pl.range;});
+ platforms.forEach(pl=>{if(!pl.moving)return;pl.prevX=pl.x;pl.prevY=pl.y;const motion=Math.sin((tick+pl.phase)/48);if(pl.moveAxis==='y'){pl.x=pl.baseX;pl.y=pl.baseY+motion*(pl.rangeY||0);}else{pl.x=pl.baseX+motion*pl.range;pl.y=pl.baseY??pl.y;}});
  if(p.standingPlatform&&p.standingPlatform.moving&&p.on){p.x+=p.standingPlatform.x-p.standingPlatform.prevX;p.y+=p.standingPlatform.y-p.standingPlatform.prevY;}
 
  // 更新通用技能充能储存计时器
@@ -2686,7 +2686,7 @@ function update(){
          const verticalHit=overlapsY;
          if(e.alive&&meleeHit&&verticalHit){
             if(e.type==='ironOath'){damageIronOath(e,totalAtk,isDownSlash?'downslash':'melee',p.x+p.w/2);return;}
-            if(e.type==='shieldbearer'&&!isDownSlash&&shieldFrontHit(e,p.x+p.w/2)){e.hit=3;spawn(e.x+6,e.y+6,'#c0a0d9',5);playSfx('shieldBlock');return;}
+            if((e.type==='shieldbearer'||e.type==='jailerSword')&&!isDownSlash&&shieldFrontHit(e,p.x+p.w/2)){e.hit=3;spawn(e.x+6,e.y+6,'#c0a0d9',5);playSfx('shieldBlock');return;}
             e.hp-=totalAtk;e.hit=7;playSfx('enemyHit');spawn(e.x+6,e.y+8,isDownSlash?'#e6c18a':'#b85a58',7);
             if(e.hp<=0){e.alive=false;playSfx('enemyDown');spawn(e.x+6,e.y+8,'#8b6970',12);}
          }
@@ -2706,7 +2706,7 @@ function update(){
  if(wingsActive){
      p.x+=p.vx;p.y+=p.vy;
      p.x=Math.max(0,Math.min(worldWidth-p.w,p.x));
-     p.y=Math.max(151-worldHeight+p.h,Math.min(151-p.h,p.y));
+     p.y=level===7?Math.max(LEVEL7_WORLD_TOP,Math.min(LEVEL7_WORLD_BOTTOM-p.h,p.y)):Math.max(151-worldHeight+p.h,Math.min(151-p.h,p.y));
      p.on=false;p.standingPlatform=null;
  } else if(!ropeActive && !crossbowAiming){
      if(wallClimb.active){p.x=wallClimb.side===1?wallClimb.wall.x-p.w:wallClimb.wall.x+wallClimb.wall.w;p.y+=wallClimb.frameDy;p.vx=0;p.vy=wallClimb.frameDy;p.on=false;}
@@ -2817,7 +2817,7 @@ function update(){
   }
  });
  
- if(p.y>205&&!wingsActive){
+ if(((level===7&&(p.y>LEVEL7_WORLD_BOTTOM+45||p.y<LEVEL7_WORLD_TOP-90))||(level!==7&&p.y>205))&&!wingsActive){
      hurt(2,{type:'fall'});
      p.x = p.lastSafeX ?? 24;
      p.y = p.lastSafeY ?? 133;
@@ -2862,20 +2862,59 @@ function update(){
       const oldEnemyY=e.y;e.vy=Math.min(6,(e.vy||0)+.28);e.y+=e.vy;
       let landed=false;
       platforms.forEach(pl=>{if(!isPlatformLandingSurface(pl))return;if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
-      if(level!==6&&!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
+      if(level!==6&&level!==7&&!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
       return; // 眩晕期间无法移动或伤害玩家
   }
   const floor=platforms[e.platformIndex]||platforms[0];
   const dx=(p.x+p.w/2)-(e.x+e.w/2),dySight=Math.abs((p.y+p.h/2)-(e.y+e.h/2));
-  const sightRange=(e.type==='hunter'?4:(e.type==='stormflyer'?6:3))*Math.max(e.w,p.w);
-  const seesPlayer=(dx*e.dir>0&&Math.abs(dx)<=sightRange&&dySight<=90);
+  const sightRange=(e.type==='jailerArcher'?260:(e.type==='jailerSword'?150:(e.type==='hunter'?4:(e.type==='stormflyer'?6:3))*Math.max(e.w,p.w)));
+  const seesPlayer=(dx*e.dir>0&&Math.abs(dx)<=sightRange&&dySight<=(level===7?220:90));
   if(!e.aggro&&seesPlayer)e.aggro=true;
-   if(e.type==='stormflyer'){
+   if(e.type==='jailerSword'){
+    if(e.attackCooldown>0)e.attackCooldown--;
+    if(e.state==='windup'){
+     e.stateTimer--;
+     if(e.stateTimer<=0){e.state='swing';e.stateTimer=9;e.attackHit=false;}
+    }else if(e.state==='swing'){
+     if(!e.attackHit&&e.stateTimer<=5){e.attackHit=true;if(Math.abs(dx)<37&&dySight<30&&p.inv===0){if(!(shieldActive&&enemyInFront)){hurt(1,e);p.vx+=(dx<0?-1:1)*1.3;}}}
+     e.stateTimer--;if(e.stateTimer<=0){e.state='recover';e.stateTimer=23;}
+    }else if(e.state==='recover'){
+     e.stateTimer--;if(e.stateTimer<=0)e.state='patrol';
+    }else if(e.aggro){
+     e.dir=dx<0?-1:1;
+     if(Math.abs(dx)>34){e.state='approach';e.x+=e.dir*.52;}
+     else if(e.attackCooldown<=0){e.state='windup';e.stateTimer=22;e.attackCooldown=86;}
+    }else{
+     e.state='patrol';e.x+=e.dir*.26;if(Math.abs(e.x-e.base)>(e.range||42))e.dir*=-1;
+    }
+   }else if(e.type==='jailerArcher'){
+    if(e.state==='aim'){
+     e.stateTimer--;
+     if(e.stateTimer<=0){
+      const sx=e.dir===1?e.x+e.w+2:e.x-3,sy=e.y+9;
+      const targetY=p.y+p.h/2;
+      const vx=e.dir*2.65,vy=Math.max(-.78,Math.min(.78,(targetY-sy)*.008));
+      arrows.push({x:sx,y:sy,vx,vy,alive:true,sx,sy,range:230,fromEnemy:true});
+      e.state='reload';e.stateTimer=34;e.shootCooldown=116;playSfx('crossbowFire');
+     }
+    }else if(e.state==='reload'){
+     e.stateTimer--;if(e.stateTimer<=0)e.state='patrol';
+    }else if(e.aggro){
+     e.dir=dx<0?-1:1;
+     if(Math.abs(dx)<105)e.x-=e.dir*.32;
+     else if(Math.abs(dx)>205)e.x+=e.dir*.3;
+     if(e.shootCooldown>0)e.shootCooldown--;
+     if(e.shootCooldown<=0&&Math.abs(dx)<270&&dySight<220){e.state='aim';e.stateTimer=27;}
+    }else{
+     e.x+=e.dir*.20;if(Math.abs(e.x-e.base)>(e.range||58))e.dir*=-1;
+     if(e.shootCooldown>0)e.shootCooldown--;
+    }
+   }else if(e.type==='stormflyer'){
     e.phase+=.075;
     if(e.aggro){
      e.dir=dx<0?-1:1;
      e.x+=Math.sign(dx)*Math.min(1.05,Math.abs(dx)*.025);
-     const targetY=level===6?p.y-22:Math.max(54,Math.min(118,p.y-22));
+     const targetY=(level===6||level===7)?Math.max(level===7?LEVEL7_WORLD_TOP+18:-worldHeight+18,Math.min(level===7?LEVEL7_WORLD_BOTTOM-32:120,p.y-22)):Math.max(54,Math.min(118,p.y-22));
      e.y+=(targetY-e.y)*.035;
     }else{
      e.x+=e.dir*.42;
@@ -2904,11 +2943,12 @@ function update(){
    const oldEnemyY=e.y;e.vy=Math.min(6,(e.vy||0)+.28);e.y+=e.vy;
    let landed=false;
    platforms.forEach(pl=>{if(!isPlatformLandingSurface(pl))return;if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
-   if(level!==6&&!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
-   if(e.y>220){e.alive=false;return;}
+   if(level!==6&&level!==7&&!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
+   if(e.y>(level===7?LEVEL7_WORLD_BOTTOM+70:220)){e.alive=false;return;}
   }else{
    e.x=Math.max(4,Math.min(worldWidth-e.w-4,e.x));
-   if(level!==6)e.y=Math.max(48,Math.min(126,e.y));
+   if(level!==6&&level!==7)e.y=Math.max(48,Math.min(126,e.y));
+   else if(level===7)e.y=Math.max(LEVEL7_WORLD_TOP+12,Math.min(LEVEL7_WORLD_BOTTOM-28,e.y));
   }
   
   // 盾牌判定：玩家必须面向怪物（怪物在玩家正前方），且怪物也必须面向玩家（正面对着）才会触发震晕；怪物背对玩家时无法震晕
@@ -3042,7 +3082,7 @@ function update(){
  arrows.forEach(a=>{
      if(!a.alive)return;
      a.x+=a.vx||0;a.y+=a.vy||0;const arrowTravelled=a.vx?Math.abs(a.x-(a.sx??a.x)):Math.abs(a.y-(a.sy??a.y));if(a.range&&arrowTravelled>a.range){a.alive=false;return;}
-     if((level===6?(a.y>220||a.y<-worldHeight-20):(a.y>155||a.y<-12))||a.x<-12||a.x>worldWidth+12){a.alive=false;return;}
+     if((level===7?(a.y>LEVEL7_WORLD_BOTTOM+35||a.y<LEVEL7_WORLD_TOP-100):(level===6?(a.y>220||a.y<-worldHeight-20):(a.y>155||a.y<-12)))||a.x<-12||a.x>worldWidth+12){a.alive=false;return;}
      const pCenter=p.x+p.w/2;
      const horizontal=!!a.vx;
      const arrowInFront=horizontal?((a.vx>0&&p.face===-1)||(a.vx<0&&p.face===1)):
@@ -3056,7 +3096,7 @@ function update(){
  arrows=arrows.filter(a=>a.alive);
 
  cam=Math.max(0,Math.min(worldWidth-320,p.x-105));
- camY=level===6?Math.max(-worldHeight+90,Math.min(61,p.y-90)):0;
+ camY=level===7?Math.max(LEVEL7_WORLD_TOP,Math.min(LEVEL7_WORLD_BOTTOM-H,p.y-H/2)):(level===6?Math.max(-worldHeight+90,Math.min(61,p.y-90)):0);
  if(shake>0)shake--;
   if(p.hp<=0){state='dead';playSfx('death');if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.35);showEnd('你倒在遗迹中',level===5?'第五段旅程中断':level===4?'第四段旅程中断':(level===3?'第三段旅程中断':(level===2?'第二段旅程中断':'黑暗吞没了最后的火光')));}
  activeInteractable=findNearbyInteractable();
@@ -3340,6 +3380,7 @@ function start(){reset();state='play';document.getElementById('startscreen').sty
     else if (level === 3) showMagicSelect();
     else if (level === 4 || level === 5) inheritMagic();
     else if (level === 6) prepareLevel6Entry();
+    else if (level === 7) inheritMagic();
     // 第三关起统一以6点生命开局；在技能继承/选择逻辑完成后再次校准，避免旧状态覆盖第六关初始血量。
     applyChapterStartingHealth(); // 技能继承/选择结束后再次强制校准，确保第3至第6关均以6点生命开局。
 }
