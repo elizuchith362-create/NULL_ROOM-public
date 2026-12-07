@@ -1732,7 +1732,7 @@ function update(){
   level6BossArenaLocked=!!(boss&&boss.alive);
   platforms=platforms.filter(pl=>pl.role!=='boss-lock-wall');
   if(level6BossArenaLocked){
-   platforms.push({x:arenaFloor.x-12,y:arenaFloor.y-260,w:12,h:260,role:'boss-lock-wall',label:'铁誓竞技场西侧封锁墙'},{x:arenaFloor.x+arenaFloor.w,y:arenaFloor.y-180,w:12,h:180,role:'boss-lock-wall',label:'铁誓竞技场东侧封锁墙'});
+   platforms.push({x:arenaFloor.x-12,y:arenaFloor.y-260,w:12,h:260,role:'boss-lock-wall',label:'铁誓竞技场西侧封锁墙'},{x:arenaFloor.x+arenaFloor.w,y:arenaFloor.y-260,w:12,h:260,role:'boss-lock-wall',label:'铁誓竞技场东侧封锁墙'});
   }
   state='dialogue';player.vx=0;player.vy=0;player.on=true;
   if(boss&&boss.alive){boss.state='guard';boss.vx=0;}
