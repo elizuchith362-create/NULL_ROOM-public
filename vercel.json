@@ -1,5 +1,16 @@
 {
   "rewrites": [
-    { "source": "/", "destination": "/dark_ruins_v4.html" }
+    {
+      "source": "/",
+      "destination": "/NULL_ROOM_AUTO_TEST_3_2_2.html"
+    },
+    {
+      "source": "/console",
+      "destination": "/NULL_ROOM_AUTO_TEST_3_2_2.html"
+    },
+    {
+      "source": "/game",
+      "destination": "/dark_ruins_v4.html"
+    }
   ]
 }
