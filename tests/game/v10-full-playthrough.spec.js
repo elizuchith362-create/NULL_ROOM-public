@@ -20,7 +20,7 @@ test('full V10 playthrough: start at the giant foot, enter the tower, and activa
     const fail = (stage, detail) => ({ ok: false, stage, detail, log, state: api.getFullState() });
 
     function choosePlan(from, to, state) {
-      if (from === 78 && to === 47) return { x: 665, direction: 'right' };
+      if (from === 78 && to === 47) return { x: 685, direction: 'right' };
       const a = state.platforms[from];
       const b = state.platforms[to];
       const left = Math.max(a.x, b.x);
