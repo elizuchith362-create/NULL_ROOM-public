@@ -1047,13 +1047,13 @@ function updateBossTextOverlay(){
  if(boss&&boss.alive&&state==='play'){
   if(boss.state==='bloodrage_windup'){cueText='狂血蓄势';cueMode='bloodrage';}
   else if((boss.bloodRageTimer||0)>0){cueText='BLOOD RAGE';cueMode='bloodrage-active';}
-  else if(boss.state==='dash_windup'){cueText='冲刺蓄力';cueMode='dash';}
+
  }
  if(cue){
   cue.classList.toggle('visible',!!cueText);
   cue.classList.toggle('cue-bloodrage',cueMode==='bloodrage');
   cue.classList.toggle('cue-bloodrage-active',cueMode==='bloodrage-active');
-  cue.classList.toggle('cue-dash',cueMode==='dash');
+  cue.classList.toggle('cue-dash',false);
   if(cue.textContent!==cueText)cue.textContent=cueText;
   if(cueText&&boss){
    const sx=(boss.x+(boss.w||38)/2-cam)/W*100,sy=(boss.y-camY-4)/H*100;
@@ -1272,7 +1272,7 @@ function drawWorld(){
   drawV10Decorations();
  }else if(level===3||level===4||level===5){platforms.filter(p=>p.ground).forEach(g=>{for(let x=g.x;x<g.x+g.w;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}});pits.forEach(q=>rect(q.x,151,q.w,29,'#05060b'));}
  else{for(let x=0;x<worldWidth+20;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}}
- platforms.filter(p=>!p.ground).forEach(p=>{
+ platforms.filter(p=>!p.ground&&p.visible!==false).forEach(p=>{
   const wall=p.role==='tower-wall'||p.role==='tower-roof'||p.role==='boss-lock-wall'||p.role==='climb-wall';
   rect(p.x,p.y,p.w,p.h,wall?'#39343e':(p.moving?'#62536d':'#51434a'));
   rect(p.x,p.y,p.w,Math.min(2,p.h),p.moving?'#c0a0d9':'#9a7868');
@@ -1445,9 +1445,15 @@ function ironOathDamageText(x,y,value,color){
  ironOathDamageTexts.push({x,y,value:String(value),color,life:42,maxLife:42,element});
 }
 const IRON_OATH_BLOOD_RAGE_DURATION=600,IRON_OATH_BLOOD_RAGE_WINDUP=72,IRON_OATH_BLOOD_RAGE_COOLDOWN=1500,IRON_OATH_BLOOD_RAGE_MAX_USES=2,IRON_OATH_BLOOD_RAGE_CHECK_INTERVAL=90,IRON_OATH_BLOOD_RAGE_CHANCE=0.65,IRON_OATH_DASH_ROUND_TRIPS=2;
+function clampIronOathToArena(e){
+ if(level!==6||!level6BossArenaLocked||!e)return;
+ const floor=platforms.find(pl=>pl.role==='boss-arena-floor');
+ if(!floor)return;
+ e.x=Math.max(floor.x+8,Math.min(floor.x+floor.w-e.w-8,e.x));
+}
 function ironOathDashLane(e){
  const footY=e.y+e.h;
- const floor=platforms.filter(pl=>!pl.moving&&Math.abs(pl.y-footY)<=8&&pl.x<=e.x+e.w/2&&pl.x+pl.w>=e.x+e.w/2).sort((a,b)=>b.w-a.w)[0];
+ const floor=platforms.filter(pl=>pl.solid!==false&&pl.visible!==false&&!pl.moving&&Math.abs(pl.y-footY)<=8&&pl.x<=e.x+e.w/2&&pl.x+pl.w>=e.x+e.w/2).sort((a,b)=>b.w-a.w)[0];
  const minX=floor?floor.x+8:8;
  const maxX=floor?floor.x+floor.w-e.w-8:worldWidth-e.w-8;
  const safeMax=Math.max(minX+40,maxX);
@@ -1712,7 +1718,7 @@ function update(){
    platforms=platforms.filter(pl=>{
     if(pl===arenaFloor||pl.role==='tower-wall'||pl.role==='tower-roof')return true;
     const overlapsArena=pl.x<arenaFloor.x+arenaFloor.w&&pl.x+pl.w>arenaFloor.x;
-    const occupiesArenaAir=pl.y<arenaFloor.y+arenaFloor.h+32&&pl.y+pl.h>arenaFloor.y-110;
+    const occupiesArenaAir=pl.y<arenaFloor.y+arenaFloor.h+32&&pl.y+pl.h>arenaFloor.y-260;
     if(overlapsArena&&occupiesArenaAir){
      if(pl.role==='tower-floor')level6HiddenTowerEntryPlatforms.push(pl);
      return false;
@@ -1726,7 +1732,7 @@ function update(){
   level6BossArenaLocked=!!(boss&&boss.alive);
   platforms=platforms.filter(pl=>pl.role!=='boss-lock-wall');
   if(level6BossArenaLocked){
-   platforms.push({x:578,y:-2410,w:12,h:150,role:'boss-lock-wall'},{x:946,y:-2410,w:12,h:150,role:'boss-lock-wall'});
+   platforms.push({x:arenaFloor.x-12,y:arenaFloor.y-180,w:12,h:180,role:'boss-lock-wall',label:'铁誓竞技场西侧封锁墙'},{x:arenaFloor.x+arenaFloor.w,y:arenaFloor.y-180,w:12,h:180,role:'boss-lock-wall',label:'铁誓竞技场东侧封锁墙'});
   }
   state='dialogue';player.vx=0;player.vy=0;player.on=true;
   if(boss&&boss.alive){boss.state='guard';boss.vx=0;}
@@ -2074,7 +2080,7 @@ function update(){
      // 仅允许在悬浮平台上向下穿行，防止误穿主地面
      if(keys.down && p.on && p.y < 151 - p.h - 1 && !p.ignorePlatform) {
          let currentPlat = null;
-         platforms.forEach(pl => {if (!pl.ground && p.x + p.w > pl.x && p.x < pl.x + pl.w && Math.abs((p.y + p.h) - pl.y) <= 3) currentPlat = pl;});
+         platforms.forEach(pl => {if (pl.solid!==false&&pl.visible!==false&&!pl.ground&&p.x+p.w>pl.x&&p.x<pl.x+pl.w&&Math.abs((p.y+p.h)-pl.y)<=3) currentPlat = pl;});
          if (currentPlat) { p.ignorePlatform = currentPlat; p.standingPlatform = null; p.on = false; p.vy = 1.0; p.y += 2; }
      }
  }
@@ -2262,7 +2268,7 @@ function update(){
  }
  // 连续轨迹平台碰撞检测（防止高速下坠穿透地面）
  platforms.forEach(pl => {
-     if(pl.role==='climb-wall')return;
+     if(pl.solid===false||pl.visible===false||pl.role==='tower-wall'||pl.role==='boss-lock-wall'||pl.role==='climb-wall'||pl.role==='tower-roof')return;
      if (pl === p.ignorePlatform) {
          if (p.y > pl.y + pl.h || p.x + p.w < pl.x || p.x > pl.x + pl.w) p.ignorePlatform = null;
          return;
@@ -2354,6 +2360,7 @@ function update(){
   if(!e.alive)return;
   if(e.type==='ironOath'){
     updateIronOath(e,p);
+    clampIronOathToArena(e);
     // 只讓玩家與 Boss 下半身發生實體碰撞；頭部與上半身留出跳越空間。
     // 不再每幀把玩家座標瞬間吸附到 Boss 兩側，改為依重疊方向做最小幅度側向分離。
     const bossBodyTop=e.y+Math.floor(e.h*0.58);
@@ -2378,7 +2385,7 @@ function update(){
       e.stunTimer--;
       const oldEnemyY=e.y;e.vy=Math.min(6,(e.vy||0)+.28);e.y+=e.vy;
       let landed=false;
-      platforms.forEach(pl=>{if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
+      platforms.forEach(pl=>{if(pl.solid===false||pl.visible===false||pl.role==='tower-wall'||pl.role==='boss-lock-wall'||pl.role==='tower-roof')return;if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
       if(level!==6&&!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
       return; // 眩晕期间无法移动或伤害玩家
   }
@@ -2420,7 +2427,7 @@ function update(){
   if(e.type!=='stormflyer'){
    const oldEnemyY=e.y;e.vy=Math.min(6,(e.vy||0)+.28);e.y+=e.vy;
    let landed=false;
-   platforms.forEach(pl=>{if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
+   platforms.forEach(pl=>{if(pl.solid===false||pl.visible===false||pl.role==='tower-wall'||pl.role==='boss-lock-wall'||pl.role==='tower-roof')return;if(e.x+e.w>pl.x&&e.x<pl.x+pl.w&&oldEnemyY+e.h<=pl.y+4&&e.y+e.h>=pl.y&&e.vy>=0){e.y=pl.y-e.h;e.vy=0;landed=true;}});
    if(level!==6&&!landed&&e.y+e.h>=151&&(!pits.some(q=>e.x+e.w>q.x&&e.x<q.x+q.w))){e.y=151-e.h;e.vy=0;}
    if(e.y>220){e.alive=false;return;}
   }else{
@@ -2537,6 +2544,7 @@ function update(){
          }
      });
      platforms.forEach(pl => {
+         if(pl.solid===false||pl.visible===false)return;
          if (!f.dead && f.x > pl.x && f.x < pl.x + pl.w && f.y > pl.y && f.y < pl.y + pl.h) { f.dead = true; spawn(f.x, f.y, '#e26d32', 6); }
      });
  });
