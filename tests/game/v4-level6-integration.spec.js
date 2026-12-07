@@ -134,31 +134,57 @@ test('第六关尖刺会贴合真实平台表面，不再悬空或落在平台�
   expect(result.crushers.every(item => item.supported), JSON.stringify(result.crushers)).toBe(true);
 });
 
-test('Boss 存活时出口不能交互或通关，击败 Boss 后才开放', async ({ page }) => {
+test('Boss 存活时终点门锁定；真实击败铁誓并完成战后奖励后才开放', async ({ page }) => {
   await page.goto(BASE + '/dark_ruins_v4.html?autotest=1');
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.setLevel(6);
-    api.setBossState({ alive: true, state: 'guard' });
+    if (!api.triggerBossIntro()) throw new Error('Boss 登场未启动');
+    api.autoStep(121);
+
     api.setPlayer({ x: 1048, y: -2470, on: true, vx: 0, vy: 0 });
     api.autoStep(1);
     const exitHidden = !api.getFullState().nearExit;
     const blocked = api.activateExit();
     const blockedState = api.getFullState().state;
-    api.setBossState({ alive: false, state: 'dead' });
+
+    // Use the real damage path; merely setting alive=false must not count as a win.
+    const lethalHit = api.damageBoss(999);
     api.autoStep(1);
+    const deadBoss = api.getBossState();
+
+    // Let the real post-battle scene and reward dialogue finish.
+    for (let frame = 0; frame < 600 && api.getFullState().state === 'boss_aftermath'; frame++) {
+      api.autoStep(1);
+    }
+    for (let line = 0; line < 8 && api.getFullState().state === 'dialogue'; line++) {
+      api.autoContinue();
+    }
+    if (api.getFullState().state === 'magic_select') {
+      api.chooseSkill('fireball');
+    }
+    api.autoStep(1);
+
     const exitVisibleAfterVictory = api.getFullState().nearExit;
     const opened = api.activateExit();
-    return { exitHidden, blocked, blockedState, exitVisibleAfterVictory, opened, openedState: api.getFullState().state };
+    return {
+      exitHidden, blocked, blockedState,
+      lethalHit, deadBoss,
+      canUseExit: api.canUseExitForTest(),
+      finalState: api.getFullState().state,
+      exitVisibleAfterVictory, opened,
+      openedState: api.getFullState().state
+    };
   });
-  expect(result).toEqual({
-    exitHidden: true,
-    blocked: false,
-    blockedState: 'play',
-    exitVisibleAfterVictory: true,
-    opened: true,
-    openedState: 'gateText'
-  });
+  expect(result.exitHidden).toBe(true);
+  expect(result.blocked).toBe(false);
+  expect(result.blockedState).toBe('play');
+  expect(result.lethalHit.blocked).toBe(false);
+  expect(result.deadBoss).toMatchObject({ alive: false, hp: 0, state: 'dead' });
+  expect(result.canUseExit).toBe(true);
+  expect(result.exitVisibleAfterVictory).toBe(true);
+  expect(result.opened).toBe(true);
+  expect(result.openedState).toBe('gateText');
 });
 
 test('铁誓冲刺冷却约五秒，冷却期间会主动追击玩家', async ({ page }) => {
