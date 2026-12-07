@@ -86,12 +86,10 @@ for (const runtime of ['V4', 'V10']) {
         mismatches, missing
       };
     });
-    expect(result.arch).toMatchObject({
-      x:710,y:-2265,w:140,h:8,rendered:true,landingCollision:true,consistent:true
-    });
-    expect(result.count).toBe(105);
-    expect(result.rendered).toBe(95);
-    expect(result.walkable).toBe(92);
+    expect(result.arch).toBeUndefined();
+    expect(result.count).toBe(104);
+    expect(result.rendered).toBe(94);
+    expect(result.walkable).toBe(91);
     expect(result.structural).toBe(3);
     expect(result.retired).toBe(10);
     expect(result.mismatches).toEqual([]);
