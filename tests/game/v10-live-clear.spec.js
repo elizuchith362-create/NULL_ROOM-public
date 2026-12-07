@@ -134,7 +134,7 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
       if (from === 78 && to === 47) {
         // Step onto the boss floor through the reachable west threshold;
         // this approach ledge stays below the arena and cannot be used as high ground.
-        return { x: 665, direction: 'right', jumpHoldFrames: 18 };
+        return { x: 685, direction: 'right', jumpHoldFrames: 18 };
       }
       if (from === 7 && to === 8) return { x: 800, direction: 'left' };
       if (from === 8 && to === 9) return { x: 790, direction: 'left', jumpHoldFrames: 14, releaseAfterJump: true };
@@ -371,33 +371,43 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
       if (!result.ok) return fail('face-crown-boss-arena', result);
     }
 
-    // Actual Iron Oath fight: keep normal player HP and let all Boss AI states run.
-    // Do not retreat into x=940: the arena's east wall starts at x=912 and
-    // catches the player's hitbox. Hold the clear arena-side lane at x=900.
-    const bossStartPosition = (() => {
-      let frame = 0;
-      for (; frame < 90; frame++) {
-        const current = api.getFullState();
-        if (!current.player.on || ![47, 80].includes(current.player.standingPlatformIndex)) {
-          api.autoRelease();
-          return { ok: false, reason: 'left_boss_arena_floor', frame, player: current.player };
-        }
-        const delta = 900 - current.player.x;
-        if (Math.abs(delta) <= 1.6) {
-          api.autoRelease();
-          return { ok: true, frame, x: current.player.x, hp: current.player.hp };
-        }
-        api.autoInput({ left: delta < 0, right: delta > 0, jump: false, attack: false, skill: false });
-        api.autoStep(1);
-      }
-      const current = api.getFullState();
+    // Actual Iron Oath fight: keep normal HP and approach from the west side of the arena.
+// The Boss starts east of the player; crossing its body collider to x=900 is impossible.
+// The west lane also stays clear of the approach spikes (x=650..675).
+const bossStartPosition = (() => {
+  let frame = 0;
+  for (; frame < 90; frame++) {
+    const current = api.getFullState();
+    if (!current.player.on || ![47, 80].includes(current.player.standingPlatformIndex)) {
       api.autoRelease();
-      return { ok: false, reason: 'could_not_reach_boss_lip', player: current.player, boss: api.getBossState() };
-    })();
-    if (!bossStartPosition.ok) return fail('boss-position', bossStartPosition);
-    // Autotest mode suppresses the proximity-triggered intro; explicitly play the real intro before enabling Boss AI.
-    if (!api.getFullState().bossIntroPlayed) { api.triggerBossIntro(); api.autoStep(120); }
-    // Keep the originally selected shield for the Boss fight. The combat
+      return { ok: false, reason: 'left_boss_arena_floor', frame, player: current.player };
+    }
+    const delta = 700 - current.player.x;
+    if (Math.abs(delta) <= 1.6) {
+      api.autoRelease();
+      return { ok: true, frame, x: current.player.x, hp: current.player.hp };
+    }
+    api.autoInput({ left: delta < 0, right: delta > 0, jump: false, attack: false, skill: false });
+    api.autoStep(1);
+  }
+  const current = api.getFullState();
+  api.autoRelease();
+  return { ok: false, reason: 'could_not_reach_west_boss_lane', player: current.player, boss: api.getBossState() };
+})();
+if (!bossStartPosition.ok) return fail('boss-position', bossStartPosition);
+// Run the real arena transition: hide ledges, add both lock walls, show the
+// pre-fight dialogue, then finish the intro before enabling Boss AI.
+if (!api.getFullState().bossIntroPlayed) {
+  if (!api.triggerBossArenaForTest()) return fail('boss-arena-lock', { player: api.getFullState().player, boss: api.getBossState() });
+  const dialogue = api.finishBossDialogueForTest();
+  if (dialogue.state !== 'boss_intro') return fail('boss-pre-fight-dialogue', dialogue);
+  api.autoStep(120);
+  const arenaState = api.getFullState();
+  if (arenaState.state !== 'play' || !arenaState.bossArenaLocked || arenaState.bossLockWallCount !== 2) {
+    return fail('boss-arena-start', arenaState);
+  }
+}
+// Keep the originally selected shield for the Boss fight. The combat
     // helper uses its real cooldown to block incoming arrows and close attacks;
     // damage still comes only from ordinary melee during exposed windows.
     api.autoInput({ left: true });
@@ -441,12 +451,12 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
           jumpUntil = Math.max(jumpUntil, bossFrame + 20);
         }
       }
-      // Keep melee on the main arena floor, in the narrow x=756..800 lane
-      // between the two raised side shelves (platforms 50 and 51). Approaching
-      // on either shelf leaves a 28px vertical gap and melee cannot connect.
+      // Hold the safe west lane while the Boss is guarded; step into melee range
+      // only during its stagger or blood-rage windup. The real arena transition
+      // removes every raised ledge before this loop begins.
       const canPunish = boss.state === 'stagger' || boss.state === 'bloodrage_windup';
       const punishX = Math.max(756, Math.min(790, boss.x - 9));
-      const desiredX = canPunish ? punishX : 900;
+      const desiredX = canPunish ? punishX : 700;
       const delta = desiredX - state.player.x;
       const movement = Math.abs(delta) > 3 ? (delta > 0 ? { right: true } : { left: true }) : {};
       // Iron Oath's extended charge makes multiple passes through the same lane.
