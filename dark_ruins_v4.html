@@ -875,6 +875,7 @@ function createLevel7Map(){
  ];
  return {name:'DARK RUINS 第七关「天空牢狱」',worldWidth:9960,worldHeight:805,start:{x:24,y:133},platforms,enemies,hazards,pits,arrowTraps,crushers:[],decorations,secretRooms,exit:{x:9860,y:-165,w:18,h:40}};
 }
+// Level 7's 9,960-unit route is a self-contained sky-prison ACT map with two optional secret cells.
 const LEVEL7_MAP=createLevel7Map();
 function collectLevel7Secret(index){
  if(level!==7||!level7SecretRooms[index]||level7SecretFound[index])return false;
