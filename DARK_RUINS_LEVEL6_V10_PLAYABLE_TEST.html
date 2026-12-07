@@ -296,7 +296,7 @@ function beginBossArenaEncounter(){
  if(arenaFloor){
   // Preserve every fixed platform index; switch arena clutter off in-place for the duration of combat.
   platforms.forEach(pl=>{
-   if(pl===arenaFloor||pl.role==='boss-arena-arch-ledge'||pl.role==='tower-wall'||pl.role==='tower-roof'||pl.role==='boss-lock-wall')return;
+   if(pl===arenaFloor||pl.role==='tower-wall'||pl.role==='tower-roof'||pl.role==='boss-lock-wall')return;
    const overlapsArena=pl.x<arenaFloor.x+arenaFloor.w&&pl.x+pl.w>arenaFloor.x;
    const occupiesArenaLayer=pl.y<arenaFloor.y+arenaFloor.h+32&&pl.y+pl.h>arenaFloor.y-260;
    if(overlapsArena&&occupiesArenaLayer){
@@ -1014,6 +1014,11 @@ function reset(){
  document.getElementById('startbtn').textContent=level===6?'进入守望者第六关':(ironOathTestMode?'进入铁誓战场':(level===5?'进入第五关':level===4?'进入第四关':(level===3?'进入第三关':(level===2?'进入第二关':'踏入遗迹'))));
 }
 
+function canUseExit(){
+ if(level!==6)return true;
+ const boss=(enemies||[]).find(e=>e.type==='ironOath');
+ return !!(level6BossIntroPlayed&&boss&&!boss.alive&&Number(boss.hp)<=0&&level6BossRewardStarted&&!level6BossArenaLocked);
+}
 function registerInteractable(target){
  if(!target||!target.id||typeof target.onInteract!=='function')return;
  interactables.push(target);
@@ -1025,6 +1030,7 @@ function findNearbyInteractable(){
 }
 function activateExit(){
  if(state!=='play')return;
+ if(!canUseExit()){msg.textContent='先击败守门者，终点门才会开启';return;}
  state='gateText';playSfx('win');
  if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.35);
  let mageMet=false;
@@ -1181,21 +1187,8 @@ function updateBossTextOverlay(){
 }
 function drawBg(){
  if(level===6){
+  // 第六关去除伪墙板、灰色分区贴片与装饰覆盖，只保留干净的深色背景。
   rect(0,0,W,H,'#090c15');
-  level6Sections.forEach(z=>{
-   const top=151-z.toH-camY,bottom=151-z.fromH-camY;
-   if(bottom<0||top>H)return;
-   ctx.globalAlpha=.46;
-   rect(0,Math.max(0,top),W,Math.min(H,bottom)-Math.max(0,top),z.color||'#222a38');
-   ctx.globalAlpha=1;
-  });
-  for(let i=0;i<12;i++){
-   const x=(i*37+((camY*.08)%37)+37)%W;
-   rect(x,0,1,H,'#111724');
-   rect((x+23)%W,((i*29+Math.round(camY*.15))%H),3,7,'#202638');
-  }
-  const glowY=H*.48+Math.sin(tick*.025)*4;
-  ctx.globalAlpha=.08;ctx.fillStyle='#c06b56';ctx.beginPath();ctx.ellipse(160,glowY,95,28,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
   return;
  }
  rect(0,0,W,H,'#0b0d16');
@@ -1371,23 +1364,23 @@ function getPlayerMeleeSlashBox(p){
 
 function drawWorld(){
  ctx.save();ctx.translate(-cam,-camY);
- for(let i=0;i<18;i++){let x=i*67+8;rect(x,125,5,26,'#292633');rect(x-2,122,9,4,'#39313a');if(i%3===0)rect(x+7,136,8,3,'#47363b');}
+ if(level!==6){for(let i=0;i<18;i++){let x=i*67+8;rect(x,125,5,26,'#292633');rect(x-2,122,9,4,'#39313a');if(i%3===0)rect(x+7,136,8,3,'#47363b');}}
  if(level===6){
   platforms.filter(p=>p.ground&&isPlatformActive(p)).forEach(g=>{
    rect(g.x,g.y,g.w,g.h,'#29252b');rect(g.x,g.y,g.w,2,'#65504b');
    for(let xx=g.x;xx<g.x+g.w;xx+=16){rect(xx+2,g.y+6,4,1,'#493a3d');rect(xx+10,g.y+Math.min(g.h-3,14),3,2,'#181a22');}
   });
   pits.forEach(q=>rect(q.x,q.y??151,q.w,q.h||36,'#05060b'));
-  level6Sections.forEach(z=>{const top=151-z.toH,bottom=151-z.fromH;ctx.globalAlpha=.12;rect(0,top,worldWidth,bottom-top,z.color||'#303646');ctx.globalAlpha=1;});
+  
  }else if(level===3||level===4||level===5){platforms.filter(p=>p.ground&&isPlatformActive(p)).forEach(g=>{for(let x=g.x;x<g.x+g.w;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}});pits.forEach(q=>rect(q.x,151,q.w,29,'#05060b'));}
  else{for(let x=0;x<worldWidth+20;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}}
- platforms.filter(p=>!p.ground&&isPlatformActive(p)).forEach(p=>{
-  const wall=p.role==='tower-wall'||p.role==='tower-roof'||p.role==='boss-lock-wall';
+ platforms.filter(p=>!p.ground&&isPlatformActive(p)&&p.role!=='tower-wall'&&p.role!=='tower-roof').forEach(p=>{
+  const wall=p.role==='boss-lock-wall';
   rect(p.x,p.y,p.w,p.h,wall?'#39343e':(p.moving?'#62536d':'#51434a'));
   rect(p.x,p.y,p.w,Math.min(2,p.h),p.moving?'#c0a0d9':'#9a7868');
   if(!wall&&p.w>12)rect(p.x+4,p.y+Math.min(4,p.h-1),Math.max(1,p.w-8),Math.min(2,p.h),'#302a33');
  });
- drawV10Decorations();
+ 
  hazards.forEach(h=>{
   const hy=level===6?(h.y??151):145,spikeTop=level===6?hy:141,spikeHeight=level===6?8:6;
   for(let x=h.x;x<h.x+h.w;x+=7){rect(x,spikeTop+Math.max(0,spikeHeight-2),5,2,'#9a7771');rect(x+2,spikeTop,2,spikeHeight,'#d0a18b');}
@@ -2645,6 +2638,7 @@ function update(){
  if(shake>0)shake--;
   if(p.hp<=0){state='dead';playSfx('death');if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.35);showEnd('你倒在遗迹中',level===5?'第五段旅程中断':level===4?'第四段旅程中断':(level===3?'第三段旅程中断':(level===2?'第二段旅程中断':'黑暗吞没了最后的火光')));}
  activeInteractable=findNearbyInteractable();
+ if(activeInteractable&&activeInteractable.id==='exit'&&!canUseExit())activeInteractable=null;
  nearExit=!!(activeInteractable&&activeInteractable.id==='exit');
  const interactButton=document.getElementById('interact');
  if(interactButton)interactButton.classList.toggle('visible',!!activeInteractable);
@@ -3307,6 +3301,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
   damageBoss(amount=1){const e=(enemies||[]).find(z=>z.type==='ironOath');if(!e)return {blocked:false,damage:0};const sourceX=e.dir===1?e.x-8:e.x+e.w+8;return damageIronOath(e,Number(amount)||1,'skill',sourceX);},
 
 
+  canUseExitForTest(){return canUseExit();},
   activateExit(){
    activateExit();
    return state==="gateText";
