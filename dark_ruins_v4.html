@@ -217,26 +217,31 @@ function findRopeAnchorTarget(p,platformList,hazardList){
  let best=null;
  for(const pl of platformList){
   if(!isPlatformLandingSurface(pl)||pl.ground||pl.w<p.w)continue;
-  const minAnchorX=pl.x+p.w/2,maxAnchorX=pl.x+pl.w-p.w/2;
-  const anchorX=Math.max(minAnchorX,Math.min(maxAnchorX,playerX));
-  const dx=Math.abs(anchorX-playerX),dy=playerY-pl.y,distance=Math.hypot(dx,dy);
-  // 必须在玩家头顶上方，且总绳长不超过150px；不再用70px的硬水平截断。
-  if(pl.y>=p.y-2||dy<14||dy>150||distance>150)continue;
-  const landingBox={x:anchorX-p.w/2+.5,y:pl.y-p.h+.5,w:Math.max(1,p.w-1),h:Math.max(1,p.h-1)};
-  const blockedLanding=platformList.some(other=>other!==pl&&isPlatformActive(other)&&platformRectsOverlap(landingBox,other));
-  if(blockedLanding)continue;
-  const blockedByRopeHead=platformList.some(other=>other!==pl&&isPlatformActive(other)&&
-   ropeSegmentHitsRect(playerX,ropeOriginY,anchorX,pl.y-.5,other,1));
-  if(blockedByRopeHead)continue;
-  const blockedByHazard=(hazardList||[]).some(h=>{
-   const hy=h.y??145,hh=h.h||10;
-   return landingBox.x<h.x+h.w&&landingBox.x+landingBox.w>h.x&&landingBox.y<hy+hh&&landingBox.y+landingBox.h>hy;
-  });
-  if(blockedByHazard)continue;
-  // 选择绳头实际最先能够到达的目标，避免越过较低的头顶障碍抓住更高平台。
-  if(!best||distance<best.distance||(distance===best.distance&&dx<best.dx)){
-   best={platform:pl,anchorX,distance,dx,dy};
-  }
+   const minAnchorX=pl.x+p.w/2,maxAnchorX=pl.x+pl.w-p.w/2;
+   const baseDy=playerY-pl.y;
+   // 搜索整段平台上的多个可达锚点；中心被头顶障碍挡住时，仍可抓取无遮挡的左右区段。
+   if(pl.y>=p.y-2||baseDy<14||baseDy>150)continue;
+   const anchors=new Set([minAnchorX,maxAnchorX,Math.max(minAnchorX,Math.min(maxAnchorX,playerX))]);
+   const anchorStep=Math.max(3,Math.min(8,Math.floor(p.w/2)));
+   for(let x=minAnchorX;x<=maxAnchorX+.001;x+=anchorStep)anchors.add(Math.min(maxAnchorX,x));
+   for(const anchorX of anchors){
+    const dx=Math.abs(anchorX-playerX),dy=baseDy,distance=Math.hypot(dx,dy);
+    if(distance>150)continue;
+    const landingBox={x:anchorX-p.w/2+.5,y:pl.y-p.h+.5,w:Math.max(1,p.w-1),h:Math.max(1,p.h-1)};
+    const blockedLanding=platformList.some(other=>other!==pl&&isPlatformActive(other)&&platformRectsOverlap(landingBox,other));
+    if(blockedLanding)continue;
+    const blockedByRopeHead=platformList.some(other=>other!==pl&&isPlatformActive(other)&&
+     ropeSegmentHitsRect(playerX,ropeOriginY,anchorX,pl.y-.5,other,1));
+    if(blockedByRopeHead)continue;
+    const blockedByHazard=(hazardList||[]).some(h=>{
+     const hy=h.y??145,hh=h.h||10;
+     return landingBox.x<h.x+h.w&&landingBox.x+landingBox.w>h.x&&landingBox.y<hy+hh&&landingBox.y+landingBox.h>hy;
+    });
+    if(blockedByHazard)continue;
+    if(!best||distance<best.distance||(distance===best.distance&&dx<best.dx)){
+     best={platform:pl,anchorX,distance,dx,dy};
+    }
+   }
  }
  return best;
 }

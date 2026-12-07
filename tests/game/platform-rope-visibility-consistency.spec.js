@@ -93,6 +93,20 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.ropeTargetPlatform.y).toBe(-149);
   });
 
+  test(runtime + '：平台中央被挡时绳索仍能抓住同一平台的无遮挡边段', async ({ page }) => {
+    await enterRuntime(page, runtime);
+    const result = await page.evaluate(() => {
+      const api = window.__NULLROOM_TEST__;
+      return api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
+        { x:100, y:0, w:60, h:7 },
+        { x:126, y:20, w:8, h:8 }
+      ], []);
+    });
+    expect(result).not.toBe(null);
+    expect(result.index).toBe(0);
+    expect(result.anchorX).toBeLessThan(126);
+  });
+
   test(runtime + '：绳头不能穿过头顶实体障碍，也不能抓取隐藏平台', async ({ page }) => {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
