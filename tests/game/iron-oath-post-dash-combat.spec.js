@@ -18,10 +18,10 @@ for (const runtime of ['V4', 'V10']) {
       if (!api.triggerBossIntro()) throw new Error('Boss 登场状态未能启动');
       api.step(121);
 
-      const initial = api.getFullState();
-      const floorIndex = initial.platformGeometry.findIndex(p => p.role === 'boss-arena-floor');
+      const platforms = api.getPlatformAuditForTest();
+      const floorIndex = platforms.findIndex(p => p.role === 'boss-arena-floor');
       if (floorIndex < 0) throw new Error('找不到命名竞技场地面');
-      const floor = initial.platformGeometry[floorIndex];
+      const floor = platforms[floorIndex];
       const bossX = floor.x + 100;
       const bossY = floor.y - 40;
 
