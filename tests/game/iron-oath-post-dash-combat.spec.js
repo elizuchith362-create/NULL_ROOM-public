@@ -37,7 +37,7 @@ for (const runtime of ['V4', 'V10']) {
 
       api.step(1);
       const immediatelyAfterDash = api.getBossState();
-      api.step(181);
+      api.step(182);
       const duringDashCooldown = api.getBossState();
 
       // 再把玩家放到贴身距离：Boss 应停止追击并开始普通盾击／重锤前摇。
