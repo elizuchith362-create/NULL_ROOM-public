@@ -42,14 +42,14 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
   expect(buttonStates).toEqual({ whileRising: false, whileFalling: true });
 
   const pos=await page.evaluate(()=>{
-    const touch=document.getElementById('touch').getBoundingClientRect();
     const button=document.getElementById('downSlashButton');
+    const parent=button.offsetParent.getBoundingClientRect();
     const rect=button.getBoundingClientRect();
-    return {position:getComputedStyle(button).position,rightInset:touch.right-rect.right,bottomInset:touch.bottom-rect.bottom,touchWidth:touch.width,touchHeight:touch.height};
+    return {position:getComputedStyle(button).position,rightInset:parent.right-rect.right,bottomInset:parent.bottom-rect.bottom,parentWidth:parent.width,parentHeight:parent.height};
   });
   expect(pos.position).toBe('absolute');
-  expect(pos.rightInset).toBeCloseTo(pos.touchWidth*0.05,0);
-  expect(pos.bottomInset).toBeCloseTo(pos.touchHeight*0.24,0);
+  expect(pos.rightInset).toBeCloseTo(pos.parentWidth*0.05,0);
+  expect(pos.bottomInset).toBeCloseTo(pos.parentHeight*0.24,0);
 
   await page.keyboard.down('x');
   await page.evaluate(() => window.__NULLROOM_TEST__.autoStep(1));
@@ -92,15 +92,15 @@ test('V10 跑酷三选一：三种能力都渲染像素 SVG 图标', async ({ pa
 test('V10 普通攻击：判定严格限制在 7x8 可见刀光内', async ({ page }) => {
   await page.goto(BASE+GAME);
   const result=await page.evaluate(()=>{
-    const api=window.__NULLROOM_TEST__;api.setLevel(1);
-    const state=api.getFullState(),index=state.enemies.findIndex(e=>e.alive&&e.type==='normal');
-    if(index<0)throw new Error('V10 第1关没有普通敌人测试目标');
+    const api=window.__NULLROOM_TEST__;api.startV10Level6();
+    const state=api.getFullState(),index=state.enemies.findIndex(e=>e.alive&&e.type!=='ironOath');
+    if(index<0)throw new Error('V10 第六关没有可用于近战判定测试的普通敌人目标');
     api.setPlayer({x:100,y:100,face:1,on:true,vy:0,atk:0,atkCd:0});
-    api.setEnemy(index,{x:116,y:104,base:116,range:0,vx:0,hp:3,alive:true,hit:0});
+    api.setEnemy(index,{type:'normal',x:116,y:104,base:116,range:0,vx:0,hp:3,alive:true,hit:0});
     api.input('attack',true);api.autoStep(1);api.input('attack',false);
     const outsideHp=api.getFullState().enemies[index].hp;
     api.setPlayer({x:100,y:100,face:1,on:true,vy:0,atk:0,atkCd:0});
-    api.setEnemy(index,{x:115,y:104,base:115,range:0,vx:0,hp:3,alive:true,hit:0});
+    api.setEnemy(index,{type:'normal',x:115,y:104,base:115,range:0,vx:0,hp:3,alive:true,hit:0});
     api.input('attack',true);api.autoStep(1);api.input('attack',false);
     return {outsideHp,insideHp:api.getFullState().enemies[index].hp};
   });

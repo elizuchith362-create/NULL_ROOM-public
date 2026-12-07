@@ -285,11 +285,14 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
         const flyer = full.enemies.find(e => e.type === 'stormflyer' && e.alive);
         if (!flyer) return { ok: true, frame, player: full.player, flyer: null };
         if (full.player.hp <= 0) return { ok: false, reason: 'player_died', frame, player: full.player, flyer };
-        // Close to grounded melee reach while staying on the wide shoulder shelf;
-        // the flyer patrols just beyond the player's initial attack hitbox.
+        // 普通刀光只有 7x8；飞行怪在肩部平台上方时，先正常跳起再近战，
+        // 不再依靠旧版隔着高度也能命中的宽松判定。
         const dx=(flyer.x+flyer.w/2)-(full.player.x+full.player.w/2);
         const approach=Math.abs(dx)>12?(dx<0?{left:true}:{right:true}):{};
-        combatStep(approach);
+        const slashTop=full.player.y+4,slashBottom=full.player.y+12;
+        const flyerAboveSlash=flyer.y+flyer.h>slashTop && flyer.y<slashBottom ? false : flyer.y+flyer.h<=slashTop;
+        const jump=!!full.player.on&&flyerAboveSlash;
+        combatStep({...approach,jump});
       }
       const full = api.getFullState();
       const flyer = full.enemies.find(e => e.type === 'stormflyer' && e.alive);

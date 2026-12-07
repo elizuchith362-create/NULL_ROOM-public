@@ -27,7 +27,7 @@ test('V10 Iron Oath hammer slam hits on the elevated arena floor, but shield bas
   expect(result.afterAirShieldBash, JSON.stringify(result)).toBe(5);
 });
 
-test('V10 storm flyer hovering above the player remains hittable by a grounded melee attack', async ({ page }) => {
+test('V10 飞行怪：刀光高度之外的平砍不会命中，跳到同一高度后可以命中', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1');
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
@@ -35,12 +35,24 @@ test('V10 storm flyer hovering above the player remains hittable by a grounded m
     api.placePlayerOnPlatform(29, 850);
     api.autoStep(120);
     const before = api.getFullState().enemies.find(e => e.type === 'stormflyer');
+    const groundedPlayer = api.getFullState().player;
     api.autoInput({ attack: true });
     api.autoStep(1);
     api.autoRelease();
-    const after = api.getFullState().enemies.find(e => e.type === 'stormflyer');
-    return { before, after, player: api.getFullState().player };
+    const afterGrounded = api.getFullState().enemies.find(e => e.type === 'stormflyer');
+
+    // 测试夹具把角色放到飞行怪的攻击高度；实际游戏通过起跳达到这里。
+    api.setPlayer({
+      x: before.x - 8, y: before.y - 4, face: 1,
+      on: false, vy: 0, atk: 0, atkCd: 0, downSlashTimer: 0
+    });
+    api.autoInput({ attack: true });
+    api.autoStep(1);
+    api.autoRelease();
+    const afterAligned = api.getFullState().enemies.find(e => e.type === 'stormflyer');
+    return { before, groundedPlayer, afterGrounded, afterAligned, player: api.getFullState().player };
   });
   expect(result.before?.alive).toBe(true);
-  expect(result.after.hp, JSON.stringify(result)).toBeLessThan(result.before.hp);
+  expect(result.afterGrounded.hp, JSON.stringify(result)).toBe(result.before.hp);
+  expect(result.afterAligned.hp, JSON.stringify(result)).toBeLessThan(result.afterGrounded.hp);
 });
