@@ -39,13 +39,19 @@ test('V4 控制台跳到第六关后显示跑酷三选一，死亡重开再次�
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(BASE + '/dark_ruins_v4.html?autotest=1');
-
-  const entered = await page.evaluate(() => {
+  await page.evaluate(() => {
+    localStorage.setItem('nullroom_save_v1', JSON.stringify({
+      dark_ruins_level6_unlocked: true,
+      dark_ruins_level: 6
+    }));
     localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
     localStorage.setItem('nullroom_magic_skill', 'fireball');
-    const api = window.__NULLROOM_TEST__;
-    api.setLevel(6);
-    const state = api.getFullState();
+    localStorage.removeItem('nullroom_parkour_skill');
+  });
+  await page.locator('#startbtn').click();
+
+  const entered = await page.evaluate(() => {
+    const state = window.__NULLROOM_TEST__.getFullState();
     return { state: state.state, level: state.level, hp: state.player.hp, max: state.player.max };
   });
   expect(entered).toEqual({ state: 'parkour_select', level: 6, hp: 6, max: 6 });
