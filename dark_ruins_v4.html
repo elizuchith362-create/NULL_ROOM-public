@@ -2850,6 +2850,19 @@ function loop(time) {
     draw();
 }
 
+function prepareLevel6Entry({skipSelection=false}={}) {
+    downSlashUnlocked=true;
+    try {
+      localStorage.removeItem('nullroom_parkour_skill');
+      localStorage.removeItem('nullroom_level6_parkour_chosen');
+    } catch(e) {}
+    parkourSkill='';
+    pendingParkourSelection=false;
+    if(skipSelection)return;
+    inheritMagic();
+    if(state==='magic_select')pendingParkourSelection=true;
+    else showParkourSelect();
+}
 function start(){reset();state='play';document.getElementById('startscreen').style.display='none';document.getElementById('endpanel').style.display='none';document.getElementById('gatepanel').style.display='none';gameActive=true;initAudio();if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(audioEnabled?.92:0,audioCtx.currentTime,.16);
     // 第3关开局选择技能；第4/5关继承；铁誓测试可指定火球或弩箭验证技能减伤
     if (ironOathTestMode) {
@@ -2859,7 +2872,7 @@ function start(){reset();state='play';document.getElementById('startscreen').sty
     }
     else if (level === 3) showMagicSelect();
     else if (level === 4 || level === 5) inheritMagic();
-    else if (level === 6) {downSlashUnlocked=true;try{localStorage.removeItem('nullroom_parkour_skill');localStorage.removeItem('nullroom_level6_parkour_chosen');}catch(e){}parkourSkill='';inheritMagic();if(state==='magic_select'){pendingParkourSelection=true;}else showParkourSelect();}
+    else if (level === 6) prepareLevel6Entry();
     // 第三关起统一以6点生命开局；在技能继承/选择逻辑完成后再次校准，避免旧状态覆盖第六关初始血量。
     applyChapterStartingHealth(); // 技能继承/选择结束后再次强制校准，确保第3至第6关均以6点生命开局。
 }
