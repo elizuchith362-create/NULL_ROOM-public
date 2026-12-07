@@ -39,7 +39,7 @@ test('手动快捷进第六关启用实时帧循环、全屏布局和可操作�
   await page.keyboard.up('ArrowRight');
 
   const beforeTouch = await frame.evaluate(el => el.contentWindow.__NULLROOM_TEST__.getFullState().player.x);
-  const rightButton = frame.locator('#move [data-key="right"]');
+  const rightButton = page.frameLocator('#gameFrame').locator('#move [data-key="right"]');
   await rightButton.dispatchEvent('pointerdown', {
     pointerId: 51, pointerType: 'touch', isPrimary: true,
     button: 0, buttons: 1, clientX: 80, clientY: 80
