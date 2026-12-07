@@ -72,16 +72,12 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
 
   await page.goto('http://127.0.0.1:4173/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1');
 
-  // Load the real starting magic plus the shield as an owned secondary ability.
-  // The test switches to shield explicitly so the combat helper can actually block.
-  await page.addInitScript(() => {
-    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball', 'shield']));
-  });
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.startV10Level6();
-    if (!api.selectMagic('shield') || api.getFullState().magicType !== 'shield') {
-      throw new Error('Live-clear setup could not activate the owned shield ability');
+    // Add the legitimate shield with the game's own test API; fireball remains primary.
+    if (!api.grantSkill('shield') || api.getFullState().magicType !== 'shield') {
+      throw new Error('Live-clear setup could not grant and activate shield');
     }
     // No HP boost, invulnerability, enemy disabling, or platform teleporting.
     // Let the normal collision solver register the spawn point on platform 0.
@@ -91,7 +87,7 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
     let skillCooldown = 0, shieldCooldown = 0;
     function combatStep(input = {}, frames = 1) {
       for (let n = 0; n < frames; n++) {
-        const full = api.getFullState();
+        let full = api.getFullState();
         const p = full.player;
         const candidates = full.enemies.filter(e => e.alive && Math.abs(e.y - p.y) < 90);
         const target = candidates.sort((a,b) => Math.abs(a.x - p.x) - Math.abs(b.x - p.x))[0];
@@ -102,8 +98,21 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
         const exposed = boss && ['dash','stagger','bloodrage_windup'].includes(boss.state);
         const arrowThreat = full.arrows.find(a => Math.abs(a.x - (p.x+p.w/2)) < 45 && Math.abs(a.y - (p.y+8)) < 60);
         const enemyThreat = target && Math.abs(dx) < 28 && dy < 40;
-        const shieldTap = full.magicType === 'shield' && (!!arrowThreat || !!enemyThreat) && shieldCooldown <= 0;
-        const fireballTap = !!boss && exposed && !boss.redAppearance && Math.abs(dx) < 130 && dy < 65 && full.magicType === 'fireball' && full.magicUses > 0 && skillCooldown <= 0;
+        const bossNeedsBlock = !!boss && ['hammer_windup', 'hammer_slam', 'shield_windup', 'shield_bash'].includes(boss.state);
+        const shouldUseShield = !!arrowThreat || (!!enemyThreat && (!boss || bossNeedsBlock));
+        if (shouldUseShield && full.magicType !== 'shield' && !full.shieldActive) {
+          api.selectMagic('shield');
+          full = api.getFullState();
+        } else if (!shouldUseShield && !!boss && exposed && !boss.redAppearance &&
+                   full.magicType !== 'fireball' && !full.shieldActive) {
+          api.selectMagic('fireball');
+          full = api.getFullState();
+        }
+        const shieldTap = full.magicType === 'shield' &&
+          (!!arrowThreat || (!!enemyThreat && (!boss || bossNeedsBlock))) && shieldCooldown <= 0;
+        const fireballTap = !!boss && exposed && !boss.redAppearance &&
+          Math.abs(dx) < 130 && dy < 65 && full.magicType === 'fireball' &&
+          full.magicUses > 0 && skillCooldown <= 0;
         const skill = shieldTap || fireballTap;
         let faceInput = {};
         if (arrowThreat && shieldTap) {
@@ -138,6 +147,7 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
       }
       // The H100 crusher's warning/fall cycle overlaps the only low route; bait it from outside its trigger band.
       if (from === 6 && to === 7) return { x: 859, direction: 'left' };
+      if (from === 44 && to === 78) return { x: 685, direction: null };
       if (from === 78 && to === 47) {
         // Step onto the boss floor through the reachable west threshold;
         // this approach ledge stays below the arena and cannot be used as high ground.
@@ -146,7 +156,7 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
       if (from === 7 && to === 8) return { x: 800, direction: 'left' };
       if (from === 8 && to === 9) return { x: 790, direction: 'left', jumpHoldFrames: 14, releaseAfterJump: true };
       if (from === 9 && to === 10) return { x: 760, direction: null };
-      if (from === 10 && to === 11) return { x: 760, direction: 'right' };
+      if (from === 10 && to === 11) return { x: 769, direction: null };
       if (from === 11 && to === 12) return { x: 816, direction: 'left' };
       if (from === 12 && to === 13) return { x: 770, direction: null };
       if (from === 14 && to === 15) return { x: 770, direction: null };
@@ -471,30 +481,20 @@ if (!api.getFullState().bossIntroPlayed) {
       // has crossed away (>135px), then jump late when it closes to 52px and the
       // player is grounded. This also works after a landing between return passes.
       if (boss.state === 'dash') {
-        // Re-arm after every bounce or after the Boss has crossed well away.
-        // Use both legitimate jumps: the first at 52px, the second close to
-        // contact while airborne. A one-frame release creates a fresh input edge.
-        if (boss.dashBounces !== lastDashBounce) {
-          if (lastDashBounce !== -1 && bossFrame < jumpUntil) {
-            dashJumpReleaseFrame = bossFrame;
-            jumpUntil = bossFrame;
-          }
-          dashJumpCountThisPass = 0;
-          lastDashBounce = boss.dashBounces;
-        }
-        if (dist > 135) dashJumpCountThisPass = 0;
-        const firstDodge = dashJumpCountThisPass === 0 && dist < 120;
-        const closeDodge = dashJumpCountThisPass === 1 && dist < 58;
-        if (bossFrame > dashJumpReleaseFrame && (firstDodge || closeDodge) &&
-            (state.player.on || state.player.jumpsRemaining > 0)) {
-          if (closeDodge) {
-            dashJumpReleaseFrame = bossFrame;
-            jumpUntil = bossFrame + 21;
-          } else {
-            jumpUntil = Math.max(jumpUntil, bossFrame + 20);
-          }
-          dashJumpCountThisPass++;
-        }
+        // Spend one jump per dash direction leg. Every wall bounce resets the
+      // input edge, allowing the second jump to dodge the return pass.
+      if (boss.dashBounces !== lastDashBounce) {
+        dashJumpReleaseFrame = bossFrame;
+        jumpUntil = bossFrame;
+        dashJumpCountThisPass = 0;
+        lastDashBounce = boss.dashBounces;
+      }
+      const dodgeThisLeg = dashJumpCountThisPass === 0 && dist < 85;
+      if (bossFrame > dashJumpReleaseFrame && dodgeThisLeg &&
+          (state.player.on || state.player.jumpsRemaining > 0)) {
+        jumpUntil = bossFrame + 20;
+        dashJumpCountThisPass++;
+      }
       } else {
         dashJumpCountThisPass = 0;
         lastDashBounce = -1;
