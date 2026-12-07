@@ -2185,7 +2185,7 @@ function update(){
    const springIndex=springMarkers.findIndex((m,i)=>level6SpringCooldowns[i]===0&&Math.abs(px-m.x)<=22&&Math.abs(foot-m.y)<=20);
    if(springIndex>=0){p.springLiftTimer=42;p.vy=-1.9;p.on=false;p.standingPlatform=null;p.launchVx=0;level6SpringCooldowns[springIndex]=48;level6SpringLaunchCount++;msg.textContent='古老火炬的升空气流再次托起了你';spawn(px,foot,'#e2a05d',12);playSfx('win');}
   }
-  platforms.filter(pl=>pl.role==='tower-wall').forEach(wall=>{
+  platforms.filter(pl=>pl.role==='tower-wall'||pl.role==='boss-lock-wall').forEach(wall=>{
    const vertical=p.y+p.h>wall.y && p.y<wall.y+wall.h;
    if(!vertical)return;
    if(oldX+p.w<=wall.x && p.x+p.w>wall.x){p.x=wall.x-p.w;p.vx=0;p.launchVx=0;}
