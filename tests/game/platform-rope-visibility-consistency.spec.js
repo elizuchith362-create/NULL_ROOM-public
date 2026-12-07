@@ -16,7 +16,7 @@ async function enterRuntime(page, runtime) {
 }
 
 for (const runtime of ['V4', 'V10']) {
-  test(runtime + '：105个平台的显示状态与物理碰撞状态逐一一致', async ({ page }) => {
+  test(runtime + '：104个平台的显示状态与物理碰撞状态逐一一致', async ({ page }) => {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
