@@ -4,6 +4,7 @@ on:
   push:
     branches:
       - fix/2d-console-fullscreen-live-boss-entry-2026-12-07
+      - release/2d-latest
     paths:
       - 'NULL_ROOM_AUTO_TEST_3_2_2.html'
       - 'DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html'
