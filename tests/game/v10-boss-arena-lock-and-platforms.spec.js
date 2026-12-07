@@ -101,8 +101,8 @@ test('只有真正站上宽竞技场地面才触发剧情；战斗场内不保�
   expect(result.wallCount).toBe(2);
   expect(result.floor).toMatchObject({ x: 620, y: -2260, w: 320, h: 48 });
   expect(result.walls).toEqual(expect.arrayContaining([
-    expect.objectContaining({ x: 608, y: -2440, w: 12, h: 180 }),
-    expect.objectContaining({ x: 940, y: -2440, w: 12, h: 180 })
+    expect.objectContaining({ x: 608, y: -2520, w: 12, h: 260 }),
+    expect.objectContaining({ x: 940, y: -2520, w: 12, h: 260 })
   ]));
   expect(result.overlappingLayers).toEqual([]);
 });
@@ -199,7 +199,7 @@ test('第六关不会显示嵌入地板的假平台；可踩平台没有过窄�
   await boot(page);
   const result = await page.evaluate(() => {
     const platforms = window.__NULLROOM_TEST__.getFullState().platforms;
-    const retired = [46, 52, 53, 54, 55, 56].map(index => ({
+    const retired = [46, 48, 49, 50, 51, 52, 53, 54, 55].map(index => ({
       index,
       platform: platforms[index]
     }));
