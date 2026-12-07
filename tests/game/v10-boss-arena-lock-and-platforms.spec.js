@@ -119,9 +119,11 @@ test('左右封锁墙是真实碰撞墙；铁誓不能越出竞技场；战后�
     api.triggerBossArenaForTest();
     api.finishBossDialogueForTest();
     api.autoStep(120); // Finish the Boss entrance cinematic.
+    // Arena cleanup removes upper platforms, so resolve the live floor index again.
+    const battleFloorIndex = api.getFullState().platforms.findIndex(p => p.role === 'boss-arena-floor');
 
     // Press into the right wall.
-    api.placePlayerOnPlatform(floorIndex, 935);
+    api.placePlayerOnPlatform(battleFloorIndex, 935);
     api.autoInput({ right: true });
     api.autoStep(8);
     api.autoRelease();
@@ -141,7 +143,7 @@ test('左右封锁墙是真实碰撞墙；铁誓不能越出竞技场；战后�
     const airborneRightEdgeX = api.getFullState().player.x;
 
     // Press into the left wall.
-    api.placePlayerOnPlatform(floorIndex, 591);
+    api.placePlayerOnPlatform(battleFloorIndex, 591);
     api.autoInput({ left: true });
     api.autoStep(8);
     api.autoRelease();
