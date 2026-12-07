@@ -2210,8 +2210,15 @@ function update(){
           magicUses--;updateMagicUI();
           spawn(ropeAnchor.x,ropeAnchor.y,'#e6d5ff',8);playSfx('ropeShoot');
       }else{
-          // 没有头顶垂直线上的安全平台时，不横向吸附，也不消耗绳索次数。
-          toast='头顶没有可抓取的平台';toastT=70;
+          // 没有平台位于头顶射线上时，保留自由荡绳；虚拟锚点同样固定在头顶正上方。
+          const playerX=p.x+p.w/2;
+          ropeTargetPlatform=null;ropeAnchorOffsetX=0;
+          ropeAnchor={x:playerX,y:p.y-72};
+          ropeLength=Math.max(26,Math.min(85,Math.hypot(playerX-(p.x+p.w/2),(p.y+5)-ropeAnchor.y)));
+          ropeActive=true;p.on=false;p.standingPlatform=null;
+          p.vx*=0.8;
+          magicUses--;updateMagicUI();
+          spawn(ropeAnchor.x,ropeAnchor.y,'#e6d5ff',8);playSfx('ropeShoot');
       }
   }
   if(!ropeActive && !crossbowAiming && !wallClimb.active && !wingsActive) {
