@@ -200,7 +200,7 @@ test('第六关不会显示嵌入地板的假平台；可踩平台没有过窄�
   await boot(page);
   const result = await page.evaluate(() => {
     const platforms = window.__NULLROOM_TEST__.getFullState().platforms;
-    const retired = [43, 46, 48, 49, 50, 51, 52, 53, 54, 55].map(index => ({
+    const retired = [45, 46, 48, 49, 50, 51, 52, 53, 54, 55].map(index => ({
       index,
       platform: platforms[index]
     }));
