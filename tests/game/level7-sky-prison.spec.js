@@ -10,6 +10,9 @@ async function bootLevel7(page) {
   const state = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     if (!api) throw new Error('2D runtime audit API is missing');
+    // Level 7 inherits the spell learned in earlier chapters; seed the clean test browser with that existing progression.
+    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
+    localStorage.setItem('nullroom_magic_skill', 'fireball');
     if (!api.setLevel(7)) throw new Error('Could not initialize level 7');
     return api.getFullState();
   });
