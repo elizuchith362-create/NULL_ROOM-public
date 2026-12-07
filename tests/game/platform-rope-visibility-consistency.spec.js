@@ -99,16 +99,22 @@ for (const runtime of ['V4', 'V10']) {
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
       api.grantSkill('rope');
-      if(!api.selectMagic('rope')) throw new Error('无法切换到绳索魔法');
+      const inventory = api.getMagicInventory();
+      const triggerKey = inventory.primary === 'rope' ? 'skill' : 'skill2';
+      if (inventory.primary !== 'rope' && inventory.secondary !== 'rope') {
+        throw new Error('绳索未装备到主技能或副技能槽');
+      }
       api.setPlayer({
         x: 619, y: -109, vx: 0, vy: 0, on: false, face: 1,
         standingPlatform: null, ignorePlatform: null, inv: 9999
       });
-      api.autoInput({ skill: true });
+      // V10保留火球为主技能，绳索进入副技能槽；因此必须走真实副技能输入。
+      api.autoInput({ [triggerKey]: true });
       api.autoStep(1);
-      api.autoInput({ skill: false });
+      api.autoInput({ [triggerKey]: false });
       return api.getFullState();
     });
+    expect(result.magicType).toBe('rope');
     expect(result.ropeActive).toBe(true);
     expect(result.ropeTargetPlatform).not.toBe(null);
     expect(result.ropeTargetPlatform.x).toBe(700);
