@@ -32,20 +32,14 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
     });
     api.autoStep(1);
     const whileRising = button?.classList.contains('visible') ?? false;
-    const risingState = api.getFullState();
 
     api.setPlayer({ x: 320, y: -300, vx: 0, vy: 2, on: false, standingPlatform: null, atkCd: 0 });
     api.autoStep(1);
     const whileFalling = button?.classList.contains('visible') ?? false;
-    const fallingState = api.getFullState();
-    return {
-      whileRising, whileFalling,
-      rising: { state: risingState.state, level: risingState.level, on: risingState.player.on, vy: risingState.player.vy, input: risingState.input },
-      falling: { state: fallingState.state, level: fallingState.level, on: fallingState.player.on, vy: fallingState.player.vy, input: fallingState.input, downSlashTimer: fallingState.player.downSlashTimer }
-    };
+    return { whileRising, whileFalling };
   });
 
-  expect(buttonStates, JSON.stringify(buttonStates, null, 2)).toMatchObject({ whileRising: false, whileFalling: true });
+  expect(buttonStates).toEqual({ whileRising: false, whileFalling: true });
 
   await page.keyboard.down('x');
   await page.evaluate(() => window.__NULLROOM_TEST__.autoStep(1));
@@ -93,12 +87,11 @@ test('V10 下劈输入不能在上升时触发，也不能与普通攻击同时�
     return {
       risingTimer,
       fallingTimer: state.player.downSlashTimer || 0,
-      input: state.input,
-      debug: { state: state.state, level: state.level, on: state.player.on, vy: state.player.vy, atkCd: state.player.atkCd, downSlashTimer: state.player.downSlashTimer, input: state.input }
+      input: state.input
     };
   });
 
   expect(result.risingTimer).toBe(0);
-  expect(result.fallingTimer, JSON.stringify(result.debug, null, 2)).toBeGreaterThan(0);
+  expect(result.fallingTimer).toBeGreaterThan(0);
   expect(result.input.downSlash).toBe(true);
 });
