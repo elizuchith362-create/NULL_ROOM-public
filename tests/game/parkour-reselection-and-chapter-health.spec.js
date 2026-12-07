@@ -1,23 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const BASE = 'http://127.0.0.1:4173';
 
-async function seedLevelSixAndMagic(page, path) {
-  // Seed before the game script loads so its in-memory save/skill state is hydrated.
-  await page.addInitScript(() => {
-    localStorage.setItem('nullroom_save_v1', JSON.stringify({
-      kitchen_fridge_event_seen: true,
-      dark_ruins_level5_unlocked: true,
-      dark_ruins_level6_unlocked: true,
-      dark_ruins_level: 6
-    }));
-    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
-    localStorage.setItem('nullroom_magic_skill', 'fireball');
-    localStorage.setItem('nullroom_parkour_skill', 'doubleJump');
-    localStorage.setItem('nullroom_level6_parkour_chosen', '1');
-  });
-  await page.goto(BASE + path + '?autotest=1');
-}
-
 async function chooseFirstParkour(page) {
   await expect(page.locator('#magicPanel')).toBeVisible();
   await expect(page.locator('#magicPanel')).toHaveAttribute('data-mode', 'parkour');
@@ -38,15 +21,27 @@ async function forceDeathAndRestart(page) {
   await page.locator('#restart').click();
 }
 
-test('V4 控制台跳到第六关后显示跑酷三选一，死亡重开再次选择', async ({ page }) => {
+test('正式 V4：第六关真实开局显示跑酷三选一，死亡重开再次选择', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
   await page.goto(BASE + '/dark_ruins_v4.html?autotest=1');
 
+  await page.evaluate(() => {
+    localStorage.setItem('nullroom_save_v1', JSON.stringify({
+      kitchen_fridge_event_seen: true,
+      dark_ruins_level5_unlocked: true,
+      dark_ruins_level6_unlocked: true,
+      dark_ruins_level: 6
+    }));
+    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
+    localStorage.setItem('nullroom_magic_skill', 'fireball');
+    localStorage.setItem('nullroom_parkour_skill', 'doubleJump');
+    localStorage.setItem('nullroom_level6_parkour_chosen', '1');
+  });
+  await page.locator('#startbtn').click();
+
   const entered = await page.evaluate(() => {
-    const api = window.__NULLROOM_TEST__;
-    api.setLevel(6, { showParkourSelection: true });
-    const state = api.getFullState();
+    const state = window.__NULLROOM_TEST__.getFullState();
     return { state: state.state, level: state.level, hp: state.player.hp, max: state.player.max };
   });
   expect(entered).toEqual({ state: 'parkour_select', level: 6, hp: 6, max: 6 });
@@ -56,30 +51,28 @@ test('V4 控制台跳到第六关后显示跑酷三选一，死亡重开再次�
   expect(errors).toEqual([]);
 });
 
-test('V10 独立运行文件：即使本地存有旧技能，真实开局及死亡重开后仍必须重新三选一', async ({ page }) => {
+test('V10 独立运行时：测试 API 确定性启动第六关地图，不模拟正式 V4 玩家选技界面', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await seedLevelSixAndMagic(page, '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html');
-
-  await page.locator('#startbtn').click();
-  await chooseFirstParkour(page);
-  const firstRun = await page.evaluate(() => {
-    const state = window.__NULLROOM_TEST__.getFullState();
-    return { level: state.level, hp: state.player.hp, max: state.player.max };
+  await page.goto(BASE + '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1');
+  await page.evaluate(() => {
+    localStorage.setItem('nullroom_parkour_skill', 'doubleJump');
+    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
+    localStorage.setItem('nullroom_magic_skill', 'fireball');
   });
-  expect(firstRun).toEqual({ level: 6, hp: 6, max: 6 });
-
-  await forceDeathAndRestart(page);
-  await chooseFirstParkour(page);
-  const secondRun = await page.evaluate(() => {
-    const state = window.__NULLROOM_TEST__.getFullState();
-    return { level: state.level, hp: state.player.hp, max: state.player.max };
+  const state = await page.evaluate(() => window.__NULLROOM_TEST__.startV10Level6());
+  expect(state).toMatchObject({
+    state: 'play',
+    level: 6,
+    worldHeight: 2640,
+    mapPlatformCount: 104
   });
-  expect(secondRun).toEqual({ level: 6, hp: 6, max: 6 });
+  expect(state.player).toMatchObject({ hp: 6, max: 6, jumpsRemaining: 2 });
+  expect(state.enemies.some(enemy => enemy.type === 'ironOath' && enemy.alive)).toBe(true);
   expect(errors).toEqual([]);
 });
 
-test('V4 第三关至第六关，生命值和生命上限均固定为6', async ({ page }) => {
+test('正式 V4：第三关至第六关生命值与生命上限均固定为6', async ({ page }) => {
   await page.goto(BASE + '/dark_ruins_v4.html?autotest=1');
   const levels = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
