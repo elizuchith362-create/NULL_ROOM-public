@@ -38,7 +38,7 @@ jobs:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
     steps:
-      - name: Checkout 2D repair branch
+      - name: Checkout verified 2D console release
         uses: actions/checkout@v4
 
       - name: Configure GitHub Pages
