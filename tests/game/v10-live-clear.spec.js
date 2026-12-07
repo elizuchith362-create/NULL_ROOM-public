@@ -47,15 +47,16 @@ test('V10 downward slash bounces from spikes and grants one 1.5 short jump', asy
     });
     api.input('downSlash', true);
     api.step(1);
-    const bounced = api.getFullState().player;
+    const bouncedState = api.getFullState();
+    const bounced = bouncedState.player;
     api.input('downSlash', false);
     api.input('jump', true);
     api.step(1);
     const afterShortJump = api.getFullState().player;
-    return { bounced, afterShortJump };
+    return { bounced, afterShortJump, bouncedInput: bouncedState.input, bouncedState: bouncedState.state };
   });
 
-  expect(result.bounced.hp, 'a successful spike bounce must not deal spike damage').toBe(5);
+  expect(result.bounced.hp, JSON.stringify({ bounced: result.bounced, input: result.bouncedInput, state: result.bouncedState })).toBe(5);
   expect(result.bounced.vy, 'down-slashing into spikes must launch the player upward').toBeLessThan(0);
   expect(result.bounced.spikeBounceJumpAvailable).toBe(true);
   expect(result.bounced.downSlashTimer).toBe(0);
