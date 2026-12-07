@@ -2174,7 +2174,7 @@ function update(){
                  p.vy=-4.0;p.on=false;p.standingPlatform=null;p.jumpHold=0;
                  jumpQueued=false;longJumpApplied=false;p.jumpStartY=p.y;
                  const isSecondJump=parkourSkill==='doubleJump'&&p.jumpsRemaining===0;
-                 p.jumpMaxHeight=isSecondJump?34:72;
+                 p.jumpMaxHeight=isSecondJump?34:68;
                  spawn(p.x+5,p.y+18,isSecondJump?'#b99be8':'#81747a',isSecondJump?7:3);
                  playSfx('jump');
              }else{jumpQueued=false;}
