@@ -219,7 +219,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
  const playerW=Math.max(1,Number(p.w)||10),playerH=Math.max(1,Number(p.h)||18);
  const playerX=p.x+playerW/2;
  // 以角色头顶中心为唯一检测线，不再从头部内部偏移，也不做左右扇形吸附。
- const rayOriginY=p.y+0.5;
+ const rayOriginY=p.y;
  const maxDistance=150,minDistance=8;
  const hits=[];
  platformList.forEach((pl,index)=>{
@@ -258,7 +258,8 @@ function findRopeAnchorTarget(p,platformList,hazardList){
   return platformRectsOverlap(landingBox,hazardBox);
  });
  if(blockedByHazard)return null;
- return {platform:pl,anchorX:playerX,anchorY:first.hitY,landingX,distance:first.distance,dx:0,dy:first.distance,vertical:true};
+ // 射线交点只负责判定遮挡；钩爪实际锚定到平台可站立的顶面，绝不把平台底边当作终点。
+ return {platform:pl,anchorX:playerX,anchorY:pl.y,rayHitY:first.hitY,landingX,distance:first.distance,dx:0,dy:first.distance,vertical:true};
 }
 
 const c=document.getElementById('game'),ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -2072,7 +2073,7 @@ function update(){
           ropeActive=false;ropeAnchor=null;ropeTargetPlatform=null;ropeAnchorOffsetX=0;ropeLength=0;
       }else{
           ropeAnchor.x=ropeTargetPlatform.x+ropeAnchorOffsetX;
-          ropeAnchor.y=ropeTargetPlatform.y+ropeTargetPlatform.h;
+          ropeAnchor.y=ropeTargetPlatform.y;
       }
   }
   if (ropeActive && ropeAnchor) {
@@ -3489,7 +3490,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     const list=Array.isArray(candidatePlatforms)?candidatePlatforms:platforms;
     const target=findRopeAnchorTarget(probe,list,Array.isArray(candidateHazards)?candidateHazards:hazards);
     return target?{index:list.indexOf(target.platform),x:target.platform.x,y:target.platform.y,
-     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,anchorY:target.anchorY,landingX:target.landingX,distance:target.distance,dx:target.dx,dy:target.dy,vertical:target.vertical}:null;
+     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,anchorY:target.anchorY,rayHitY:target.rayHitY,landingX:target.landingX,distance:target.distance,dx:target.dx,dy:target.dy,vertical:target.vertical}:null;
    },
 
   placePlayerOnPlatformForAuditTest(index,x){
