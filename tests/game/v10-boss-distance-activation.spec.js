@@ -15,7 +15,7 @@ test('铁誓在玩家尚未到达额头广场时应留守原位，不跨越地�
       player: after.player,
       before: { x: before.x, y: before.y },
       after: { x: boss.x, y: boss.y, state: boss.state },
-      arena: { minX: 590, maxX: 946 }
+      arena: { minX: 628, maxX: 894 }
     };
   });
   expect(errors).toEqual([]);
