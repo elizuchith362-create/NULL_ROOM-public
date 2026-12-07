@@ -63,7 +63,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 #attack{width:clamp(40px,6vw,52px);height:clamp(40px,6vw,52px);border-color:#b66a5e}
 #wallJumpButton{display:none;position:absolute;right:5%;bottom:46%;z-index:6;border-color:#c0a0d9;color:#e3d3f0;font-size:clamp(10px,1.6vw,13px);pointer-events:auto;touch-action:none}
 #wallJumpButton.visible{display:grid}
-#downSlashButton{display:none;position:absolute;right:5%;bottom:24%;z-index:6;border-color:#e2c6a0;color:#f0d6aa;font-size:clamp(10px,1.6vw,13px);pointer-events:auto;touch-action:none}
+#downSlashButton{display:none;border-color:#e2c6a0;color:#f0d6aa;font-size:clamp(10px,1.6vw,13px);touch-action:none}
 #downSlashButton.visible{display:grid}
 #skill{width:clamp(40px,6vw,52px);height:clamp(40px,6vw,52px);border-color:#c0a0d9;color:#c0a0d9;font-size:clamp(10px,1.6vw,13px);display:none}
 #skill.visible{display:grid}
@@ -104,6 +104,7 @@ h1{margin:0 0 7px;font-family:Georgia,serif;font-size:clamp(22px,5vw,48px);font-
 .magic-card:hover,.magic-card.selected{border-color:#c0a0d9;background:#1d182688}
 .magic-icon{width:clamp(32px,6vw,48px);height:clamp(32px,6vw,48px);margin-bottom:6px;display:grid;place-items:center}
 .magic-icon img{width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.magic-icon svg.parkour-pixel-svg{width:100%;height:100%;display:block;image-rendering:pixelated;shape-rendering:crispEdges}
 .magic-name{font-size:clamp(10px,1.5vw,14px);color:#ddd;letter-spacing:.1em}
 #magicDesc{min-height:40px;color:#aaa;font-size:clamp(12px,1.8vw,16px);text-align:center;max-width:80%;line-height:1.5;margin-bottom:20px}
 #confirmMagicBtn{pointer-events:auto;border:1px solid #c0a0d9;background:#2a2033;color:#e7d7c7;padding:10px 40px;letter-spacing:.2em;font-size:clamp(12px,2vw,16px);opacity:0.5;cursor:not-allowed}
@@ -142,13 +143,13 @@ h1{margin:0 0 7px;font-family:Georgia,serif;font-size:clamp(22px,5vw,48px);font-
  <div class="pad" id="actions">
      <div class="ctrl" data-key="jump">跳跃</div>
      <div class="ctrl" data-key="attack" id="attack">✦</div>
+     <div class="ctrl" data-key="downSlash" id="downSlashButton">下劈</div>
      <div class="ctrl" data-key="skill" id="skill">主技</div>
       <div class="ctrl" data-key="skill2" id="secondarySkill">副技</div>
       <button id="secondaryWheelOpen" type="button" aria-label="选择副技能">选副技</button>
      <div class="ctrl" data-key="parkour" id="parkour">翅膀</div>
  </div>
  <div class="ctrl" data-key="wallJump" id="wallJumpButton">墙跳</div>
- <div class="ctrl" data-key="downSlash" id="downSlashButton">下劈</div>
  <div class="ctrl" data-key="interact" id="interact">交互</div>
  <div id="secondaryWheel" aria-label="副技能轮盘"><div class="wheel-core"><div class="wheel-title">选择副技能<br>点击技能装备</div></div></div>
   <div id="aimJoystick" aria-label="弩箭瞄准摇杆"><div id="aimStick"></div></div>
@@ -318,8 +319,16 @@ skillIcons.wings=parkourPixelIcon(
  '<rect x="7" y="2" width="2" height="2" fill="#fff0c2"/>'+
  '<rect x="6" y="11" width="4" height="2" fill="#c7a16e"/>'
 );
-function iconImg(key, cls='') {
-    return `<img src="${skillIcons[key]}" alt="" class="${cls}" style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated;image-rendering:crisp-edges;">`;
+function parkourPixelSvgMarkup(key, extraClass=''){
+ const src=skillIcons[key]||'';const comma=src.indexOf(',');
+ if(!src.startsWith('data:image/svg+xml')||comma<0)return '';
+ const svg=decodeURIComponent(src.slice(comma+1));
+ const cls=('parkour-pixel-svg '+extraClass).trim();
+ return svg.replace('<svg ', '<svg class="'+cls+'" data-pixel-icon="parkour" width="16" height="16" aria-hidden="true" ');
+}
+function iconImg(key, cls=''){
+ if(parkourPool.includes(key))return parkourPixelSvgMarkup(key,cls).replace('<svg ','<svg style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated" ');
+ return '<img src="'+skillIcons[key]+'" alt="" class="'+cls+'" style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated;image-rendering:crisp-edges;">';
 }
 const magicInfo = {
     fireball: { icon: skillIcons.fireball, name: '火球术', max: 4, desc: '向前方发射一枚炽热的火球，造成巨大伤害（3倍攻击力）。每关限用4次。' },
@@ -377,7 +386,7 @@ function showParkourSelect(){
     document.querySelector('#magicPanel h2').textContent='选择本关跑酷能力';
     document.getElementById('magicDesc').textContent='三选一：二段跳、爬墙与墙跳，或魔法翅膀。与通用魔法完全独立。';
     document.getElementById('confirmMagicBtn').classList.remove('active');
-    parkourPool.forEach(key=>{const info=parkourInfo[key],card=document.createElement('div');card.className='magic-card';card.dataset.magic=key;card.innerHTML=`<div class="magic-icon"><img src="${skillIcons[key]}" alt="${info.name}" data-pixel-icon="parkour" draggable="false"></div><div class="magic-name">${info.name}</div>`;card.onclick=()=>{tempSelectedMagic=key;container.querySelectorAll('.magic-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');document.getElementById('magicDesc').textContent=info.desc;document.getElementById('confirmMagicBtn').classList.add('active');};container.appendChild(card);});panel.style.display='flex';
+    parkourPool.forEach(key=>{const info=parkourInfo[key],card=document.createElement('div');card.className='magic-card';card.dataset.magic=key;card.innerHTML=`<div class="magic-icon">${parkourPixelSvgMarkup(key,'parkour-card-icon')}</div><div class="magic-name">${info.name}</div>`;card.onclick=()=>{tempSelectedMagic=key;container.querySelectorAll('.magic-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');document.getElementById('magicDesc').textContent=info.desc;document.getElementById('confirmMagicBtn').classList.add('active');};container.appendChild(card);});panel.style.display='flex';
 }
 function applyParkourSkill(key){if(!parkourPool.includes(key))return false;parkourSkill=key;try{localStorage.setItem('nullroom_parkour_skill',key);localStorage.setItem('nullroom_level6_parkour_chosen','1');}catch(e){}player.jumpsRemaining=key==='doubleJump'?2:1;const btn=document.getElementById('parkour');if(btn)btn.classList.toggle('visible',key==='wings');updateParkourUI();return true;}
 function updateParkourUI(){const el=document.getElementById('parkourStatus');if(!el)return;if(!parkourSkill){el.style.display='none';return;}el.style.display='block';if(parkourSkill==='wings')el.innerHTML=`${iconImg('wings')} 跑酷：魔法翅膀 · ${wingsActive?`飞行 ${(wingsFlightTimer/60).toFixed(1)}s`:wingsCooldown>0?`冷却 ${(wingsCooldown/60).toFixed(1)}s`:'就绪 · G 开启'}`;else el.innerHTML=`${iconImg(parkourSkill)} 跑酷：${parkourInfo[parkourSkill].name}`;}

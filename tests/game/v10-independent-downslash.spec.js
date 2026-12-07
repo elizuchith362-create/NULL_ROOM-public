@@ -43,13 +43,23 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
 
   const pos=await page.evaluate(()=>{
     const button=document.getElementById('downSlashButton');
-    const parent=button.offsetParent.getBoundingClientRect();
+    const attack=document.getElementById('attack').getBoundingClientRect();
     const rect=button.getBoundingClientRect();
-    return {position:getComputedStyle(button).position,rightInset:parent.right-rect.right,bottomInset:parent.bottom-rect.bottom,parentWidth:parent.width,parentHeight:parent.height};
+    const actions=document.getElementById('actions');
+    return {
+      inActionRow:button.parentElement===actions,
+      position:getComputedStyle(button).position,
+      sameRow:Math.abs(rect.top-attack.top)<=3,
+      gap:rect.left-attack.right,
+      insideRow:rect.left>=actions.getBoundingClientRect().left&&rect.right<=actions.getBoundingClientRect().right
+    };
   });
-  expect(pos.position).toBe('absolute');
-  expect(pos.rightInset).toBeCloseTo(pos.parentWidth*0.05,0);
-  expect(pos.bottomInset).toBeCloseTo(pos.parentHeight*0.24,0);
+  expect(pos.inActionRow).toBe(true);
+  expect(pos.position).not.toBe('absolute');
+  expect(pos.sameRow).toBe(true);
+  expect(pos.gap).toBeGreaterThanOrEqual(0);
+  expect(pos.gap).toBeLessThanOrEqual(12);
+  expect(pos.insideRow).toBe(true);
 
   await page.keyboard.down('x');
   await page.evaluate(() => window.__NULLROOM_TEST__.autoStep(1));
@@ -74,19 +84,81 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
   expect(touchTimer).toBeGreaterThan(0);
 });
 
-test('V10 跑酷三选一：三种能力都渲染像素 SVG 图标', async ({ page }) => {
+test('V10 跑酷三选一：三张像素图标以内嵌 SVG 实际绘制', async ({ page }) => {
   await page.goto(BASE+GAME);
   const data=await page.evaluate(()=>{
     const count=window.__NULLROOM_TEST__.showParkourSelectForTest();
-    const icons=Array.from(document.querySelectorAll('#magicCardsContainer .magic-icon img[data-pixel-icon="parkour"]')).map(image=>{
-      const src=image.getAttribute('src')||'';
-      const svg=decodeURIComponent(src.slice(src.indexOf(',')+1));
-      return {rendering:getComputedStyle(image).imageRendering,crisp:svg.includes('shape-rendering="crispEdges"'),rects:/<rect\s/.test(svg),smooth:/<(path|circle|ellipse|polygon)\b/.test(svg)};
+    const icons=Array.from(document.querySelectorAll('#magicCardsContainer .magic-icon svg[data-pixel-icon="parkour"]')).map(svg=>{
+      const rect=svg.getBoundingClientRect();
+      const children=Array.from(svg.children);
+      return {
+        isSvg:svg.namespaceURI==='http://www.w3.org/2000/svg',
+        shape:svg.getAttribute('shape-rendering'),
+        rendering:getComputedStyle(svg).imageRendering,
+        rectOnly:children.length>0&&children.every(node=>node.tagName.toLowerCase()==='rect'),
+        width:rect.width,height:rect.height
+      };
     });
-    return {count,icons};
+    return {count,icons,remainingImages:document.querySelectorAll('#magicCardsContainer .magic-icon img').length};
   });
-  expect(data.count).toBe(3);expect(data.icons).toHaveLength(3);
-  for(const icon of data.icons){expect(icon.rendering).toContain('pixelated');expect(icon.crisp).toBe(true);expect(icon.rects).toBe(true);expect(icon.smooth).toBe(false);}
+  expect(data.count).toBe(3);
+  expect(data.icons).toHaveLength(3);
+  expect(data.remainingImages).toBe(0);
+  for(const icon of data.icons){
+    expect(icon.isSvg).toBe(true);
+    expect(icon.shape).toBe('crispEdges');
+    expect(icon.rendering).toContain('pixelated');
+    expect(icon.rectOnly).toBe(true);
+    expect(icon.width).toBeGreaterThan(0);
+    expect(icon.height).toBeGreaterThan(0);
+  }
+});
+
+test('V10 绳索：长按逐渐收绳并登上真实平台', async ({ page }) => {
+  await bootLevelSix(page);
+  const result=await page.evaluate(()=>{
+    const api=window.__NULLROOM_TEST__;
+    if(!api.grantSkill('rope'))throw new Error('绳索技能未能装备');
+    api.setPlayer({x:745,y:-100,vx:0,vy:0,launchVx:0,on:false,standingPlatform:null});
+    const before=api.getFullState();
+    api.autoInput({skill:true});
+    api.autoStep(1);
+    const launched=api.getFullState();
+    api.autoStep(30);
+    const reeling=api.getFullState();
+    api.autoStep(500);
+    const landed=api.getFullState();
+    return {before,launched,reeling,landed};
+  });
+  expect(result.launched.ropeActive).toBe(true);
+  expect(result.launched.ropeTargetPlatform).toBeTruthy();
+  expect(result.launched.ropeTargetPlatform.y).toBeLessThan(-100);
+  expect(result.launched.magicUses).toBe(result.before.magicUses-1);
+  expect(result.reeling.ropeLength).toBeLessThan(result.launched.ropeLength);
+  expect(result.landed.ropeActive).toBe(false);
+  expect(result.landed.player.on).toBe(true);
+  expect(result.landed.player.standingPlatformIndex).toBeGreaterThanOrEqual(0);
+  expect(Math.abs(result.landed.player.y+result.landed.player.h-result.launched.ropeTargetPlatform.y)).toBeLessThanOrEqual(1);
+});
+
+test('V10 绳索：没有安全平台时保留自由荡绳，不会自动收紧', async ({ page }) => {
+  await bootLevelSix(page);
+  const result=await page.evaluate(()=>{
+    const api=window.__NULLROOM_TEST__;
+    if(!api.grantSkill('rope'))throw new Error('绳索技能未能装备');
+    api.setPlayer({x:20,y:120,vx:0,vy:0,launchVx:0,on:false,standingPlatform:null});
+    api.autoInput({skill:true});
+    api.autoStep(1);
+    const launched=api.getFullState();
+    api.autoStep(240);
+    const swinging=api.getFullState();
+    return {launched,swinging};
+  });
+  expect(result.launched.ropeActive).toBe(true);
+  expect(result.launched.ropeTargetPlatform).toBe(null);
+  expect(result.swinging.ropeActive).toBe(true);
+  expect(result.swinging.ropeTargetPlatform).toBe(null);
+  expect(Math.abs(result.swinging.ropeLength-result.launched.ropeLength)).toBeLessThan(0.01);
 });
 
 test('V10 普通攻击：判定严格限制在 7x8 可见刀光内', async ({ page }) => {

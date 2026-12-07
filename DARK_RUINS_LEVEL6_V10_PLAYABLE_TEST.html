@@ -61,7 +61,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 .ctrl{width:clamp(34px,5.5vw,48px);height:clamp(34px,5.5vw,48px);border-radius:7px;border:1px solid #a7a0a077;background:#171923d9;color:#e7e0d5;font-size:clamp(12px,2vw,17px);display:grid;place-items:center;user-select:none;-webkit-user-select:none;backdrop-filter:blur(2px);box-shadow:0 2px 0 #0008;padding:2px;text-align:center;line-height:1.1;touch-action:none}
 .ctrl.active,.ctrl:active{background:#65514cdd;border-color:#e2c6a0;transform:translateY(1px)}
 #attack{width:clamp(40px,6vw,52px);height:clamp(40px,6vw,52px);border-color:#b66a5e}
-#downSlashButton{display:none;position:absolute;right:5%;bottom:24%;z-index:6;border-color:#e2c6a0;color:#f0d6aa;font-size:clamp(10px,1.6vw,13px);pointer-events:auto;touch-action:none}
+#downSlashButton{display:none;border-color:#e2c6a0;color:#f0d6aa;font-size:clamp(10px,1.6vw,13px);touch-action:none}
 #downSlashButton.visible{display:grid}
 #skill{width:clamp(40px,6vw,52px);height:clamp(40px,6vw,52px);border-color:#c0a0d9;color:#c0a0d9;font-size:clamp(10px,1.6vw,13px);display:none}
 #skill.visible{display:grid}
@@ -102,6 +102,7 @@ h1{margin:0 0 7px;font-family:Georgia,serif;font-size:clamp(22px,5vw,48px);font-
 .magic-card:hover,.magic-card.selected{border-color:#c0a0d9;background:#1d182688}
 .magic-icon{width:clamp(32px,6vw,48px);height:clamp(32px,6vw,48px);margin-bottom:6px;display:grid;place-items:center}
 .magic-icon img{width:100%;height:100%;image-rendering:pixelated;image-rendering:crisp-edges;display:block}
+.magic-icon svg.parkour-pixel-svg{width:100%;height:100%;display:block;image-rendering:pixelated;shape-rendering:crispEdges}
 .magic-name{font-size:clamp(10px,1.5vw,14px);color:#ddd;letter-spacing:.1em}
 #magicDesc{min-height:40px;color:#aaa;font-size:clamp(12px,1.8vw,16px);text-align:center;max-width:80%;line-height:1.5;margin-bottom:20px}
 #confirmMagicBtn{pointer-events:auto;border:1px solid #c0a0d9;background:#2a2033;color:#e7d7c7;padding:10px 40px;letter-spacing:.2em;font-size:clamp(12px,2vw,16px);opacity:0.5;cursor:not-allowed}
@@ -256,6 +257,7 @@ let magicStates = Object.create(null);
 let sfxHistory = [];
 let fireballCooldown = 0;
 let ropeAnchor = null;
+let ropeTargetPlatform = null;
 let ropeLength = 0;
 let ropeActive = false;
 let ropeSwingMomentum = 0;
@@ -355,12 +357,20 @@ skillIcons.wings=parkourPixelIcon(
  '<rect x="7" y="2" width="2" height="2" fill="#fff0c2"/>'+
  '<rect x="6" y="11" width="4" height="2" fill="#c7a16e"/>'
 );
-function iconImg(key, cls='') {
-    return `<img src="${skillIcons[key]}" alt="" class="${cls}" style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated;image-rendering:crisp-edges;">`;
+function parkourPixelSvgMarkup(key, extraClass=''){
+ const src=skillIcons[key]||'';const comma=src.indexOf(',');
+ if(!src.startsWith('data:image/svg+xml')||comma<0)return '';
+ const svg=decodeURIComponent(src.slice(comma+1));
+ const cls=('parkour-pixel-svg '+extraClass).trim();
+ return svg.replace('<svg ', '<svg class="'+cls+'" data-pixel-icon="parkour" width="16" height="16" aria-hidden="true" ');
+}
+function iconImg(key, cls=''){
+ if(parkourPool.includes(key))return parkourPixelSvgMarkup(key,cls).replace('<svg ','<svg style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated" ');
+ return '<img src="'+skillIcons[key]+'" alt="" class="'+cls+'" style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated;image-rendering:crisp-edges;">';
 }
 const magicInfo = {
     fireball: { icon: skillIcons.fireball, name: '火球术', max: 4, desc: '向前方发射一枚炽热的火球，造成巨大伤害（3倍攻击力）。每关限用4次。' },
-    rope: { icon: skillIcons.rope, name: '绳索', max: 3, desc: '向斜上方射出钩爪锚定，在重力下如真实单摆般荡起，左右发力可越荡越高，松开瞬间沿切线惯性飞出！每关限用3次。' },
+    rope: { icon: skillIcons.rope, name: '绳索', max: 3, desc: '优先抓取上方真实、安全且可站立的平台；长按技能键逐渐收绳并登上平台，松开可沿摆荡惯性释放。没有合适平台时会退回自由荡绳。每关限用3次。' },
     shield: { icon: skillIcons.shield, name: '盾牌', max: 999, desc: '仅当玩家与怪物面对面正对时举盾才能格挡并震晕敌人（背对无法震晕）。每次使用触发2秒冷却。' },
     rewind: { icon: skillIcons.rewind, name: '存档点', max: 2, desc: '分为【记录】与【读取】两段：首次按下在原地留下蓝色残影并记录主角当前状态；60秒内再次按下读取存档（超时自动读取）。完整记录并读取消耗1次，每关限用2次。' },
     roll: { icon: skillIcons.roll, name: '翻滚', max: 999, charges: 2, rechargeFrames: 300, desc: '向前方快速翻滚3格距离，期间拥有无敌帧并可穿过背对自己的怪物；但若正面撞向面朝自己的怪物，则会受到一次伤害。无限使用，5秒充能（最多储存2次）。' },
@@ -414,7 +424,7 @@ function showParkourSelect(){
     document.querySelector('#magicPanel h2').textContent='选择本关跑酷能力';
     document.getElementById('magicDesc').textContent='三选一：二段跳、爬墙与墙跳，或魔法翅膀。与通用魔法完全独立。';
     document.getElementById('confirmMagicBtn').classList.remove('active');
-    parkourPool.forEach(key=>{const info=parkourInfo[key],card=document.createElement('div');card.className='magic-card';card.dataset.magic=key;card.innerHTML=`<div class="magic-icon"><img src="${skillIcons[key]}" alt="${info.name}" data-pixel-icon="parkour" draggable="false"></div><div class="magic-name">${info.name}</div>`;card.onclick=()=>{tempSelectedMagic=key;container.querySelectorAll('.magic-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');document.getElementById('magicDesc').textContent=info.desc;document.getElementById('confirmMagicBtn').classList.add('active');};container.appendChild(card);});panel.style.display='flex';
+    parkourPool.forEach(key=>{const info=parkourInfo[key],card=document.createElement('div');card.className='magic-card';card.dataset.magic=key;card.innerHTML=`<div class="magic-icon">${parkourPixelSvgMarkup(key,'parkour-card-icon')}</div><div class="magic-name">${info.name}</div>`;card.onclick=()=>{tempSelectedMagic=key;container.querySelectorAll('.magic-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');document.getElementById('magicDesc').textContent=info.desc;document.getElementById('confirmMagicBtn').classList.add('active');};container.appendChild(card);});panel.style.display='flex';
 }
 function applyParkourSkill(key){if(!parkourPool.includes(key))return false;parkourSkill=key;try{localStorage.setItem('nullroom_parkour_skill',key);}catch(e){}player.jumpsRemaining=key==='doubleJump'?2:1;const btn=document.getElementById('parkour');if(btn)btn.classList.toggle('visible',key==='wings');updateParkourUI();return true;}
 function updateParkourUI(){const el=document.getElementById('parkourStatus');if(!el)return;if(!parkourSkill){el.style.display='none';return;}el.style.display='block';if(parkourSkill==='wings')el.innerHTML=`${iconImg('wings')} 跑酷：魔法翅膀 · ${wingsActive?`飞行 ${(wingsFlightTimer/60).toFixed(1)}s`:wingsCooldown>0?`冷却 ${(wingsCooldown/60).toFixed(1)}s`:'就绪 · G 开启'}`;else el.innerHTML=`${iconImg(parkourSkill)} 跑酷：${parkourInfo[parkourSkill].name}`;}
@@ -700,7 +710,7 @@ function reset(){
  jumpQueued=false;longJumpApplied=false;interactQueued=false;nearExit=false;prevAttackKey=false;prevDownSlashKey=false;keys.downSlash=false;activeInteractable=null;interactables=[];
  wallClimb={active:false,wall:null,side:0,usedHeight:0,stamina:100,exhausted:false,frameDy:0,wallJumpCooldown:0};
  mageVisible=false;mageWorldX=88;mageDialogueIndex=0;mageDialoguePhase='';
- ropeAnchor = null; ropeActive = false; ropeSwingMomentum = 0; wingsActive = false; wingsFlightTimer = 0; wingsCooldown = 0;
+ ropeAnchor = null; ropeTargetPlatform = null; ropeActive = false; ropeLength = 0; ropeSwingMomentum = 0; wingsActive = false; wingsFlightTimer = 0; wingsCooldown = 0;
  shieldActive = false; shieldCooldown = 0; shieldActiveTimer = 0; prevSkillKey = false;
  crossbowAiming=false;crossbowReloadTimer=0;crossbowCancelCooldown=0;crossbowAim={x:1,y:0};crossbowBolts=[];aimPointerId=null;
  const aimUi=document.getElementById('aimJoystick');if(aimUi)aimUi.classList.remove('visible');
@@ -1765,7 +1775,7 @@ function update(){
          spawn(p.x+p.w/2,p.y+p.h/2,'#c0a0d9',7);
      }else if(wingsCooldown<=0){
          wingsActive=true;wingsFlightTimer=WINGS_FLIGHT_DURATION;
-         ropeActive=false;ropeAnchor=null;rollActive=false;rollTimer=0;
+         ropeActive=false;ropeAnchor=null;ropeTargetPlatform=null;ropeLength=0;rollActive=false;rollTimer=0;
          wallClimb.active=false;wallClimb.wall=null;
          crossbowAiming=false;jumpQueued=false;
          p.vx=0;p.vy=0;p.launchVx=0;p.on=false;p.standingPlatform=null;
@@ -1934,6 +1944,8 @@ function update(){
      if (!keys.skill || jumpQueued) {
          ropeActive = false;
          ropeAnchor = null;
+         ropeTargetPlatform = null;
+         ropeLength = 0;
 
          // 计算当前摆动方向与切向总速率
          const launchDir = Math.abs(p.vx) > 0.25 ? Math.sign(p.vx) : p.face;
@@ -1967,6 +1979,17 @@ function update(){
              });
          }
          playSfx('ropeLaunch');
+     } else if (ropeTargetPlatform && platforms.includes(ropeTargetPlatform)) {
+         // 长按技能键时逐帧缩短绳长；玩家沿绳索被真实拉向平台，不作瞬移。
+         ropeLength=Math.max(0,ropeLength-0.35);
+         if(ropeLength<=0.5){
+             const target=ropeTargetPlatform;
+             p.x=Math.max(target.x,Math.min(target.x+target.w-p.w,ropeAnchor.x-p.w/2));
+             p.y=target.y-p.h;p.vx=0;p.vy=0;p.launchVx=0;p.on=true;p.standingPlatform=target;
+             p.jumpsRemaining=(level===6&&parkourSkill!=='doubleJump')?1:2;
+             ropeActive=false;ropeAnchor=null;ropeTargetPlatform=null;ropeLength=0;
+             spawn(p.x+p.w/2,target.y,'#e6d5ff',12);playSfx('win');
+         }
      }
  } else if (rollActive) {
      p.face = rollDir;
@@ -2098,39 +2121,42 @@ function update(){
      playSfx('fireball'); updateMagicUI();
  }
  if (magicType === 'rope' && skillJustPressed && !ropeActive && magicUses > 0) {
-     // 优先检索玩家斜上方（朝向方向前方 25px 处）的平台；若上方没有天花板/平台，则自动锚定高空遗迹穹顶！
-     const preferX = p.x + 5 + p.face * 28;
-     let hitPlat = null;
-     let bestScore = 9999;
-     platforms.forEach(pl => {
-         if (pl.solid!==false&&pl.visible!==false&&!pl.ground&&pl.y < p.y - 12 && pl.y >= 12) {
-             const clampedX = Math.max(pl.x + 4, Math.min(pl.x + pl.w - 4, preferX));
-             const distScore = Math.hypot(clampedX - preferX, (p.y - pl.y) * 0.5);
-             if (Math.abs(clampedX - (p.x + 5)) <= 75 && distScore < bestScore) {
-                 bestScore = distScore;
-                 hitPlat = { x: clampedX, y: pl.y + pl.h };
-             }
-         }
+     // 优先抓取玩家上方真实可站立的平台；排除隐藏、移动、易碎和被障碍封住的落脚点。
+     const playerX=p.x+p.w/2,playerY=p.y+p.h/2;
+     let hitPlat=null,hitX=0,bestY=Infinity,bestDx=Infinity;
+     platforms.forEach(pl=>{
+         if(pl.solid===false||pl.visible===false||pl.ground||pl.moving||pl.fragile||
+            pl.role==='climb-wall'||pl.role==='tower-wall'||pl.role==='tower-roof'||
+            pl.role==='boss-lock-wall'||pl.w<p.w+4)return;
+         const anchorX=Math.max(pl.x+p.w/2,Math.min(pl.x+pl.w-p.w/2,playerX));
+         const dx=Math.abs(anchorX-playerX),dy=playerY-pl.y,distance=Math.hypot(dx,dy);
+         if(dy<14||dy>150||dx>70||distance>150)return;
+         const landingBox={x:anchorX-p.w/2,y:pl.y-p.h,w:p.w,h:p.h};
+         const blockedBySolid=platforms.some(other=>other!==pl&&other.solid!==false&&other.visible!==false&&
+             other.role!=='climb-wall'&&other.role!=='tower-wall'&&other.role!=='tower-roof'&&
+             landingBox.x<other.x+other.w&&landingBox.x+landingBox.w>other.x&&
+             landingBox.y<other.y+other.h&&landingBox.y+landingBox.h>other.y);
+         const blockedByHazard=(hazards||[]).some(h=>{
+             const hy=h.y??145,hh=h.h||10;
+             return anchorX+p.w/2>h.x&&anchorX-p.w/2<h.x+h.w&&pl.y-p.h<hy+hh&&pl.y>=hy-4;
+         });
+         if(blockedBySolid||blockedByHazard)return;
+         if(pl.y<bestY||(pl.y===bestY&&dx<bestDx)){hitPlat=pl;hitX=anchorX;bestY=pl.y;bestDx=dx;}
      });
-     if (hitPlat) {
-         ropeAnchor = { x: hitPlat.x, y: hitPlat.y };
-     } else {
-         // 上方无平台时，在斜上方高空穹顶生成魔法锚点，确保任何位置（包括大深渊上空）都能正常使用绳索
-         const anchorY = Math.max(18, p.y - 72);
-         ropeAnchor = { x: preferX, y: anchorY };
+     if(hitPlat){
+         ropeTargetPlatform=hitPlat;ropeAnchor={x:hitX,y:hitPlat.y};
+         ropeLength=Math.hypot(playerX-ropeAnchor.x,playerY-ropeAnchor.y);
+     }else{
+         // 没有可安全登顶的平台时，回退为固定绳长的自由荡绳，不自动收紧。
+         const anchorX=Math.max(8,Math.min(worldWidth-8,playerX+p.face*28));
+         ropeTargetPlatform=null;ropeAnchor={x:anchorX,y:p.y-72};
+         ropeLength=Math.max(26,Math.min(85,Math.hypot(playerX-ropeAnchor.x,playerY-ropeAnchor.y)));
      }
-     ropeLength = Math.max(26, Math.min(85, Math.hypot((p.x + 5) - ropeAnchor.x, (p.y + 5) - ropeAnchor.y)));
-     ropeActive = true;
-     p.on = false;
-     p.standingPlatform = null;
-     // 保留玩家当前惯性速度，并给一个微小的切向初速度让单摆自然顺滑起荡
-     p.vx = p.vx * 0.8 + p.face * 1.2;
-     magicUses--;
-     updateMagicUI();
-     spawn(ropeAnchor.x, ropeAnchor.y, '#e6d5ff', 8);
-     playSfx('ropeShoot');
+     ropeActive=true;p.on=false;p.standingPlatform=null;
+     p.vx=p.vx*0.8+p.face*1.2;
+     magicUses--;updateMagicUI();
+     spawn(ropeAnchor.x,ropeAnchor.y,'#e6d5ff',8);playSfx('ropeShoot');
  }
-
  if(!ropeActive && !crossbowAiming && !wallClimb.active && !wingsActive) {
      if(jumpQueued){if(p.spikeBounceJumpAvailable){p.spikeBounceJumpAvailable=false;p.vy=SPIKE_BOUNCE_SHORT_JUMP_VELOCITY;p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;longJumpApplied=true;p.jumpStartY=p.y;spawn(p.x+5,p.y+18,'#b99be8',5);playSfx('jump');}else{if(p.on)p.jumpsRemaining=(level===6&&parkourSkill!=='doubleJump')?1:2;if((p.jumpsRemaining||0)>0){p.jumpsRemaining--;p.vy=-4.0;p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;longJumpApplied=false;p.jumpStartY=p.y;spawn(p.x+5,p.y+18,p.jumpsRemaining===0?'#b99be8':'#81747a',p.jumpsRemaining===0?7:3);playSfx('jump');}else{jumpQueued=false;}}}
      if(keys.jump&&p.vy<0&&!longJumpApplied){p.jumpHold++;if(p.jumpHold<18){p.vy-=0.35;if(p.vy<-7.0)p.vy=-7.0;}else{longJumpApplied=true;}}
@@ -2915,7 +2941,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
 
   showParkourSelectForTest(){
    showParkourSelect();
-   return document.querySelectorAll('#magicCardsContainer .magic-icon img[data-pixel-icon="parkour"]').length;
+   return document.querySelectorAll('#magicCardsContainer .magic-icon svg[data-pixel-icon="parkour"]').length;
   },
 
   startV10Level6(){
@@ -3248,6 +3274,8 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     crossbowBolts:(crossbowBolts||[]).map(b=>({x:b.x,y:b.y,startX:b.startX,startY:b.startY,vx:b.vx,vy:b.vy,travel:b.travel,maxTravel:b.maxTravel,damage:b.damage})),
     crossbowUses:magicType==='crossbow'?magicUses:null,
     ropeActive: !!ropeActive,
+    ropeLength: Math.round(ropeLength*100)/100,
+    ropeTargetPlatform: ropeTargetPlatform ? {x:ropeTargetPlatform.x,y:ropeTargetPlatform.y,w:ropeTargetPlatform.w,h:ropeTargetPlatform.h,role:ropeTargetPlatform.role||''} : null,
     wingsActive: !!wingsActive,
     wingsFlightTimer,
     wingsCooldown,
