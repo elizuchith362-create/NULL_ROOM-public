@@ -99,10 +99,10 @@ test('只有真正站上宽竞技场地面才触发剧情；战斗场内不保�
   expect(result.introPlayed).toBe(true);
   expect(result.locked).toBe(true);
   expect(result.wallCount).toBe(2);
-  expect(result.floor).toMatchObject({ x: 590, y: -2260, w: 356, h: 48 });
+  expect(result.floor).toMatchObject({ x: 620, y: -2260, w: 320, h: 48 });
   expect(result.walls).toEqual(expect.arrayContaining([
-    expect.objectContaining({ x: 578, y: -2440, w: 12, h: 180 }),
-    expect.objectContaining({ x: 946, y: -2440, w: 12, h: 180 })
+    expect.objectContaining({ x: 608, y: -2440, w: 12, h: 180 }),
+    expect.objectContaining({ x: 940, y: -2440, w: 12, h: 180 })
   ]));
   expect(result.overlappingLayers).toEqual([]);
 });
@@ -143,7 +143,7 @@ test('左右封锁墙是真实碰撞墙；铁誓不能越出竞技场；战后�
     const airborneRightEdgeX = api.getFullState().player.x;
 
     // Press into the left wall.
-    api.placePlayerOnPlatform(battleFloorIndex, 591);
+    api.placePlayerOnPlatform(battleFloorIndex, 621);
     api.autoInput({ left: true });
     api.autoStep(8);
     api.autoRelease();
@@ -185,11 +185,11 @@ test('左右封锁墙是真实碰撞墙；铁誓不能越出竞技场；战后�
     };
   });
 
-  expect(result.rightEdgeX).toBeLessThanOrEqual(936);
-  expect(result.airborneRightEdgeX).toBeLessThanOrEqual(936);
-  expect(result.leftEdgeX).toBeGreaterThanOrEqual(590);
-  expect(result.leftBossX).toBeGreaterThanOrEqual(598);
-  expect(result.rightBossX).toBeLessThanOrEqual(900);
+  expect(result.rightEdgeX).toBeLessThanOrEqual(930);
+  expect(result.airborneRightEdgeX).toBeLessThanOrEqual(930);
+  expect(result.leftEdgeX).toBeGreaterThanOrEqual(620);
+  expect(result.leftBossX).toBeGreaterThanOrEqual(628);
+  expect(result.rightBossX).toBeLessThanOrEqual(894);
   expect(result.lockedAfterDeath).toBe(false);
   expect(result.wallsAfterDeath).toBe(0);
   expect(result.towerEntryRestored).toBe(true);
