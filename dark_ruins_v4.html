@@ -1183,7 +1183,9 @@ function activateExit(){
  if(musicGain&&audioCtx)musicGain.gain.setTargetAtTime(0,audioCtx.currentTime,.35);
  let mageMet=false;
  if(level===2){try{mageMet=!!JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}').mage_npc_met;}catch(e){}}
- if(level===6){
+ if(level===7){
+  document.getElementById('gatetext').textContent='最后一座浮空牢门在云海上缓缓开启。你终于穿过天空牢狱，远处还有更深的遗迹等待着你。';
+ }else if(level===6){
   document.getElementById('gatetext').textContent='守望塔的钟声再次响起。你抵达了天空观景室，守望者的最后誓言仍刻在石墙上。';
  }else{
   document.getElementById('gatetext').textContent=level===1?'你逐渐看见了那邪恶源头所居之处，继续，杀死或绕开那些怪物以求接着前进。':(level===2?(mageMet?'在讨伐那邪恶之源的路上，当然会有一些助力，魔法师与你同行，它告诉你前方更加危险他也会信守诺言给予你一些特殊的力量。':'在讨伐那邪恶之源的路上，自然会碰上些奇怪的事物，一个拿着法杖的怪人尾随着你，说他能够给予你一些特殊的力量'):(level===4?'这次的行程很短，但或许只是暴风雨前的宁静。':'尽管你这次也有惊无险，但你也察觉到了难度正在大幅上升，对于新怪物你非常头疼，不过一直跟着你的那个魔法师倒是显得悠然自得。'));
@@ -2936,7 +2938,7 @@ function update(){
   }
  }
  hazards.forEach(h=>{
-  const hy=level===6?(h.y??151):145,hh=level===6?(h.h||10):6;
+  const hy=(level===6||level===7)?(h.y??151):145,hh=(level===6||level===7)?(h.h||10):6;
   const intersectsX=p.x+p.w>h.x&&p.x<h.x+h.w;
   const intersectsY=p.y+p.h>hy&&p.y<hy+hh;
   if(!intersectsX||!intersectsY||p.inv!==0)return;
@@ -3011,7 +3013,7 @@ function update(){
      e.stateTimer--;
      if(e.stateTimer<=0){e.state='swing';e.stateTimer=9;e.attackHit=false;}
     }else if(e.state==='swing'){
-     if(!e.attackHit&&e.stateTimer<=5){e.attackHit=true;if(Math.abs(dx)<37&&dySight<30&&p.inv===0){if(!(shieldActive&&enemyInFront)){hurt(1,e);p.vx+=(dx<0?-1:1)*1.3;}}}
+     if(!e.attackHit&&e.stateTimer<=5){e.attackHit=true;if(Math.abs(dx)<37&&dySight<30&&p.inv===0){const swordParry=shieldActive&&((p.face===1&&e.x+e.w/2>=p.x+p.w/2-2&&e.dir===-1)||(p.face===-1&&e.x+e.w/2<=p.x+p.w/2+2&&e.dir===1));if(!swordParry){hurt(1,e);p.vx+=(dx<0?-1:1)*1.3;}}}
      e.stateTimer--;if(e.stateTimer<=0){e.state='recover';e.stateTimer=23;}
     }else if(e.state==='recover'){
      e.stateTimer--;if(e.stateTimer<=0)e.state='patrol';
@@ -3269,7 +3271,7 @@ function hurt(n, source){
  updateHealthUI();
 }
 
-document.getElementById('gatecontinue').addEventListener('click',()=>{if(state==='dialogue')return;if(state!=='gateText')return;if(level===5){try{const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');save.kitchen_fridge_event_seen=true;save.dark_ruins_level5_unlocked=true;save.dark_ruins_level6_unlocked=true;save.dark_ruins_level=6;localStorage.setItem('nullroom_save_v1',JSON.stringify(save));}catch(e){console.warn('[progress] 第六关解锁存档失败',e);}}state='won';document.getElementById('gatepanel').style.display='none';showEnd(level===6?'守望者':(level===5?'风暴之心':level===4?'遗迹出口':(level===3?'遗迹尽头':(level===2?'遗迹深处':'遗迹已抵达'))),level===6?'第六关完成：已抵达天空观景室':(level===5?'第五段旅程完成':level===4?'第四段旅程完成':(level===3?'第三段旅程完成':(level===2?'第二段旅程完成':'第一段旅程完成'))));});
+document.getElementById('gatecontinue').addEventListener('click',()=>{if(state==='dialogue')return;if(state!=='gateText')return;try{const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');if(level===5){save.kitchen_fridge_event_seen=true;save.dark_ruins_level5_unlocked=true;save.dark_ruins_level6_unlocked=true;save.dark_ruins_level=6;}else if(level===6){save.dark_ruins_level7_unlocked=true;save.dark_ruins_level=7;}else if(level===7){save.dark_ruins_level7_unlocked=true;save.dark_ruins_level7_complete=true;save.dark_ruins_level=7;}localStorage.setItem('nullroom_save_v1',JSON.stringify(save));}catch(e){console.warn('[progress] 关卡进度保存失败',e);}state='won';document.getElementById('gatepanel').style.display='none';showEnd(level===7?'天空牢狱':(level===6?'守望者':(level===5?'风暴之心':level===4?'遗迹出口':(level===3?'遗迹尽头':(level===2?'遗迹深处':'遗迹已抵达')))),level===7?'第七关完成：已穿过云海之上的天空牢狱':(level===6?'第六关完成：已抵达天空观景室':(level===5?'第五段旅程完成':level===4?'第四段旅程完成':(level===3?'第三段旅程完成':(level===2?'第二段旅程完成':'第一段旅程完成')))));});
 function showEnd(title,sub){document.getElementById('endtitle').textContent=title;document.getElementById('endtext').textContent=sub;document.getElementById('restart').textContent=state==='won'?'返回房间':'重新开始';document.getElementById('endpanel').style.display='flex';try{if(window.parent!==window)window.parent.postMessage({type:'dark-ruins-result',result:state,level:level},'*');}catch(e){}}
 function draw(){
  const downSlashButton=document.getElementById('downSlashButton');
@@ -3376,7 +3378,7 @@ window.addEventListener('message',e=>{
  let savedLevel=1;
  try{
   const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');
-  const hasLevel6Access=!!(save.dark_ruins_level6_unlocked||save.dark_ruins_level===6);const hasLevel5Access=!!(save.kitchen_fridge_event_seen&&(save.dark_ruins_level5_unlocked||save.dark_ruins_level===5));savedLevel=hasLevel6Access?6:(hasLevel5Access?5:((save.dark_ruins_level4_unlocked||save.dark_ruins_level===4||save.dark_ruins_level4_complete)?4:((save.dark_ruins_level3_unlocked||save.dark_ruins_level===3)?3:(save.patch_read?2:1))));
+  const hasLevel7Access=!!(save.dark_ruins_level7_unlocked||save.dark_ruins_level===7);const hasLevel6Access=!!(save.dark_ruins_level6_unlocked||save.dark_ruins_level===6);const hasLevel5Access=!!(save.kitchen_fridge_event_seen&&(save.dark_ruins_level5_unlocked||save.dark_ruins_level===5));savedLevel=hasLevel7Access?7:(hasLevel6Access?6:(hasLevel5Access?5:((save.dark_ruins_level4_unlocked||save.dark_ruins_level===4||save.dark_ruins_level4_complete)?4:((save.dark_ruins_level3_unlocked||save.dark_ruins_level===3)?3:(save.patch_read?2:1)))));
  }catch(err){savedLevel=1;}
  if(level!==savedLevel||state==='won'||state==='dead'){
   reset();
@@ -3768,8 +3770,8 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
   setLevel(n, options={}){
    n=Number(n);
 
-   if(!Number.isInteger(n)||n<1||n>6){
-    throw new Error("关卡编号必须为1至6");
+   if(!Number.isInteger(n)||n<1||n>7){
+    throw new Error("关卡编号必须为1至7");
    }
 
    gameActive=false;
@@ -3800,7 +3802,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     save.dark_ruins_level=5;
    }
 
-    if(n===6){
+    if(n===6||n===7){
      save.kitchen_fridge_event_seen=true;
      save.dark_ruins_level3_unlocked=true;
      save.dark_ruins_level4_unlocked=true;
@@ -3808,6 +3810,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
      save.dark_ruins_level6_unlocked=true;
      save.dark_ruins_level=6;
     }
+    if(n===7){save.dark_ruins_level7_unlocked=true;save.dark_ruins_level=7;}
 
    localStorage.setItem(
     "nullroom_save_v1",
@@ -3826,7 +3829,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
 
    if(n===3){
     showMagicSelect();
-   }else if(n===4||n===5){
+   }else if(n===4||n===5||n===7){
     inheritMagic();
    }else if(n===6){
     prepareLevel6Entry({skipSelection:!(options&&options.skipSelection===false)&&!(options&&options.showParkourSelection===true)});
@@ -4026,7 +4029,12 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     bossRewardStarted:level6BossRewardStarted,
     bossAftermathTimer:level6BossAftermathTimer,
     mapPlatformCount: platforms.length,
-    platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,fragile:!!p.fragile,solid:p.solid!==false,visible:p.visible!==false,broken:!!p.broken,rendered:isPlatformActive(p),landingCollision:isPlatformLandingSurface(p),structuralCollision:isPlatformStructuralCollider(p)})),
+    movingPlatformCount:platforms.filter(p=>p.moving).length,
+    level7SecretRoomCount:level7SecretRooms.length,
+    level7SecretFound:level7SecretFound.slice(),
+    level7EnemyTypes:[...new Set(enemies.map(e=>e.type||'normal'))],
+    touchControlsPresent:document.querySelectorAll('[data-key]').length>=6,
+    platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,moveAxis:p.moveAxis||'x',rangeY:p.rangeY||0,fragile:!!p.fragile,solid:p.solid!==false,visible:p.visible!==false,broken:!!p.broken,rendered:isPlatformActive(p),landingCollision:isPlatformLandingSurface(p),structuralCollision:isPlatformStructuralCollider(p)})),
     input:{left:!!keys.left,right:!!keys.right,up:!!keys.up,down:!!keys.down,jump:!!keys.jump,wallJump:!!keys.wallJump,attack:!!keys.attack,downSlash:!!keys.downSlash,interact:!!keys.interact,skill:!!keys.skill,skill2:!!keys.skill2,parkour:!!keys.parkour},
     mapDecorationCount: level6Decorations.length,
     mapSectionCount: level6Sections.length,
@@ -4180,8 +4188,8 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     const gp = document.getElementById('gatepanel');
     if (gp) gp.style.display = 'none';
     showEnd(
-     level === 6 ? '守望者' : (level === 5 ? '风暴之心' : level === 4 ? '遗迹出口' : (level === 3 ? '遗迹尽头' : (level === 2 ? '遗迹深处' : '遗迹已抵达'))),
-     level === 6 ? '第六关完成：已抵达天空观景室' : (level === 5 ? '第五段旅程完成' : level === 4 ? '第四段旅程完成' : (level === 3 ? '第三段旅程完成' : (level === 2 ? '第二段旅程完成' : '第一段旅程完成')))
+     level === 7 ? '天空牢狱' : (level === 6 ? '守望者' : (level === 5 ? '风暴之心' : level === 4 ? '遗迹出口' : (level === 3 ? '遗迹尽头' : (level === 2 ? '遗迹深处' : '遗迹已抵达')))),
+     level === 7 ? '第七关完成：已穿过云海之上的天空牢狱' : (level === 6 ? '第六关完成：已抵达天空观景室' : (level === 5 ? '第五段旅程完成' : level === 4 ? '第四段旅程完成' : (level === 3 ? '第三段旅程完成' : (level === 2 ? '第二段旅程完成' : '第一段旅程完成'))))
     );
     return true;
    }
