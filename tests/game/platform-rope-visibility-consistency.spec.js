@@ -151,7 +151,7 @@ for (const runtime of ['V4', 'V10']) {
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
       return api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
-        { x:100, y:36, w:60, h:7 },
+        { x:100, y:42, w:60, h:7 },
         { x:100, y:0, w:60, h:7 }
       ], []);
     });
