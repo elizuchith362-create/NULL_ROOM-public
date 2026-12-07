@@ -72,10 +72,17 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
 
   await page.goto('http://127.0.0.1:4173/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1');
 
+  // Load the real starting magic plus the shield as an owned secondary ability.
+  // The test switches to shield explicitly so the combat helper can actually block.
+  await page.addInitScript(() => {
+    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball', 'shield']));
+  });
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.startV10Level6();
-    api.chooseSkill('shield');
+    if (!api.selectMagic('shield') || api.getFullState().magicType !== 'shield') {
+      throw new Error('Live-clear setup could not activate the owned shield ability');
+    }
     // No HP boost, invulnerability, enemy disabling, or platform teleporting.
     // Let the normal collision solver register the spawn point on platform 0.
     api.autoStep(1);
