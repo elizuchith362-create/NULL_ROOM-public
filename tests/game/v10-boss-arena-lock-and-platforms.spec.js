@@ -71,6 +71,7 @@ test('只有真正站上宽竞技场地面才触发剧情；战斗场内不保�
     const started = api.triggerBossArenaForTest();
     const state = api.getFullState();
     const overlappingLayers = state.platforms.filter(p =>
+      p.solid && p.visible &&
       p.role !== 'boss-arena-floor' &&
       p.role !== 'tower-wall' &&
       p.role !== 'tower-roof' &&
@@ -199,7 +200,7 @@ test('第六关不会显示嵌入地板的假平台；可踩平台没有过窄�
   await boot(page);
   const result = await page.evaluate(() => {
     const platforms = window.__NULLROOM_TEST__.getFullState().platforms;
-    const retired = [46, 48, 49, 50, 51, 52, 53, 54, 55].map(index => ({
+    const retired = [45, 46, 48, 49, 50, 51, 52, 53, 54, 55].map(index => ({
       index,
       platform: platforms[index]
     }));

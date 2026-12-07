@@ -27,6 +27,7 @@ test('第六关 Boss 竞技场：保留宽阔连续地面，不留可站立的�
 
   const overlapPlatforms = state.platforms.filter(p =>
     p !== arena &&
+    p.solid && p.visible &&
     !p.ground &&
     p.role !== 'tower-wall' &&
     p.role !== 'tower-roof' &&

@@ -103,13 +103,13 @@ test('all four Z-shaped tower jumps use the real player physics and collisions',
   await bootV10(page);
 
   const route = [
-    // The main floor platforms overlap in a 36px-wide central lane.
-    // A straight-up jump through that shared lane avoids optional side connectors.
-    { from: 80, x: 1000, to: 84, direction: null },
-    { from: 84, x: 1000, to: 85, direction: null },
-    { from: 85, x: 1000, to: 86, direction: null },
-    { from: 86, x: 1000, to: 87, direction: null },
-    { from: 87, x: 1000, to: 88, direction: null }
+    // Use the clear east-side overlap lane; x=1005 clears the hidden
+    // 30px return shelf at x=972..1002 without skipping any real floor.
+    { from: 80, x: 1005, to: 84, direction: null },
+    { from: 84, x: 1005, to: 85, direction: null },
+    { from: 85, x: 1005, to: 86, direction: null },
+    { from: 86, x: 1005, to: 87, direction: null },
+    { from: 87, x: 1005, to: 88, direction: null }
   ];
 
   for (const segment of route) {
