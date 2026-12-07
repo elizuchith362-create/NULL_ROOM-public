@@ -8,6 +8,7 @@ test('V10 Iron Oath hammer slam hits on the elevated arena floor, but shield bas
     const api = window.__NULLROOM_TEST__;
     api.startV10Level6();
     api.placePlayerOnPlatform(47, 820);
+    const beforeHammer = api.getFullState().player.hp;
     api.setBossState({
       x: 761, y: -2300, dir: -1, hp: 36, phase: 1,
       state: 'hammer_slam', stateTimer: 8, attackHit: false,
@@ -19,9 +20,10 @@ test('V10 Iron Oath hammer slam hits on the elevated arena floor, but shield bas
     api.setPlayer({ x: 800, y: -2320, vx: 0, vy: 0, on: false, standingPlatform: null, inv: 0, hp: 5 });
     api.setBossState({ state: 'shield_bash', stateTimer: 7, attackHit: false });
     api.autoStep(1);
-    return { afterHammer, afterAirShieldBash: api.getFullState().player.hp };
+    return { beforeHammer, afterHammer, afterAirShieldBash: api.getFullState().player.hp };
   });
-  expect(result.afterHammer, JSON.stringify(result)).toBe(3);
+  expect(result.beforeHammer, 'Level 6 starts with six HP').toBe(6);
+  expect(result.afterHammer, JSON.stringify(result)).toBe(4);
   expect(result.afterAirShieldBash, JSON.stringify(result)).toBe(5);
 });
 
