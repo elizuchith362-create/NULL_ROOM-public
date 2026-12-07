@@ -221,14 +221,14 @@ test('Boss 竞技场两侧高墙是真实碰撞墙，不是只有画面上的装
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.landPlayerOnPlatformForTest('boss-arena-floor', 700);
-    api.setPlayer({x:592});
+    api.setPlayer({x:621});
     api.input('left', true);
     api.step(1);
     api.input('left', false);
     return {x:api.getFullState().player.x,walls:api.getFullState().bossLockWallCount};
   });
   expect(result.walls).toBe(2);
-  expect(result.x).toBeCloseTo(590, 0);
+  expect(result.x).toBeCloseTo(620, 0);
 });
 
 test('Boss 战结束后不再显示重复的“战斗开始”字幕', async ({ page }) => {
