@@ -43,23 +43,26 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
 
   const pos=await page.evaluate(()=>{
     const button=document.getElementById('downSlashButton');
-    const attack=document.getElementById('attack').getBoundingClientRect();
     const rect=button.getBoundingClientRect();
-    const actions=document.getElementById('actions');
+    const touch=document.getElementById('touch');
+    const actions=document.getElementById('actions').getBoundingClientRect();
+    const parkour=document.getElementById('parkour').getBoundingClientRect();
     return {
-      inActionRow:button.parentElement===actions,
+      outsideActionRow:button.parentElement===touch,
       position:getComputedStyle(button).position,
-      sameRow:Math.abs(rect.top-attack.top)<=3,
-      gap:rect.left-attack.right,
-      insideRow:rect.left>=actions.getBoundingClientRect().left&&rect.right<=actions.getBoundingClientRect().right
+      aboveActionRow:rect.bottom<=actions.top,
+      verticalGap:actions.top-rect.bottom,
+      alignedWithParkour:Math.abs(rect.right-parkour.right)<=2,
+      visible:rect.width>0&&rect.height>0
     };
   });
-  expect(pos.inActionRow).toBe(true);
-  expect(pos.position).not.toBe('absolute');
-  expect(pos.sameRow).toBe(true);
-  expect(pos.gap).toBeGreaterThanOrEqual(0);
-  expect(pos.gap).toBeLessThanOrEqual(12);
-  expect(pos.insideRow).toBe(true);
+  expect(pos.outsideActionRow).toBe(true);
+  expect(pos.position).toBe('absolute');
+  expect(pos.aboveActionRow).toBe(true);
+  expect(pos.verticalGap).toBeGreaterThanOrEqual(0);
+  expect(pos.verticalGap).toBeLessThan(120);
+  expect(pos.alignedWithParkour).toBe(true);
+  expect(pos.visible).toBe(true);
 
   await page.keyboard.down('x');
   await page.evaluate(() => window.__NULLROOM_TEST__.autoStep(1));
