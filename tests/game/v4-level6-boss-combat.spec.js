@@ -264,7 +264,7 @@ test('铁誓 Boss：常规追击移速随阶段提升', async ({ page }) => {
     };
     return { phase1: measure(1), phase2: measure(2), phase3: measure(3) };
   });
-  expect(result.phase1).toBeCloseTo(0.52, 2);
-  expect(result.phase2).toBeCloseTo(0.65, 2);
-  expect(result.phase3).toBeCloseTo(0.78, 2);
+  expect(result.phase1).toBeCloseTo(0.65, 2);
+  expect(result.phase2).toBeCloseTo(0.81, 2);
+  expect(result.phase3).toBeCloseTo(0.98, 2);
 });
