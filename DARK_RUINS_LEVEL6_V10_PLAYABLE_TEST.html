@@ -1187,8 +1187,22 @@ function updateBossTextOverlay(){
 }
 function drawBg(){
  if(level===6){
-  // 第六关去除伪墙板、灰色分区贴片与装饰覆盖，只保留干净的深色背景。
+  // 真实遗迹环境底图：保留深蓝石墙、细窄竖向石缝和暖色远光；
+  // 不再使用整屏分区灰色蒙版或大块假墙贴片。
   rect(0,0,W,H,'#090c15');
+  for(let i=0;i<13;i++){
+   const x=(i*37+((camY*.08)%37)+37)%W;
+   rect(x,0,1,H,'#18202d');
+   rect((x+1)%W,0,1,H,'#0d1420');
+   const jointY=((i*29+Math.round(camY*.15))%H);
+   rect((x+19)%W,jointY,2,5,'#151b28');
+  }
+  // 低对比度的石墙横向接缝，提供空间纵深但不遮住关卡几何。
+  ctx.globalAlpha=.28;
+  for(let y=62;y<H;y+=92)rect(0,y,W,1,'#1a2030');
+  ctx.globalAlpha=1;
+  const glowY=H*.48+Math.sin(tick*.025)*4;
+  ctx.globalAlpha=.09;ctx.fillStyle='#b86b58';ctx.beginPath();ctx.ellipse(W*.5,glowY,W*.31,24,0,0,Math.PI*2);ctx.fill();ctx.globalAlpha=1;
   return;
  }
  rect(0,0,W,H,'#0b0d16');
@@ -1374,8 +1388,21 @@ function drawWorld(){
   
  }else if(level===3||level===4||level===5){platforms.filter(p=>p.ground&&isPlatformActive(p)).forEach(g=>{for(let x=g.x;x<g.x+g.w;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}});pits.forEach(q=>rect(q.x,151,q.w,29,'#05060b'));}
  else{for(let x=0;x<worldWidth+20;x+=16){rect(x,151,15,29,'#29252b');rect(x,151,15,2,'#65504b');rect(x+2,157,4,1,'#493a3d');if((x/16)%3===0)rect(x+10,164,3,2,'#181a22');}}
- platforms.filter(p=>!p.ground&&isPlatformActive(p)&&p.role!=='tower-wall'&&p.role!=='tower-roof').forEach(p=>{
+ platforms.filter(p=>!p.ground&&isPlatformActive(p)).forEach(p=>{
   const wall=p.role==='boss-lock-wall';
+  if(p.role==='tower-wall'){
+   // 真实塔墙仅显示暗色边缘和细石缝，不再铺满高反差灰色墙块。
+   rect(p.x,p.y,p.w,p.h,'#101724');
+   rect(p.x,p.y,1,p.h,'#353044');
+   rect(p.x+p.w-1,p.y,1,p.h,'#242033');
+   for(let yy=p.y+20;yy<p.y+p.h;yy+=36)rect(p.x+2,yy,Math.max(1,p.w-4),1,'#242033');
+   return;
+  }
+  if(p.role==='tower-roof'){
+   rect(p.x,p.y,p.w,2,'#51434a');
+   rect(p.x,p.y+p.h-1,p.w,1,'#171923');
+   return;
+  }
   rect(p.x,p.y,p.w,p.h,wall?'#39343e':(p.moving?'#62536d':'#51434a'));
   rect(p.x,p.y,p.w,Math.min(2,p.h),p.moving?'#c0a0d9':'#9a7868');
   if(!wall&&p.w>12)rect(p.x+4,p.y+Math.min(4,p.h-1),Math.max(1,p.w-8),Math.min(2,p.h),'#302a33');
