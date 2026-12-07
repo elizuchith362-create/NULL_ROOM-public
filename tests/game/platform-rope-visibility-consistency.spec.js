@@ -17,7 +17,8 @@ async function enterRuntime(page, runtime) {
 
 for (const runtime of ['V4', 'V10']) {
   test(runtime + '：104个平台的显示状态与物理碰撞状态逐一一致', async ({ page }) => {
-    const result = await page.evaluate(async () => {
+    await enterRuntime(page, runtime);
+    const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
       if (!api.selectParkour('doubleJump')) throw new Error('无法选择二段跳');
       const audit = api.getPlatformAuditForTest();
@@ -33,7 +34,7 @@ for (const runtime of ['V4', 'V10']) {
         const x = platform.x + xOffset;
         const beforeSprings = before.springLaunchCount || 0;
         api.setPlayer({
-          x, y: platform.y - player.h - 1.5, vx: 0, vy: 2, on: false,
+          x, y: platform.y - player.h - 0.2, vx: 0, vy: 1, on: false,
           standingPlatform: null, ignorePlatform: null, launchVx: 0,
           hp: 999, max: 999, inv: 9999, springLiftTimer: 0,
           spikeBounceActive: false, spikeBounceJumpAvailable: false, downSlashTimer: 0

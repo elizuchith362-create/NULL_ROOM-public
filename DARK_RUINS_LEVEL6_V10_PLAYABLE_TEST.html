@@ -218,7 +218,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
   const anchorX=Math.max(minAnchorX,Math.min(maxAnchorX,playerX));
   const dx=Math.abs(anchorX-playerX),dy=playerY-pl.y,distance=Math.hypot(dx,dy);
   // 必须在玩家头顶上方，且总绳长不超过150px；不再用70px的硬水平截断。
-  if(pl.y>=p.y-2||dy<p.h/2+2||dy>150||distance>150)continue;
+  if(pl.y>=p.y-2||dy<14||dy>150||distance>150)continue;
   const landingBox={x:anchorX-p.w/2+.5,y:pl.y-p.h+.5,w:Math.max(1,p.w-1),h:Math.max(1,p.h-1)};
   const blockedLanding=platformList.some(other=>other!==pl&&isPlatformActive(other)&&platformRectsOverlap(landingBox,other));
   if(blockedLanding)continue;
@@ -327,7 +327,6 @@ let sfxHistory = [];
 let fireballCooldown = 0;
 let ropeAnchor = null;
 let ropeTargetPlatform = null;
-          ropeAnchorOffsetX = 0;
 let ropeAnchorOffsetX = 0;
 let ropeLength = 0;
 let ropeActive = false;
