@@ -3122,7 +3122,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
    };
   },
 
-  setLevel(n){
+  setLevel(n, options={}){
    n=Number(n);
 
    if(!Number.isInteger(n)||n<1||n>6){
@@ -3185,8 +3185,12 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     showMagicSelect();
    }else if(n===4||n===5){
     inheritMagic();
+   }else if(n===6){
+    prepareLevel6Entry({skipSelection:!!(options&&options.skipSelection===true)});
    }
 
+   // 所有关卡入口统一执行生命值校准；第3关起固定为 6/6。
+   applyChapterStartingHealth();
    draw();
 
    return level===n;
