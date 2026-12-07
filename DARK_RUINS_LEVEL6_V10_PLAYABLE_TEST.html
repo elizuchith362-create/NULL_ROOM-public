@@ -2725,7 +2725,7 @@ function start(){reset();state='play';document.getElementById('startscreen').sty
     }
     else if (level === 3) showMagicSelect();
     else if (level === 4 || level === 5) inheritMagic();
-    else if (level === 6) {let savedParkour='';try{savedParkour=localStorage.getItem('nullroom_parkour_skill')||'';}catch(e){}inheritMagic();if(savedParkour&&parkourPool.includes(savedParkour)){applyParkourSkill(savedParkour);state='play';}else if(state==='magic_select'){pendingParkourSelection=true;}else showParkourSelect();}
+    else if (level === 6) {try{localStorage.removeItem('nullroom_parkour_skill');localStorage.removeItem('nullroom_level6_parkour_chosen');}catch(e){}parkourSkill='';pendingParkourSelection=false;inheritMagic();if(state==='magic_select'){pendingParkourSelection=true;}else showParkourSelect();}
 }
 document.getElementById('startbtn').addEventListener('click',start);
 if(ironOathTestMode && new URLSearchParams(location.search).get('auto')==='1'){start();}
