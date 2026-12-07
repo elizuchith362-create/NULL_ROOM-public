@@ -289,8 +289,8 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
           for (let settleFrame=0; settleFrame<160; settleFrame++) {
             const landed=api.getFullState();
             if (landed.player.hp<=0) return { ok:false,reason:'player_died_after_flyer',frame,settleFrame,player:landed.player,flyer:null };
-            if (landed.player.on&&landed.player.standingPlatformIndex===28) {
-              return { ok:true,frame,settleFrame,player:landed.player,flyer:null };
+            if (landed.player.on&&[28,29,30].includes(landed.player.standingPlatformIndex)) {
+              return { ok:true,frame,settleFrame,landing:landed.player.standingPlatformIndex,player:landed.player,flyer:null };
             }
             api.autoInput({left:false,right:false,down:false,jump:false,attack:false,skill:false});
             api.autoStep(1);
@@ -388,6 +388,8 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
         const flyerFight = fightStormflyer();
         log.push({ stage: 'stormflyer-fight', ...flyerFight });
         if (!flyerFight.ok) return fail('stormflyer-fight', flyerFight);
+        // 击杀后可能自然落在 28、29 或 30 号肩部平台；从真实落点续跑，不重复尝试已越过的平台。
+        if ([29,30].includes(flyerFight.landing)) { i=flyerFight.landing-1; continue; }
       }
       const result = jumpToPlatform(i, i + 1);
       log.push({ stage: 'shoulder-neck', from: i, to: i + 1, ...result });
