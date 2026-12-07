@@ -193,4 +193,30 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.hiddenAndVisible).toMatchObject({ index: 1, x: 30, y: -80 });
     expect(result.blockedPath).toBe(null);
   });
+  test(runtime + '：头顶射线命中窄平台后校准落点，并被近距离实体或尖刺阻断', async ({ page }) => {
+    await enterRuntime(page, runtime);
+    const result = await page.evaluate(() => {
+      const api = window.__NULLROOM_TEST__;
+      const partialBodyOverlap = api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
+        { x:129, y:0, w:28, h:7 },
+        { x:90, y:-50, w:60, h:7 }
+      ], []);
+      const startsInsideObstacle = api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
+        { x:120, y:45, w:30, h:15 },
+        { x:100, y:0, w:60, h:7 }
+      ], []);
+      const spikeBlocksRay = api.getRopeTargetForTest({ x:125, y:100, w:10, h:18 }, [
+        { x:100, y:0, w:60, h:7 }
+      ], [
+        { x:127, y:50, w:8, h:10 }
+      ]);
+      return { partialBodyOverlap, startsInsideObstacle, spikeBlocksRay };
+    });
+    expect(result.partialBodyOverlap).toMatchObject({
+      index: 0, anchorX: 130, anchorY: 7, landingX: 129, vertical: true
+    });
+    expect(result.startsInsideObstacle).toBe(null);
+    expect(result.spikeBlocksRay).toBe(null);
+  });
+
 }
