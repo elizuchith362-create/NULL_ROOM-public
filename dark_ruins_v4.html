@@ -686,6 +686,74 @@ function createLevel7Map(){
  P({x:3370,y:-95,w:100});
  const finalHall=G(3460,-105,600);
 
+ const stairDownA=P({x:4050,y:-65,w:105});
+ P({x:4145,y:-25,w:100});P({x:4240,y:18,w:110});
+ const skyRampBase=G(4350,90,400);
+ P({x:4700,y:50,w:90});
+ const elevatorDown=MY(4790,18,90,38,45);
+ P({x:4890,y:10,w:100});
+ const guardWell=G(5010,150,430);
+ const wellStair1=P({x:5040,y:112,w:90});
+ const wellStair2=P({x:5135,y:75,w:90});
+ const wellStair3=P({x:5230,y:38,w:90});
+ P({x:5325,y:1,w:90});
+ const wellElevator=MY(5415,-34,90,42,90);
+ P({x:5515,y:-20,w:100});
+ const lowerGallery=G(5620,75,390);
+ const galleryRise1=P({x:5630,y:35,w:88});
+ P({x:5720,y:-5,w:88});P({x:5810,y:-45,w:88});
+ P({x:5900,y:-85,w:88});P({x:5990,y:-125,w:88});
+ const cloudTerrace=G(6080,-130,390);
+ P({x:6100,y:-170,w:100});
+ const finalLift=MX(6210,-195,95,24,32);
+ P({x:6320,y:-210,w:110});
+ P({x:6440,y:-175,w:100});P({x:6550,y:-140,w:100});
+ const finalHall2=G(6660,-105,1160);
+ const cisternPit={x:4750,y:90,w:40,h:125};
+ const lastDropPit={x:6508,y:-138,w:42,h:115};
+ const extraEnemies=[
+  E('normal',4425,skyRampBase,6,-1,42),
+  E('stormflyer',4660,skyRampBase,6,1,70,{y:28,baseY:28,phase:2.1}),
+  E('jailerSword',5160,guardWell,11,-1,55,{state:'patrol',attackCooldown:72,attackHit:false,stateTimer:0}),
+  E('jailerArcher',5350,wellStair3,9,1,0,{state:'patrol',shootCooldown:92,stateTimer:0,attackHit:false}),
+  E('hunter',5735,lowerGallery,8,-1,0,{aggro:false,leapCd:55}),
+  E('normal',5890,lowerGallery,7,1,34),
+  E('jailerSword',5980,lowerGallery,11,-1,52,{state:'patrol',attackCooldown:60,attackHit:false,stateTimer:0}),
+  E('stormflyer',6150,cloudTerrace,6,-1,76,{y:-185,baseY:-185,phase:3.2}),
+  E('jailerArcher',6400,cloudTerrace,9,1,0,{state:'patrol',shootCooldown:88,stateTimer:0,attackHit:false}),
+  E('normal',6740,finalHall2,7,-1,44),
+  E('hunter',7000,finalHall2,8,1,0,{aggro:false,leapCd:60}),
+  E('jailerSword',7260,finalHall2,12,-1,58,{state:'patrol',attackCooldown:68,attackHit:false,stateTimer:0}),
+  E('jailerArcher',7610,finalHall2,10,1,0,{state:'patrol',shootCooldown:98,stateTimer:0,attackHit:false})
+ ];
+ const extraHazards=[
+  {x:4540,y:80,w:30,h:10},{x:4940,y:0,w:24,h:10},
+  {x:5685,y:65,w:28,h:10},{x:5950,y:-95,w:24,h:10},
+  {x:6360,y:-220,w:28,h:10},{x:6900,y:-115,w:30,h:10},
+  {x:7470,y:-115,w:24,h:10}
+ ];
+ const extraArrows=[
+  {x:4490,y:35,timer:36,period:120,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:-1,range:180},
+  {x:5200,y:108,timer:48,period:114,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:155},
+  {x:5795,y:10,timer:54,period:128,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:1,range:170},
+  {x:6260,y:-180,timer:40,period:112,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:150},
+  {x:7130,y:-70,timer:62,period:130,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:-1,range:190},
+  {x:7515,y:-75,timer:32,period:108,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:160}
+ ];
+ const extraDecorations=[
+  {type:'chain',x:4110,y:-170,h:130},{type:'cell',x:4270,y:15,w:74,h:55},
+  {type:'torch',x:4385,y:45},{type:'cage',x:4625,y:-45,w:44,h:64},
+  {type:'banner',x:4810,y:-65,h:60},{type:'bar',x:5070,y:80,h:70},
+  {type:'skull',x:5310,y:-30},{type:'cell',x:5450,y:-70,w:85,h:55},
+  {type:'chain',x:5580,y:-120,h:170},{type:'torch',x:5650,y:40},
+  {type:'window',x:5860,y:-150,w:64,h:58},{type:'cage',x:6040,y:-230,w:42,h:58},
+  {type:'banner',x:6225,y:-250,h:60},{type:'bar',x:6390,y:-218,h:70},
+  {type:'cell',x:6680,y:-160,w:98,h:62},{type:'chain',x:6820,y:-280,h:170},
+  {type:'torch',x:6990,y:-132},{type:'cage',x:7160,y:-205,w:48,h:65},
+  {type:'skull',x:7360,y:-125},{type:'banner',x:7550,y:-180,h:65},
+  {type:'gate',x:7720,y:-155,w:56,h:68}
+ ];
+
  // Hidden room 01: an upper cell archive reached by climbing behind the broken bell frame.
  P({x:850,y:-65,w:72});P({x:900,y:-112,w:72});P({x:950,y:-160,w:72});
  const secretOneFloor=P({x:930,y:-218,w:245,h:7,role:'level7-secret-floor',label:'隐藏牢房 A · 云端档案室'});
@@ -718,12 +786,14 @@ function createLevel7Map(){
   E('hunter',2985,25,7,-1,0,{aggro:false,leapCd:55}),
   E('normal',3540,finalHall,7,-1,40),
   E('jailerSword',3700,finalHall,11,-1,46,{state:'patrol',attackCooldown:55,attackHit:false,stateTimer:0}),
-  E('jailerArcher',3870,finalHall,9,1,0,{state:'patrol',shootCooldown:85,stateTimer:0,attackHit:false})
+  E('jailerArcher',3870,finalHall,9,1,0,{state:'patrol',shootCooldown:85,stateTimer:0,attackHit:false}),
+  ...extraEnemies
  ];
  const hazards=[
   {x:770,y:2,w:28,h:10},{x:1330,y:235,w:34,h:10},{x:1730,y:55,w:26,h:10},
   {x:2225,y:70,w:28,h:10},{x:2465,y:140,w:24,h:10},{x:2960,y:70,w:24,h:10},
-  {x:3335,y:-105,w:28,h:10},{x:3780,y:-115,w:26,h:10}
+  {x:3335,y:-105,w:28,h:10},{x:3780,y:-115,w:26,h:10},
+  ...extraHazards
  ];
  const arrowTraps=[
   {x:805,y:-2,timer:45,period:118,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:145},
@@ -731,9 +801,10 @@ function createLevel7Map(){
   {x:1840,y:28,timer:36,period:108,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:150},
   {x:2365,y:85,timer:52,period:124,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:1,range:170},
   {x:3055,y:2,timer:42,period:110,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:155},
-  {x:3650,y:-88,timer:60,period:126,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:-1,range:180}
+  {x:3650,y:-88,timer:60,period:126,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:-1,range:180},
+  ...extraArrows
  ];
- const pits=[{x:2550,y:151,w:40,h:180}];
+ const pits=[{x:2550,y:151,w:40,h:180},cisternPit,lastDropPit];
  const decorations=[
   {type:'window',x:70,y:70,w:64,h:58},{type:'chain',x:210,y:-5,h:130},{type:'torch',x:360,y:105},
   {type:'cell',x:480,y:25,w:92,h:68},{type:'bar',x:775,y:-52,h:66},{type:'banner',x:820,y:-15,h:58},
@@ -746,13 +817,14 @@ function createLevel7Map(){
   {type:'banner',x:2880,y:68,h:62},{type:'window',x:2995,y:-40,w:58,h:55},{type:'chain',x:3155,y:-205,h:116},
   {type:'cell',x:3265,y:-72,w:96,h:62},{type:'torch',x:3410,y:-132},{type:'skull',x:3540,y:-127},
   {type:'bar',x:3600,y:-215,h:80},{type:'banner',x:3760,y:-165,h:70},{type:'gate',x:3940,y:-155,w:54,h:66},
-  {type:'chest',x:1035,y:-243,w:24,h:20,secretIndex:0},{type:'chest',x:2695,y:308,w:24,h:20,secretIndex:1}
+  {type:'chest',x:1035,y:-243,w:24,h:20,secretIndex:0},{type:'chest',x:2695,y:308,w:24,h:20,secretIndex:1},
+  ...extraDecorations
  ];
  const secretRooms=[
   {id:'cloud-archive',label:'隐藏牢房 A：云端档案室',platformIndex:secretOneFloor,chest:{x:1035,y:-243,w:24,h:20},reward:'health'},
   {id:'nameless-cell',label:'隐藏牢房 B：无名囚室',platformIndex:secretTwoFloor,chest:{x:2695,y:308,w:24,h:20},reward:'magic'}
  ];
- return {name:'DARK RUINS 第七关「天空牢狱」',worldWidth:4060,worldHeight:805,start:{x:24,y:133},platforms,enemies,hazards,pits,arrowTraps,crushers:[],decorations,secretRooms,exit:{x:3970,y:-145,w:18,h:40}};
+ return {name:'DARK RUINS 第七关「天空牢狱」',worldWidth:7820,worldHeight:805,start:{x:24,y:133},platforms,enemies,hazards,pits,arrowTraps,crushers:[],decorations,secretRooms,exit:{x:7760,y:-145,w:18,h:40}};
 }
 const LEVEL7_MAP=createLevel7Map();
 function collectLevel7Secret(index){
