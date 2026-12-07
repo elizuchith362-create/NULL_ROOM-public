@@ -278,6 +278,8 @@ const WALL_STAMINA_PER_FRAME=100/180;
 let state='title',cam=0,camY=0,tick=0,shake=0,toast='',toastT=0;
 let player,enemies,particles,platforms,exit,hazards=[];let interactables=[],activeInteractable=null;let level=1,worldWidth=1100,worldHeight=180;
 let level6Decorations=[],level6Sections=[],level6Markers=[];
+let level7Decorations=[],level7SecretRooms=[],level7SecretFound=[];
+const LEVEL7_WORLD_TOP=-285,LEVEL7_WORLD_BOTTOM=520;
 let level6Lift=null,level6LiftTriggered=false;
 let level6SpringCooldowns=[],level6SpringLaunchCount=0;
 let level6BossIntroPlayed=false,level6BossIntroTimer=0,level6BossDeathPending=false,level6BossRewardStarted=false,level6BossAftermathTimer=0,level6BossArenaLocked=false;
@@ -653,6 +655,116 @@ function shieldEn(x,y,hp,dir,range,pi){
 function flyerEn(x,y,hp,dir,range,pi){
  enemies.push({x,y,w:18,h:14,hp,maxHp:hp,dir,base:x,baseY:y,range,platformIndex:pi,vy:0,alive:true,hit:0,type:'stormflyer',aggro:false,stunTimer:0,phase:Math.random()*Math.PI*2});
 }
+function jailerSwordEn(x,y,hp,dir,range,pi){enemies.push({x,y,w:18,h:22,hp,maxHp:hp,dir,base:x,range,platformIndex:pi,vy:0,alive:true,hit:0,type:'jailerSword',aggro:false,stunTimer:0,state:'patrol',stateTimer:0,attackCooldown:70,attackHit:false});}
+function jailerArcherEn(x,y,hp,dir,pi){enemies.push({x,y,w:18,h:22,hp,maxHp:hp,dir,base:x,range:0,platformIndex:pi,vy:0,alive:true,hit:0,type:'jailerArcher',aggro:false,stunTimer:0,state:'patrol',stateTimer:0,shootCooldown:95,attackHit:false});}
+
+function createLevel7Map(){
+ const platforms=[];
+ const P=o=>{platforms.push({h:7,...o});return platforms.length-1;};
+ const G=(x,y,w)=>P({x,y,w,h:40,ground:true});
+ const MX=(x,y,w,range,phase=0)=>P({x,y,w,h:7,moving:true,moveAxis:'x',baseX:x,baseY:y,range,phase,prevX:x,prevY:y});
+ const MY=(x,y,w,rangeY,phase=0)=>P({x,y,w,h:7,moving:true,moveAxis:'y',baseX:x,baseY:y,rangeY,phase,prevX:x,prevY:y});
+ const E=(type,x,pi,hp,dir=1,range=34,extra={})=>{
+  const pl=platforms[pi],dims=type==='stormflyer'?[18,14]:(type==='jailerSword'||type==='jailerArcher'?[18,22]:(type==='hunter'?[15,18]:[13,17]));
+  const [w,h]=dims;
+  return {type,x,y:extra.y??(type==='stormflyer'?(pl.y-42):(pl.y-h)),w,h,hp,maxHp:hp,dir,base:x,baseY:extra.y??(pl.y-h),range,platformIndex:pi,vy:0,alive:true,hit:0,aggro:false,stunTimer:0,...extra};
+ };
+ const startFloor=G(0,151,360);
+ P({x:340,y:124,w:122});P({x:435,y:94,w:115});P({x:530,y:64,w:115});
+ MX(625,38,88,22,12);P({x:700,y:10,w:148});
+ const upperApproach=P({x:840,y:-18,w:150});
+ MY(985,18,92,50,24);P({x:1085,y:78,w:100});P({x:1180,y:140,w:100});
+ const lowerHall=G(1260,245,460);
+ P({x:1300,y:205,w:95});P({x:1395,y:170,w:95});P({x:1490,y:135,w:95});
+ P({x:1585,y:100,w:95});P({x:1680,y:65,w:105});P({x:1785,y:32,w:110});
+ P({x:1900,y:0,w:100});MY(2000,-20,100,50,66);P({x:2100,y:10,w:100});
+ P({x:2200,y:45,w:105});P({x:2305,y:80,w:105});
+ const prisonCourtA=G(2400,150,150);
+ const prisonCourtB=G(2590,150,310);
+ P({x:2860,y:115,w:100});P({x:2945,y:80,w:100});P({x:3030,y:45,w:100});
+ P({x:3115,y:10,w:100});P({x:3200,y:-25,w:100});P({x:3285,y:-60,w:100});
+ P({x:3370,y:-95,w:100});
+ const finalHall=G(3460,-105,600);
+
+ // Hidden room 01: an upper cell archive reached by climbing behind the broken bell frame.
+ P({x:850,y:-65,w:72});P({x:900,y:-112,w:72});P({x:950,y:-160,w:72});
+ const secretOneFloor=P({x:930,y:-218,w:245,h:7,role:'level7-secret-floor',label:'隐藏牢房 A · 云端档案室'});
+ P({x:930,y:-266,w:245,h:7,role:'level7-secret-roof',label:'档案室穹顶'});
+ P({x:1128,y:-266,w:7,h:48,role:'climb-wall',label:'档案室东侧铁墙'});
+ P({x:1130,y:-155,w:72});P({x:1150,y:-90,w:72});P({x:1160,y:-25,w:72});
+
+ // Hidden room 02: drop through the broken court floor, search the lower oubliette, then climb back out.
+ P({x:2528,y:205,w:72,role:'secret-route'});P({x:2570,y:262,w:78,role:'secret-route'});
+ const secretTwoFloor=P({x:2600,y:330,w:224,h:7,role:'level7-secret-floor',label:'隐藏牢房 B · 无名囚室'});
+ P({x:2600,y:270,w:224,h:7,role:'level7-secret-roof',label:'囚室穹顶'});
+ P({x:2800,y:270,w:7,h:60,role:'climb-wall',label:'囚室东侧铁墙'});
+ P({x:2780,y:275,w:80,role:'secret-route'});P({x:2835,y:220,w:80,role:'secret-route'});
+ P({x:2860,y:165,w:80,role:'secret-return'});
+
+ const enemies=[
+  E('normal',164,startFloor,5,-1,30),E('normal',485,2,6,1,30),
+  E('hunter',765,5,7,-1,0,{aggro:false,leapCd:45}),
+  E('stormflyer',730,5,5,1,68,{y:-18,baseY:-18,phase:.8}),
+  E('jailerSword',890,upperApproach,10,-1,44,{state:'patrol',attackCooldown:65,attackHit:false,stateTimer:0}),
+  E('jailerArcher',955,upperApproach,8,1,0,{state:'patrol',shootCooldown:75,stateTimer:0,attackHit:false}),
+  E('stormflyer',1150,8,5,-1,58,{y:38,baseY:38,phase:1.7}),
+  E('normal',1335,lowerHall,6,1,38),E('hunter',1515,lowerHall,7,-1,0,{aggro:false,leapCd:50}),
+  E('jailerSword',1640,lowerHall,10,-1,52,{state:'patrol',attackCooldown:50,attackHit:false,stateTimer:0}),
+  E('normal',1730,15,6,1,22),
+  E('jailerArcher',1940,17,8,-1,0,{state:'patrol',shootCooldown:90,stateTimer:0,attackHit:false}),
+  E('stormflyer',2255,21,5,1,62,{y:24,baseY:24,phase:2.4}),
+  E('jailerSword',2670,prisonCourtB,11,-1,55,{state:'patrol',attackCooldown:75,attackHit:false,stateTimer:0}),
+  E('jailerArcher',2815,prisonCourtB,8,1,0,{state:'patrol',shootCooldown:100,stateTimer:0,attackHit:false}),
+  E('hunter',3010,26,7,-1,0,{aggro:false,leapCd:55}),
+  E('normal',3540,finalHall,7,-1,40),
+  E('jailerSword',3700,finalHall,11,-1,46,{state:'patrol',attackCooldown:55,attackHit:false,stateTimer:0}),
+  E('jailerArcher',3870,finalHall,9,1,0,{state:'patrol',shootCooldown:85,stateTimer:0,attackHit:false})
+ ];
+ const hazards=[
+  {x:770,y:2,w:28,h:10},{x:1330,y:235,w:34,h:10},{x:1730,y:55,w:26,h:10},
+  {x:2225,y:70,w:28,h:10},{x:2465,y:140,w:24,h:10},{x:2960,y:70,w:24,h:10},
+  {x:3335,y:-105,w:28,h:10},{x:3780,y:-115,w:26,h:10}
+ ];
+ const arrowTraps=[
+  {x:805,y:-2,timer:45,period:118,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:145},
+  {x:1420,y:166,timer:65,period:132,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:-1,range:180},
+  {x:1840,y:28,timer:36,period:108,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:150},
+  {x:2365,y:85,timer:52,period:124,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:1,range:170},
+  {x:3055,y:2,timer:42,period:110,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:155},
+  {x:3650,y:-88,timer:60,period:126,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:-1,range:180}
+ ];
+ const pits=[{x:2550,y:151,w:40,h:180},{x:1700,y:246,w:46,h:100}];
+ const decorations=[
+  {type:'window',x:70,y:70,w:64,h:58},{type:'chain',x:210,y:-5,h:130},{type:'torch',x:360,y:105},
+  {type:'cell',x:480,y:25,w:92,h:68},{type:'bar',x:775,y:-52,h:66},{type:'banner',x:820,y:-15,h:58},
+  {type:'cage',x:1055,y:-110,w:42,h:58},{type:'chain',x:1080,y:-170,h:70},{type:'skull',x:1180,y:102},
+  {type:'torch',x:1295,y:200},{type:'cell',x:1390,y:178,w:88,h:58},{type:'bar',x:1515,y:68,h:68},
+  {type:'chain',x:1610,y:-5,h:120},{type:'banner',x:1698,y:35,h:62},{type:'window',x:1805,y:-35,w:60,h:55},
+  {type:'torch',x:1910,y:-22},{type:'cage',x:2035,y:-135,w:45,h:62},{type:'bar',x:2170,y:-10,h:64},
+  {type:'skull',x:2325,y:55},{type:'cell',x:2418,y:88,w:98,h:60},{type:'chain',x:2500,y:-50,h:190},
+  {type:'torch',x:2610,y:120},{type:'bar',x:2685,y:235,h:72},{type:'cage',x:2755,y:30,w:46,h:60},
+  {type:'banner',x:2880,y:68,h:62},{type:'window',x:2995,y:-40,w:58,h:55},{type:'chain',x:3155,y:-205,h:116},
+  {type:'cell',x:3265,y:-72,w:96,h:62},{type:'torch',x:3410,y:-132},{type:'skull',x:3540,y:-127},
+  {type:'bar',x:3600,y:-215,h:80},{type:'banner',x:3760,y:-165,h:70},{type:'gate',x:3940,y:-155,w:54,h:66},
+  {type:'chest',x:1035,y:-243,w:24,h:20,secretIndex:0},{type:'chest',x:2695,y:308,w:24,h:20,secretIndex:1}
+ ];
+ const secretRooms=[
+  {id:'cloud-archive',label:'隐藏牢房 A：云端档案室',platformIndex:secretOneFloor,chest:{x:1035,y:-243,w:24,h:20},reward:'health'},
+  {id:'nameless-cell',label:'隐藏牢房 B：无名囚室',platformIndex:secretTwoFloor,chest:{x:2695,y:308,w:24,h:20},reward:'magic'}
+ ];
+ return {name:'DARK RUINS 第七关「天空牢狱」',worldWidth:4060,worldHeight:805,start:{x:24,y:133},platforms,enemies,hazards,pits,arrowTraps,crushers:[],decorations,secretRooms,exit:{x:3970,y:-145,w:18,h:40}};
+}
+const LEVEL7_MAP=createLevel7Map();
+function collectLevel7Secret(index){
+ if(level!==7||!level7SecretRooms[index]||level7SecretFound[index])return false;
+ level7SecretFound[index]=true;
+ const room=level7SecretRooms[index];
+ if(room.reward==='health'){player.hp=Math.min(player.max,player.hp+2);msg.textContent='发现云端档案：恢复了 2 点生命';}
+ else{magicUses=Math.min(magicMax,magicUses+2);player.hp=Math.min(player.max,player.hp+1);msg.textContent='发现无名囚室：恢复 1 点生命与 2 次魔力';updateMagicUI();}
+ updateHealthUI();playSfx('win');spawn(room.chest.x+12,room.chest.y+8,'#c0a0d9',22);
+ return true;
+}
+
 
 // 伪出口被调查：遗迹苏醒，两侧出现猎人，身后天花板落石
 function triggerFakeExit(){
