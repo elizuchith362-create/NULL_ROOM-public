@@ -59,6 +59,6 @@ test('integrated level 6 runtime retains the real tower walls, five-floor tower 
   expect(state.platforms.filter(p => p.role === 'tower-wall')).toHaveLength(2);
   expect(state.platforms.filter(p => p.role === 'tower-floor')).toHaveLength(6);
   expect(state.platforms.find(p => p.role === 'boss-arena-floor'))
-    .toMatchObject({ x: 590, y: -2260, w: 356, h: 48 });
+    .toMatchObject({ x: 620, y: -2260, w: 320, h: 48 });
   expect(errors).toEqual([]);
 });
