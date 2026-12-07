@@ -1023,7 +1023,7 @@ function pixelText(t,x,y,size=8,col='#d0c7ba'){ctx.fillStyle=col;ctx.font=`${siz
 function setBossOverlayText(id,value){const el=document.getElementById(id);if(el&&el.textContent!==value)el.textContent=value;}
 function updateBossTextOverlay(){
  const boss=level===6&&Array.isArray(enemies)?enemies.find(e=>e.type==='ironOath'):null;
- const hudVisible=!!(boss&&boss.alive&&(state==='play'||state==='boss_intro'));
+ const hudVisible=!!(boss&&boss.alive&&level6BossIntroPlayed&&(state==='play'||state==='boss_intro'));
  const hud=document.getElementById('bossHud');if(hud)hud.classList.toggle('visible',hudVisible);
  if(hudVisible){
   const maxHp=Math.max(1,Number(boss.maxHp)||1),hp=Math.max(0,Number(boss.hp)||0);
