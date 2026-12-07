@@ -1,0 +1,65 @@
+name: Deploy NULL ROOM 2D Test Console to GitHub Pages
+
+on:
+  push:
+    branches:
+      - fix/2d-console-fullscreen-live-boss-entry-2026-12-07
+    paths:
+      - 'NULL_ROOM_AUTO_TEST_3_2_2.html'
+      - 'DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html'
+      - 'dark_ruins_v4.html'
+      - 'index.html'
+      - 'DARK_RUINS_LEVEL6_MAP_V10_SECRET_EXPLORATION.json'
+      - 'bedroom_scene.png'
+      - 'bedroom_scene_lights_off.png'
+      - 'hallway_scene.png'
+      - 'kitchen_scene.png'
+      - 'kitchen_fridge_open.png'
+      - 'title-screen-rural-pixel-horror-clean.jpg'
+      - 'clock_event_cg.mp4'
+      - '.github/workflows/deploy-2d-console-pages.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pages: write
+  id-token: write
+
+concurrency:
+  group: github-pages-2d-console
+  cancel-in-progress: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Checkout 2D repair branch
+        uses: actions/checkout@v4
+
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+
+      - name: Prepare isolated 2D console site
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p _site
+          cp -a ./*.html ./*.json ./*.png ./*.jpg ./*.mp4 ./*.md _site/
+          cp index.html _site/main-world.html
+          cp NULL_ROOM_AUTO_TEST_3_2_2.html _site/index.html
+          cp NULL_ROOM_AUTO_TEST_3_2_2.html _site/console.html
+          sed -i 's#const MAIN_WORLD_URL="index.html?autotest=1";#const MAIN_WORLD_URL="main-world.html?autotest=1";#' \
+            _site/index.html _site/console.html _site/NULL_ROOM_AUTO_TEST_3_2_2.html
+          touch _site/.nojekyll
+
+      - name: Upload Pages artifact
+        uses: actions/upload-pages-artifact@v4
+        with:
+          path: _site
+
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4
