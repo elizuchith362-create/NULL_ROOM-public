@@ -147,7 +147,7 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.magicType).toBe('rope');
     expect(result.ropeActive).toBe(true);
     expect(result.ropeTargetPlatform).toMatchObject({ x: 700, y: -149 });
-    expect(result.ropeAnchor).toMatchObject({ x: 750, y: -142 });
+    expect(result.ropeAnchor).toMatchObject({ x: 750, y: -149 });
   });
 
   test(runtime + '：最近遮挡物太近时绳索不会越过它锁定更高平台', async ({ page }) => {
@@ -175,7 +175,7 @@ for (const runtime of ['V4', 'V10']) {
       ], []);
       return { aligned, offAxisOnly };
     });
-    expect(result.aligned).toMatchObject({ index: 0, anchorX: 130, anchorY: 7, dx: 0, vertical: true });
+    expect(result.aligned).toMatchObject({ index: 0, anchorX: 130, anchorY: 0, rayHitY: 7, dx: 0, vertical: true });
     expect(result.offAxisOnly).toBe(null);
   });
 
@@ -217,7 +217,7 @@ for (const runtime of ['V4', 'V10']) {
       return { partialBodyOverlap, startsInsideObstacle, spikeBlocksRay };
     });
     expect(result.partialBodyOverlap).toMatchObject({
-      index: 0, anchorX: 130, anchorY: 7, landingX: 129, vertical: true
+      index: 0, anchorX: 130, anchorY: 0, rayHitY: 7, landingX: 129, vertical: true
     });
     expect(result.startsInsideObstacle).toBe(null);
     expect(result.spikeBlocksRay).toBe(null);
