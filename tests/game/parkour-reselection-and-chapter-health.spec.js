@@ -5,6 +5,13 @@ async function chooseFirstParkour(page) {
   await expect(page.locator('#magicPanel')).toBeVisible();
   await expect(page.locator('#magicPanel')).toHaveAttribute('data-mode', 'parkour');
   await expect(page.locator('#magicCardsContainer .magic-card')).toHaveCount(3);
+  const icons=await page.locator('#magicCardsContainer .magic-icon img[data-pixel-icon="parkour"]').evaluateAll(images=>images.map(image=>{
+    const src=image.getAttribute('src')||'';
+    const svg=decodeURIComponent(src.slice(src.indexOf(',')+1));
+    return {rendering:getComputedStyle(image).imageRendering,crisp:svg.includes('shape-rendering="crispEdges"'),rects:/<rect\s/.test(svg),smooth:/<(path|circle|ellipse|polygon)\b/.test(svg)};
+  }));
+  expect(icons).toHaveLength(3);
+  for(const icon of icons){expect(icon.rendering).toContain('pixelated');expect(icon.crisp).toBe(true);expect(icon.rects).toBe(true);expect(icon.smooth).toBe(false);}
   await page.locator('#magicCardsContainer .magic-card').first().click();
   await page.locator('#confirmMagicBtn').click();
   await expect(page.locator('#magicPanel')).toBeHidden();

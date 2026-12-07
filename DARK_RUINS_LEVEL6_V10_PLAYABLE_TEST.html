@@ -61,7 +61,7 @@ canvas{display:block;width:100%;height:100%;image-rendering:pixelated;image-rend
 .ctrl{width:clamp(34px,5.5vw,48px);height:clamp(34px,5.5vw,48px);border-radius:7px;border:1px solid #a7a0a077;background:#171923d9;color:#e7e0d5;font-size:clamp(12px,2vw,17px);display:grid;place-items:center;user-select:none;-webkit-user-select:none;backdrop-filter:blur(2px);box-shadow:0 2px 0 #0008;padding:2px;text-align:center;line-height:1.1;touch-action:none}
 .ctrl.active,.ctrl:active{background:#65514cdd;border-color:#e2c6a0;transform:translateY(1px)}
 #attack{width:clamp(40px,6vw,52px);height:clamp(40px,6vw,52px);border-color:#b66a5e}
-#downSlashButton{display:none;border-color:#e2c6a0;color:#f0d6aa;font-size:clamp(10px,1.6vw,13px)}
+#downSlashButton{display:none;position:absolute;right:5%;bottom:24%;z-index:6;border-color:#e2c6a0;color:#f0d6aa;font-size:clamp(10px,1.6vw,13px);pointer-events:auto;touch-action:none}
 #downSlashButton.visible{display:grid}
 #skill{width:clamp(40px,6vw,52px);height:clamp(40px,6vw,52px);border-color:#c0a0d9;color:#c0a0d9;font-size:clamp(10px,1.6vw,13px);display:none}
 #skill.visible{display:grid}
@@ -311,7 +311,50 @@ const skillIcons = {
     rage: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http%3A//www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Crect%20x%3D%227%22%20y%3D%222%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23d84d4b%22/%3E%3Crect%20x%3D%226%22%20y%3D%224%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%23e84a4a%22/%3E%3Crect%20x%3D%225%22%20y%3D%226%22%20width%3D%226%22%20height%3D%223%22%20fill%3D%22%23a83e43%22/%3E%3Crect%20x%3D%226%22%20y%3D%229%22%20width%3D%224%22%20height%3D%222%22%20fill%3D%22%23d84d4b%22/%3E%3Crect%20x%3D%227%22%20y%3D%2211%22%20width%3D%222%22%20height%3D%221%22%20fill%3D%22%23a83e43%22/%3E%3Crect%20x%3D%226%22%20y%3D%226%22%20width%3D%222%22%20height%3D%222%22%20fill%3D%22%23ff9e9e%22/%3E%3Crect%20x%3D%2211%22%20y%3D%223%22%20width%3D%222%22%20height%3D%2210%22%20fill%3D%22%23f2f4f8%22/%3E%3Crect%20x%3D%2212%22%20y%3D%224%22%20width%3D%221%22%20height%3D%228%22%20fill%3D%22%23ffffff%22/%3E%3C/svg%3E",
     crossbow: "data:image/svg+xml,%3Csvg%20xmlns%3D%22http://www.w3.org/2000/svg%22%20viewBox%3D%220%200%2016%2016%22%20shape-rendering%3D%22crispEdges%22%3E%3Cpath%20d%3D%22M2%204L14%204L12%206L9%206L9%2012L7%2012L7%206L4%206Z%22%20fill%3D%22%23c7b69e%22/%3E%3Crect%20x%3D%227%22%20y%3D%222%22%20width%3D%222%22%20height%3D%2210%22%20fill%3D%22%23e2c6a0%22/%3E%3Crect%20x%3D%224%22%20y%3D%2213%22%20width%3D%228%22%20height%3D%222%22%20fill%3D%22%238d7770%22/%3E%3C/svg%3E"
 };
-skillIcons.wings = "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 16 16'%3E%3Cpath d='M8 8C5 2 1 2 1 2c0 5 2 8 7 8M8 8c3-6 7-6 7-6 0 5-2 8-7 8' fill='%23c0a0d9' stroke='%23e6d5ff' stroke-width='1'/%3E%3C/svg%3E";
+function parkourPixelIcon(rectangles){
+ const svg='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 16 16" shape-rendering="crispEdges">'+rectangles+'</svg>';
+ return 'data:image/svg+xml;charset=utf-8,'+encodeURIComponent(svg);
+}
+skillIcons.doubleJump=parkourPixelIcon(
+ '<rect x="1" y="6" width="2" height="8" fill="#62427f"/>'+
+ '<rect x="3" y="6" width="2" height="8" fill="#9d76bd"/>'+
+ '<rect x="0" y="4" width="6" height="2" fill="#c0a0d9"/>'+
+ '<rect x="1" y="2" width="4" height="2" fill="#c0a0d9"/>'+
+ '<rect x="2" y="0" width="2" height="2" fill="#e6d5ff"/>'+
+ '<rect x="10" y="4" width="2" height="10" fill="#62427f"/>'+
+ '<rect x="12" y="4" width="2" height="10" fill="#9d76bd"/>'+
+ '<rect x="9" y="2" width="6" height="2" fill="#c0a0d9"/>'+
+ '<rect x="10" y="0" width="4" height="2" fill="#e6d5ff"/>'
+);
+skillIcons.wallClimb=parkourPixelIcon(
+ '<rect x="1" y="3" width="5" height="11" fill="#343746"/>'+
+ '<rect x="1" y="4" width="2" height="3" fill="#727b89"/>'+
+ '<rect x="4" y="4" width="2" height="3" fill="#555f70"/>'+
+ '<rect x="1" y="9" width="2" height="3" fill="#555f70"/>'+
+ '<rect x="4" y="9" width="2" height="3" fill="#87919e"/>'+
+ '<rect x="7" y="7" width="3" height="4" fill="#c0a0d9"/>'+
+ '<rect x="8" y="5" width="3" height="3" fill="#e6d5ff"/>'+
+ '<rect x="9" y="8" width="2" height="5" fill="#9d76bd"/>'+
+ '<rect x="7" y="11" width="3" height="2" fill="#c0a0d9"/>'+
+ '<rect x="10" y="3" width="2" height="2" fill="#e6d5ff"/>'+
+ '<rect x="11" y="1" width="4" height="2" fill="#c0a0d9"/>'+
+ '<rect x="13" y="0" width="2" height="1" fill="#e6d5ff"/>'
+);
+skillIcons.wings=parkourPixelIcon(
+ '<rect x="1" y="4" width="3" height="3" fill="#725a9d"/>'+
+ '<rect x="3" y="2" width="3" height="3" fill="#9d76bd"/>'+
+ '<rect x="4" y="5" width="3" height="4" fill="#c0a0d9"/>'+
+ '<rect x="2" y="8" width="4" height="3" fill="#9d76bd"/>'+
+ '<rect x="4" y="11" width="3" height="2" fill="#725a9d"/>'+
+ '<rect x="12" y="4" width="3" height="3" fill="#725a9d"/>'+
+ '<rect x="10" y="2" width="3" height="3" fill="#9d76bd"/>'+
+ '<rect x="9" y="5" width="3" height="4" fill="#c0a0d9"/>'+
+ '<rect x="10" y="8" width="4" height="3" fill="#9d76bd"/>'+
+ '<rect x="9" y="11" width="3" height="2" fill="#725a9d"/>'+
+ '<rect x="7" y="4" width="2" height="7" fill="#e2c6a0"/>'+
+ '<rect x="7" y="2" width="2" height="2" fill="#fff0c2"/>'+
+ '<rect x="6" y="11" width="4" height="2" fill="#c7a16e"/>'
+);
 function iconImg(key, cls='') {
     return `<img src="${skillIcons[key]}" alt="" class="${cls}" style="width:1em;height:1em;vertical-align:-0.15em;image-rendering:pixelated;image-rendering:crisp-edges;">`;
 }
@@ -371,10 +414,10 @@ function showParkourSelect(){
     document.querySelector('#magicPanel h2').textContent='选择本关跑酷能力';
     document.getElementById('magicDesc').textContent='三选一：二段跳、爬墙与墙跳，或魔法翅膀。与通用魔法完全独立。';
     document.getElementById('confirmMagicBtn').classList.remove('active');
-    parkourPool.forEach(key=>{const info=parkourInfo[key],card=document.createElement('div');card.className='magic-card';card.dataset.magic=key;card.innerHTML=`<div class="magic-icon">${key==='wings'?`<img src="${skillIcons.wings}" alt="">`:'<span style="font-size:26px;color:#c0a0d9">'+(key==='doubleJump'?'Ⅱ':'↟')+'</span>'}</div><div class="magic-name">${info.name}</div>`;card.onclick=()=>{tempSelectedMagic=key;container.querySelectorAll('.magic-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');document.getElementById('magicDesc').textContent=info.desc;document.getElementById('confirmMagicBtn').classList.add('active');};container.appendChild(card);});panel.style.display='flex';
+    parkourPool.forEach(key=>{const info=parkourInfo[key],card=document.createElement('div');card.className='magic-card';card.dataset.magic=key;card.innerHTML=`<div class="magic-icon"><img src="${skillIcons[key]}" alt="${info.name}" data-pixel-icon="parkour" draggable="false"></div><div class="magic-name">${info.name}</div>`;card.onclick=()=>{tempSelectedMagic=key;container.querySelectorAll('.magic-card').forEach(c=>c.classList.remove('selected'));card.classList.add('selected');document.getElementById('magicDesc').textContent=info.desc;document.getElementById('confirmMagicBtn').classList.add('active');};container.appendChild(card);});panel.style.display='flex';
 }
 function applyParkourSkill(key){if(!parkourPool.includes(key))return false;parkourSkill=key;try{localStorage.setItem('nullroom_parkour_skill',key);}catch(e){}player.jumpsRemaining=key==='doubleJump'?2:1;const btn=document.getElementById('parkour');if(btn)btn.classList.toggle('visible',key==='wings');updateParkourUI();return true;}
-function updateParkourUI(){const el=document.getElementById('parkourStatus');if(!el)return;if(!parkourSkill){el.style.display='none';return;}el.style.display='block';if(parkourSkill==='wings')el.innerHTML=`${iconImg('wings')} 跑酷：魔法翅膀 · ${wingsActive?`飞行 ${(wingsFlightTimer/60).toFixed(1)}s`:wingsCooldown>0?`冷却 ${(wingsCooldown/60).toFixed(1)}s`:'就绪 · G 开启'}`;else el.textContent='跑酷：'+parkourInfo[parkourSkill].name;}
+function updateParkourUI(){const el=document.getElementById('parkourStatus');if(!el)return;if(!parkourSkill){el.style.display='none';return;}el.style.display='block';if(parkourSkill==='wings')el.innerHTML=`${iconImg('wings')} 跑酷：魔法翅膀 · ${wingsActive?`飞行 ${(wingsFlightTimer/60).toFixed(1)}s`:wingsCooldown>0?`冷却 ${(wingsCooldown/60).toFixed(1)}s`:'就绪 · G 开启'}`;else el.innerHTML=`${iconImg(parkourSkill)} 跑酷：${parkourInfo[parkourSkill].name}`;}
 function saveActiveMagicState(){
     if(!magicType)return;
     magicStates[magicType]={uses:magicUses,max:magicMax,charges:skillCharges,maxCharges:skillMaxCharges,rechargeTimer:skillRechargeTimer,rechargeDuration:skillRechargeDuration};
@@ -1220,6 +1263,11 @@ function drawV10Decorations(){
  });
 }
 
+function getPlayerMeleeSlashBox(p){
+  const left=p.face===1?p.x+p.w-1:p.x-15;
+  return {left,right:left+7,top:p.y+4,bottom:p.y+12};
+}
+
 function drawWorld(){
  ctx.save();ctx.translate(-cam,-camY);
  for(let i=0;i<18;i++){let x=i*67+8;rect(x,125,5,26,'#292633');rect(x-2,122,9,4,'#39313a');if(i%3===0)rect(x+7,136,8,3,'#47363b');}
@@ -1371,7 +1419,8 @@ function drawWorld(){
          rect(bx+1,y+11,2,2,'#c7b69e');
      }
  }
- if(p.atk>0){let sx=p.face===1?x+9:x-15;rect(sx,y+7,7,2,strengthBonus>0?'#ff9e9e':'#d7c4a4');rect(sx+(p.face===1?4:0),y+4,2,8,strengthBonus>0?'#e84a4a':'#a9c0c1');}
+ if(p.atk>0&&(p.downSlashTimer||0)<=0){const slash=getPlayerMeleeSlashBox(p),sx=slash.left;rect(sx,y+7,7,2,strengthBonus>0?'#ff9e9e':'#d7c4a4');rect(sx+4,y+4,2,8,strengthBonus>0?'#e84a4a':'#a9c0c1');}
+ if(p.downSlashTimer>0){const pulse=Math.max(.35,p.downSlashTimer/12),main=strengthBonus>0?'#ff9e9e':'#d7c4a4',edge=strengthBonus>0?'#e84a4a':'#a9c0c1';ctx.save();ctx.globalAlpha=pulse;ctx.shadowColor=main;ctx.shadowBlur=3;rect(x+4,y+15,2,9,main);rect(x+1,y+18,2,7,edge);rect(x+7,y+18,2,7,edge);rect(x+2,y+25,6,2,'#f0d6aa');ctx.restore();}
  if(crossbowAiming){
      const sx=x+5, sy=y+8, len=48;
      ctx.save();ctx.strokeStyle='#e2c6a0';ctx.lineWidth=1;ctx.setLineDash([3,2]);
@@ -2098,41 +2147,27 @@ function update(){
  // 普通攻击与下劈互斥；X 键单独触发垂直攻击框，不再依赖 ↓+J。
  if((keys.attack&&!keys.downSlash||downSlashStarted)&&p.atkCd===0&&!ropeActive&&!rollActive&&!crossbowAiming&&!crossbowFiredThisTick&&!(magicType==='crossbow'&&(crossbowReloadTimer>0||crossbowCancelCooldown>0))){
      p.atk=9;p.atkCd=22;playSfx(isDownSlash?'downSlash':'slash');
-     const totalAtk = (p.baseAtk || 1) + strengthBonus;
-     let ax=p.face===1?p.x+8:p.x-12;
-     const slashBox=isDownSlash?{left:p.x-3,right:p.x+p.w+3,top:p.y+p.h-1,bottom:p.y+p.h+27}:null;
-     enemies.forEach(e=>{
-         let meleeHit=false;
-         let verticalHit=false;
-         if(isDownSlash){
-           const bossPadding=e.type==='ironOath'?15:0;
-           meleeHit=slashBox.right>e.x-bossPadding&&slashBox.left<e.x+e.w+bossPadding;
-           verticalHit=slashBox.bottom>e.y&&slashBox.top<e.y+e.h;
-         }else{
-           verticalHit=e.type==='ironOath'
-             ? (p.y+p.h>e.y+4 && p.y<e.y+e.h-4)
-             : Math.abs(e.y-p.y)<(e.type==='stormflyer'?45:19);
-           if(e.type==='ironOath'){
-             const reach=22;
-             const attackLeft=p.face===1?p.x+p.w-1:p.x-reach;
-             const attackRight=p.face===1?p.x+p.w-1+reach:p.x+1;
-             meleeHit=attackRight>e.x+2 && attackLeft<e.x+e.w-2;
-           }else{
-             meleeHit=Math.abs((e.x+e.w/2)-(ax+5))<13;
-           }
-         }
-         if(e.alive&&meleeHit&&verticalHit){
-            if(e.type==='ironOath'){damageIronOath(e,totalAtk,isDownSlash?'downslash':'melee',p.x+p.w/2);return;}
-            if(e.type==='shieldbearer'&&!isDownSlash&&shieldFrontHit(e,p.x+p.w/2)){e.hit=3;spawn(e.x+6,e.y+6,'#c0a0d9',5);playSfx('shieldBlock');return;}
+     const totalAtk=(p.baseAtk||1)+strengthBonus;
+      const slashBox=isDownSlash
+        ? {left:p.x-3,right:p.x+p.w+3,top:p.y+p.h-1,bottom:p.y+p.h+27}
+        : getPlayerMeleeSlashBox(p);
+      enemies.forEach(e=>{
+          // 普通攻击贴合可见的 7x8 刀光；铁誓 Boss 独立扩大 15px 水平受击框。
+          const bossHitboxPadding=e.type==='ironOath'?15:0;
+          const overlapsX=slashBox.right>e.x-bossHitboxPadding&&slashBox.left<e.x+e.w+bossHitboxPadding;
+          const overlapsY=slashBox.bottom>e.y&&slashBox.top<e.y+e.h;
+          const meleeHit=overlapsX&&overlapsY;
+          const verticalHit=overlapsY;
+          if(e.alive&&meleeHit&&verticalHit){
+             if(e.type==='ironOath'){damageIronOath(e,totalAtk,isDownSlash?'downslash':'melee',p.x+p.w/2);return;}
+             if(e.type==='shieldbearer'&&!isDownSlash&&shieldFrontHit(e,p.x+p.w/2)){e.hit=3;spawn(e.x+6,e.y+6,'#c0a0d9',5);playSfx('shieldBlock');return;}
              e.hp-=totalAtk;e.hit=7;playSfx('enemyHit');spawn(e.x+6,e.y+8,isDownSlash?'#e6c18a':'#b85a58',7);
              if(e.hp<=0){e.alive=false;playSfx('enemyDown');spawn(e.x+6,e.y+8,'#8b6970',12);}
-         }
-     });
-     arrowTraps.forEach(t=>{
-         const hit=isDownSlash
-           ? t.alive&&slashBox.right>t.x&&slashBox.left<t.x+12&&slashBox.bottom>t.y&&slashBox.top<t.y+8
-           : t.alive && Math.abs((t.x+6)-(ax+5))<16 && Math.abs(t.y+4-(p.y+9))<20;
-         if(hit){
+          }
+      });
+      arrowTraps.forEach(t=>{
+          const hit=t.alive&&slashBox.right>t.x&&slashBox.left<t.x+12&&slashBox.bottom>t.y&&slashBox.top<t.y+8;
+          if(hit){
              t.hp-=totalAtk;t.hit=7;spawn(t.x+6,t.y+4,isDownSlash?'#e6c18a':'#c0a0d9',10);playSfx('enemyHit');
              if(t.hp<=0){t.alive=false;spawn(t.x+6,t.y+4,'#8e7770',15);playSfx('enemyDown');}
          }
@@ -2877,6 +2912,11 @@ document.addEventListener('contextmenu',e=>e.preventDefault());
 if(new URLSearchParams(location.search).get("autotest")==="1"){
 
  window.__NULLROOM_TEST__={
+
+  showParkourSelectForTest(){
+   showParkourSelect();
+   return document.querySelectorAll('#magicCardsContainer .magic-icon img[data-pixel-icon="parkour"]').length;
+  },
 
   startV10Level6(){
    if(level!==6)throw new Error('当前文件不是 V10 第六关运行时');
