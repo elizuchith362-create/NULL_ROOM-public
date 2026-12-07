@@ -94,7 +94,7 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.missing, JSON.stringify(result.missing, null, 2)).toEqual([]);
   });
 
-  test(runtime + '：绳索可抓到水平偏移超过70px但仍在有效距离内的平台', async ({ page }) => {
+  test(runtime + '：绳索只锁定玩家头顶竖直线上的第一块平台', async ({ page }) => {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
@@ -104,11 +104,11 @@ for (const runtime of ['V4', 'V10']) {
       if (inventory.primary !== 'rope' && inventory.secondary !== 'rope') {
         throw new Error('绳索未装备到主技能或副技能槽');
       }
+      // 角色位于平台正下方；锚点必须是角色中心 x=750，不能吸到旁边的平台。
       api.setPlayer({
-        x: 619, y: -109, vx: 0, vy: 0, on: false, face: 1,
+        x: 745, y: -109, vx: 0, vy: 0, on: false, face: 1,
         standingPlatform: null, ignorePlatform: null, inv: 9999
       });
-      // V10保留火球为主技能，绳索进入副技能槽；因此必须走真实副技能输入。
       api.autoInput({ [triggerKey]: true });
       api.autoStep(1);
       api.autoInput({ [triggerKey]: false });
@@ -116,23 +116,25 @@ for (const runtime of ['V4', 'V10']) {
     });
     expect(result.magicType).toBe('rope');
     expect(result.ropeActive).toBe(true);
-    expect(result.ropeTargetPlatform).not.toBe(null);
-    expect(result.ropeTargetPlatform.x).toBe(700);
-    expect(result.ropeTargetPlatform.y).toBe(-149);
+    expect(result.ropeTargetPlatform).toMatchObject({ x: 700, y: -149 });
+    expect(result.ropeAnchor).toMatchObject({ x: 750, y: -142 });
   });
 
-  test(runtime + '：平台中央被挡时绳索仍能抓住同一平台的无遮挡边段', async ({ page }) => {
+  test(runtime + '：绳索只检测头顶直线，不会横向追踪平台边缘', async ({ page }) => {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
-      return api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
+      const aligned = api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
         { x:100, y:0, w:60, h:7 },
-        { x:126, y:20, w:8, h:8 }
+        { x:140, y:-40, w:60, h:7 }
       ], []);
+      const offAxisOnly = api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
+        { x:134, y:0, w:60, h:7 }
+      ], []);
+      return { aligned, offAxisOnly };
     });
-    expect(result).not.toBe(null);
-    expect(result.index).toBe(0);
-    expect(result.anchorX).toBeLessThan(126);
+    expect(result.aligned).toMatchObject({ index: 0, anchorX: 130, anchorY: 7, dx: 0, vertical: true });
+    expect(result.offAxisOnly).toBe(null);
   });
 
   test(runtime + '：绳头不能穿过头顶实体障碍，也不能抓取隐藏平台', async ({ page }) => {

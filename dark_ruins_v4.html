@@ -212,38 +212,31 @@ function ropeSegmentHitsRect(x1,y1,x2,y2,rect,padding=1){
 }
 function findRopeAnchorTarget(p,platformList,hazardList){
  if(!p||!Array.isArray(platformList))return null;
- const playerX=p.x+p.w/2,playerY=p.y+p.h/2;
+ const playerX=p.x+p.w/2;
  const ropeOriginY=p.y+Math.min(4,Math.max(2,p.h*.22));
- let best=null;
- for(const pl of platformList){
-  if(!isPlatformLandingSurface(pl)||pl.ground||pl.w<p.w)continue;
-   const minAnchorX=pl.x+p.w/2,maxAnchorX=pl.x+pl.w-p.w/2;
-   const baseDy=playerY-pl.y;
-   // 搜索整段平台上的多个可达锚点；中心被头顶障碍挡住时，仍可抓取无遮挡的左右区段。
-   if(pl.y>=p.y-2||baseDy<14||baseDy>150)continue;
-   const anchors=new Set([minAnchorX,maxAnchorX,Math.max(minAnchorX,Math.min(maxAnchorX,playerX))]);
-   const anchorStep=Math.max(3,Math.min(8,Math.floor(p.w/2)));
-   for(let x=minAnchorX;x<=maxAnchorX+.001;x+=anchorStep)anchors.add(Math.min(maxAnchorX,x));
-   for(const anchorX of anchors){
-    const dx=Math.abs(anchorX-playerX),dy=baseDy,distance=Math.hypot(dx,dy);
-    if(distance>150)continue;
-    const landingBox={x:anchorX-p.w/2+.5,y:pl.y-p.h+.5,w:Math.max(1,p.w-1),h:Math.max(1,p.h-1)};
-    const blockedLanding=platformList.some(other=>other!==pl&&isPlatformActive(other)&&platformRectsOverlap(landingBox,other));
-    if(blockedLanding)continue;
-    const blockedByRopeHead=platformList.some(other=>other!==pl&&isPlatformActive(other)&&
-     ropeSegmentHitsRect(playerX,ropeOriginY,anchorX,pl.y-.5,other,1));
-    if(blockedByRopeHead)continue;
-    const blockedByHazard=(hazardList||[]).some(h=>{
-     const hy=h.y??145,hh=h.h||10;
-     return landingBox.x<h.x+h.w&&landingBox.x+landingBox.w>h.x&&landingBox.y<hy+hh&&landingBox.y+landingBox.h>hy;
-    });
-    if(blockedByHazard)continue;
-    if(!best||distance<best.distance||(distance===best.distance&&dx<best.dx)){
-     best={platform:pl,anchorX,distance,dx,dy};
-    }
-   }
- }
- return best;
+ const maxDistance=150,minDistance=8;
+ // 绳头只沿玩家头部中心的竖直射线向上检测，不再横向扫描平台。
+ // 先找射线遇到的第一块实体；墙/屋顶或不可站立表面都会直接挡住绳索。
+ const hits=platformList
+  .filter(pl=>isPlatformActive(pl)&&playerX>=pl.x&&playerX<=pl.x+pl.w)
+  .map(pl=>({platform:pl,anchorY:pl.y+pl.h,distance:ropeOriginY-(pl.y+pl.h)}))
+  .filter(hit=>hit.distance>=minDistance&&hit.distance<=maxDistance)
+  .sort((a,b)=>b.anchorY-a.anchorY);
+ if(!hits.length)return null;
+ const first=hits[0],pl=first.platform;
+ if(!isPlatformLandingSurface(pl)||pl.ground||pl.w<p.w)return null;
+ // 射线虽然命中，但角色必须能以当前 x 原地完整站上去，不能被吸到平台侧边。
+ if(p.x<pl.x-0.001||p.x+p.w>pl.x+pl.w+0.001)return null;
+ const landingBox={x:p.x+.5,y:pl.y-p.h+.5,w:Math.max(1,p.w-1),h:Math.max(1,p.h-1)};
+ const blockedLanding=platformList.some(other=>other!==pl&&isPlatformActive(other)&&platformRectsOverlap(landingBox,other));
+ if(blockedLanding)return null;
+ // 钩头到平台底面的竖线若穿过尖刺等危险区，同样不能锁定。
+ const blockedByHazard=(hazardList||[]).some(h=>{
+  const hy=h.y??145,hh=h.h||10;
+  return playerX>=h.x&&playerX<=h.x+h.w&&hy<ropeOriginY&&hy+hh>first.anchorY;
+ });
+ if(blockedByHazard)return null;
+ return {platform:pl,anchorX:playerX,anchorY:first.anchorY,distance:first.distance,dx:0,dy:first.distance,vertical:true};
 }
 const c=document.getElementById('game'),ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
 const ironOathTestMode = false; // 正式 V4 版本：关卡由主线存档解锁，不强制进入测试场
@@ -2056,7 +2049,7 @@ function update(){
           ropeActive=false;ropeAnchor=null;ropeTargetPlatform=null;ropeAnchorOffsetX=0;ropeLength=0;
       }else{
           ropeAnchor.x=ropeTargetPlatform.x+ropeAnchorOffsetX;
-          ropeAnchor.y=ropeTargetPlatform.y;
+          ropeAnchor.y=ropeTargetPlatform.y+ropeTargetPlatform.h;
       }
   }
   if (ropeActive && ropeAnchor) {
@@ -2292,25 +2285,20 @@ function update(){
      playSfx('fireball'); updateMagicUI();
  }
  if (magicType === 'rope' && skillJustPressed && !ropeActive && magicUses > 0) {
-      // 统一使用有效平台集合；检测绳头通路和最终落脚空间，避免穿过头顶障碍。
-      const playerX=p.x+p.w/2,playerY=p.y+p.h/2;
       const target=findRopeAnchorTarget(p,platforms,hazards);
       if(target){
           ropeTargetPlatform=target.platform;
           ropeAnchorOffsetX=target.anchorX-target.platform.x;
-          ropeAnchor={x:target.anchorX,y:target.platform.y};
-          ropeLength=Math.hypot(playerX-ropeAnchor.x,playerY-ropeAnchor.y);
+          ropeAnchor={x:target.anchorX,y:target.anchorY};
+          ropeLength=Math.hypot(p.x+p.w/2-ropeAnchor.x,p.y+5-ropeAnchor.y);
+          ropeActive=true;p.on=false;p.standingPlatform=null;
+          p.vx=p.vx*0.8;
+          magicUses--;updateMagicUI();
+          spawn(ropeAnchor.x,ropeAnchor.y,'#e6d5ff',8);playSfx('ropeShoot');
       }else{
-          // 没有无障碍可站立目标时，回退为固定长度自由荡绳。
-          ropeTargetPlatform=null;ropeAnchorOffsetX=0;
-          const anchorX=Math.max(8,Math.min(worldWidth-8,playerX+p.face*28));
-          ropeAnchor={x:anchorX,y:p.y-72};
-          ropeLength=Math.max(26,Math.min(85,Math.hypot(playerX-ropeAnchor.x,playerY-ropeAnchor.y)));
+          // 没有头顶垂直线上的安全平台时，不横向吸附，也不消耗绳索次数。
+          toast='头顶没有可抓取的平台';toastT=70;
       }
-      ropeActive=true;p.on=false;p.standingPlatform=null;
-      p.vx=p.vx*0.8+p.face*1.2;
-      magicUses--;updateMagicUI();
-      spawn(ropeAnchor.x,ropeAnchor.y,'#e6d5ff',8);playSfx('ropeShoot');
   }
   if(!ropeActive && !crossbowAiming && !wallClimb.active && !wingsActive) {
      if(jumpQueued){if(p.spikeBounceJumpAvailable){p.spikeBounceJumpAvailable=false;p.spikeBounceActive=false;p.jumpsRemaining=0;p.vy=-3.2;p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;longJumpApplied=true;p.jumpStartY=p.y;spawn(p.x+5,p.y+18,'#e6c18a',6);playSfx('jump');}else if(p.spikeBounceActive){jumpQueued=false;}else{if(p.on)p.jumpsRemaining=parkourSkill==='doubleJump'?2:1;if((p.jumpsRemaining||0)>0){p.jumpsRemaining--;p.vy=-4.0;p.on=false;p.standingPlatform=null;p.jumpHold=0;jumpQueued=false;longJumpApplied=false;p.jumpStartY=p.y;const isSecondJump=parkourSkill==='doubleJump'&&p.jumpsRemaining===0;p.jumpMaxHeight=isSecondJump?34:72;spawn(p.x+5,p.y+18,isSecondJump?'#b99be8':'#81747a',isSecondJump?7:3);playSfx('jump');}else{jumpQueued=false;}}}
@@ -3462,7 +3450,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     const list=Array.isArray(candidatePlatforms)?candidatePlatforms:platforms;
     const target=findRopeAnchorTarget(probe,list,Array.isArray(candidateHazards)?candidateHazards:hazards);
     return target?{index:list.indexOf(target.platform),x:target.platform.x,y:target.platform.y,
-     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,distance:target.distance,dx:target.dx,dy:target.dy}:null;
+     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,anchorY:target.anchorY,distance:target.distance,dx:target.dx,dy:target.dy,vertical:target.vertical}:null;
    },
 
   placePlayerOnPlatformForAuditTest(index,x){
@@ -3542,6 +3530,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     crossbowBoltCount:(crossbowBolts||[]).length,
     crossbowBolts:(crossbowBolts||[]).map(b=>({x:b.x,y:b.y,startX:b.startX,startY:b.startY,vx:b.vx,vy:b.vy,travel:b.travel,maxTravel:b.maxTravel,damage:b.damage})),
     crossbowUses:magicType==='crossbow'?magicUses:null,
+    ropeAnchor: ropeAnchor ? {x:ropeAnchor.x,y:ropeAnchor.y} : null,
     ropeActive: !!ropeActive,
     ropeLength: Math.round(ropeLength*100)/100,
     ropeTargetPlatform: ropeTargetPlatform ? {x:ropeTargetPlatform.x,y:ropeTargetPlatform.y,w:ropeTargetPlatform.w,h:ropeTargetPlatform.h,role:ropeTargetPlatform.role||''} : null,
