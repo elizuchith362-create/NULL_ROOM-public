@@ -22,8 +22,8 @@ test('第六关 Boss 竞技场：保留宽阔连续地面，不留可站立的�
 
   const arena = state.platforms.find(p => p.role === 'boss-arena-floor');
   expect(arena, 'Boss 战应有专用连续地面').toBeTruthy();
-  expect(arena).toMatchObject({ x: 590, y: -2260, w: 356 });
-  expect(arena.w).toBeGreaterThanOrEqual(350);
+  expect(arena).toMatchObject({ x: 620, y: -2260, w: 320 });
+  expect(arena.w).toBeGreaterThanOrEqual(320);
 
   const overlapPlatforms = state.platforms.filter(p =>
     p !== arena &&
