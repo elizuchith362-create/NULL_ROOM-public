@@ -3,19 +3,19 @@ const { test, expect } = require('@playwright/test');
 const BASE = 'http://127.0.0.1:4173';
 const GAME = '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1';
 
-async function bootLevelSix(page) {
-  await page.addInitScript(() => {
+async function bootLevelSix(page, primarySkill='fireball') {
+  await page.addInitScript((skill) => {
     localStorage.setItem('nullroom_save_v1', JSON.stringify({
       kitchen_fridge_event_seen: true,
       dark_ruins_level5_unlocked: true,
       dark_ruins_level6_unlocked: true,
       dark_ruins_level: 6
     }));
-    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
-    localStorage.setItem('nullroom_magic_skill', 'fireball');
+    localStorage.setItem('nullroom_magic_skills', JSON.stringify([skill]));
+    localStorage.setItem('nullroom_magic_skill', skill);
     localStorage.setItem('nullroom_parkour_skill', 'doubleJump');
     localStorage.setItem('nullroom_level6_parkour_chosen', '1');
-  });
+  }, primarySkill);
   await page.goto(BASE + GAME);
   await page.evaluate(() => window.__NULLROOM_TEST__.startV10Level6());
 }
@@ -117,7 +117,7 @@ test('V10 跑酷三选一：三张像素图标以内嵌 SVG 实际绘制', async
 });
 
 test('V10 绳索：长按逐渐收绳并登上真实平台', async ({ page }) => {
-  await bootLevelSix(page);
+  await bootLevelSix(page,'rope');
   const result=await page.evaluate(()=>{
     const api=window.__NULLROOM_TEST__;
     if(!api.grantSkill('rope'))throw new Error('绳索技能未能装备');
@@ -144,7 +144,7 @@ test('V10 绳索：长按逐渐收绳并登上真实平台', async ({ page }) =>
 });
 
 test('V10 绳索：没有安全平台时保留自由荡绳，不会自动收紧', async ({ page }) => {
-  await bootLevelSix(page);
+  await bootLevelSix(page,'rope');
   const result=await page.evaluate(()=>{
     const api=window.__NULLROOM_TEST__;
     if(!api.grantSkill('rope'))throw new Error('绳索技能未能装备');
