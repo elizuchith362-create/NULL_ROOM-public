@@ -48,7 +48,7 @@ test('第六关进入Boss剧情后封闭竞技场并移除上方高平台', asyn
   const result = await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.setLevel(6);
-    api.landPlayerOnPlatformForTest('boss-arena-floor', 640);
+    api.landPlayerOnPlatformForTest('boss-arena-floor', 660);
     api.step(1);
     return api.getFullState();
   });
