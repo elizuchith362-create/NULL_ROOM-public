@@ -182,6 +182,9 @@ function isPlatformActive(pl){
 function isPlatformLandingSurface(pl){
  return isPlatformActive(pl)&&!PLATFORM_NON_LANDING_ROLES.has(pl.role);
 }
+function shouldDrawFragilePlatformOverlay(pl){
+ return !!pl&&!!pl.fragile&&!pl.broken&&isPlatformActive(pl);
+}
 function isPlatformSideBlocker(pl){
  return isPlatformActive(pl)&&PLATFORM_SIDE_BLOCKER_ROLES.has(pl.role);
 }
@@ -215,22 +218,21 @@ function findRopeAnchorTarget(p,platformList,hazardList){
  const playerX=p.x+p.w/2;
  const ropeOriginY=p.y+Math.min(4,Math.max(2,p.h*.22));
  const maxDistance=150,minDistance=8;
- // 绳头只沿玩家头部中心的竖直射线向上检测，不再横向扫描平台。
- // 先找射线遇到的第一块实体；墙/屋顶或不可站立表面都会直接挡住绳索。
+ // 从玩家头部中心发出严格竖直射线，先找线上最近的实体，再判断是否可抓。
  const hits=platformList
-  .filter(pl=>isPlatformActive(pl)&&playerX>=pl.x&&playerX<=pl.x+pl.w)
+  .filter(pl=>isPlatformActive(pl)&&playerX>=pl.x&&playerX<=pl.x+pl.w&&pl.y<ropeOriginY)
   .map(pl=>({platform:pl,anchorY:pl.y+pl.h,distance:ropeOriginY-(pl.y+pl.h)}))
-  .filter(hit=>hit.distance>=minDistance&&hit.distance<=maxDistance)
   .sort((a,b)=>b.anchorY-a.anchorY);
  if(!hits.length)return null;
  const first=hits[0],pl=first.platform;
+ // 最近实体过近、过远或不能作为落脚面时直接阻断，绝不越过它锁定后面的平台。
+ if(first.distance<minDistance||first.distance>maxDistance)return null;
  if(!isPlatformLandingSurface(pl)||pl.ground||pl.w<p.w)return null;
- // 射线虽然命中，但角色必须能以当前 x 原地完整站上去，不能被吸到平台侧边。
+ // 角色当前横向身位必须完整位于平台范围内；不再向左右吸附。
  if(p.x<pl.x-0.001||p.x+p.w>pl.x+pl.w+0.001)return null;
  const landingBox={x:p.x+.5,y:pl.y-p.h+.5,w:Math.max(1,p.w-1),h:Math.max(1,p.h-1)};
  const blockedLanding=platformList.some(other=>other!==pl&&isPlatformActive(other)&&platformRectsOverlap(landingBox,other));
  if(blockedLanding)return null;
- // 钩头到平台底面的竖线若穿过尖刺等危险区，同样不能锁定。
  const blockedByHazard=(hazardList||[]).some(h=>{
   const hy=h.y??145,hh=h.h||10;
   return playerX>=h.x&&playerX<=h.x+h.w&&hy<ropeOriginY&&hy+hh>first.anchorY;
@@ -697,7 +699,7 @@ function updateTrapExtras(){
 function drawTrapExtras(){
  if(level!==4&&level!==5&&level!==6)return;
  platforms.forEach(pl=>{
-  if(!pl.fragile||pl.broken)return;
+  if(!shouldDrawFragilePlatformOverlay(pl))return;
   rect(pl.x,pl.y,pl.w,pl.h,'#5e4a44');
   rect(pl.x,pl.y,pl.w,1,'#a88a7a');
   const n=Math.floor((pl.crack||0)/9);
@@ -3441,9 +3443,18 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
      const structural=isPlatformStructuralCollider(pl);
      return {index,x:pl.x,y:pl.y,w:pl.w,h:pl.h,role:pl.role||'',label:pl.label||'',
       visibleFlag:pl.visible!==false,solidFlag:pl.solid!==false,broken:!!pl.broken,
-      rendered:active,landingCollision:landing,structuralCollision:structural,
-      hasCollision:landing||structural,consistent:active===(landing||structural)};
+      fragile:!!pl.fragile,fragileOverlayVisible:shouldDrawFragilePlatformOverlay(pl),
+      rendered:active||shouldDrawFragilePlatformOverlay(pl),
+      landingCollision:landing,structuralCollision:structural,
+      hasCollision:landing||structural,consistent:(active||shouldDrawFragilePlatformOverlay(pl))===(landing||structural)};
     });
+   },
+   getPlatformVisualStateForTest(candidate){
+    const primaryVisible=isPlatformActive(candidate);
+    const fragileOverlayVisible=shouldDrawFragilePlatformOverlay(candidate);
+    const hasCollision=isPlatformLandingSurface(candidate)||isPlatformStructuralCollider(candidate);
+    const rendered=primaryVisible||fragileOverlayVisible;
+    return {primaryVisible,fragileOverlayVisible,rendered,hasCollision,consistent:rendered===hasCollision};
    },
    getRopeTargetForTest(position={},candidatePlatforms=null,candidateHazards=null){
     const probe=Object.assign({},player||{w:10,h:18},position||{});

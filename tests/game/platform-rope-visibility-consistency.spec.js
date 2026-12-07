@@ -94,6 +94,32 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.missing, JSON.stringify(result.missing, null, 2)).toEqual([]);
   });
 
+  test(runtime + '：隐藏的碎裂平台不会被额外绘制层单独画出来', async ({ page }) => {
+    await enterRuntime(page, runtime);
+    const result = await page.evaluate(() => {
+      const api = window.__NULLROOM_TEST__;
+      const hiddenFragile = api.getPlatformVisualStateForTest({
+        x:100,y:0,w:40,h:7,fragile:true,broken:false,visible:false,solid:false
+      });
+      const inactiveSolid = api.getPlatformVisualStateForTest({
+        x:100,y:0,w:40,h:7,fragile:true,broken:false,visible:true,solid:false
+      });
+      const activeFragile = api.getPlatformVisualStateForTest({
+        x:100,y:0,w:40,h:7,fragile:true,broken:false,visible:true,solid:true
+      });
+      return { hiddenFragile, inactiveSolid, activeFragile };
+    });
+    expect(result.hiddenFragile).toEqual({
+      primaryVisible:false,fragileOverlayVisible:false,rendered:false,hasCollision:false,consistent:true
+    });
+    expect(result.inactiveSolid).toEqual({
+      primaryVisible:false,fragileOverlayVisible:false,rendered:false,hasCollision:false,consistent:true
+    });
+    expect(result.activeFragile).toEqual({
+      primaryVisible:true,fragileOverlayVisible:true,rendered:true,hasCollision:true,consistent:true
+    });
+  });
+
   test(runtime + '：绳索只锁定玩家头顶竖直线上的第一块平台', async ({ page }) => {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
@@ -118,6 +144,18 @@ for (const runtime of ['V4', 'V10']) {
     expect(result.ropeActive).toBe(true);
     expect(result.ropeTargetPlatform).toMatchObject({ x: 700, y: -149 });
     expect(result.ropeAnchor).toMatchObject({ x: 750, y: -142 });
+  });
+
+  test(runtime + '：最近遮挡物太近时绳索不会越过它锁定更高平台', async ({ page }) => {
+    await enterRuntime(page, runtime);
+    const result = await page.evaluate(() => {
+      const api = window.__NULLROOM_TEST__;
+      return api.getRopeTargetForTest({ x:125, y:50, w:10, h:18 }, [
+        { x:100, y:36, w:60, h:7 },
+        { x:100, y:0, w:60, h:7 }
+      ], []);
+    });
+    expect(result).toBe(null);
   });
 
   test(runtime + '：绳索只检测头顶直线，不会横向追踪平台边缘', async ({ page }) => {
