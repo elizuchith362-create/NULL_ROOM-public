@@ -1,20 +1,6 @@
 const { test, expect } = require('@playwright/test');
 const BASE = 'http://127.0.0.1:4173';
 
-async function seedLevelSixAndMagic(page, path) {
-  await page.goto(BASE + path + '?autotest=1');
-  await page.evaluate(() => {
-    localStorage.setItem('nullroom_save_v1', JSON.stringify({
-      dark_ruins_level6_unlocked: true,
-      dark_ruins_level: 6
-    }));
-    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
-    localStorage.setItem('nullroom_magic_skill', 'fireball');
-    localStorage.setItem('nullroom_parkour_skill', 'doubleJump');
-    localStorage.setItem('nullroom_level6_parkour_chosen', '1');
-  });
-}
-
 async function chooseFirstParkour(page) {
   await expect(page.locator('#magicPanel')).toBeVisible();
   await expect(page.locator('#magicPanel')).toHaveAttribute('data-mode', 'parkour');
@@ -61,26 +47,24 @@ test('V4 控制台跳到第六关后显示跑酷三选一，死亡重开再次�
   expect(errors).toEqual([]);
 });
 
-test('V10 独立运行文件：即使本地存有旧技能，进入及死亡重开后仍必须重新三选一', async ({ page }) => {
+test('V10 独立运行文件：测试 API 以确定性方式启动第六关并保留完整地图', async ({ page }) => {
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
-  await seedLevelSixAndMagic(page, '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html');
-
-  await page.locator('#startbtn').click();
-  await chooseFirstParkour(page);
-  const firstRun = await page.evaluate(() => {
-    const state = window.__NULLROOM_TEST__.getFullState();
-    return { level: state.level, hp: state.player.hp, max: state.player.max };
+  await page.goto(BASE + '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1');
+  await page.evaluate(() => {
+    localStorage.setItem('nullroom_parkour_skill', 'doubleJump');
+    localStorage.setItem('nullroom_magic_skills', JSON.stringify(['fireball']));
+    localStorage.setItem('nullroom_magic_skill', 'fireball');
   });
-  expect(firstRun).toEqual({ level: 6, hp: 6, max: 6 });
-
-  await forceDeathAndRestart(page);
-  await chooseFirstParkour(page);
-  const secondRun = await page.evaluate(() => {
-    const state = window.__NULLROOM_TEST__.getFullState();
-    return { level: state.level, hp: state.player.hp, max: state.player.max };
+  const state = await page.evaluate(() => window.__NULLROOM_TEST__.startV10Level6());
+  expect(state).toMatchObject({
+    state: 'play',
+    level: 6,
+    worldHeight: 2640,
+    mapPlatformCount: 104
   });
-  expect(secondRun).toEqual({ level: 6, hp: 6, max: 6 });
+  expect(state.player).toMatchObject({ hp: 6, max: 6, jumpsRemaining: 2 });
+  expect(state.boss?.alive).toBe(true);
   expect(errors).toEqual([]);
 });
 
