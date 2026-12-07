@@ -45,12 +45,10 @@ test('V10 downward slash bounces from spikes and grants one 1.5 short jump', asy
       downSlashTimer: 0,
       spikeBounceJumpAvailable: false
     });
-    api.input('down', true);
-    api.input('attack', true);
+    api.input('downSlash', true);
     api.step(1);
     const bounced = api.getFullState().player;
-    api.input('down', false);
-    api.input('attack', false);
+    api.input('downSlash', false);
     api.input('jump', true);
     api.step(1);
     const afterShortJump = api.getFullState().player;
@@ -132,10 +130,10 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
       }
       // The H100 crusher's warning/fall cycle overlaps the only low route; bait it from outside its trigger band.
       if (from === 6 && to === 7) return { x: 859, direction: 'left' };
-      if (from === 45 && to === 47) {
-        // Enter the broad boss floor on its east side, away from the vertical
-        // arrow lane at x=761 and outside the boss's initial melee reach.
-        return { x: 860, direction: 'right', jumpHoldFrames: 18 };
+      if (from === 79 && to === 47) {
+        // Enter through the real east threshold ledge, avoiding the retired
+        // overhead platform and landing on the boss floor away from the arrow lane.
+        return { x: 900, direction: null, jumpHoldFrames: 18 };
       }
       if (from === 7 && to === 8) return { x: 800, direction: 'left' };
       if (from === 8 && to === 9) return { x: 790, direction: 'left', jumpHoldFrames: 14, releaseAfterJump: true };
@@ -366,7 +364,7 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
     log.push({ stage: 'ear-return-walk', ...earWalk });
     if (!earWalk.ok) return fail('ear-return-walk', earWalk);
 
-    for (const [from, to] of [[42, 43], [43, 44], [44, 45], [45, 47]]) {
+    for (const [from, to] of [[42, 43], [43, 44], [44, 79], [79, 47]]) {
       const result = jumpToPlatform(from, to);
       log.push({ stage: 'face-crown-boss-arena', from, to, ...result });
       if (!result.ok) return fail('face-crown-boss-arena', result);
