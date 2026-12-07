@@ -50,7 +50,7 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
   await page.evaluate(() => {
     const api = window.__NULLROOM_TEST__;
     api.setPlayer({
-      x: 320, y: -300, vx: 0, vy: 2,
+      x: 320, y: -300, vx: 0, vy: 2, jumpStartY: -400,
       on: false, standingPlatform: null, atkCd: 0, downSlashTimer: 0
     });
     api.autoStep(1);
@@ -78,7 +78,7 @@ test('V10 下劈输入不能在上升时触发，也不能与普通攻击同时�
     api.autoInput({ downSlash: false });
     api.autoStep(1);
     api.setPlayer({
-      x: 320, y: -300, vx: 0, vy: 2,
+      x: 320, y: -300, vx: 0, vy: 2, jumpStartY: -400,
       on: false, standingPlatform: null, atkCd: 0, downSlashTimer: 0
     });
     api.autoInput({ downSlash: true, attack: true });
