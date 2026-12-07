@@ -27,7 +27,7 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
     const api = window.__NULLROOM_TEST__;
     const button = document.getElementById('downSlashButton');
     api.setPlayer({
-      x: 320, y: -300, vx: 0, vy: -8,
+      x: 320, y: -300, vx: 0, vy: -8, jumpStartY: -300,
       on: false, standingPlatform: null, atkCd: 0, downSlashTimer: 0
     });
     api.autoStep(1);
