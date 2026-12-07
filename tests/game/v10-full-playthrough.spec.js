@@ -1,6 +1,6 @@
 const { test, expect } = require('@playwright/test');
 
-test('full V10 playthrough: start at the giant foot, enter the tower, and activate the fixed top exit without teleporting', async ({ page }) => {
+test('V10 traversal: reach the fixed top exit physically, but keep it locked until Boss victory', async ({ page }) => {
   test.setTimeout(120_000);
   const errors = [];
   page.on('pageerror', error => errors.push(error.message));
@@ -220,14 +220,22 @@ test('full V10 playthrough: start at the giant foot, enter the tower, and activa
     // Walk to the fixed east-side arch and activate the real exit interaction.
     const topWalk = moveToLaunchPoint(88, 1040, 80);
     if (!topWalk.ok) return fail('top-exit-approach', topWalk);
+    // Reaching the door without defeating Iron Oath must never complete the level.
     api.autoInput({ interact: true });
     api.autoStep(1);
     api.autoRelease();
     state = api.getFullState();
-    if (state.state !== 'gateText') return fail('exit-interaction', state);
-    api.autoContinue();
+    const opened = api.activateExit();
     state = api.getFullState();
-    return { ok: state.state === 'won', stage: 'complete', state: state.state, exit: state.exit, player: state.player, log };
+    return {
+      ok: state.state === 'play' && !state.nearExit && !opened && !api.canUseExitForTest(),
+      stage: 'exit-locked-before-boss-victory',
+      state: state.state,
+      exit: state.exit,
+      player: state.player,
+      nearExit: state.nearExit,
+      log
+    };
   });
 
   expect(errors, 'the V10 runtime must not throw JavaScript errors').toEqual([]);
