@@ -8,7 +8,32 @@ async function assertBossTextLayers(page, path, bootScript) {
 
   const boot = await page.evaluate(bootScript);
   expect(boot.bossAlive).toBe(true);
-  expect(boot.bloodRageStarted).toBe(true);
+  expect(boot.bossHudInitiallyHidden).toBe(true);
+  expect(boot.bossIntroStarted).toBe(true);
+
+  // The HUD and announcement only appear once the real encounter intro begins.
+  await expect(page.locator('#bossHud')).toBeVisible();
+  await expect(page.locator('#bossAnnouncement')).toBeVisible();
+  await expect(page.locator('#bossAnnouncementTitle')).toHaveText('THE IRON OATH');
+  await expect(page.locator('#bossAnnouncementSubtitle')).toHaveText('守门狱卒 · 铁誓');
+
+  const combat = await page.evaluate(() => {
+    const api = window.__NULLROOM_TEST__;
+    api.autoStep(119); // Finish the 120-frame entrance sequence.
+    api.setBossState({
+      state: 'guard',
+      phase: 2,
+      bloodRageTimer: 0,
+      bloodRageCooldown: 0,
+      bloodRageUses: 0,
+      bloodRageHpPaid: 0
+    });
+    const started = api.startBossBloodRage();
+    api.autoStep(1);
+    return { started, bossState: api.getBossState()?.state };
+  });
+  expect(combat.started).toBe(true);
+  expect(combat.bossState).toBe('bloodrage_windup');
 
   await expect(page.locator('#bossHud')).toBeVisible();
   await expect(page.locator('#bossName')).toHaveText('IRON OATH');
@@ -27,50 +52,37 @@ async function assertBossTextLayers(page, path, bootScript) {
   expect(textMetrics.cueSize).toBeGreaterThanOrEqual(10);
   expect(textMetrics.damageSize).toBeGreaterThanOrEqual(10);
   expect(textMetrics.damageParent).toBe('bossDamageLayer');
-
-  await page.evaluate(() => window.__NULLROOM_TEST__.triggerBossIntro());
-  await expect(page.locator('#bossAnnouncement')).toBeVisible();
-  await expect(page.locator('#bossAnnouncementTitle')).toHaveText('THE IRON OATH');
-  await expect(page.locator('#bossAnnouncementSubtitle')).toHaveText('守门狱卒 · 铁誓');
   expect(errors).toEqual([]);
 }
 
-test('正式第六关：铁誓 HUD、狂血预警、伤害反馈和登场标题均使用高清文字层', async ({ page }) => {
+test('正式第六关：铁誓 HUD 只在登场后显示，狂血提示与伤害反馈保持高清', async ({ page }) => {
   await assertBossTextLayers(page, '/dark_ruins_v4.html', () => {
     const api = window.__NULLROOM_TEST__;
     api.setLevel(6);
     const initialBoss = api.getBossState();
-    api.setBossState({
-      state: 'guard',
-      phase: 2,
-      bloodRageTimer: 0,
-      bloodRageCooldown: 0,
-      bloodRageUses: 0,
-      bloodRageHpPaid: 0
-    });
+    const bossHudInitiallyHidden = getComputedStyle(document.querySelector('#bossHud')).display === 'none';
+    const bossIntroStarted = api.triggerBossIntro();
+    api.autoStep(1);
     return {
       bossAlive: !!initialBoss?.alive,
-      bloodRageStarted: api.startBossBloodRage()
+      bossHudInitiallyHidden,
+      bossIntroStarted
     };
   });
 });
 
-test('V10 独立测试场：BOSS 文本表现与正式第六关保持一致', async ({ page }) => {
+test('V10 独立测试场：进入关卡时隐藏 BOSS HUD，触发登场后再显示高清文字层', async ({ page }) => {
   await assertBossTextLayers(page, '/DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html', () => {
     const api = window.__NULLROOM_TEST__;
     api.startV10Level6();
     const initialBoss = api.getBossState();
-    api.setBossState({
-      state: 'guard',
-      phase: 2,
-      bloodRageTimer: 0,
-      bloodRageCooldown: 0,
-      bloodRageUses: 0,
-      bloodRageHpPaid: 0
-    });
+    const bossHudInitiallyHidden = getComputedStyle(document.querySelector('#bossHud')).display === 'none';
+    const bossIntroStarted = api.triggerBossIntro();
+    api.autoStep(1);
     return {
       bossAlive: !!initialBoss?.alive,
-      bloodRageStarted: api.startBossBloodRage()
+      bossHudInitiallyHidden,
+      bossIntroStarted
     };
   });
 });
