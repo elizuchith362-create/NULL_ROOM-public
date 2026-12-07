@@ -284,7 +284,20 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
       for (let frame = 0; frame < maxFrames; frame++) {
         const full = api.getFullState();
         const flyer = full.enemies.find(e => e.type === 'stormflyer' && e.alive);
-        if (!flyer) return { ok: true, frame, player: full.player, flyer: null };
+        if (!flyer) {
+          // 击杀后先自然落回肩部平台，再开始下一段平台跳跃；禁止在空中直接接下一跳。
+          for (let settleFrame=0; settleFrame<160; settleFrame++) {
+            const landed=api.getFullState();
+            if (landed.player.hp<=0) return { ok:false,reason:'player_died_after_flyer',frame,settleFrame,player:landed.player,flyer:null };
+            if (landed.player.on&&landed.player.standingPlatformIndex===28) {
+              return { ok:true,frame,settleFrame,player:landed.player,flyer:null };
+            }
+            api.autoInput({left:false,right:false,down:false,jump:false,attack:false,skill:false});
+            api.autoStep(1);
+          }
+          const unsettled=api.getFullState();
+          return { ok:false,reason:'did_not_land_on_shoulder_shelf',frame,player:unsettled.player,flyer:null };
+        }
         if (full.player.hp <= 0) return { ok: false, reason: 'player_died', frame, player: full.player, flyer };
         // 普通刀光只有 7x8；飞行怪在肩部平台上方时，先完整按住跳跃，再落入刀光高度近战。
         const dx=(flyer.x+flyer.w/2)-(full.player.x+full.player.w/2);
