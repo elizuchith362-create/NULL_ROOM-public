@@ -31,7 +31,7 @@ test('正式 V4 整合版第六关：从巨像脚下真实跳跃，经心核升�
     const fail = (stage, detail) => ({ ok: false, stage, detail, log, state: api.getFullState() });
 
     function choosePlan(from, to, state) {
-      if (from === 79 && to === 47) return { x: 900, direction: null };
+      if (from === 78 && to === 47) return { x: 665, direction: 'right' };
       const a = state.platforms[from];
       const b = state.platforms[to];
       // The centered doorway jump lane is intercepted by the connector step
@@ -258,7 +258,7 @@ test('正式 V4 整合版第六关：从巨像脚下真实跳跃，经心核升�
     log.push({ stage: 'ear-return-walk', ...earWalk });
     if (!earWalk.ok) return fail('ear-return-walk', earWalk);
 
-    for (const [from, to] of [[42, 43], [43, 44], [44, 79], [79, 47]]) {
+    for (const [from, to] of [[42, 43], [43, 44], [44, 78], [78, 47]]) {
       const result = jumpToPlatform(from, to);
       log.push({ stage: 'face-crown-boss-arena', from, to, ok: result.ok, landing: result.landing });
       if (!result.ok) return fail('face-crown-boss-arena', result);
