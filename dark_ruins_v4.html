@@ -715,7 +715,7 @@ function createLevel7Map(){
   E('stormflyer',2255,21,5,1,62,{y:24,baseY:24,phase:2.4}),
   E('jailerSword',2670,prisonCourtB,11,-1,55,{state:'patrol',attackCooldown:75,attackHit:false,stateTimer:0}),
   E('jailerArcher',2815,prisonCourtB,8,1,0,{state:'patrol',shootCooldown:100,stateTimer:0,attackHit:false}),
-  E('hunter',3010,26,7,-1,0,{aggro:false,leapCd:55}),
+  E('hunter',2985,25,7,-1,0,{aggro:false,leapCd:55}),
   E('normal',3540,finalHall,7,-1,40),
   E('jailerSword',3700,finalHall,11,-1,46,{state:'patrol',attackCooldown:55,attackHit:false,stateTimer:0}),
   E('jailerArcher',3870,finalHall,9,1,0,{state:'patrol',shootCooldown:85,stateTimer:0,attackHit:false})
@@ -733,7 +733,7 @@ function createLevel7Map(){
   {x:3055,y:2,timer:42,period:110,hp:2,maxHp:2,alive:true,hit:0,axis:'y',dir:1,range:155},
   {x:3650,y:-88,timer:60,period:126,hp:2,maxHp:2,alive:true,hit:0,axis:'x',dir:-1,range:180}
  ];
- const pits=[{x:2550,y:151,w:40,h:180},{x:1700,y:246,w:46,h:100}];
+ const pits=[{x:2550,y:151,w:40,h:180}];
  const decorations=[
   {type:'window',x:70,y:70,w:64,h:58},{type:'chain',x:210,y:-5,h:130},{type:'torch',x:360,y:105},
   {type:'cell',x:480,y:25,w:92,h:68},{type:'bar',x:775,y:-52,h:66},{type:'banner',x:820,y:-15,h:58},
@@ -873,14 +873,15 @@ function drawTrapExtras(){
 function reset(){
  downSlashUnlocked=false;
  document.getElementById('gatecontinue').onclick=null;
- if(ironOathTestMode){level=6;}else{try{const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');const hasLevel6Access=!!(save.dark_ruins_level6_unlocked||save.dark_ruins_level===6);const hasLevel5Access=!!(save.kitchen_fridge_event_seen&&(save.dark_ruins_level5_unlocked||save.dark_ruins_level===5));level=hasLevel6Access?6:(hasLevel5Access?5:((save.dark_ruins_level4_unlocked||save.dark_ruins_level===4||save.dark_ruins_level4_complete)?4:((save.dark_ruins_level3_unlocked||save.dark_ruins_level===3)?3:(save.patch_read?2:1))));}catch(e){level=1;}}
- worldWidth=level===6?V10_LEVEL6_MAP.worldWidth:(level===5?2700:(level===4?1500:(level===3?6240:(level===2?1500:1100))));
- worldHeight=level===6?(V10_LEVEL6_MAP.worldHeight||2640):180;
+ if(ironOathTestMode){level=6;}else{try{const save=JSON.parse(localStorage.getItem('nullroom_save_v1')||'{}');const hasLevel7Access=!!(save.dark_ruins_level7_unlocked||save.dark_ruins_level===7);const hasLevel6Access=!!(save.dark_ruins_level6_unlocked||save.dark_ruins_level===6);const hasLevel5Access=!!(save.kitchen_fridge_event_seen&&(save.dark_ruins_level5_unlocked||save.dark_ruins_level===5));level=hasLevel7Access?7:(hasLevel6Access?6:(hasLevel5Access?5:((save.dark_ruins_level4_unlocked||save.dark_ruins_level===4||save.dark_ruins_level4_complete)?4:((save.dark_ruins_level3_unlocked||save.dark_ruins_level===3)?3:(save.patch_read?2:1)))));}catch(e){level=1;}}
+ worldWidth=level===7?LEVEL7_MAP.worldWidth:(level===6?V10_LEVEL6_MAP.worldWidth:(level===5?2700:(level===4?1500:(level===3?6240:(level===2?1500:1100)))));
+ worldHeight=level===7?LEVEL7_MAP.worldHeight:(level===6?(V10_LEVEL6_MAP.worldHeight||2640):180);
  camY=0;
  level6Lift=null;level6LiftTriggered=false;
  level6SpringCooldowns=[];level6SpringLaunchCount=0;level6BossIntroPlayed=false;level6BossIntroTimer=0;level6BossDeathPending=false;level6BossRewardStarted=false;level6BossAftermathTimer=0;level6BossArenaLocked=false;level6HiddenTowerEntryPlatforms=[];
+ level7Decorations=[];level7SecretRooms=[];level7SecretFound=[];
  const startHp = level >= 3 ? 6 : 5; // 第3关起（含第6关）主角统一为6点初始生命
- player={x:level===6?V10_LEVEL6_MAP.start.x:24,y:level===6?V10_LEVEL6_MAP.start.y:133,w:10,h:18,vx:0,vy:0,launchVx:0,hp:startHp,max:startHp,baseAtk:1,face:1,on:true,atk:0,atkCd:0,inv:0,dead:false,jumpHold:0,jumpsRemaining:1,jumpStartY:level===6?V10_LEVEL6_MAP.start.y:133,ignorePlatform:null,standingPlatform:null,lastSafeX:level===6?V10_LEVEL6_MAP.start.x:24,lastSafeY:level===6?V10_LEVEL6_MAP.start.y:133,stunTimer:0};
+ player={x:level===7?LEVEL7_MAP.start.x:(level===6?V10_LEVEL6_MAP.start.x:24),y:level===7?LEVEL7_MAP.start.y:(level===6?V10_LEVEL6_MAP.start.y:133),w:10,h:18,vx:0,vy:0,launchVx:0,hp:startHp,max:startHp,baseAtk:1,face:1,on:true,atk:0,atkCd:0,inv:0,dead:false,jumpHold:0,jumpsRemaining:1,jumpStartY:level===7?LEVEL7_MAP.start.y:(level===6?V10_LEVEL6_MAP.start.y:133),ignorePlatform:null,standingPlatform:null,lastSafeX:level===7?LEVEL7_MAP.start.x:(level===6?V10_LEVEL6_MAP.start.x:24),lastSafeY:level===7?LEVEL7_MAP.start.y:(level===6?V10_LEVEL6_MAP.start.y:133),stunTimer:0};
  arrowTraps=[];arrows=[];pits=[];fireballs=[];crushers=[];
  jumpQueued=false;wallJumpQueued=false;longJumpApplied=false;interactQueued=false;nearExit=false;prevAttackKey=false;prevDownSlashKey=false;activeInteractable=null;interactables=[];
  wallClimb={active:false,wall:null,side:0,usedHeight:0,stamina:100,exhausted:false,frameDy:0,wallJumpCooldown:0};
@@ -905,7 +906,18 @@ function reset(){
  const interactButton=document.getElementById('interact');if(interactButton)interactButton.classList.remove('visible');
  document.getElementById('gatepanel').style.display='none';
  
- if(level===6){
+ if(level===7){
+  platforms=LEVEL7_MAP.platforms.map(p=>({...p}));
+  enemies=LEVEL7_MAP.enemies.map(e=>({...e}));
+  hazards=LEVEL7_MAP.hazards.map(h=>({...h}));
+  pits=LEVEL7_MAP.pits.map(q=>({...q}));
+  arrowTraps=LEVEL7_MAP.arrowTraps.map(t=>({...t}));
+  crushers=[];
+  level7Decorations=LEVEL7_MAP.decorations.map(d=>({...d}));
+  level7SecretRooms=LEVEL7_MAP.secretRooms.map(r=>({...r,chest:{...r.chest}}));
+  level7SecretFound=level7SecretRooms.map(()=>false);
+  exit={...LEVEL7_MAP.exit};
+ }else if(level===6){
   // V10 垂直关卡：平台、敌人、陷阱和终点全部来自同一份地图 JSON。
   platforms=V10_LEVEL6_MAP.platforms.map(p=>({...p}));
   // 攀爬直接使用地图中真实存在的守望塔西/东墙；不再添加脱离建筑结构的假墙。
@@ -1095,10 +1107,11 @@ function reset(){
   mageWorldX=exit.x-46;
   registerInteractable({id:'mage_npc_level3',x:mageWorldX-25,y:112,w:58,h:42,label:'与魔法师交谈',onInteract:talkToMageLevel3});
  }
- registerInteractable({id:'exit',x:exit.x-30,y:exit.y-20,w:exit.w+42,h:level===6?exit.h+40:80,label:'PRESS E / 交互',onInteract:activateExit});
+ if(level===7)level7SecretRooms.forEach((room,index)=>registerInteractable({id:'level7_secret_'+index,x:room.chest.x-10,y:room.chest.y-10,w:44,h:36,label:'调查牢房密藏',onInteract:()=>collectLevel7Secret(index)}));
+ registerInteractable({id:'exit',x:exit.x-30,y:exit.y-20,w:exit.w+42,h:(level===6||level===7)?exit.h+40:80,label:'PRESS E / 交互',onInteract:activateExit});
  particles=[];const bossDamageLayer=document.getElementById('bossDamageLayer');if(bossDamageLayer)bossDamageLayer.replaceChildren();ironOathDamageTexts=[];cam=0;camY=0;tick=0;shake=0;applyChapterStartingHealth();updateHealthUI();msg.textContent='';
- document.getElementById('brand').textContent=level===6?'DARK RUINS / THE WATCHER · V10':(ironOathTestMode?'DARK RUINS / IRON OATH':`DARK RUINS / 0${level}`);
- document.getElementById('startbtn').textContent=level===6?'进入守望者第六关':(ironOathTestMode?'进入铁誓战场':(level===5?'进入第五关':level===4?'进入第四关':(level===3?'进入第三关':(level===2?'进入第二关':'踏入遗迹'))));
+ document.getElementById('brand').textContent=level===7?'DARK RUINS / SKY GAOL · VII':(level===6?'DARK RUINS / THE WATCHER · V10':(ironOathTestMode?'DARK RUINS / IRON OATH':`DARK RUINS / 0${level}`));
+ document.getElementById('startbtn').textContent=level===7?'进入第七关：天空牢狱':(level===6?'进入守望者第六关':(ironOathTestMode?'进入铁誓战场':(level===5?'进入第五关':level===4?'进入第四关':(level===3?'进入第三关':(level===2?'进入第二关':'踏入遗迹')))));
 }
 
 function alignLevel6HazardsToPlatforms(){
