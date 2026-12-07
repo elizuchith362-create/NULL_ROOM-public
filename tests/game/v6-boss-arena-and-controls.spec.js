@@ -61,8 +61,9 @@ test('第六关进入Boss剧情后封闭竞技场并移除上方高平台', asyn
     p.role !== 'boss-lock-wall' &&
     p.role !== 'tower-wall' &&
     p.role !== 'tower-roof' &&
+    p.visible !== false && p.solid !== false &&
     p.x < arena.x + arena.w && p.x + p.w > arena.x &&
-    p.y < arena.y + arena.h && p.y + p.h > arena.y - 110
+    p.y < arena.y + arena.h && p.y + p.h > arena.y - 260
   );
   expect(arenaClutter).toEqual([]);
 });
