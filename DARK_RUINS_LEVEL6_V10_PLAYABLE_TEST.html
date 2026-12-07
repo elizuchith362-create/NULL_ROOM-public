@@ -216,7 +216,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
  const playerW=Math.max(1,Number(p.w)||10),playerH=Math.max(1,Number(p.h)||18);
  const playerX=p.x+playerW/2;
  // 以角色头顶中心为唯一检测线，不再从头部内部偏移，也不做左右扇形吸附。
- const rayOriginY=p.y+0.5;
+ const rayOriginY=p.y;
  const maxDistance=150,minDistance=8;
  const hits=[];
  platformList.forEach((pl,index)=>{
@@ -255,7 +255,7 @@ function findRopeAnchorTarget(p,platformList,hazardList){
   return platformRectsOverlap(landingBox,hazardBox);
  });
  if(blockedByHazard)return null;
- return {platform:pl,anchorX:playerX,anchorY:first.hitY,landingX,distance:first.distance,dx:0,dy:first.distance,vertical:true};
+ return {platform:pl,anchorX:playerX,anchorY:pl.y,rayHitY:first.hitY,landingX,distance:first.distance,dx:0,dy:first.distance,vertical:true};
 }
 
 const c=document.getElementById('game'),ctx=c.getContext('2d');ctx.imageSmoothingEnabled=false;
@@ -1983,7 +1983,7 @@ function update(){
           ropeActive=false;ropeAnchor=null;ropeTargetPlatform=null;ropeAnchorOffsetX=0;ropeLength=0;
       }else{
           ropeAnchor.x=ropeTargetPlatform.x+ropeAnchorOffsetX;
-          ropeAnchor.y=ropeTargetPlatform.y+ropeTargetPlatform.h;
+          ropeAnchor.y=ropeTargetPlatform.y;
       }
   }
   if (ropeActive && ropeAnchor) {
