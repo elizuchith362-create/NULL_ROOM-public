@@ -19,7 +19,7 @@ async function boot(page) {
 }
 
 function launchPlan(fromIndex, toIndex) {
-  if (fromIndex === 79 && toIndex === 47) return { from: 79, to: 47, x: 900, direction: null };
+  if (fromIndex === 78 && toIndex === 47) return { from: 78, to: 47, x: 665, direction: 'right' };
   const a = MAP.platforms[fromIndex];
   const b = MAP.platforms[toIndex];
   const overlapLeft = Math.max(a.x, b.x);
@@ -152,7 +152,7 @@ test('V10 post-awakening route reaches the forehead arena through the intended e
   });
   expect(walk1.ok, `ear return bridge should walk onto platform 42: ${JSON.stringify(walk1)}`).toBe(true);
 
-  const finalEdges = [[42, 43], [43, 44], [44, 79], [79, 47]];
+  const finalEdges = [[42, 43], [43, 44], [44, 78], [78, 47]];
   const finalFailed = [];
   for (const [from, to] of finalEdges) {
     const segment = launchPlan(from, to);
