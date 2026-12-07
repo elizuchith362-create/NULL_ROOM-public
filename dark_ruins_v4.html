@@ -715,7 +715,7 @@ function createLevel7Map(){
   E('normal',4425,skyRampBase,6,-1,42),
   E('stormflyer',4660,skyRampBase,6,1,70,{y:28,baseY:28,phase:2.1}),
   E('jailerSword',5160,guardWell,11,-1,55,{state:'patrol',attackCooldown:72,attackHit:false,stateTimer:0}),
-  E('jailerArcher',5350,wellStair3,9,1,0,{state:'patrol',shootCooldown:92,stateTimer:0,attackHit:false}),
+  E('jailerArcher',5260,wellStair3,9,1,0,{state:'patrol',shootCooldown:92,stateTimer:0,attackHit:false}),
   E('hunter',5735,lowerGallery,8,-1,0,{aggro:false,leapCd:55}),
   E('normal',5890,lowerGallery,7,1,34),
   E('jailerSword',5980,lowerGallery,11,-1,52,{state:'patrol',attackCooldown:60,attackHit:false,stateTimer:0}),
@@ -923,14 +923,16 @@ function drawTrapExtras(){
   if(c.state==='warn'&&Math.floor(tick/3)%2===0)rect(x-2,y+c.h+6,c.w+4,1,'#e26d32');
  });
 
- // 伪出口：灯光暗淡，门上方有一只紫色的眼睛（真出口没有）
- const d=FAKE_EXIT;
- rect(d.x,d.y,d.w,d.h,'#26222e');
- rect(d.x+3,d.y+3,12,34,'#57404b');
- rect(d.x+6,d.y+5,6,30,'#171823');
- rect(d.x+8,d.y+12,2,8,'#7d6a58');
- rect(d.x+5,d.y-8,8,4,'#c0a0d9');
- rect(d.x+8,d.y-7,2,2,'#171823');
+ // 伪出口属于旧关卡机关；第七关只绘制地图中标注的牢门。
+ if(level!==7){
+  const d=FAKE_EXIT;
+  rect(d.x,d.y,d.w,d.h,'#26222e');
+  rect(d.x+3,d.y+3,12,34,'#57404b');
+  rect(d.x+6,d.y+5,6,30,'#171823');
+  rect(d.x+8,d.y+12,2,8,'#7d6a58');
+  rect(d.x+5,d.y-8,8,4,'#c0a0d9');
+  rect(d.x+8,d.y-7,2,2,'#171823');
+ }
 
  enemies.forEach(e=>{
   if(!e.alive||e.type!=='shieldbearer')return;
@@ -3801,7 +3803,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     movingPlatformCount:platforms.filter(p=>p.moving).length,
 
     hazardCount:hazards.length,
-    spikeGeometry:hazards.map(h=>({x:h.x,w:h.w,top:level===6?(h.y??151):145,height:level===6?(h.h||10):6,groundY:151})),
+    spikeGeometry:hazards.map(h=>({x:h.x,w:h.w,top:(level===6||level===7)?(h.y??151):145,height:(level===6||level===7)?(h.h||10):6,groundY:151})),
     pitCount:pits.length,
     arrowTrapCount:arrowTraps.length,
     arrowCount:arrows.length,
@@ -4104,13 +4106,17 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     movingPlatformCount:platforms.filter(p=>p.moving).length,
     level7SecretRoomCount:level7SecretRooms.length,
     level7SecretFound:level7SecretFound.slice(),
+    level7SecretRoomLabels:level7SecretRooms.map(r=>r.label),
     level7EnemyTypes:[...new Set(enemies.map(e=>e.type||'normal'))],
+    level7EnemyCount:enemies.filter(e=>e.alive).length,
+    level7HazardCount:hazards.length,
+    level7ArrowTrapCount:arrowTraps.length,
     touchControlsPresent:document.querySelectorAll('[data-key]').length>=6,
     platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,moveAxis:p.moveAxis||'x',rangeY:p.rangeY||0,fragile:!!p.fragile,solid:p.solid!==false,visible:p.visible!==false,broken:!!p.broken,rendered:isPlatformActive(p),landingCollision:isPlatformLandingSurface(p),structuralCollision:isPlatformStructuralCollider(p)})),
     input:{left:!!keys.left,right:!!keys.right,up:!!keys.up,down:!!keys.down,jump:!!keys.jump,wallJump:!!keys.wallJump,attack:!!keys.attack,downSlash:!!keys.downSlash,interact:!!keys.interact,skill:!!keys.skill,skill2:!!keys.skill2,parkour:!!keys.parkour},
-    mapDecorationCount: level6Decorations.length,
+    mapDecorationCount: level===7?level7Decorations.length:level6Decorations.length,
     mapSectionCount: level6Sections.length,
-    spikeGeometry:hazards.map(h=>({x:h.x,w:h.w,top:level===6?(h.y??151):145,height:level===6?(h.h||10):6,groundY:151})),
+    spikeGeometry:hazards.map(h=>({x:h.x,w:h.w,top:(level===6||level===7)?(h.y??151):145,height:(level===6||level===7)?(h.h||10):6,groundY:151})),
     downSlashUnlocked,
     parkourSelectionMode:document.getElementById('magicPanel')?.dataset.mode||'',
     parkourCardCount:document.querySelectorAll('#magicCardsContainer .magic-card').length,
