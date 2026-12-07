@@ -39,13 +39,34 @@ for (const runtime of ['V4', 'V10']) {
           spikeBounceActive: false, spikeBounceJumpAvailable: false, downSlashTimer: 0
         });
         api.step(1);
-        const after = api.getFullState();
-        const landedIndex = after.player.standingPlatformIndex;
-        const landedPlatform = after.platforms[landedIndex];
-        const equivalentSurface = !!landedPlatform &&
+        let after = api.getFullState();
+        let landedIndex = after.player.standingPlatformIndex;
+        let landedPlatform = after.platforms[landedIndex];
+        let equivalentSurface = !!landedPlatform &&
           Math.abs(landedPlatform.y - platform.y) <= 0.5 &&
           landedPlatform.x < x + player.w && landedPlatform.x + landedPlatform.w > x;
         const triggeredSpring = (after.springLaunchCount || 0) > beforeSprings;
+
+        // 凹台会有意藏在主平台下方几像素；从空中直落会先碰到上层。
+        // 按真实操作站在上层并按“下”穿过，再检查是否能落到目标平台。
+        if (!triggeredSpring && !equivalentSurface && landedPlatform &&
+            landedPlatform.y < platform.y &&
+            landedPlatform.x < x + player.w && landedPlatform.x + landedPlatform.w > x) {
+          api.placePlayerOnPlatformForAuditTest(landedIndex,x);
+          api.autoInput({down:true});
+          for(let frame=0;frame<10;frame++){
+            api.autoStep(1);
+            if(frame===0)api.autoInput({down:false});
+            after=api.getFullState();
+            landedIndex=after.player.standingPlatformIndex;
+            landedPlatform=after.platforms[landedIndex];
+            equivalentSurface=!!landedPlatform&&
+              Math.abs(landedPlatform.y-platform.y)<=0.5&&
+              landedPlatform.x<x+player.w&&landedPlatform.x+landedPlatform.w>x;
+            if(equivalentSurface)break;
+          }
+          api.autoInput({down:false});
+        }
         if (landedIndex !== surface.index && !equivalentSurface && !triggeredSpring) {
           missing.push({
             index: surface.index, label: surface.label, role: surface.role,
@@ -78,6 +99,7 @@ for (const runtime of ['V4', 'V10']) {
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
       api.grantSkill('rope');
+      if(!api.selectMagic('rope')) throw new Error('无法切换到绳索魔法');
       api.setPlayer({
         x: 619, y: -109, vx: 0, vy: 0, on: false, face: 1,
         standingPlatform: null, ignorePlatform: null, inv: 9999

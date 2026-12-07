@@ -3324,6 +3324,17 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
      w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,distance:target.distance,dx:target.dx,dy:target.dy}:null;
    },
 
+  placePlayerOnPlatformForAuditTest(index,x){
+   const pl=platforms[Number(index)];
+   if(!player||!pl)return false;
+   const nextX=Number.isFinite(Number(x))?Number(x):pl.x+Math.max(0,(pl.w-player.w)/2);
+   player.x=Math.max(pl.x,Math.min(pl.x+pl.w-player.w,nextX));
+   player.y=pl.y-player.h;player.vx=0;player.vy=0;player.launchVx=0;
+   player.on=true;player.standingPlatform=pl;player.ignorePlatform=null;
+   player.springLiftTimer=0;
+   return true;
+  },
+
   getFullState(){
    return {
     state,
