@@ -3343,7 +3343,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     const list=Array.isArray(candidatePlatforms)?candidatePlatforms:platforms;
     const target=findRopeAnchorTarget(probe,list,Array.isArray(candidateHazards)?candidateHazards:hazards);
     return target?{index:list.indexOf(target.platform),x:target.platform.x,y:target.platform.y,
-     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,anchorY:target.anchorY,landingX:target.landingX,distance:target.distance,dx:target.dx,dy:target.dy,vertical:target.vertical}:null;
+     w:target.platform.w,h:target.platform.h,anchorX:target.anchorX,anchorY:target.anchorY,rayHitY:target.rayHitY,landingX:target.landingX,distance:target.distance,dx:target.dx,dy:target.dy,vertical:target.vertical}:null;
    },
 
   placePlayerOnPlatformForAuditTest(index,x){
