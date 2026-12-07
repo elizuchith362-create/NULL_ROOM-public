@@ -4112,6 +4112,8 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     level7HazardCount:hazards.length,
     level7ArrowTrapCount:arrowTraps.length,
     touchControlsPresent:document.querySelectorAll('[data-key]').length>=6,
+    activeInteractableId:activeInteractable?.id||'',
+    arrowProjectileCount:arrows.length,
     platformGeometry:platforms.map(p=>({x:p.x,y:p.y,w:p.w,h:p.h,role:p.role||'',ground:!!p.ground,moving:!!p.moving,moveAxis:p.moveAxis||'x',rangeY:p.rangeY||0,fragile:!!p.fragile,solid:p.solid!==false,visible:p.visible!==false,broken:!!p.broken,rendered:isPlatformActive(p),landingCollision:isPlatformLandingSurface(p),structuralCollision:isPlatformStructuralCollider(p)})),
     input:{left:!!keys.left,right:!!keys.right,up:!!keys.up,down:!!keys.down,jump:!!keys.jump,wallJump:!!keys.wallJump,attack:!!keys.attack,downSlash:!!keys.downSlash,interact:!!keys.interact,skill:!!keys.skill,skill2:!!keys.skill2,parkour:!!keys.parkour},
     mapDecorationCount: level===7?level7Decorations.length:level6Decorations.length,
@@ -4129,6 +4131,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     enemies: (enemies || []).map(e => ({
      x: e.x, y: e.y, w: e.w, h: e.h, alive: !!e.alive, type: e.type || 'normal',
      dir: e.dir || 1, hp: e.hp, aggro: !!e.aggro,
+     state:e.state||'',stateTimer:e.stateTimer||0,attackCooldown:e.attackCooldown||0,shootCooldown:e.shootCooldown||0,
      base: e.base ?? e.x, range: e.range ?? 0, stunTimer: e.stunTimer || 0
     })),
     platforms: (platforms || []).map(p => ({
