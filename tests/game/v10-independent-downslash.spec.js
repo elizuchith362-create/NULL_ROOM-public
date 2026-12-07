@@ -46,13 +46,12 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
     const rect=button.getBoundingClientRect();
     const touch=document.getElementById('touch');
     const actions=document.getElementById('actions').getBoundingClientRect();
-    const parkour=document.getElementById('parkour').getBoundingClientRect();
     return {
       outsideActionRow:button.parentElement===touch,
       position:getComputedStyle(button).position,
       aboveActionRow:rect.bottom<=actions.top,
       verticalGap:actions.top-rect.bottom,
-      alignedWithParkour:Math.abs(rect.right-parkour.right)<=2,
+      alignedWithActionRow:Math.abs(rect.right-actions.right)<=2,
       visible:rect.width>0&&rect.height>0
     };
   });
@@ -61,7 +60,7 @@ test('V10 第六关：下落时可用独立 X 下劈，触屏键仅在可用时�
   expect(pos.aboveActionRow).toBe(true);
   expect(pos.verticalGap).toBeGreaterThanOrEqual(0);
   expect(pos.verticalGap).toBeLessThan(120);
-  expect(pos.alignedWithParkour).toBe(true);
+  expect(pos.alignedWithActionRow).toBe(true);
   expect(pos.visible).toBe(true);
 
   await page.keyboard.down('x');
