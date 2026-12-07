@@ -73,6 +73,7 @@ test('只有真正站上宽竞技场地面才触发剧情；战斗场内不保�
     const overlappingLayers = state.platforms.filter(p =>
       p.solid && p.visible &&
       p.role !== 'boss-arena-floor' &&
+      p.role !== 'boss-arena-arch-ledge' &&
       p.role !== 'tower-wall' &&
       p.role !== 'tower-roof' &&
       p.role !== 'boss-lock-wall' &&
@@ -89,6 +90,7 @@ test('只有真正站上宽竞技场地面才触发剧情；战斗场内不保�
       locked: state.bossArenaLocked,
       wallCount: state.bossLockWallCount,
       floor: state.bossArenaFloor,
+      archLedge: state.platforms.find(p => p.role === 'boss-arena-arch-ledge'),
       walls: state.platforms.filter(p => p.role === 'boss-lock-wall'),
       overlappingLayers
     };
@@ -101,6 +103,7 @@ test('只有真正站上宽竞技场地面才触发剧情；战斗场内不保�
   expect(result.locked).toBe(true);
   expect(result.wallCount).toBe(2);
   expect(result.floor).toMatchObject({ x: 620, y: -2260, w: 320, h: 48 });
+  expect(result.archLedge).toMatchObject({x:710,y:-2265,w:140,h:8,solid:true,visible:true});
   expect(result.walls).toEqual(expect.arrayContaining([
     expect.objectContaining({ x: 608, y: -2520, w: 12, h: 260 }),
     expect.objectContaining({ x: 940, y: -2520, w: 12, h: 260 })

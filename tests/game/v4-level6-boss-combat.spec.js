@@ -22,6 +22,8 @@ test('第六关 Boss 竞技场：保留宽阔连续地面，不留可站立的�
 
   const arena = state.platforms.find(p => p.role === 'boss-arena-floor');
   expect(arena, 'Boss 战应有专用连续地面').toBeTruthy();
+  const archLedge = state.platforms.find(p => p.role === 'boss-arena-arch-ledge');
+  expect(archLedge).toMatchObject({x:710,y:-2265,w:140,h:8,solid:true,visible:true});
   expect(arena).toMatchObject({ x: 620, y: -2260, w: 320 });
   expect(arena.w).toBeGreaterThanOrEqual(320);
 
@@ -29,6 +31,7 @@ test('第六关 Boss 竞技场：保留宽阔连续地面，不留可站立的�
     p !== arena &&
     p.solid && p.visible &&
     !p.ground &&
+    p.role !== 'boss-arena-arch-ledge' &&
     p.role !== 'tower-wall' &&
     p.role !== 'tower-roof' &&
     p.x < arena.x + arena.w &&

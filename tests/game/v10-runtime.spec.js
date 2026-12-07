@@ -70,7 +70,7 @@ test('V10 runtime loads the actual vertical map and fixed exit', async ({ page }
   expect(state.level).toBe(6);
   expect(state.worldWidth).toBe(1100);
   expect(state.worldHeight).toBe(2640);
-  expect(state.mapPlatformCount).toBe(104);
+  expect(state.mapPlatformCount).toBe(105);
   expect(state.mapDecorationCount).toBe(124);
   expect(state.mapSectionCount).toBe(7);
   expect(state.player).toMatchObject({ x: 24, y: 133, on: true });

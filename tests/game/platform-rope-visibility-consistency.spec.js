@@ -16,7 +16,7 @@ async function enterRuntime(page, runtime) {
 }
 
 for (const runtime of ['V4', 'V10']) {
-  test(runtime + '：104个平台的显示状态与物理碰撞状态逐一一致', async ({ page }) => {
+  test(runtime + '：105个平台的显示状态与物理碰撞状态逐一一致', async ({ page }) => {
     await enterRuntime(page, runtime);
     const result = await page.evaluate(() => {
       const api = window.__NULLROOM_TEST__;
@@ -78,6 +78,7 @@ for (const runtime of ['V4', 'V10']) {
       }
       return {
         count: audit.length,
+        arch: audit.find(p => p.role === 'boss-arena-arch-ledge'),
         rendered: audit.filter(p => p.rendered).length,
         walkable: audit.filter(p => p.landingCollision).length,
         structural: audit.filter(p => p.structuralCollision).length,
@@ -85,9 +86,12 @@ for (const runtime of ['V4', 'V10']) {
         mismatches, missing
       };
     });
-    expect(result.count).toBe(104);
-    expect(result.rendered).toBe(94);
-    expect(result.walkable).toBe(91);
+    expect(result.arch).toMatchObject({
+      x:710,y:-2265,w:140,h:8,rendered:true,landingCollision:true,consistent:true
+    });
+    expect(result.count).toBe(105);
+    expect(result.rendered).toBe(95);
+    expect(result.walkable).toBe(92);
     expect(result.structural).toBe(3);
     expect(result.retired).toBe(10);
     expect(result.mismatches).toEqual([]);
