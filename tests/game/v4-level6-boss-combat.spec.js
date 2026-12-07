@@ -140,6 +140,9 @@ test('鐵誓 Boss：衝刺後恢復原版眩暈時長，冷卻從衝刺結束後
     api.autoStep(179);
     const beforeStunEnd = api.getBossState();
     // 冷却后半段持续把玩家保持在 Boss 前方约 120px，确保满足冲刺触发距离。
+    // Hold the Boss in its recovery state while the cooldown clock expires.
+    // This isolates cooldown timing from a chase that would otherwise drive him to the wall.
+    api.setBossState({ state: 'stagger', stateTimer: 1000 });
     for (let i = 0; i < 240; i++) {
       const current = api.getBossState();
       api.setPlayer({ x: current.x + 120, y: current.y, on: true, vy: 0, inv: 999 });
@@ -147,6 +150,7 @@ test('鐵誓 Boss：衝刺後恢復原版眩暈時長，冷卻從衝刺結束後
     }
     const beforeCooldownEnd = api.getBossState();
     const current = api.getBossState();
+    api.setBossState({ state: 'guard', stateTimer: 0, dir: 1 });
     api.setPlayer({ x: current.x + 120, y: current.y, on: true, vy: 0, inv: 999 });
     api.autoStep(1);
     const cooldownEnd = api.getBossState();
