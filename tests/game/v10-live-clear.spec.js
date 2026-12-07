@@ -131,10 +131,10 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
       }
       // The H100 crusher's warning/fall cycle overlaps the only low route; bait it from outside its trigger band.
       if (from === 6 && to === 7) return { x: 859, direction: 'left' };
-      if (from === 79 && to === 47) {
-        // Enter through the real east threshold ledge, avoiding the retired
-        // overhead platform and landing on the boss floor away from the arrow lane.
-        return { x: 900, direction: null, jumpHoldFrames: 18 };
+      if (from === 78 && to === 47) {
+        // Step onto the boss floor through the reachable west threshold;
+        // this approach ledge stays below the arena and cannot be used as high ground.
+        return { x: 665, direction: 'right', jumpHoldFrames: 18 };
       }
       if (from === 7 && to === 8) return { x: 800, direction: 'left' };
       if (from === 8 && to === 9) return { x: 790, direction: 'left', jumpHoldFrames: 14, releaseAfterJump: true };
@@ -365,7 +365,7 @@ test('LIVE V10 clear: normal HP, active enemies, physical traversal, defeat Iron
     log.push({ stage: 'ear-return-walk', ...earWalk });
     if (!earWalk.ok) return fail('ear-return-walk', earWalk);
 
-    for (const [from, to] of [[42, 43], [43, 44], [44, 79], [79, 47]]) {
+    for (const [from, to] of [[42, 43], [43, 44], [44, 78], [78, 47]]) {
       const result = jumpToPlatform(from, to);
       log.push({ stage: 'face-crown-boss-arena', from, to, ...result });
       if (!result.ok) return fail('face-crown-boss-arena', result);
