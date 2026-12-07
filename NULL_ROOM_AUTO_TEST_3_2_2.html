@@ -87,6 +87,18 @@ button:disabled{opacity:.4;cursor:not-allowed}
  position:relative;
 }
 #gameStage.visible{display:block}
+#gameStage.fullscreen-stage{
+ position:fixed!important;inset:0!important;
+ width:100vw!important;height:100vh!important;height:100dvh!important;
+ max-width:none!important;aspect-ratio:auto!important;
+ margin:0!important;padding:0!important;border:0!important;border-radius:0!important;
+ z-index:2147483000!important;overflow:hidden!important;background:#000!important;
+}
+#gameStage.fullscreen-stage iframe{position:absolute!important;inset:0!important;width:100%!important;height:100%!important;border:0!important}
+body.game-fullscreen-active{overflow:hidden!important;height:100%;overscroll-behavior:none}
+.game-stage-tools{position:absolute;top:max(8px,env(safe-area-inset-top));right:max(8px,env(safe-area-inset-right));z-index:2147483001;display:flex;gap:8px;pointer-events:auto}
+#gameFullscreenToggle{width:auto;min-width:82px;margin:0;padding:8px 12px;border-radius:18px;border:1px solid #c7b28e;background:#111722e8;color:#f2e8d8;font-size:12px;line-height:1.2;backdrop-filter:blur(8px);touch-action:manipulation}
+#gameFullscreenToggle:active{background:#4a3b32}
 #mainStage{
  display:none;margin:10px 0 6px;width:100%;aspect-ratio:16/9;
  background:#090b12;border:1px solid #3a3a48;border-radius:8px;
@@ -154,7 +166,7 @@ select{
   <div class="stage-hint" id="optHint">当前：快速 · 画面关闭（后台跑测）</div>
 </div>
 
-<div id="gameStage"></div>
+<div id="gameStage"><div class="game-stage-tools"><button id="gameFullscreenToggle" type="button" aria-label="退出全屏">退出全屏</button></div></div>
 
 <h2>主世界事件前存档</h2>
 <div class="quick-box">
@@ -1392,8 +1404,8 @@ $("runAuto3").addEventListener("click", runAuto3);
 $("stopAuto3").addEventListener("click", stopAuto3);
 
 // ===== 快捷进关（手动测试）=====
-const GAME_URL_BASE = "dark_ruins_v4.html?autotest=1";
-const GAME_URL_LEVEL6 = "DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1";
+const GAME_URL_BASE = "dark_ruins_v4.html?autotest=1&realtime=1";
+const GAME_URL_LEVEL6 = "DARK_RUINS_LEVEL6_V10_PLAYABLE_TEST.html?autotest=1&realtime=1";
 const QUICK_SKILLS=[
  ["fireball","火球术"],["rope","绳索"],["shield","盾牌"],
  ["rewind","回溯"],["roll","翻滚"],["rage","热血沸腾"],["crossbow","弩箭"]
@@ -1401,6 +1413,56 @@ const QUICK_SKILLS=[
 const QUICK_KEYS=["ArrowLeft","ArrowRight","ArrowUp","ArrowDown","KeyA","KeyD","KeyW","KeyS","Space","KeyK","KeyJ","KeyZ","KeyE","KeyF","KeyQ","Digit1","Digit2","Digit3","Digit4","Digit5","Digit6","Digit7","Digit8"];
 let quickActive=false;
 let quickTimer=null;
+
+function syncGameFullscreenButton(){
+ const active=gameStage.classList.contains("fullscreen-stage")||document.fullscreenElement===gameStage;
+ const button=$("gameFullscreenToggle");
+ if(button){
+  button.textContent=active?"退出全屏":"全屏游玩";
+  button.setAttribute("aria-label",active?"退出全屏":"进入全屏");
+ }
+}
+function enterGameFullscreen(){
+ gameStage.classList.add("fullscreen-stage");
+ document.body.classList.add("game-fullscreen-active");
+ // requestFullscreen is invoked directly from the user's quick-start click.
+ // The fixed-position class remains as a fallback for embedded/mobile browsers
+ // that reject or do not implement the Fullscreen API.
+ if(typeof gameStage.requestFullscreen==="function"){
+  try{
+   const request=gameStage.requestFullscreen({navigationUI:"hide"});
+   if(request&&typeof request.catch==="function")request.catch(()=>{});
+  }catch(e){}
+ }
+ try{
+  const lock=screen.orientation&&screen.orientation.lock?screen.orientation.lock("landscape"):null;
+  if(lock&&typeof lock.catch==="function")lock.catch(()=>{});
+ }catch(e){}
+ syncGameFullscreenButton();
+}
+async function exitGameFullscreen(){
+ if(document.fullscreenElement===gameStage&&typeof document.exitFullscreen==="function"){
+  try{await document.exitFullscreen();}catch(e){}
+ }
+ gameStage.classList.remove("fullscreen-stage");
+ document.body.classList.remove("game-fullscreen-active");
+ syncGameFullscreenButton();
+}
+async function toggleGameFullscreen(){
+ if(gameStage.classList.contains("fullscreen-stage")||document.fullscreenElement===gameStage){
+  await exitGameFullscreen();
+ }else{
+  enterGameFullscreen();
+ }
+}
+$("gameFullscreenToggle").addEventListener("click",toggleGameFullscreen);
+document.addEventListener("fullscreenchange",()=>{
+ if(document.fullscreenElement!==gameStage){
+  gameStage.classList.remove("fullscreen-stage");
+  document.body.classList.remove("game-fullscreen-active");
+ }
+ syncGameFullscreenButton();
+});
 
 function initQuickPanel(){
  const sel=$("quickSkill");
@@ -1450,11 +1512,13 @@ async function quickStart(){
  $("showToggle").setAttribute("aria-checked","true");
  applyGameVisibility();
  updateOptHint();
+ enterGameFullscreen();
 
  try{
   await loadFrame(gameFrame,level===6?GAME_URL_LEVEL6:GAME_URL_BASE);
  }catch(e){
   log("加载游戏失败："+e.message,"fail");
+  await exitGameFullscreen();
   return;
  }
 
@@ -1496,6 +1560,7 @@ async function quickStart(){
 
 function quickRestore(){
  quickActive=false;
+ exitGameFullscreen();
  $("level6Tools").style.display="none";
  clearInterval(quickTimer);
  restoreStorage();
