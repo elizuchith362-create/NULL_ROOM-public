@@ -3,6 +3,23 @@ const { test, expect } = require('@playwright/test');
 // Keep full browser coverage for the 2026-12-06 computer scale and CRT glass alignment pass.
 
 
+test('3D host and packaged Godot Web export are reachable', async ({ page }) => {
+  await page.goto('/');
+  const paths = [
+    '/godot/nullroom_godot_host.js',
+    '/godot/index.html',
+    '/godot/index.js',
+    '/godot/index.wasm',
+    '/godot/index.pck'
+  ];
+  for (const path of paths) {
+    const response = await page.request.get(new URL(path, page.url()).toString());
+    expect(response.ok(), `3D startup resource is unavailable: ${path}`).toBeTruthy();
+  }
+  const hostScript = await page.request.get(new URL('/godot/nullroom_godot_host.js', page.url()).toString());
+  expect(await hostScript.text()).toContain("exportUrl: 'godot/index.html'");
+});
+
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
   test.setTimeout(300000);
   const pageErrors = [];
