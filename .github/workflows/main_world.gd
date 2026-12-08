@@ -999,6 +999,7 @@ func _bake_imported_mesh_to_root_space(
 
 	return baked_mesh
 
+
 func _activate_animated_wardrobe_fallback(wardrobe: StaticBody3D, reason: String) -> void:
 	# If the imported rig fails after being attached, retire it and restore the
 	# scene-authored door leaves before building the articulated fallback.
@@ -1996,7 +1997,8 @@ func _setup_imported_window_visual() -> void:
 		var sky_mesh_bounds := night_sky.get_aabb()
 		var sky_world_width := sky_mesh_bounds.size.x * night_sky.global_transform.basis.x.length()
 		var sky_world_height := sky_mesh_bounds.size.y * night_sky.global_transform.basis.y.length()
-		if sky_world_width > 0.001 and sky_world_height > 0.001:			night_view.scale.x *= opening_width * 1.02 / sky_world_width
+		if sky_world_width > 0.001 and sky_world_height > 0.001:
+			night_view.scale.x *= opening_width * 1.02 / sky_world_width
 			night_view.scale.y *= opening_height * 1.02 / sky_world_height
 
 	# Fit the imported frame to the opening, but position its depth envelope on
@@ -2995,7 +2997,8 @@ func _setup_imported_rear_door_visual() -> void:
 	var opening_right := right_wall_collision.global_position.x - right_shape.size.x * absf(right_wall_world_scale.x) * 0.5
 	var opening_top := header_collision.global_position.y - header_shape.size.y * absf(header_world_scale.y) * 0.5
 	var opening_center_z := (left_wall_collision.global_position.z + right_wall_collision.global_position.z) * 0.5
-	var target_size_world := Vector3(opening_right - opening_left, opening_top, 0.16)	var target_center_world := Vector3((opening_left + opening_right) * 0.5, opening_top * 0.5, opening_center_z)
+	var target_size_world := Vector3(opening_right - opening_left, opening_top, 0.16)
+	var target_center_world := Vector3((opening_left + opening_right) * 0.5, opening_top * 0.5, opening_center_z)
 	var frame_bounds := frame_mesh.get_aabb()
 	if frame_bounds.size.x <= 0.001 or frame_bounds.size.y <= 0.001 or frame_bounds.size.z <= 0.001:
 		push_error("Imported rear door frame bounds are invalid; obsolete door visuals remain disabled.")
@@ -3996,6 +3999,7 @@ func _notification(what: int) -> void:
 	if what == NOTIFICATION_WM_WINDOW_FOCUS_OUT:
 		_clear_mobile_touch_state()
 
+
 func _input(event: InputEvent) -> void:
 	# Handle Escape before GUI controls can consume it. After returning from the
 	# legacy game, focus may remain on a Godot desktop control; _unhandled_input
@@ -4993,7 +4997,8 @@ func _setup_fallback_window_blind() -> void:
 				old_mesh.visible = false
 
 	# Put the interaction volume in front of the wall as well. The legacy area
-	# used the old furniture-space X coordinate and could be buried behind plaster.	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	# used the old furniture-space X coordinate and could be buried behind plaster.
+	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	if window_area != null:
 		var area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 		var area_parent := window_area.get_parent() as Node3D
@@ -5992,7 +5997,8 @@ func _build_computer_home_page(compact: bool) -> Control:
 	var scroll := ScrollContainer.new()
 	scroll.name = "HomeTab"
 	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	var margin := MarginContainer.new()
 	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	margin.add_theme_constant_override("margin_left", 2)
@@ -6542,4 +6548,5 @@ func _notify_web_host(action: String) -> void:
 	if OS.has_feature("web"):
 		var script := "window.parent.postMessage({type:'nullroom-godot', action:'%s', version:1}, '*');" % action
 		JavaScriptBridge.eval(script)
+
 
