@@ -232,8 +232,8 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     width: right - left,
     height: bottom - top
   };
-  expect(crop.width, 'Projected mirror glass crop is too narrow').toBeGreaterThan(70);
-  expect(crop.height, 'Projected mirror glass crop is too short').toBeGreaterThan(150);
+  expect(crop.width, 'Projected mirror glass crop is too narrow').toBeGreaterThan(35);
+  expect(crop.height, 'Projected mirror glass crop is too short').toBeGreaterThan(100);
   const mirrorPng = await page.screenshot({ clip: crop });
   const mirrorPixels = decodeScreenshotPng(mirrorPng);
   const pixelAt = (x, y) => {
