@@ -194,11 +194,13 @@
         state &&
         typeof state.computer_panel_visible === 'boolean' &&
         typeof state.player_seated === 'boolean' &&
-        typeof state.computer_transition_active === 'boolean'
+        typeof state.computer_transition_active === 'boolean' &&
+        typeof state.chair_stowed === 'boolean'
       ) {
         const marker = '#nr-e2e-p' + (state.computer_panel_visible ? '1' : '0') +
           '-s' + (state.player_seated ? '1' : '0') +
-          '-t' + (state.computer_transition_active ? '1' : '0');
+          '-t' + (state.computer_transition_active ? '1' : '0') +
+          '-c' + (state.chair_stowed ? '1' : '0');
         if (window.location.hash !== marker) {
           window.history.replaceState(
             window.history.state,
