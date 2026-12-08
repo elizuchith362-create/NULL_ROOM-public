@@ -135,7 +135,7 @@ jobs:
           set -euo pipefail
           FINGERPRINT="$(
             {
-              git ls-tree HEAD:.github/workflows | grep -v 'game-tests.yml' | grep -v 'deploy-pages.yml' | grep -v 'snapshot-sync.yml' || true
+              git ls-tree HEAD:.github/workflows | grep -vE '(game-tests|snapshot-sync|deploy.*pages)\.yml' || true
               git ls-tree HEAD:scripts 2>/dev/null || true
               git ls-tree HEAD:assets 2>/dev/null || true
               git ls-tree HEAD -- 20261206155806_678e54e3.glb 20261206160453_f8aaa67e.glb || true
