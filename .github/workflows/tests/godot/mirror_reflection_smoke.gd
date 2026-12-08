@@ -46,7 +46,7 @@ func _run_mirror_reflection_smoke_test() -> void:
 		return
 
 	var right_wall := world.get_node_or_null("Room/RightWall/Mesh") as MeshInstance3D
-	if right_wall == null or right_wall.layers != 4:
+	if right_wall == null or right_wall.layers != 8:
 		_fail("Mirror backing wall was not isolated on the reflection-excluded render layer")
 		return
 	var mirror_root := world.get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D

@@ -971,7 +971,7 @@ func _setup_live_mirror_reflection() -> void:
 	# the backing wall must be excluded from that camera or it would completely occlude the room.
 	var right_wall_visual := get_node_or_null("Room/RightWall/Mesh") as MeshInstance3D
 	if right_wall_visual != null:
-		right_wall_visual.layers = 4
+		right_wall_visual.layers = 8
 
 	var mirror_bounds := mirror_reflection_surface.get_aabb()
 	var mirror_basis := mirror_reflection_surface.global_basis
