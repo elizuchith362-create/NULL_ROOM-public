@@ -1106,6 +1106,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var mirror_is_in_view := force_render or view_camera.is_position_in_frustum(plane_point)
 	if not mirror_is_in_view or signed_distance <= 0.05 or source_to_mirror_distance > MIRROR_REFLECTION_MAX_DISTANCE:
 		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 
@@ -1120,6 +1121,8 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var reflected_up := _mirror_reflect_vector(source_up, plane_normal).normalized()
 	var reflected_right := reflected_forward.cross(reflected_up).normalized()
 	if reflected_right.length_squared() < 0.99:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 	reflected_up = reflected_right.cross(reflected_forward).normalized()
