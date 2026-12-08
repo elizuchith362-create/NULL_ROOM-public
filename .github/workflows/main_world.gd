@@ -47,6 +47,9 @@ const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door
 # The uploaded carcass is 1.011084 m tall. Combined with the wardrobe's 0.96 Y scale,
 # this produces a 1.96 m carcass in the room; the paired doors are fitted to 1.70 m.
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.0193, 1.70)
+const WARDROBE_DOOR_OUTER_REVEAL_WORLD: float = 0.024
+const WARDROBE_DOOR_SEAM_GAP_WORLD: float = 0.012
+const WARDROBE_DOOR_FRONT_RECESS_WORLD: float = 0.018
 # Door leaves occupy 1.70 m of the measured 1.96 m carcass, leaving 60 mm below and 200 mm above.
 const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.70 / 1.96
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
@@ -1178,14 +1181,22 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var source_forward := (-source_basis.z).normalized()
 	var source_up := source_basis.y.normalized()
 	var reflected_forward := _mirror_reflect_vector(source_forward, plane_normal).normalized()
-	var reflected_up := _mirror_reflect_vector(source_up, plane_normal).normalized()
-	var reflected_right := reflected_forward.cross(reflected_up).normalized()
-	if reflected_right.length_squared() < 0.99:
+	var reflected_up_from_plane := _mirror_reflect_vector(source_up, plane_normal).normalized()
+	# Reflection reverses handedness. Keep Godot's camera basis right-handed by
+	# explicitly reversing its horizontal axis: a point on the player's right
+	# must appear on the mirror's left, as it does in a physical mirror.
+	var reflected_right := -_mirror_reflect_vector(source_basis.x, plane_normal).normalized()
+	if reflected_right.length_squared() < 0.99 or reflected_up_from_plane.length_squared() < 0.99:
 		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
-	reflected_up = reflected_right.cross(reflected_forward).normalized()
+	var reflected_up := reflected_right.cross(reflected_forward).normalized()
+	if reflected_up.dot(reflected_up_from_plane) < 0.999:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
 	var reflected_basis := Basis(reflected_right, reflected_up, -reflected_forward).orthonormalized()
 	var reflected_transform := Transform3D(reflected_basis, reflected_position)
 	mirror_reflection_camera.global_transform = reflected_transform
@@ -1451,7 +1462,8 @@ func _fit_wardrobe_doors_to_carcass(
 	left_pivot: Node3D,
 	right_pivot: Node3D,
 	world_x_scale: float,
-	world_y_scale: float
+	world_y_scale: float,
+	world_z_scale: float
 ) -> bool:
 	# Fitting deltas are measured in model-root space. Keep both hinges directly
 	# under that root so local offsets cannot be misinterpreted through a parent.
@@ -1487,8 +1499,8 @@ func _fit_wardrobe_doors_to_carcass(
 	# Keep a real reveal at both outer edges and a small centre gap. The prior
 	# -12 mm seam overlapped the leaves and pushed their side edges into the
 	# carcass trim. Convert visible-world clearances back to model-root units.
-	var target_outer_reveal_model := 0.012 / maxf(world_x_scale, 0.001)
-	var target_seam_gap_model := 0.006 / maxf(world_x_scale, 0.001)
+	var target_outer_reveal_model := WARDROBE_DOOR_OUTER_REVEAL_WORLD / maxf(world_x_scale, 0.001)
+	var target_seam_gap_model := WARDROBE_DOOR_SEAM_GAP_WORLD / maxf(world_x_scale, 0.001)
 	var target_leaf_width := (
 		carcass_bounds.size.x - 2.0 * target_outer_reveal_model - target_seam_gap_model
 	) * 0.5
@@ -1529,12 +1541,13 @@ func _fit_wardrobe_doors_to_carcass(
 	left_leaf.position += left_pivot.transform.basis.inverse() * left_model_delta
 	right_leaf.position += right_pivot.transform.basis.inverse() * right_model_delta
 
-	# Positive Z is the cabinet front. Recess the complete door panel 80 mm
-	# behind the carcass front plane so it reads as part of the cabinet body.
+	# Positive Z is the cabinet front. Keep the outer door face only 18 mm
+	# behind the carcass front plane; the previous 80 mm recess buried the doors.
 	var fitted_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var fitted_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
-	var target_door_back_z_left := carcass_bounds.end.z - fitted_left.size.z - 0.080
-	var target_door_back_z_right := carcass_bounds.end.z - fitted_right.size.z - 0.080
+	var target_front_recess_model := WARDROBE_DOOR_FRONT_RECESS_WORLD / maxf(world_z_scale, 0.001)
+	var target_door_back_z_left := carcass_bounds.end.z - fitted_left.size.z - target_front_recess_model
+	var target_door_back_z_right := carcass_bounds.end.z - fitted_right.size.z - target_front_recess_model
 	left_leaf.position += left_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_left - fitted_left.position.z)
 	right_leaf.position += right_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_right - fitted_right.position.z)
 
@@ -1584,7 +1597,7 @@ func _fit_wardrobe_doors_to_carcass(
 	var left_top_reveal := carcass_bounds.end.y - fitted_left_bounds.end.y
 	var right_top_reveal := carcass_bounds.end.y - fitted_right_bounds.end.y
 	var expected_top_reveal := carcass_bounds.size.y - target_bottom_reveal_model - target_leaf_height
-	# Require the complete door panel to sit 80 mm behind the carcass front.
+	# Require the complete door panel to retain the new shallow 18 mm recess.
 	var fitted_front_alignment_left := fitted_left_bounds.end.z - carcass_bounds.end.z
 	var fitted_front_alignment_right := fitted_right_bounds.end.z - carcass_bounds.end.z
 	print("Wardrobe fit: seam=%.4f outer_gaps=%.4f/%.4f vertical_reveals bottom=%.4f/%.4f top=%.4f/%.4f front_alignment=%.4f/%.4f scale=%.4f/%.4f" % [
@@ -1603,8 +1616,8 @@ func _fit_wardrobe_doors_to_carcass(
 		and absf(left_top_reveal - expected_top_reveal) <= 0.002
 		and absf(right_top_reveal - expected_top_reveal) <= 0.002
 		and left_top_reveal > 0.08
-		and absf(fitted_front_alignment_left + 0.080) <= 0.0015
-		and absf(fitted_front_alignment_right + 0.080) <= 0.0015
+		and absf(fitted_front_alignment_left + target_front_recess_model) <= 0.0015
+		and absf(fitted_front_alignment_right + target_front_recess_model) <= 0.0015
 	)
 
 func _replace_native_wardrobe_hinge(
@@ -1784,13 +1797,15 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		return false
 	var wardrobe_world_x_scale := WARDROBE_MODEL_SCALE.x * wardrobe.global_transform.basis.x.length()
 	var wardrobe_world_y_scale := WARDROBE_MODEL_SCALE.y * wardrobe.global_transform.basis.y.length()
+	var wardrobe_world_z_scale := WARDROBE_MODEL_SCALE.z * wardrobe.global_transform.basis.z.length()
 	if not _fit_wardrobe_doors_to_carcass(
 		imported_root,
 		carcass_model_bounds,
 		left_pivot,
 		right_pivot,
 		wardrobe_world_x_scale,
-		wardrobe_world_y_scale
+		wardrobe_world_y_scale,
+		wardrobe_world_z_scale
 	):
 		push_error("Operable wardrobe door leaves could not be fitted flush to the carcass.")
 		imported_root.free()

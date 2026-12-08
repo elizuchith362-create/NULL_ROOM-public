@@ -15,7 +15,7 @@ DOOR_DEFAULT = Path('20261206160453_f8aaa67e.glb')
 OUTPUT_DEFAULT = Path('.github/workflows/assets/furniture/Operable_Double_Door_Wardrobe.glb')
 DOOR_HEIGHT_RATIO = 1.70 / 1.96
 LOWER_REVEAL = 0.06
-FRONT_CLEARANCE = -0.080
+FRONT_CLEARANCE = -0.018
 DOOR_THICKNESS_SCALE = 1.5
 
 
@@ -214,7 +214,7 @@ def main() -> None:
     if exported_left.extents[2] <= 0.035:
         raise RuntimeError('Door panel is too thin for the runtime moving collider')
     if abs(float(lb[1, 2] - bb[1, 2]) - FRONT_CLEARANCE) > 1e-5:
-        raise RuntimeError('Door backs are not positioned 80 mm behind the carcass front plane')
+        raise RuntimeError('Door outer faces are not recessed 18 mm behind the carcass front plane')
 
     triangles = sum(len(mesh.faces) for mesh in node_map.values())
     print(f'Created {args.output} ({args.output.stat().st_size:,} bytes)')

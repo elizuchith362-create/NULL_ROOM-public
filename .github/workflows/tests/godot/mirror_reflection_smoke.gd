@@ -92,10 +92,12 @@ func _run_mirror_reflection_smoke_test() -> void:
 	var source_basis := player_camera.global_basis.orthonormalized()
 	var expected_forward := (source_basis.z * -1.0)
 	expected_forward = (expected_forward - 2.0 * plane_normal * expected_forward.dot(plane_normal)).normalized()
-	var expected_up := source_basis.y
-	expected_up = (expected_up - 2.0 * plane_normal * expected_up.dot(plane_normal)).normalized()
-	var expected_right := expected_forward.cross(expected_up).normalized()
-	expected_up = expected_right.cross(expected_forward).normalized()
+	var expected_right := -(source_basis.x - 2.0 * plane_normal * source_basis.x.dot(plane_normal)).normalized()
+	var expected_up := expected_right.cross(expected_forward).normalized()
+	var directly_reflected_right := (source_basis.x - 2.0 * plane_normal * source_basis.x.dot(plane_normal)).normalized()
+	if expected_right.dot(directly_reflected_right) > -0.999:
+		_fail("Mirror must reverse the horizontal camera axis rather than show an unreversed view")
+		return
 	var expected_fov := player_camera.fov
 	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
 		_fail("Mirror reflection camera refused a valid front-facing camera pose")
@@ -104,9 +106,13 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Mirror virtual camera position is not reflected across the glass plane")
 		return
 	var actual_forward := (-mirror_camera.global_basis.z).normalized()
+	var actual_right := mirror_camera.global_basis.x.normalized()
 	var actual_up := mirror_camera.global_basis.y.normalized()
 	if actual_forward.dot(expected_forward) < 0.999 or actual_up.dot(expected_up) < 0.999:
 		_fail("Mirror virtual camera orientation is not the reflected player camera orientation")
+		return
+	if actual_right.dot(expected_right) < 0.999:
+		_fail("Mirror horizontal image is not reversed: the player's right side must appear on the mirror's left")
 		return
 	if mirror_camera.projection != player_camera.projection or mirror_camera.keep_aspect != player_camera.keep_aspect:
 		_fail("Mirror projector must preserve the player's projection and aspect convention")
@@ -132,8 +138,12 @@ func _run_mirror_reflection_smoke_test() -> void:
 		return
 	var expected_yawed_forward := -player_camera.global_basis.z.normalized()
 	expected_yawed_forward = (expected_yawed_forward - 2.0 * plane_normal * expected_yawed_forward.dot(plane_normal)).normalized()
+	var expected_yawed_right := -(player_camera.global_basis.x - 2.0 * plane_normal * player_camera.global_basis.x.dot(plane_normal)).normalized()
 	if (-mirror_camera.global_basis.z).normalized().dot(expected_yawed_forward) < 0.999:
 		_fail("Mirror projector did not follow the reflected player-camera rotation")
+		return
+	if mirror_camera.global_basis.x.normalized().dot(expected_yawed_right) < 0.999:
+		_fail("Head-only rotation lost the mirror's left/right reversal")
 		return
 	if absf(mirror_camera.fov - expected_fov) > 0.01:
 		_fail("Head-only camera rotation changed the mirror FOV")
