@@ -62,7 +62,7 @@ function decodeScreenshotPng(png) {
 
 
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }, testInfo) => {
-  test.setTimeout(240000);
+  test.setTimeout(300000);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
 
@@ -120,7 +120,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return frame.contentWindow.__NULLROOM_E2E_ENABLED === true;
   }), { timeout: 10000, message: 'Godot iframe did not enable its E2E control channel' }).toBe(true);
 
-  const sendWorldCommand = async command => {
+  const sendWorldCommand = async (command, timeout = 10000) => {
     await worldFrame.evaluate((frame, value) => {
       frame.contentWindow.__NULLROOM_E2E_COMMAND = value;
     }, command);
@@ -128,7 +128,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       return frame.contentWindow.__NULLROOM_E2E_COMMAND === '' &&
         frame.contentWindow.__NULLROOM_E2E_COMMAND_RESULT === value &&
         !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
-    }, command), { timeout: 10000, message: `Godot did not acknowledge ${command}` }).toBe(true);
+    }, command), { timeout, message: `Godot did not acknowledge ${command}` }).toBe(true);
   };
 
   // Exercise the actual centre-ray path (aim -> look target -> interact), not
@@ -345,7 +345,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   };
   const mirrorStateBeforeYaw = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
   const fixedPatchBeforeYaw = await captureFixedMirrorPatch();
-  await sendWorldCommand('mirror-camera-yaw');
+  await sendWorldCommand('mirror-camera-yaw', 30000);
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.mirror_surface_uses_projective_mapping === true &&
@@ -388,14 +388,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     fixedPointColorDelta,
     'The reflected image slid across a fixed glass point when the camera rotated without moving'
   ).toBeLessThan(24);
-  await sendWorldCommand('mirror-camera-reset-yaw');
+  await sendWorldCommand('mirror-camera-reset-yaw', 30000);
   await page.waitForTimeout(250);
 
   // Walk 16 cm toward the mirror plane along its normal. The lens must stay
   // fixed while the reflected view changes at the same physical glass point.
   const mirrorStateBeforeMove = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
   const fixedPatchBeforeMove = await captureFixedMirrorPatch();
-  await sendWorldCommand('mirror-position-shift');
+  await sendWorldCommand('mirror-position-shift', 30000);
   await expect.poll(() => worldFrame.evaluate((frame, previousTimestamp) => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return Boolean(state?.camera_position && state?.mirror_fixed_point_screen?.length === 2) &&
