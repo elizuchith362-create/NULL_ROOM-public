@@ -127,6 +127,10 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     const state = await readWorldState();
     return state?.chair_stowed === true && state?.chair_visual_split_ready === true;
   }, { timeout: 15000, message: 'Chair must be split from the desktop and tucked under it at idle' }).toBe(true);
+  const idleChairState = await readWorldState();
+  expect(Number.isFinite(idleChairState?.chair_visual_lowest_world_y)).toBe(true);
+  expect(idleChairState?.chair_visual_floor_clearance).toBeGreaterThanOrEqual(-0.025);
+  expect(idleChairState?.chair_visual_floor_clearance).toBeLessThanOrEqual(0.06);
 
   const sendWorldCommand = async command => {
     const token = await page.evaluate(value =>
@@ -278,6 +282,15 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     intervals: [250, 500, 1000],
     message: 'Godot did not close the computer panel and finish standing up after Escape'
   }).toContain('#nr-e2e-p0-s0-t0-c1');
+  const completedChairState = await readWorldState();
+  const chairPhases = completedChairState?.chair_phase_history || [];
+  const standingPhaseIndex = chairPhases.indexOf('standing');
+  const stowingPhaseIndex = chairPhases.indexOf('stowing_chair');
+  const idlePhaseIndex = chairPhases.lastIndexOf('idle');
+  expect(standingPhaseIndex).toBeGreaterThanOrEqual(0);
+  expect(stowingPhaseIndex).toBeGreaterThan(standingPhaseIndex);
+  expect(idlePhaseIndex).toBeGreaterThan(stowingPhaseIndex);
+  expect(completedChairState?.chair_stowed).toBe(true);
 
   expect(pageErrors).toEqual([]);
 });
