@@ -380,6 +380,14 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			])
 			return
 		var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
+		var wardrobe_world_x_scale := wardrobe_model.global_transform.basis.x.length()
+		var expected_outer_reveal_model := 0.012 / maxf(wardrobe_world_x_scale, 0.001)
+		var expected_seam_gap_model := 0.006 / maxf(wardrobe_world_x_scale, 0.001)
+		if absf(closed_seam_gap - expected_seam_gap_model) > 0.0015:
+			_fail("Wardrobe centre seam must retain the 6 mm world-space reveal: actual=%.4f expected=%.4f model units" % [
+				closed_seam_gap, expected_seam_gap_model
+			])
+			return
 		# The complete door panel is recessed 80 mm behind the carcass front.
 		var left_front_alignment := closed_left_model_bounds.end.z - closed_carcass_model_bounds.end.z
 		var right_front_alignment := closed_right_model_bounds.end.z - closed_carcass_model_bounds.end.z
@@ -404,9 +412,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				left_top_reveal, right_top_reveal
 			])
 			return
-		if absf(left_outer_gap) > 0.0015 or absf(right_outer_gap) > 0.0015:
-			_fail("Closed wardrobe leaves do not cover both carcass outer edges: %.4f / %.4f m" % [
-				left_outer_gap, right_outer_gap
+		if (
+			absf(left_outer_gap - expected_outer_reveal_model) > 0.0015
+			or absf(right_outer_gap - expected_outer_reveal_model) > 0.0015
+		):
+			_fail("Closed wardrobe leaves must keep a 12 mm world-space reveal at both outer edges: %.4f / %.4f expected %.4f model units" % [
+				left_outer_gap, right_outer_gap, expected_outer_reveal_model
 			])
 			return
 

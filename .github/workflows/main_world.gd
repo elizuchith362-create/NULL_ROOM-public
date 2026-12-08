@@ -23,7 +23,7 @@ var mirror_reflection_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_point := Vector3.ZERO
 var mirror_reflection_update_accumulator: float = 0.0
 var mirror_reflection_render_pending_frames: int = 0
-const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 24.0
+const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 30.0
 const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 30.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
 const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
@@ -1211,9 +1211,12 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	# Keep UPDATE_ONCE armed until Godot has consumed the request. Disabling it
 	# on the very next _process tick can cancel the pending render on slow WebGL.
 	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
+	var update_interval := 1.0 / maxf(target_update_fps, 1.0)
 	mirror_reflection_update_accumulator += maxf(delta, 0.0)
-	if force_render or mirror_reflection_update_accumulator >= 1.0 / target_update_fps:
-		mirror_reflection_update_accumulator = 0.0
+	if force_render or mirror_reflection_update_accumulator >= update_interval:
+		# Preserve the cadence phase instead of resetting the timer to zero.
+		# At 30 Hz this gives a stable every-two-frames refresh on 60 Hz phones.
+		mirror_reflection_update_accumulator = fposmod(mirror_reflection_update_accumulator, update_interval)
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
 		mirror_reflection_render_pending_frames = 3
 	elif mirror_reflection_render_pending_frames > 0:
@@ -1447,6 +1450,7 @@ func _fit_wardrobe_doors_to_carcass(
 	carcass_bounds: AABB,
 	left_pivot: Node3D,
 	right_pivot: Node3D,
+	world_x_scale: float,
 	world_y_scale: float
 ) -> bool:
 	# Fitting deltas are measured in model-root space. Keep both hinges directly
@@ -1480,11 +1484,14 @@ func _fit_wardrobe_doors_to_carcass(
 		push_error("Wardrobe door model-space Y axes must be parallel to model-root Y before height fitting.")
 		return false
 
-	# The source leaves are narrower than the carcass. Fit each complete leaf
-	# to one half of the carcass before closing the centre seam; the old code
-	# only closed the seam and left a 27.5 mm uncovered strip on each outer side.
-	var target_seam_gap := -0.012
-	var target_leaf_width := (carcass_bounds.size.x - target_seam_gap) * 0.5
+	# Keep a real reveal at both outer edges and a small centre gap. The prior
+	# -12 mm seam overlapped the leaves and pushed their side edges into the
+	# carcass trim. Convert visible-world clearances back to model-root units.
+	var target_outer_reveal_model := 0.012 / maxf(world_x_scale, 0.001)
+	var target_seam_gap_model := 0.006 / maxf(world_x_scale, 0.001)
+	var target_leaf_width := (
+		carcass_bounds.size.x - 2.0 * target_outer_reveal_model - target_seam_gap_model
+	) * 0.5
 	var left_width_ratio := target_leaf_width / left_bounds.size.x
 	var right_width_ratio := target_leaf_width / right_bounds.size.x
 	if left_width_ratio < 0.85 or left_width_ratio > 1.20 or right_width_ratio < 0.85 or right_width_ratio > 1.20:
@@ -1509,8 +1516,16 @@ func _fit_wardrobe_doors_to_carcass(
 	# keeps both doors centred on the carcass even when imported pivots differ.
 	var scaled_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var scaled_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
-	var left_model_delta := Vector3(carcass_bounds.position.x - scaled_left.position.x, 0.0, 0.0)
-	var right_model_delta := Vector3(carcass_bounds.end.x - scaled_right.end.x, 0.0, 0.0)
+	var left_model_delta := Vector3(
+		carcass_bounds.position.x + target_outer_reveal_model - scaled_left.position.x,
+		0.0,
+		0.0
+	)
+	var right_model_delta := Vector3(
+		carcass_bounds.end.x - target_outer_reveal_model - scaled_right.end.x,
+		0.0,
+		0.0
+	)
 	left_leaf.position += left_pivot.transform.basis.inverse() * left_model_delta
 	right_leaf.position += right_pivot.transform.basis.inverse() * right_model_delta
 
@@ -1579,9 +1594,9 @@ func _fit_wardrobe_doors_to_carcass(
 		left_width_ratio, right_width_ratio
 	])
 	return (
-		absf(fitted_gap - target_seam_gap) <= 0.0015
-		and absf(left_outer_gap) <= 0.0015
-		and absf(right_outer_gap) <= 0.0015
+		absf(fitted_gap - target_seam_gap_model) <= 0.0015
+		and absf(left_outer_gap - target_outer_reveal_model) <= 0.0015
+		and absf(right_outer_gap - target_outer_reveal_model) <= 0.0015
 		and absf(left_bottom_reveal - target_bottom_reveal_model) <= 0.0015
 		and absf(right_bottom_reveal - target_bottom_reveal_model) <= 0.0015
 		and absf(left_top_reveal - right_top_reveal) <= 0.0015
@@ -1767,8 +1782,16 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB has an invalid left or right hinge mesh.")
 		imported_root.free()
 		return false
+	var wardrobe_world_x_scale := WARDROBE_MODEL_SCALE.x * wardrobe.global_transform.basis.x.length()
 	var wardrobe_world_y_scale := WARDROBE_MODEL_SCALE.y * wardrobe.global_transform.basis.y.length()
-	if not _fit_wardrobe_doors_to_carcass(imported_root, carcass_model_bounds, left_pivot, right_pivot, wardrobe_world_y_scale):
+	if not _fit_wardrobe_doors_to_carcass(
+		imported_root,
+		carcass_model_bounds,
+		left_pivot,
+		right_pivot,
+		wardrobe_world_x_scale,
+		wardrobe_world_y_scale
+	):
 		push_error("Operable wardrobe door leaves could not be fitted flush to the carcass.")
 		imported_root.free()
 		return false
