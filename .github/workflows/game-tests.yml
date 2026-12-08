@@ -411,7 +411,7 @@ jobs:
       pages: write
       id-token: write
     concurrency:
-      group: null-room-pages-publisher
+      group: null-room-pages-publisher-direct
       cancel-in-progress: false
     environment:
       name: github-pages
