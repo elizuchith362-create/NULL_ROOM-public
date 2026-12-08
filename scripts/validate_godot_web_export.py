@@ -72,6 +72,9 @@ def validate_export() -> None:
     assert "NULL_ROOM: expose Godot Web download progress" in html and "window.__NULLROOM_GODOT_LOAD_PROGRESS" in html, (
         "Web export does not expose PCK/WASM download progress to the parent title host"
     )
+    assert "GODOT_CONFIG.fileSizes['index.pck']" in html and "GODOT_CONFIG.fileSizes['index.wasm']" in html, (
+        "Godot Web progress instrumentation does not read the export file sizes safely"
+    )
     engine_js = (ROOT / "index.js").read_text(encoding="utf-8")
     assert "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;" in engine_js, (
         "Godot Web runtime does not expose its actual AudioContext to the gesture unlock listener"
