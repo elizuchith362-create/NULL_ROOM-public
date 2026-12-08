@@ -293,6 +293,29 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if seat_marker != null and seat_marker.visible:
 		_fail("Legacy chair seat marker must remain hidden beside the imported cushion")
 		return
+
+	# The combined imported desk/chair assembly was enlarged. Verify the live
+	# desktop, chair sit target/colliders, and computer all received the same fit.
+	if (
+		absf(desk_model.scale.x - 2.67) > 0.002
+		or absf(desk_model.scale.y - 1.62) > 0.002
+		or absf(desk_model.scale.z - 2.75) > 0.002
+	):
+		_fail("Imported desk/chair assembly did not receive the enlarged room-scale proportions")
+		return
+	if seat_marker == null or absf(seat_marker.position.y - 0.6111) > 0.003 or absf(seat_marker.scale.y - 1.1172) > 0.003:
+		_fail("Chair sit-pose marker was not raised and scaled with the taller imported chair")
+		return
+	var fitted_seat_shape := seat_collision.shape as BoxShape3D
+	if (
+		fitted_seat_shape == null
+		or absf(seat_collision.position.y - 0.6111) > 0.003
+		or fitted_seat_shape.size.x < 1.05
+		or fitted_seat_shape.size.y < 0.14
+		or fitted_seat_shape.size.z < 0.98
+	):
+		_fail("Chair seat collision no longer matches the enlarged seat and sit target")
+		return
 	if not _legacy_meshes_hidden(desk, desk_model, "Desk") or not _legacy_meshes_hidden(chair, desk_model, "Chair"):
 		_fail("One or more legacy desk/chair meshes remain visible")
 		return
@@ -305,6 +328,14 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	if not _validate_imported_geometry(computer_model, "Uploaded computer"):
 		_fail("Uploaded computer geometry/UV/material validation failed")
+		return
+	if (
+		absf(computer_model.scale.x - 1.1859) > 0.002
+		or absf(computer_model.scale.y - 0.9492) > 0.002
+		or absf(computer_model.scale.z - 1.1859) > 0.002
+		or absf(computer_model.position.y - 0.9161) > 0.003
+	):
+		_fail("Uploaded computer was not enlarged or raised to match the new desktop height")
 		return
 	var legacy_monitor := desk.get_node_or_null("ComputerMonitor") as Node3D
 	if legacy_monitor != null and legacy_monitor.visible:
