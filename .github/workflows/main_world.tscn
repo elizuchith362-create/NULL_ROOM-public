@@ -4,7 +4,6 @@
 
 [ext_resource type="Texture2D" uid="uid://c3exovky3a0wx" path="res://WoodFloor050_2K-JPG_Color.jpg" id="1_floor"]
 [ext_resource type="Texture2D" path="res://plastered_wall_diff_2k.jpg" id="wall_color"]
-[ext_resource type="Texture2D" path="res://plastered_wall_rough_2k.exr" id="wall_rough"]
 [ext_resource type="Texture2D" path="res://Wood036_2K-JPG_Color.jpg" id="wood_color"]
 [ext_resource type="Texture2D" path="res://Wood036_2K-JPG_NormalGL.jpg" id="wood_normal"]
 [ext_resource type="Texture2D" path="res://Wood036_2K-JPG_Roughness.jpg" id="wood_rough"]
@@ -22,7 +21,6 @@ roughness = 0.85
 [sub_resource type="StandardMaterial3D" id="WallMaterial"]
 albedo_texture = ExtResource("wall_color")
 albedo_color = Color(0.98, 0.94, 0.88, 1)
-roughness_texture = ExtResource("wall_rough")
 roughness = 0.94
 
 [sub_resource type="StandardMaterial3D" id="DarkWood"]
