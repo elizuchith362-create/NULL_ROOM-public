@@ -244,13 +244,28 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("A valid computer target did not reveal the mobile interaction button")
 		return
 	mobile_interaction_button.pressed.emit()
-	var seat_tween := world.get("computer_transition_tween") as Tween
-	if seat_tween == null:
-		_fail("Seating transition tween was not created")
+	var pull_tween := world.get("computer_transition_tween") as Tween
+	if pull_tween == null:
+		_fail("Chair pull-out transition tween was not created")
 		return
-	await seat_tween.finished
-	if not bool(world.get("player_is_seated_at_computer")):
-		_fail("Tapping the contextual mobile button did not complete the seated transition")
+	if str(world.get("computer_seat_phase")) != "pulling_chair":
+		_fail("Interaction did not begin by pulling the chair out from under the desk")
+		return
+	await pull_tween.finished
+	await process_frame
+	if str(world.get("computer_seat_phase")) != "sitting":
+		_fail("Player/camera transition did not wait until the chair finished pulling out")
+		return
+	var sit_tween := world.get("computer_transition_tween") as Tween
+	if sit_tween == null:
+		_fail("Seated player/camera transition tween was not created after chair pull-out")
+		return
+	await sit_tween.finished
+	if not bool(world.get("player_is_seated_at_computer")) or str(world.get("computer_seat_phase")) != "seated":
+		_fail("Tapping the contextual mobile button did not complete the second seated transition")
+		return
+	if world.get("computer_chair").position.distance_to(world.get("computer_chair_pulled_position")) > 0.01:
+		_fail("Chair was not fully pulled out before the player sat down")
 		return
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
 	if terminal == null or not terminal.visible:
@@ -320,9 +335,20 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Standing transition tween was not created")
 		return
 	await stand_tween.finished
-	if bool(world.get("player_is_seated_at_computer")) or bool(world.get("computer_transition_active")):
-		_fail("Shutdown button did not complete the standing transition")
+	await process_frame
+	if bool(world.get("player_is_seated_at_computer")) or str(world.get("computer_seat_phase")) != "stowing_chair":
+		_fail("Shutdown did not finish standing before beginning to stow the chair")
 		return
+	var chair_return_tween := world.get("computer_transition_tween") as Tween
+	if chair_return_tween == null:
+		_fail("Chair return-under-desk animation tween was not created after standing")
+		return
+	await chair_return_tween.finished
+	if bool(world.get("computer_transition_active")) or str(world.get("computer_seat_phase")) != "idle":
+		_fail("Shutdown did not finish returning the chair under the desk")
+		return
+	if not bool(world.call("_computer_chair_is_stowed")):
+		_fail("Chair did not finish in its default tucked-under-desk position")
 
 	print("Computer desktop smoke test passed: seat transition, 3 tabs, library navigation, settings toggle, guarded launch and stand-up.")
 
