@@ -4003,15 +4003,13 @@ func _process_e2e_commands() -> void:
 			if not _e2e_aim_at_target("BedroomFurniture/MirrorInteraction", Vector3.LEFT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction target is missing';", true)
 		"mirror-camera-yaw":
-			# Rotate the head in place, without translating the player's eye position.
-			head.rotation.y += deg_to_rad(10.0)
-			head.force_update_transform()
+			# Rotate the camera around its own optical origin; the eye position stays fixed.
+			view_camera.rotation.y += deg_to_rad(10.0)
 			view_camera.force_update_transform()
 			cached_look_target = null
 			look_target_refresh_timer = 0.0
 		"mirror-camera-reset-yaw":
-			head.rotation.y -= deg_to_rad(10.0)
-			head.force_update_transform()
+			view_camera.rotation.y -= deg_to_rad(10.0)
 			view_camera.force_update_transform()
 			cached_look_target = null
 			look_target_refresh_timer = 0.0
