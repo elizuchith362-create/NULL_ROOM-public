@@ -152,7 +152,7 @@
     stage.appendChild(worldFrame);
     readyTimeout = window.setTimeout(() => {
       if (!worldReady && !worldError) {
-        reportWorldFailure('3D 房间启动超时，请检查 WebAssembly / WebGL 支持或网络连接。');
+        reportWorldFailure('3D 房间启动超时（240 秒）。' + readStartupDiagnostics());
       }
     }, CONFIG.startupTimeoutMs);
     return worldFrame;
