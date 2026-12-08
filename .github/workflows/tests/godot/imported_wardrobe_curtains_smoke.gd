@@ -1105,27 +1105,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Original window interaction collision shape is missing")
 		return
 
-	# Simulate the uploaded-frame failure path. The backup curtain must not
-	# inherit the old, wall-buried furniture coordinates for glass or interaction.
-	var imported_blind_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
-	if imported_blind_root != null:
-		imported_blind_root.queue_free()
-	world.set("window_blind_mesh", null)
-	await process_frame
-	world.call("_setup_fallback_window_blind")
-	await process_frame
-	var fallback_root := world.get_node_or_null("FallbackAnimatedCurtain") as Node3D
-	var fallback_cloth := fallback_root.get_node_or_null("FallbackCurtainCloth") as MeshInstance3D if fallback_root != null else null
-	var fallback_collider := fallback_root.get_node_or_null("FallbackCurtainCollision/CurtainClothCollider") as CollisionShape3D if fallback_root != null else null
-	if fallback_collider == null or not (fallback_collider.shape is BoxShape3D):
-		_fail("Fallback curtain is missing its moving physical collider")
-		return
-	if fallback_cloth == null or not fallback_cloth.visible:
-		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
-		return
-	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.035:
-		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface")
-		return
+	# Validate the actual window and blind materials before simulating the failure fallback.
 	var live_blind := curtains.get_node_or_null("NewRollerBlind/DroppedBlindCloth") as MeshInstance3D
 	if live_blind == null or not (live_blind.material_override is ShaderMaterial):
 		_fail("Live roller blind is missing its procedural woven-linen material")
@@ -1170,6 +1150,28 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		if pane_material == null or pane_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or not bool(pane_mesh.get_meta("uses_tinted_window_pane", false)):
 			_fail("One of the tall window panes is missing its tinted transparent glazing material")
 			return
+
+	# Simulate the uploaded-frame failure path. The backup curtain must not
+	# inherit the old, wall-buried furniture coordinates for glass or interaction.
+	var imported_blind_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
+	if imported_blind_root != null:
+		imported_blind_root.queue_free()
+	world.set("window_blind_mesh", null)
+	await process_frame
+	world.call("_setup_fallback_window_blind")
+	await process_frame
+	var fallback_root := world.get_node_or_null("FallbackAnimatedCurtain") as Node3D
+	var fallback_cloth := fallback_root.get_node_or_null("FallbackCurtainCloth") as MeshInstance3D if fallback_root != null else null
+	var fallback_collider := fallback_root.get_node_or_null("FallbackCurtainCollision/CurtainClothCollider") as CollisionShape3D if fallback_root != null else null
+	if fallback_collider == null or not (fallback_collider.shape is BoxShape3D):
+		_fail("Fallback curtain is missing its moving physical collider")
+		return
+	if fallback_cloth == null or not fallback_cloth.visible:
+		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
+		return
+	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.035:
+		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface")
+		return
 	var fallback_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var fallback_wall_inner_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
 	if fallback_glass == null or absf(fallback_glass.global_position.x - fallback_wall_inner_x) > 0.02:
