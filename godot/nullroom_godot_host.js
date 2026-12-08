@@ -48,6 +48,20 @@
       } else if (overlay) {
         details.push('Godot 状态层=' + child.getComputedStyle(overlay).visibility + '/' + child.getComputedStyle(overlay).display);
       }
+      const loadProgress = child.__NULLROOM_GODOT_LOAD_PROGRESS;
+      if (loadProgress && Number.isFinite(Number(loadProgress.current))) {
+        const receivedMiB = Math.max(0, Number(loadProgress.current)) / 1048576;
+        const reportedTotal = Math.max(0, Number(loadProgress.total || 0));
+        const expectedTotal = Math.max(0, Number(loadProgress.expected || 0));
+        const comparisonTotal = reportedTotal > 0 ? reportedTotal : expectedTotal;
+        const progressAge = Math.max(0, (child.performance.now() - Number(loadProgress.updatedAt || 0)) / 1000);
+        const totalText = comparisonTotal > 0
+          ? ' / ' + (comparisonTotal / 1048576).toFixed(1) + ' MiB' + (reportedTotal > 0 ? '' : '（估算）')
+          : '';
+        details.push('Web 下载进度=' + receivedMiB.toFixed(1) + ' MiB' + totalText + '；最近更新 ' + progressAge.toFixed(1) + 's 前');
+      } else {
+        details.push('Web 下载进度=Godot 尚未开始报告');
+      }
       const pck = child.performance.getEntriesByType('resource')
         .filter(entry => entry.name.includes('/godot/index.pck') || entry.name.endsWith('/index.pck'))
         .slice(-1)[0];
@@ -329,6 +343,7 @@
       startupStage,
       startupElapsedMs,
       startupDiagnostics: readStartupDiagnostics(),
+      loadProgress: worldFrame?.contentWindow?.__NULLROOM_GODOT_LOAD_PROGRESS || null,
       e2eState
     })
   });
