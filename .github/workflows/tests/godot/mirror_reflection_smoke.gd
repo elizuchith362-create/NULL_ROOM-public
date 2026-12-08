@@ -37,6 +37,29 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Reflection camera must exclude the mirror surface and the backing wall")
 		return
 
+	var projected_mesh := mirror_surface.mesh as ArrayMesh
+	if projected_mesh == null or projected_mesh.get_surface_count() == 0:
+		_fail("Mirror glass did not receive an ArrayMesh with planar UVs")
+		return
+	var projected_arrays: Array = projected_mesh.surface_get_arrays(0)
+	var projected_vertices: PackedVector3Array = projected_arrays[Mesh.ARRAY_VERTEX]
+	var projected_uvs: PackedVector2Array = projected_arrays[Mesh.ARRAY_TEX_UV]
+	if projected_uvs.size() != projected_vertices.size():
+		_fail("Every mirror glass vertex must have a generated UV coordinate")
+		return
+	var uv_min := Vector2(INF, INF)
+	var uv_max := Vector2(-INF, -INF)
+	for uv_value in projected_uvs:
+		uv_min.x = minf(uv_min.x, uv_value.x)
+		uv_min.y = minf(uv_min.y, uv_value.y)
+		uv_max.x = maxf(uv_max.x, uv_value.x)
+		uv_max.y = maxf(uv_max.y, uv_value.y)
+	if uv_min.x > 0.01 or uv_min.y > 0.01 or uv_max.x < 0.99 or uv_max.y < 0.99:
+		_fail("Mirror glass UVs must cover the full 0..1 viewport texture rectangle: min=%s max=%s" % [str(uv_min), str(uv_max)])
+		return
+	if not bool(mirror_surface.get_meta("uses_generated_planar_uvs", false)):
+		_fail("Mirror glass did not confirm generated planar UV projection")
+		return
 	var reflection_material := mirror_surface.material_override as StandardMaterial3D
 	if reflection_material == null or not (reflection_material.albedo_texture is ViewportTexture):
 		_fail("Mirror material is not sampling its live SubViewport texture")

@@ -61,7 +61,7 @@ function decodeScreenshotPng(png) {
 // Keep full browser coverage for the 2026-12-06 computer scale and CRT glass alignment pass.
 
 
-test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
+test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }, testInfo) => {
   test.setTimeout(240000);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
@@ -221,10 +221,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   const scaleX = mirrorProjection.canvas.width / mirrorProjection.viewportWidth;
   const scaleY = mirrorProjection.canvas.height / mirrorProjection.viewportHeight;
   // Crop the inner glass, not its ornate frame or the centre reticle.
-  const left = mirrorProjection.canvas.left + (mirrorProjection.minX + (mirrorProjection.maxX - mirrorProjection.minX) * 0.16) * scaleX;
-  const right = mirrorProjection.canvas.left + (mirrorProjection.maxX - (mirrorProjection.maxX - mirrorProjection.minX) * 0.16) * scaleX;
-  const top = mirrorProjection.canvas.top + (mirrorProjection.minY + (mirrorProjection.maxY - mirrorProjection.minY) * 0.12) * scaleY;
-  const bottom = mirrorProjection.canvas.top + (mirrorProjection.maxY - (mirrorProjection.maxY - mirrorProjection.minY) * 0.12) * scaleY;
+  // Sample only the central 40% of the pane so decorative frame pixels cannot satisfy the test.
+  const left = mirrorProjection.canvas.left + (mirrorProjection.minX + (mirrorProjection.maxX - mirrorProjection.minX) * 0.30) * scaleX;
+  const right = mirrorProjection.canvas.left + (mirrorProjection.maxX - (mirrorProjection.maxX - mirrorProjection.minX) * 0.30) * scaleX;
+  const top = mirrorProjection.canvas.top + (mirrorProjection.minY + (mirrorProjection.maxY - mirrorProjection.minY) * 0.25) * scaleY;
+  const bottom = mirrorProjection.canvas.top + (mirrorProjection.maxY - (mirrorProjection.maxY - mirrorProjection.minY) * 0.25) * scaleY;
   const crop = {
     x: frameBox.x + left,
     y: frameBox.y + top,
@@ -241,6 +242,9 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   };
   const referencePixel = pixelAt(Math.floor(mirrorPixels.width / 2), Math.floor(mirrorPixels.height / 2));
   let maxMirrorColorDelta = 0;
+  let pixelLumaSum = 0;
+  let pixelLumaSquareSum = 0;
+  let pixelCount = 0;
   const sampledColors = new Set();
   for (let sampleY = 1; sampleY < 9; sampleY += 1) {
     for (let sampleX = 1; sampleX < 9; sampleX += 1) {
@@ -253,21 +257,56 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
         Math.abs(pixel[2] - referencePixel[2]);
       maxMirrorColorDelta = Math.max(maxMirrorColorDelta, delta);
       sampledColors.add(pixel.map(channel => Math.round(channel / 16)).join(','));
+      const luma = pixel[0] * 0.2126 + pixel[1] * 0.7152 + pixel[2] * 0.0722;
+      pixelLumaSum += luma;
+      pixelLumaSquareSum += luma * luma;
+      pixelCount += 1;
     }
   }
+  const meanLuma = pixelLumaSum / Math.max(1, pixelCount);
+  const lumaStdDev = Math.sqrt(Math.max(0, pixelLumaSquareSum / Math.max(1, pixelCount) - meanLuma * meanLuma));
   console.log('Mirror WebGL pixel check:', JSON.stringify({
     crop: { width: mirrorPixels.width, height: mirrorPixels.height },
     maxRgbDelta: maxMirrorColorDelta,
-    sampledColorBuckets: sampledColors.size
+    sampledColorBuckets: sampledColors.size,
+    lumaStdDev
   }));
+  await testInfo.attach('mirror-glass-live-view.png', { body: mirrorPng, contentType: 'image/png' });
   expect(
     maxMirrorColorDelta,
     'Mirror glass is still a uniform brown/clear-color panel instead of reflecting the room'
-  ).toBeGreaterThan(36);
+  ).toBeGreaterThan(80);
   expect(
     sampledColors.size,
-    'Mirror glass contains too few distinct colors to represent the reflected bedroom'
-  ).toBeGreaterThan(8);
+    'The central glass pixels contain too few distinct colors to represent the bedroom'
+  ).toBeGreaterThan(18);
+  expect(
+    lumaStdDev,
+    'The central mirror pane is still nearly uniform; frame and edge pixels are excluded'
+  ).toBeGreaterThan(16);
+
+  // Move the player a small amount sideways and keep the mirror centered. A live reflection
+  // must change viewpoint; a static clear-color or stale texture will remain unchanged.
+  await sendWorldCommand('mirror-position-shift');
+  await page.waitForTimeout(500);
+  const shiftedMirrorPng = await page.screenshot({ clip: crop });
+  const shiftedPixels = decodeScreenshotPng(shiftedMirrorPng);
+  let absolutePixelDelta = 0;
+  let comparedChannels = 0;
+  const compareStride = Math.max(1, Math.floor((shiftedPixels.width * shiftedPixels.height) / 18000));
+  for (let pixelIndex = 0; pixelIndex < shiftedPixels.width * shiftedPixels.height; pixelIndex += compareStride) {
+    for (let channel = 0; channel < 3; channel += 1) {
+      absolutePixelDelta += Math.abs(
+        mirrorPixels.pixels[pixelIndex * mirrorPixels.channels + channel] -
+        shiftedPixels.pixels[pixelIndex * shiftedPixels.channels + channel]
+      );
+      comparedChannels += 1;
+    }
+  }
+  const meanViewChange = absolutePixelDelta / Math.max(1, comparedChannels);
+  console.log('Mirror live-view movement check:', JSON.stringify({ meanPixelDelta: meanViewChange }));
+  await testInfo.attach('mirror-glass-shifted-view.png', { body: shiftedMirrorPng, contentType: 'image/png' });
+  expect(meanViewChange, 'Mirror pixels did not change after shifting the player viewpoint').toBeGreaterThan(5);
 
   await worldFrame.evaluate(frame => {
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'open-computer';

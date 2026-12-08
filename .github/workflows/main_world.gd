@@ -934,6 +934,52 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	])
 
 
+func _ensure_planar_mirror_uvs(surface: MeshInstance3D) -> bool:
+	if surface == null or surface.mesh == null:
+		return false
+	var source_mesh := surface.mesh
+	var source_bounds := source_mesh.get_aabb()
+	if source_bounds.size.x <= 0.0001 or source_bounds.size.y <= 0.0001:
+		push_error("Mirror glass mesh has no usable planar XY bounds for viewport UV projection.")
+		return false
+	var projected_mesh := ArrayMesh.new()
+	var u_extent := maxf(source_bounds.size.x, 0.0001)
+	var v_extent := maxf(source_bounds.size.y, 0.0001)
+	var total_vertices := 0
+	for surface_index in range(source_mesh.get_surface_count()):
+		var arrays: Array = source_mesh.surface_get_arrays(surface_index).duplicate()
+		if arrays.size() <= Mesh.ARRAY_VERTEX or typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
+			push_error("Mirror glass surface %d has no vertex array; refusing to bind an unmapped viewport texture." % surface_index)
+			return false
+		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+		if vertices.is_empty():
+			push_error("Mirror glass surface %d contains no vertices." % surface_index)
+			return false
+		var uv := PackedVector2Array()
+		uv.resize(vertices.size())
+		for vertex_index in range(vertices.size()):
+			var vertex := vertices[vertex_index]
+			uv[vertex_index] = Vector2(
+				clampf((vertex.x - source_bounds.position.x) / u_extent, 0.0, 1.0),
+				1.0 - clampf((vertex.y - source_bounds.position.y) / v_extent, 0.0, 1.0)
+			)
+		while arrays.size() <= Mesh.ARRAY_TEX_UV:
+			arrays.append(null)
+		arrays[Mesh.ARRAY_TEX_UV] = uv
+		projected_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), arrays)
+		var source_material := source_mesh.surface_get_material(surface_index)
+		if source_material != null:
+			projected_mesh.surface_set_material(surface_index, source_material)
+		total_vertices += vertices.size()
+	if projected_mesh.get_surface_count() != source_mesh.get_surface_count():
+		push_error("Planar UV projection did not preserve every mirror glass surface.")
+		return false
+	surface.mesh = projected_mesh
+	surface.set_meta("uses_generated_planar_uvs", true)
+	print("Generated planar viewport UVs for mirror glass: vertices=%d bounds=%s" % [total_vertices, str(source_bounds.size)])
+	return true
+
+
 func _set_geometry_layer_recursive(node: Node, layer_mask: int) -> void:
 	if node is GeometryInstance3D:
 		(node as GeometryInstance3D).layers = layer_mask
@@ -1005,6 +1051,13 @@ func _setup_live_mirror_reflection() -> void:
 		mirror_reflection_camera = null
 		return
 
+	# The source GLB has POSITION/NORMAL but no TEXCOORD_0; generate planar XY UVs before sampling the viewport texture.
+	if not _ensure_planar_mirror_uvs(mirror_reflection_surface):
+		push_error("Live mirror reflection cannot be enabled because planar UV generation failed.")
+		mirror_reflection_viewport.queue_free()
+		mirror_reflection_viewport = null
+		mirror_reflection_camera = null
+		return
 	var reflection_material := StandardMaterial3D.new()
 	reflection_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	reflection_material.albedo_texture = mirror_reflection_viewport.get_texture()
@@ -3957,6 +4010,19 @@ func _process_e2e_commands() -> void:
 		"aim-mirror":
 			if not _e2e_aim_at_target("BedroomFurniture/MirrorInteraction", Vector3.LEFT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction target is missing';", true)
+		"mirror-position-shift":
+			var mirror_target := get_node_or_null("BedroomFurniture/MirrorInteraction") as Node3D
+			if mirror_target == null:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction target is missing';", true)
+			else:
+				player.global_position.z += 0.16
+				var mirror_direction := (mirror_target.global_position - view_camera.global_position).normalized()
+				player.rotation.y = atan2(-mirror_direction.x, -mirror_direction.z)
+				pitch = asin(clampf(mirror_direction.y, -1.0, 1.0))
+				head.rotation.x = pitch
+				player.force_update_transform()
+				head.force_update_transform()
+				view_camera.force_update_transform()
 		"interact":
 			_interact()
 		_:
