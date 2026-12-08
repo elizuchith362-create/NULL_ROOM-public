@@ -160,6 +160,8 @@ test('3D room startup survives Android-style mobile landscape emulation', async 
     expect(status.ready, `Android-style Godot startup failed: ${status.worldError || 'no world-ready handshake'}`).toBe(true);
     expect(status.startupStage).toBe('3D 世界已就绪');
     expect(status.startupElapsedMs).toBeGreaterThan(0);
+    expect(status.loadProgress?.current).toBeGreaterThan(0);
+    expect(status.loadProgress?.expected).toBeGreaterThan(0);
     expect(status.e2eState?.mobile_controls).toBe(true);
     await expect(page.locator('#godotWorldFrame')).toBeVisible();
     await expect(page.locator('#titleScreen')).toBeHidden();
