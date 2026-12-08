@@ -7,7 +7,7 @@
   const CONFIG = Object.freeze({
     enabled: !TITLE_TEST_MODE,
     exportUrl: 'godot/index.html',
-    startupTimeoutMs: 90000
+    startupTimeoutMs: 240000
   });
   const E2E_MODE = new URLSearchParams(window.location.search).get('e2e') === '1';
   const stage = document.getElementById('stage');
@@ -226,5 +226,5 @@
     })
   });
 
-  if (CONFIG.enabled) showWorld();
+  // The title shell starts the 3D iframe after Continue / New Game is selected.
 })();

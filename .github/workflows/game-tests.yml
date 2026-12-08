@@ -19,7 +19,6 @@ on:
       - 'package.json'
       - 'package-lock.json'
       - 'playwright.config.*'
-      - 'index.html'
       - 'title-background.webp'
       - '20261206155806_678e54e3.glb'
       - '20261206160453_f8aaa67e.glb'

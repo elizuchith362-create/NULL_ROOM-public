@@ -998,6 +998,8 @@ function switchScene(scene){
    }else{
     pendingRoomStart=!!isNewGame;
     showTitleLoading('正在初始化 3D 卧室…');
+    // Start the Godot iframe only after a menu action, not behind an idle title screen.
+    if (typeof godotHost.showWorld === 'function') godotHost.showWorld();
    }
    return;
   }
