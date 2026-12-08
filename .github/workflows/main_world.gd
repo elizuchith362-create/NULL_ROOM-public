@@ -46,15 +46,22 @@ const DESK_CHAIR_SET_MODEL_PATH: String = "res://assets/furniture/desk_chair_set
 # A genuinely simplified mobile export is kept separate from the desktop source.
 # The optimized mobile asset is required for mobile/Web; missing imports are reported.
 const DESK_CHAIR_SET_MOBILE_MODEL_PATH: String = "res://assets/furniture/desk_chair_set_mobile_optimized.glb"
-# Parent Desk scale 0.85 and BedroomFurniture X/Z scale 0.8 are included in these dimensions.
-const DESK_CHAIR_SET_SCALE := Vector3(2.43, 1.45, 2.5)
+# The combined desk/chair export was undersized in the room. Increase its
+# horizontal footprint by about 10% and its height by about 12%; the matching
+# seat/collider adjustments below keep the chair usable and planted on the floor.
+const DESK_CHAIR_SET_SCALE := Vector3(2.67, 1.62, 2.75)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
+const DESK_CHAIR_VERTICAL_FIT := 1.62 / 1.45
+const DESK_CHAIR_HORIZONTAL_FIT := 1.10
+const DESK_CHAIR_SEAT_HEIGHT: float = 0.547 * DESK_CHAIR_VERTICAL_FIT
+const DESK_CHAIR_BACK_HEIGHT: float = 1.13 * DESK_CHAIR_VERTICAL_FIT
+const DESK_CHAIR_BACK_DEPTH: float = 0.36 * DESK_CHAIR_HORIZONTAL_FIT
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/vintage_computer_set_20261206.glb"
-# New upload bounds: X[-0.4062, 0.5416], Y[0, 0.5415], Z[-0.2752, 0.3224].
-# Desk world scale is (0.68, 0.85, 0.68); these local factors yield a uniform
-# 0.72 world scale. The model base is at Y=0 and the CRT faces +Z.
-const COMPUTER_SET_SCALE := Vector3(1.0588, 0.8471, 1.0588)
-const COMPUTER_SET_TABLETOP_Y: float = 0.82
+# Keep the uploaded computer about 12% larger while retaining its uniform
+# world-space proportions after the Desk and BedroomFurniture parent scales.
+const COMPUTER_SET_SCALE := Vector3(1.1859, 0.9492, 1.1859)
+# The desk surface rises in step with the combined furniture model's new Y scale.
+const COMPUTER_SET_TABLETOP_Y: float = 0.82 * DESK_CHAIR_VERTICAL_FIT
 # Centre the new model's measured source bounds on the desktop.
 const COMPUTER_SET_ALIGNMENT_X: float = -0.0717
 const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.0250
@@ -601,18 +608,60 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	imported_set.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	imported_set.scale = DESK_CHAIR_SET_SCALE
 
-	# Re-center the hidden chair physics/seat marker on the chair contained in the set.
+	# Keep the hidden sit-pose marker and collision seat in the same proportion
+	# as the taller imported chair. The marker controls the player's actual
+	# seated height in _sit_at_computer_chair(), so it must not stay at the old
+	# lower position after the visual model is scaled up.
 	chair.position.x = desk.position.x - 0.13
-	seat_marker.position.y = 0.547
+	seat_marker.position.y = DESK_CHAIR_SEAT_HEIGHT
+	seat_marker.scale.y = DESK_CHAIR_VERTICAL_FIT
 
-	# Fit the physical seat just below the imported cushion surface so the
-	# seated player capsule rests on the model instead of overlapping it.
 	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
 	if seat_collision != null and seat_collision.shape is BoxShape3D:
-		seat_collision.position.y = 0.547
+		seat_collision.position.y = DESK_CHAIR_SEAT_HEIGHT
 		var fitted_seat_shape := (seat_collision.shape as BoxShape3D).duplicate() as BoxShape3D
-		fitted_seat_shape.size.y = 0.13
+		fitted_seat_shape.size = Vector3(
+			0.96 * DESK_CHAIR_HORIZONTAL_FIT,
+			0.13 * DESK_CHAIR_VERTICAL_FIT,
+			0.90 * DESK_CHAIR_HORIZONTAL_FIT
+		)
 		seat_collision.shape = fitted_seat_shape
+
+	# Scale the backrest and all four leg colliders with the visible replacement.
+	var back_collision := chair.get_node_or_null("BackCollision") as CollisionShape3D
+	if back_collision != null and back_collision.shape is BoxShape3D:
+		back_collision.position = Vector3(0.0, DESK_CHAIR_BACK_HEIGHT, DESK_CHAIR_BACK_DEPTH)
+		var fitted_back_shape := (back_collision.shape as BoxShape3D).duplicate() as BoxShape3D
+		fitted_back_shape.size = Vector3(
+			0.96 * DESK_CHAIR_HORIZONTAL_FIT,
+			0.96 * DESK_CHAIR_VERTICAL_FIT,
+			0.20 * DESK_CHAIR_HORIZONTAL_FIT
+		)
+		back_collision.shape = fitted_back_shape
+
+	var leg_collision_layout := {
+		"LegFrontLeftCollision": Vector3(-0.36, 0.275, -0.31),
+		"LegFrontRightCollision": Vector3(0.36, 0.275, -0.31),
+		"LegRearLeftCollision": Vector3(-0.36, 0.275, 0.31),
+		"LegRearRightCollision": Vector3(0.36, 0.275, 0.31)
+	}
+	for leg_name in leg_collision_layout:
+		var leg_collision := chair.get_node_or_null(leg_name) as CollisionShape3D
+		if leg_collision == null or not (leg_collision.shape is BoxShape3D):
+			continue
+		var original_position: Vector3 = leg_collision_layout[leg_name]
+		leg_collision.position = Vector3(
+			original_position.x * DESK_CHAIR_HORIZONTAL_FIT,
+			original_position.y * DESK_CHAIR_VERTICAL_FIT,
+			original_position.z * DESK_CHAIR_HORIZONTAL_FIT
+		)
+		var fitted_leg_shape := (leg_collision.shape as BoxShape3D).duplicate() as BoxShape3D
+		fitted_leg_shape.size = Vector3(
+			0.12 * DESK_CHAIR_HORIZONTAL_FIT,
+			0.55 * DESK_CHAIR_VERTICAL_FIT,
+			0.12 * DESK_CHAIR_HORIZONTAL_FIT
+		)
+		leg_collision.shape = fitted_leg_shape
 
 	# Hide only legacy visible meshes. StaticBody3D collision shapes and Areas stay active.
 	for child in desk.get_children():
