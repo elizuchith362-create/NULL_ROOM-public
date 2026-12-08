@@ -17,9 +17,6 @@ signal computer_requested
 var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
-var mirror_reflection_update_timer: float = 0.0
-var mirror_reflection_was_visible: bool = false
-const MIRROR_REFLECTION_UPDATE_INTERVAL: float = 1.0 / 30.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
 const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 768
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1152
@@ -999,6 +996,14 @@ func _setup_live_mirror_reflection() -> void:
 	# Exclude layer 2 (the mirror itself) and layer 4 (the wall directly behind it).
 	mirror_reflection_camera.cull_mask = 0xFFFFF & ~((1 << 1) | (1 << 3))
 	mirror_reflection_viewport.add_child(mirror_reflection_camera)
+	# Register the camera after it enters its own viewport; each Viewport has a separate active-camera slot.
+	mirror_reflection_camera.make_current()
+	if mirror_reflection_viewport.get_camera_3d() != mirror_reflection_camera:
+		push_error("Live mirror camera failed to become active for its SubViewport.")
+		mirror_reflection_viewport.queue_free()
+		mirror_reflection_viewport = null
+		mirror_reflection_camera = null
+		return
 
 	var reflection_material := StandardMaterial3D.new()
 	reflection_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
@@ -1008,8 +1013,7 @@ func _setup_live_mirror_reflection() -> void:
 	reflection_material.roughness = 0.06
 	reflection_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	mirror_reflection_surface.material_override = reflection_material
-	mirror_reflection_update_timer = MIRROR_REFLECTION_UPDATE_INTERVAL
-	mirror_reflection_was_visible = false
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	print("Live planar mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
 
 
@@ -1030,7 +1034,6 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var mirror_is_in_view := force_render or view_camera.is_position_in_frustum(plane_point)
 	if not mirror_is_in_view or signed_distance <= 0.05 or source_to_mirror_distance > MIRROR_REFLECTION_MAX_DISTANCE:
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		mirror_reflection_was_visible = false
 		return false
 
 	# Reflect the real camera position and orientation across the mirror plane.
@@ -1053,14 +1056,11 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var reflection_fov := rad_to_deg(2.0 * atan((mirror_world_height * 0.5) / maxf(0.05, absf(signed_distance))))
 	mirror_reflection_camera.fov = clampf(reflection_fov, 8.0, 100.0)
 
-	mirror_reflection_update_timer += maxf(0.0, delta)
-	if force_render or not mirror_reflection_was_visible:
-		mirror_reflection_update_timer = MIRROR_REFLECTION_UPDATE_INTERVAL
-	mirror_reflection_was_visible = true
-	if mirror_reflection_update_timer >= MIRROR_REFLECTION_UPDATE_INTERVAL:
-		mirror_reflection_update_timer = fmod(mirror_reflection_update_timer, MIRROR_REFLECTION_UPDATE_INTERVAL)
-		# UPDATE_ONCE renders one fresh frame, then disables itself until the next 30 Hz tick.
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	# Render continuously while the mirror is in view. The old one-shot cadence
+	# could leave a solid clear-color image on devices where the first viewport frame
+	# was not scheduled until after UPDATE_ONCE had already been disabled.
+	# Rendering is paused as soon as the mirror leaves the player's view.
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	return true
 
 func _bake_imported_mesh_to_root_space(

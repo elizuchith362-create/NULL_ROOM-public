@@ -30,8 +30,8 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if mirror_viewport.world_3d != world.get_viewport().world_3d:
 		_fail("Mirror viewport must render the same live World3D as the player camera")
 		return
-	if not mirror_camera.current:
-		_fail("Mirror reflection camera is not current in its SubViewport")
+	if not mirror_camera.current or mirror_viewport.get_camera_3d() != mirror_camera:
+		_fail("Mirror reflection camera is not the active camera registered to its SubViewport")
 		return
 	if mirror_camera.get_cull_mask_value(2) or mirror_camera.get_cull_mask_value(4):
 		_fail("Reflection camera must exclude the mirror surface and the backing wall")
@@ -88,6 +88,36 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if absf(mirror_camera.fov - clampf(expected_fov, 8.0, 100.0)) > 0.05:
 		_fail("Mirror reflection field of view does not match the physical mirror aperture")
 		return
+
+	# Verify the rendered target, not only the camera math and material wiring.
+	# A blank/solid clear-color texture must fail instead of passing as a mirror.
+	mirror_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	for frame_index in range(4):
+		await process_frame
+	var reflected_image := mirror_viewport.get_texture().get_image()
+	if reflected_image == null or reflected_image.is_empty():
+		_fail("Mirror SubViewport did not produce a readable rendered image")
+		return
+	var image_width := reflected_image.get_width()
+	var image_height := reflected_image.get_height()
+	if image_width < 2 or image_height < 2:
+		_fail("Mirror SubViewport image has invalid dimensions")
+		return
+	var reference_color := reflected_image.get_pixel(image_width / 2, image_height / 2)
+	var max_sample_delta := 0.0
+	for sample_y in range(1, 8):
+		for sample_x in range(1, 8):
+			var sample_position := Vector2i(
+				int(float(image_width - 1) * float(sample_x) / 8.0),
+				int(float(image_height - 1) * float(sample_y) / 8.0)
+			)
+			var pixel := reflected_image.get_pixel(sample_position.x, sample_position.y)
+			var color_delta := absf(pixel.r - reference_color.r) + absf(pixel.g - reference_color.g) + absf(pixel.b - reference_color.b)
+			max_sample_delta = maxf(max_sample_delta, color_delta)
+	if max_sample_delta < 0.035:
+		_fail("Mirror texture is nearly uniform; no room geometry was rendered (max sampled RGB delta=%.5f)" % max_sample_delta)
+		return
+
 
 	print("PASS: live mirror planar reflection, viewport texture, wall exclusion, reflected camera pose and aperture FOV")
 	quit(0)
