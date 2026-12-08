@@ -8,8 +8,7 @@ on:
       - ".github/workflows/branch-cleanup-once.yml"
 
 permissions:
-  contents: write
-  pull-requests: write
+  contents: read
 
 concurrency:
   group: one-time-public-branch-cleanup
@@ -21,28 +20,10 @@ jobs:
     if: \${{ !contains(github.event.head_commit.removed, '.github/workflows/branch-cleanup-once.yml') }}
     runs-on: ubuntu-latest
     steps:
-      - name: Close the superseded 3D pull request
-        uses: actions/github-script@v7
-        with:
-          github-token: \${{ github.token }}
-          script: |
-            const { owner, repo } = context.repo;
-            const pr = await github.rest.pulls.get({ owner, repo, pull_number: 17 });
-            if (pr.data.state === "open") {
-              if (pr.data.head.ref !== "fix/footsteps-computer-title-screen-2026-12-02" ||
-                  pr.data.base.ref !== "main") {
-                throw new Error("PR #17 no longer matches the reviewed stale branch; refusing to close it.");
-              }
-              await github.rest.pulls.update({ owner, repo, pull_number: 17, state: "closed" });
-              core.info("Closed PR #17 because its 3D/title/audio changes have been superseded by the current main branch.");
-            } else {
-              core.info("PR #17 is already closed.");
-            }
-
       - name: Delete branches outside the four retained lines
         uses: actions/github-script@v7
         with:
-          github-token: \${{ github.token }}
+          github-token: \${{ secrets.PUBLIC_REPO_WRITE }}
           script: |
             const { owner, repo } = context.repo;
             const branches = [
