@@ -344,6 +344,7 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Chair return-under-desk animation tween was not created after standing")
 		return
 	await chair_return_tween.finished
+	await process_frame
 	if bool(world.get("computer_transition_active")) or str(world.get("computer_seat_phase")) != "idle":
 		_fail("Shutdown did not finish returning the chair under the desk")
 		return
