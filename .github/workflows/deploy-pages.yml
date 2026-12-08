@@ -8,7 +8,7 @@ on:
     types:
       - completed
     branches:
-      - main
+      - release/3d-latest
 
 permissions:
   actions: read
@@ -17,12 +17,12 @@ permissions:
   id-token: write
 
 concurrency:
-  group: null-room-pages-main
+  group: null-room-pages-3d-latest
   cancel-in-progress: true
 
 jobs:
   deploy:
-    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'main'
+    if: github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.head_branch == 'release/3d-latest'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
