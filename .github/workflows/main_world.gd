@@ -803,6 +803,10 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	imported_set.position = Vector3(0.0, 0.0, DESK_CHAIR_SET_TOP_ALIGNMENT_Z)
 	imported_set.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	imported_set.scale = DESK_CHAIR_SET_SCALE
+	# Parent before calculating the animated visual's local travel vector. Using
+	# its unparented basis here ignored the desk's 0.85 scale and desynchronized
+	# the imported chair mesh from the sibling physics body during pull/return.
+	desk.add_child(imported_set)
 
 	# Raise the chair as a rigid assembly rather than stretching its geometry.
 	# The merged GLB's chair vertices live under Desk/ImportedDeskChairSet, while
@@ -843,7 +847,6 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	for child in chair.get_children():
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).visible = false
-	desk.add_child(imported_set)
 
 	# The chair is normally tucked under the desktop. Pull its collision body and
 	# its newly separated merged-GLB visual together only when the player sits.
