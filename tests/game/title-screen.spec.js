@@ -89,25 +89,30 @@ test('direct Godot export URL routes players through the real title shell', asyn
 
   await expect(page).toHaveURL('http://127.0.0.1:4173/index.html?entry-test=1');
   await expect(page.locator('#titleScreen')).toBeVisible();
-  await expect(page.locator('#godotWorldFrame')).toHaveCount(1);
   expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(true);
+  // A direct visit to the engine export routes to the title shell without
+  // eagerly downloading the 3D world before the player starts a room session.
+  await expect(page.locator('#godotWorldFrame')).toHaveCount(0);
 });
 
-test('new game reveals the actual 3D world behind the opening sequence', async ({ page }) => {
-  test.setTimeout(120000);
+test('new game lazily starts and reveals the actual 3D world behind the opening sequence', async ({ page }) => {
+  test.setTimeout(300000);
   await page.goto('http://127.0.0.1:4173/index.html?e2e=1', {
     waitUntil: 'domcontentloaded'
   });
 
   await expect(page.locator('#titleScreen')).toBeVisible();
   await expect(page.locator('#newGameBtn')).toBeEnabled();
-  await expect(page.locator('#godotWorldFrame')).toHaveCSS('display', 'block');
+  await expect(page.locator('#godotWorldFrame')).toHaveCount(0);
+
+  // Choosing New Game creates the Godot iframe and starts its bounded loading
+  // window; the title remains in front until the real world-ready handshake.
+  await page.locator('#newGameBtn').click();
+  await expect(page.locator('#titleLoading')).toHaveClass(/show/);
   await expect.poll(
     () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.ready === true),
-    { timeout: 90000, message: 'The embedded 3D world did not finish its real Godot startup' }
+    { timeout: 240000, intervals: [500, 1000, 2000], message: 'The embedded 3D world did not finish its real Godot startup' }
   ).toBe(true);
-
-  await page.locator('#newGameBtn').click();
   await expect(page.locator('#titleScreen')).toBeHidden();
   await expect(page.locator('#dialogueOverlay')).toBeVisible();
   await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');
