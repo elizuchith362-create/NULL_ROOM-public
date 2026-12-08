@@ -141,6 +141,7 @@ jobs:
           set -euo pipefail
           FINGERPRINT="$(
             {
+              printf '%s\\n' "null-room-web-asset-pipeline-v2"
               git ls-tree HEAD:.github/workflows | grep -v 'game-tests.yml' | grep -v 'deploy-pages.yml' | grep -v 'snapshot-sync.yml' || true
               git ls-tree HEAD:scripts 2>/dev/null || true
               git ls-tree HEAD:assets 2>/dev/null || true
