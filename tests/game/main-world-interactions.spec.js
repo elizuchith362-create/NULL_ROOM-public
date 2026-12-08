@@ -343,7 +343,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     mirrorStateAfterYaw.camera_position.y - mirrorStateBeforeYaw.camera_position.y,
     mirrorStateAfterYaw.camera_position.z - mirrorStateBeforeYaw.camera_position.z
   );
-  expect(eyeDisplacement, 'Head-only rotation unexpectedly moved the player's eye position').toBeLessThan(0.001);
+  expect(eyeDisplacement, "Head-only rotation unexpectedly moved the player's eye position").toBeLessThan(0.001);
   const cameraYawDelta = Math.atan2(
     Math.sin(mirrorStateAfterYaw.camera_yaw - mirrorStateBeforeYaw.camera_yaw),
     Math.cos(mirrorStateAfterYaw.camera_yaw - mirrorStateBeforeYaw.camera_yaw)
