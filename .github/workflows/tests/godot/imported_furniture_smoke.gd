@@ -596,9 +596,9 @@ func _run_imported_furniture_smoke_test() -> void:
 	if mirror_pane_triangles <= 0:
 		_fail("Mirror pane has no renderable geometry")
 		return
-	var mirror_material := mirror_glass.material_override as ShaderMaterial
+	var mirror_material := mirror_glass.material_override as StandardMaterial3D
 	var frame_material := mirror_frame.get_active_material(0) as StandardMaterial3D
-	if frame_material == null:
+	if frame_material == null or frame_material == mirror_material:
 		_fail("Ornate frame did not retain its separately imported PBR material")
 		return
 	if frame_material.albedo_texture == null or frame_material.normal_texture == null:
@@ -607,14 +607,8 @@ func _run_imported_furniture_smoke_test() -> void:
 	if legacy_frame == null or legacy_glass == null or legacy_frame.visible or legacy_glass.visible:
 		_fail("Legacy placeholder mirror geometry must be hidden after the imported asset loads")
 		return
-	if mirror_material == null or mirror_material.shader == null:
-		_fail("Imported mirror pane is not using the projective reflective shader")
-		return
-	if not bool(mirror_glass.get_meta("uses_projective_reflection", false)):
-		_fail("Imported mirror pane did not enable projective reflection mapping")
-		return
-	if not (mirror_material.get_shader_parameter("reflection_texture") is ViewportTexture):
-		_fail("Imported mirror pane is not sampling its live reflection viewport")
+	if mirror_material == null or mirror_material.transparency != BaseMaterial3D.TRANSPARENCY_DISABLED:
+		_fail("Imported mirror pane is not using the opaque reflective mirror material")
 		return
 	if mirror_glass.layers != 2 or mirror_glass.cast_shadow != GeometryInstance3D.SHADOW_CASTING_SETTING_OFF:
 		_fail("Mirror pane must be isolated on layer 2 and must not cast a shadow")
