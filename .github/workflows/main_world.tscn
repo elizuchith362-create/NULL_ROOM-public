@@ -232,7 +232,7 @@ height = 1.7
 [sub_resource type="BoxShape3D" id="BedCollisionShape"]
 size = Vector3(2.55, 0.94, 3.55)
 [sub_resource type="BoxShape3D" id="DeskCollisionShape"]
-size = Vector3(2.55, 1.0, 0.95)
+size = Vector3(2.805, 1.0, 1.045)
 [sub_resource type="BoxShape3D" id="WardrobeCollisionShape"]
 size = Vector3(1.38, 2.7, 0.60)
 [sub_resource type="BoxShape3D" id="ShelfCollisionShape"]
