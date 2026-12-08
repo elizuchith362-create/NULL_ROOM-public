@@ -270,6 +270,19 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if desk_model.get_parent() != desk:
 		_fail("Combined desk/chair model is not attached beneath the original desk node")
 		return
+	var animated_chair_visual := desk_model.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if animated_chair_visual == null:
+		_fail("Merged desk/chair GLB was not split into a separately animated chair visual")
+		return
+	var animated_chair_meshes := animated_chair_visual.find_children("*", "MeshInstance3D", true, false)
+	var visible_chair_mesh_count := 0
+	for chair_mesh_node in animated_chair_meshes:
+		var chair_mesh_instance := chair_mesh_node as MeshInstance3D
+		if chair_mesh_instance != null and chair_mesh_instance.mesh != null and chair_mesh_instance.mesh.get_surface_count() > 0:
+			visible_chair_mesh_count += 1
+	if visible_chair_mesh_count <= 0 or int(desk_model.get_meta("chair_region_triangle_count", 0)) <= 0:
+		_fail("Animated chair visual has no isolated chair-only triangle geometry")
+		return
 	if not _validate_imported_geometry(desk_model, "Desk and chair"):
 		_fail("Imported desk/chair geometry/UV/material validation failed")
 		return
@@ -285,6 +298,23 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if chair_collision == null or chair_collision.shape == null or chair_collision.disabled:
 			_fail("Original chair collision is missing or disabled: " + collision_path)
 			return
+	# The seat may be lifted to clear the desktop, but all four caster/leg
+	# colliders must still reach the walkable floor instead of floating.
+	for leg_path in ["LegFrontLeftCollision", "LegFrontRightCollision", "LegRearLeftCollision", "LegRearRightCollision"]:
+		var leg_collision := chair.get_node_or_null(leg_path) as CollisionShape3D
+		var leg_bounds := _collision_world_bounds(leg_collision)
+		if leg_bounds == AABB() or absf(leg_bounds.position.y - 0.15) > 0.025:
+			_fail("Chair leg collider does not reach the floor: " + leg_path)
+			return
+	var chair_visual := desk_model.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if chair_visual == null or absf(chair_visual.position.y) > 0.001:
+		_fail("Chair geometry must use selective leg grounding, not a floating whole-root lift")
+		return
+	var chair_leg_blend_start := float(desk_model.get_meta("chair_leg_grounding_blend_start", -1.0))
+	var chair_leg_blend_end := float(desk_model.get_meta("chair_leg_grounding_blend_end", -1.0))
+	if not is_equal_approx(chair_leg_blend_start, 0.10) or not is_equal_approx(chair_leg_blend_end, 0.32):
+		_fail("Chair lower-leg grounding blend is missing or has drifted")
+		return
 	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
 	if seat_collision == null or seat_collision.shape == null or seat_collision.disabled:
 		_fail("Chair seat collision is missing or disabled")
@@ -300,6 +330,15 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var expected_chair_body_y := 0.15 + expected_chair_world_lift / maxf(absf(chair_parent_scale_y), 0.001)
 	if absf(chair.position.y - expected_chair_body_y) > 0.002:
 		_fail("Chair visual lift was not synchronized with its seat/back/leg collision body")
+		return
+	var chair_stowed_position: Vector3 = world.get("computer_chair_stowed_position")
+	var chair_pulled_position: Vector3 = world.get("computer_chair_pulled_position")
+	var chair_stowed_visual_position: Vector3 = world.get("computer_chair_visual_stowed_position")
+	if chair.position.distance_to(chair_stowed_position) > 0.01 or chair_pulled_position.distance_to(chair_stowed_position) < 0.30:
+		_fail("Chair must start tucked under the desk and have a visible pull-out travel distance")
+		return
+	if animated_chair_visual.position.distance_to(chair_stowed_visual_position) > 0.01:
+		_fail("Chair-only GLB mesh does not start in the same tucked position as its collision body")
 		return
 	if not is_equal_approx(seat_collision.position.y, 0.547):
 		_fail("Chair seat collider is no longer aligned with the raised imported cushion")
