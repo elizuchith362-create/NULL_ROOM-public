@@ -28,17 +28,15 @@ on:
       - main
   workflow_dispatch:
 
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  # Do not cancel a passing 3D run while its Pages publish job is queued.
-  cancel-in-progress: false
-
 permissions:
   contents: read
 
 jobs:
   game-tests:
     if: github.repository == 'elizuchith362-create/NULL_ROOM-public'
+    concurrency:
+      group: null-room-3d-regression
+      cancel-in-progress: false
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
@@ -412,7 +410,7 @@ jobs:
       pages: write
       id-token: write
     concurrency:
-      group: null-room-pages-publisher
+      group: null-room-pages-publisher-3d
       cancel-in-progress: false
     environment:
       name: github-pages
