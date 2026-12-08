@@ -4295,11 +4295,12 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		var vertical_axis := Vector3.ZERO
 		var horizontal_score := -1.0
 		var vertical_score := -1.0
-		for local_axis in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+		var local_axes: Array[Vector3] = [Vector3.RIGHT, Vector3.UP, Vector3.BACK]
+		for local_axis in local_axes:
 			if absf(local_axis.dot(mirror_reflection_local_plane_normal)) > 0.8:
 				continue
-			var axis_extent := mirror_aabb.size.dot(local_axis.abs())
-			var world_axis := (mirror_reflection_surface.global_basis * local_axis).normalized()
+			var axis_extent: float = mirror_aabb.size.dot(local_axis.abs())
+			var world_axis: Vector3 = (mirror_reflection_surface.global_basis * local_axis).normalized()
 			var horizontal_alignment := Vector2(world_axis.x, world_axis.z).length()
 			var vertical_alignment := absf(world_axis.dot(Vector3.UP))
 			if horizontal_alignment * axis_extent > horizontal_score:
