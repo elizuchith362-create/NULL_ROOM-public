@@ -8,6 +8,7 @@ JS_PATH = Path("build/godot/index.js")
 TOUCH_MARKER = "NULL_ROOM: keep multi-touch gestures inside the game canvas"
 AUDIO_CONTEXT_MARKER = "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;"
 AUDIO_HTML_MARKER = "NULL_ROOM: resume Godot WebAudio on a trusted gesture"
+PROGRESS_MARKER = "NULL_ROOM: expose Godot Web download progress"
 ENTRY_REDIRECT_MARKER = "NULL_ROOM: route direct Godot launches through the title shell"
 ENTRY_REDIRECT = """
 <script>
@@ -93,6 +94,32 @@ def harden_canvas() -> None:
     print("Godot Web canvas hardened and direct launches routed through the title shell.")
 
 
+
+def expose_download_progress() -> None:
+    if not HTML_PATH.is_file():
+        raise FileNotFoundError(f"Godot Web export is missing: {HTML_PATH}")
+    html = HTML_PATH.read_text(encoding="utf-8")
+    if PROGRESS_MARKER not in html:
+        needle = "'onProgress': function (current, total) {"
+        if html.count(needle) != 1:
+            raise RuntimeError(
+                "Godot Web export progress callback changed; cannot safely instrument download progress"
+            )
+        injection = """\n\t\t\t\t/* NULL_ROOM: expose Godot Web download progress */
+\t\t\t\twindow.__NULLROOM_GODOT_LOAD_PROGRESS = {
+\t\t\t\t\tcurrent: current,
+\t\t\t\t\ttotal: total,
+\t\t\t\t\texpected: (GODOT_CONFIG.fileSizes.index.pck || 0) + (GODOT_CONFIG.fileSizes.index.wasm || 0),
+\t\t\t\t\tupdatedAt: performance.now()
+\t\t\t\t};
+"""
+        html = html.replace(needle, needle + injection, 1)
+    if PROGRESS_MARKER not in html or "window.__NULLROOM_GODOT_LOAD_PROGRESS" not in html:
+        raise RuntimeError("Failed to expose Godot Web download progress to the parent host")
+    HTML_PATH.write_text(html, encoding="utf-8")
+    print("Godot Web download progress exposed to the title host.")
+
+
 def expose_godot_audio_context() -> None:
     if not JS_PATH.is_file():
         raise FileNotFoundError(f"Godot Web JavaScript runtime is missing: {JS_PATH}")
@@ -126,4 +153,5 @@ def expose_godot_audio_context() -> None:
 
 if __name__ == "__main__":
     harden_canvas()
+    expose_download_progress()
     expose_godot_audio_context()
