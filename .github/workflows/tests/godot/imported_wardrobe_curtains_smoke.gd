@@ -1044,7 +1044,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
+			var material := mesh_instance.get_active_material(surface_index) as Material
 			if material == null:
 				_fail("Imported window/curtain surface is missing its material")
 				return
