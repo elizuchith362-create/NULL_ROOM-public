@@ -1,0 +1,83 @@
+name: One-time branch cleanup
+
+on:
+  push:
+    branches:
+      - release/2d-latest
+    paths:
+      - ".github/workflows/branch-cleanup-once.yml"
+
+permissions:
+  contents: write
+  pull-requests: write
+
+concurrency:
+  group: one-time-public-branch-cleanup
+  cancel-in-progress: false
+
+jobs:
+  cleanup:
+    # Skip the follow-up push that removes this temporary workflow.
+    if: \${{ !contains(github.event.head_commit.removed, '.github/workflows/branch-cleanup-once.yml') }}
+    runs-on: ubuntu-latest
+    steps:
+      - name: Close the superseded 3D pull request
+        uses: actions/github-script@v7
+        with:
+          github-token: \${{ github.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const pr = await github.rest.pulls.get({ owner, repo, pull_number: 17 });
+            if (pr.data.state === "open") {
+              if (pr.data.head.ref !== "fix/footsteps-computer-title-screen-2026-12-02" ||
+                  pr.data.base.ref !== "main") {
+                throw new Error("PR #17 no longer matches the reviewed stale branch; refusing to close it.");
+              }
+              await github.rest.pulls.update({ owner, repo, pull_number: 17, state: "closed" });
+              core.info("Closed PR #17 because its 3D/title/audio changes have been superseded by the current main branch.");
+            } else {
+              core.info("PR #17 is already closed.");
+            }
+
+      - name: Delete branches outside the four retained lines
+        uses: actions/github-script@v7
+        with:
+          github-token: \${{ github.token }}
+          script: |
+            const { owner, repo } = context.repo;
+            const branches = [
+              "fix/2d-iron-oath-dash-recovery-2026-12-08",
+              "fix/2d-iron-oath-stagger-movement-2026-12-08",
+              "fix/2d-level6-backdrop-rope-clearance-2026-12-08",
+              "fix/2d-level6-boss-text-hd-2026-12-07",
+              "release-trigger/level7-sky-prison-docs",
+              "fix/integrate-antique-wall-clock-2026-12-03",
+              "fix/restore-original-room-audio-2026-12-03",
+              "sync/private-3d-title-screen-2026-12-03",
+              "fix/2d-level6-parkour-respawn-health-2026-12-07",
+              "fix/2d-console-fullscreen-live-boss-entry-2026-12-07",
+              "release/3d-latest",
+              "fix/footsteps-computer-title-screen-2026-12-02"
+            ];
+
+            for (const branch of branches) {
+              try {
+                await github.rest.git.deleteRef({ owner, repo, ref: \`heads/\${branch}\` });
+                core.info(\`Deleted \${branch}\`);
+              } catch (error) {
+                if (error.status === 404) {
+                  core.info(\`Already absent: \${branch}\`);
+                } else {
+                  throw new Error(\`Failed to delete \${branch}: \${error.message}\`);
+                }
+              }
+            }
+
+            core.summary.addHeading("Branch cleanup complete");
+            core.summary.addList([
+              "main",
+              "release/2d-latest",
+              "feature/2d-level7-sky-prison-act-map",
+              "fix/2d-variant-merge-font-safe-2026-12-07"
+            ]);
+            await core.summary.write();
