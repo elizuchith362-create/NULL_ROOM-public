@@ -328,15 +328,6 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   };
   const mirrorStateBeforeYaw = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
   const fixedPatchBeforeYaw = await captureFixedMirrorPatch();
-  await testInfo.attach('mirror-fixed-point-before-head-turn.png', {
-    body: await page.screenshot({ clip: {
-      x: Math.round(frameBox.x + mirrorProjection.canvas.left + mirrorProjection.minX * scaleX),
-      y: Math.round(frameBox.y + mirrorProjection.canvas.top + mirrorProjection.minY * scaleY),
-      width: Math.max(12, Math.round((mirrorProjection.maxX - mirrorProjection.minX) * scaleX)),
-      height: Math.max(12, Math.round((mirrorProjection.maxY - mirrorProjection.minY) * scaleY))
-    } }),
-    contentType: 'image/png'
-  });
   await sendWorldCommand('mirror-camera-yaw');
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
@@ -362,15 +353,6 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     eyeDisplacement,
     meanRgbDelta: fixedPointColorDelta
   }));
-  await testInfo.attach('mirror-fixed-point-after-head-turn.png', {
-    body: await page.screenshot({ clip: {
-      x: Math.round(frameBox.x + mirrorProjection.canvas.left + mirrorProjection.minX * scaleX),
-      y: Math.round(frameBox.y + mirrorProjection.canvas.top + mirrorProjection.minY * scaleY),
-      width: Math.max(12, Math.round((mirrorProjection.maxX - mirrorProjection.minX) * scaleX)),
-      height: Math.max(12, Math.round((mirrorProjection.maxY - mirrorProjection.minY) * scaleY))
-    } }),
-    contentType: 'image/png'
-  });
   expect(
     fixedPointColorDelta,
     'The reflected image slid across a fixed glass point when the camera rotated without moving'
