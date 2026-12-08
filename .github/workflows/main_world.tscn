@@ -232,7 +232,7 @@ height = 1.7
 [sub_resource type="BoxShape3D" id="BedCollisionShape"]
 size = Vector3(2.55, 0.94, 3.55)
 [sub_resource type="BoxShape3D" id="DeskCollisionShape"]
-size = Vector3(2.805, 1.0, 1.045)
+size = Vector3(3.20, 1.0, 1.20)
 [sub_resource type="BoxShape3D" id="WardrobeCollisionShape"]
 size = Vector3(1.38, 2.7, 0.60)
 [sub_resource type="BoxShape3D" id="ShelfCollisionShape"]
@@ -683,7 +683,7 @@ material_override = SubResource("DuvetStitchMaterial")
 
 [node name="Desk" type="StaticBody3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-0.6875, 0, -3.3125)
+position = Vector3(-0.6875, 0.15, -3.3125)
 [node name="CollisionShape3D" type="CollisionShape3D" parent="BedroomFurniture/Desk"]
 position = Vector3(0, 0.5, 0)
 shape = SubResource("DeskCollisionShape")
@@ -977,7 +977,7 @@ shape = SubResource("NightstandUseShape")
 
 [node name="DeskInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-0.6875, 0.5, -3.20)
+position = Vector3(-0.6875, 0.65, -3.20)
 collision_layer = 2
 collision_mask = 0
 input_ray_pickable = true
@@ -1107,7 +1107,7 @@ material_override = SubResource("WarmBrass")
 
 [node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-0.8175, 0, -2.25)
+position = Vector3(-0.8175, 0.15, -2.25)
 [node name="SeatCollision" type="CollisionShape3D" parent="BedroomFurniture/DeskChair"]
 position = Vector3(0, 0.62, 0)
 shape = SubResource("ChairSeatCollisionShape")
