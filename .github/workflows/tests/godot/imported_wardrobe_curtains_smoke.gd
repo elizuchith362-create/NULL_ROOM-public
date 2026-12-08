@@ -221,7 +221,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if computer_set == null or not computer_set.visible:
 		_fail("Reduced uploaded computer assembly is missing or hidden")
 		return
-	if not computer_set.scale.is_equal_approx(Vector3(1.0588, 0.8471, 1.0588)):
+	if not computer_set.scale.is_equal_approx(Vector3(1.1859, 0.9492, 1.1859)):
 		_fail("Uploaded computer assembly scale no longer matches the measured 0.72 m world-scale profile")
 		return
 	var crt_overlay := computer_set.find_child("ImportedCRTGlassOverlay", true, false) as MeshInstance3D

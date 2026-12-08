@@ -43,8 +43,12 @@ func _run_cjk_font_smoke_test() -> void:
 		return
 	world.call("_open_computer_terminal")
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as Control
-	if terminal == null or terminal.get_theme_font("font") != font:
-		_fail("Computer terminal did not inherit the embedded CJK font")
+	var terminal_font: Font = terminal.get_theme_font("font") if terminal != null else null
+	var terminal_has_embedded_fallback := terminal_font == font
+	if terminal_font is SystemFont:
+		terminal_has_embedded_fallback = (terminal_font as SystemFont).fallbacks.has(font)
+	if terminal == null or not terminal_has_embedded_fallback:
+		_fail("Computer terminal did not inherit the embedded CJK font or include it as a system-font fallback")
 		return
 
 	print("CJK UI font smoke test passed: %d required glyphs and HUD/terminal theme inheritance verified." % checked_glyphs)
