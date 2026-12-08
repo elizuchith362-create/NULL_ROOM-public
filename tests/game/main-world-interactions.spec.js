@@ -423,7 +423,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     sum + Math.abs(value - fixedColorAfterMove[channel]), 0) / 3;
   console.log('Mirror fixed-point movement check:', JSON.stringify({
     eyeMovement,
-    meanRgbDelta: meanViewChange
+    meanRgbDelta: meanViewChange,
+    beforeColor: fixedColorBeforeMove,
+    afterColor: fixedColorAfterMove,
+    beforeCameraPosition: mirrorStateBeforeMove.camera_position,
+    afterCameraPosition: mirrorStateAfterMove.camera_position,
+    beforePlaneDistance: mirrorStateBeforeMove.mirror_camera_plane_distance,
+    afterPlaneDistance: mirrorStateAfterMove.mirror_camera_plane_distance,
+    reflectionRenderMode: mirrorStateAfterMove.mirror_reflection_render_mode
   }));
   expect(
     meanViewChange,

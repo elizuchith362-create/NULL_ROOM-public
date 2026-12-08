@@ -201,9 +201,18 @@ jobs:
             fi
           done
           if (("${#missing_packages[@]}")); then
-            if ! sudo apt-get install -y "${missing_packages[@]}"; then
-              sudo apt-get update
-              sudo apt-get install -y "${missing_packages[@]}"
+            apt_options=(
+              -o Acquire::Retries=2
+              -o Acquire::http::Timeout=30
+              -o Acquire::https::Timeout=30
+            )
+            if ! timeout --signal=TERM --kill-after=20s 300s \
+              sudo apt-get install -y "${apt_options[@]}" "${missing_packages[@]}"; then
+              echo "Refreshing apt package indexes after install failure or timeout."
+              timeout --signal=TERM --kill-after=20s 300s \
+                sudo apt-get update "${apt_options[@]}"
+              timeout --signal=TERM --kill-after=20s 300s \
+                sudo apt-get install -y "${apt_options[@]}" "${missing_packages[@]}"
             fi
           fi
 
