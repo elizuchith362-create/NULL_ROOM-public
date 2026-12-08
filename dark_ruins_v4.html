@@ -3482,8 +3482,46 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
 
 
  window.addEventListener('message', event => {
-  if (event.source !== window.parent || event.data?.type !== 'nullroom-request-legacy-test-state') return;
+  if (event.source !== window.parent) return;
+  const data = event.data || {};
   const api = window.__NULLROOM_TEST__;
+
+  // Run test actions in this iframe; return acknowledgements to the parent.
+  // Playwright must not reach into the active legacy iframe to touch its DOM.
+  if (data.type === 'nullroom-legacy-test-command') {
+   let ok = false;
+   let errorText = '';
+   try {
+    if (data.command === 'start-game') {
+     const startButton = document.getElementById('startbtn');
+     if (!startButton) throw new Error('Legacy start button is missing');
+     startButton.click();
+     ok = true;
+    } else {
+     throw new Error('Unknown legacy E2E command: ' + String(data.command || ''));
+    }
+   } catch (error) {
+    errorText = String(error);
+   }
+   let snapshot = null;
+   try {
+    const fullState = api && typeof api.getFullState === 'function' ? api.getFullState() : null;
+    if (fullState) snapshot = { state: fullState.state, level: fullState.level };
+   } catch (error) {
+    snapshot = { error: String(error) };
+   }
+   window.parent.postMessage({
+    type: 'nullroom-legacy-test-command-result',
+    requestId: String(data.requestId || ''),
+    command: String(data.command || ''),
+    ok,
+    error: errorText,
+    snapshot
+   }, '*');
+   return;
+  }
+
+  if (data.type !== 'nullroom-request-legacy-test-state') return;
   let snapshot = null;
   try {
    const fullState = api && typeof api.getFullState === 'function' ? api.getFullState() : null;
@@ -3493,12 +3531,11 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
   }
   window.parent.postMessage({
    type: 'nullroom-legacy-test-state',
-   requestId: String(event.data.requestId || ''),
+   requestId: String(data.requestId || ''),
    snapshot
   }, '*');
  });
-
- console.log("[DARK RUINS] AUTO TEST API 2.0 + 3.0 READY");
+console.log("[DARK RUINS] AUTO TEST API 2.0 + 3.0 READY");
 }
 
 reset();requestAnimationFrame(loop);
