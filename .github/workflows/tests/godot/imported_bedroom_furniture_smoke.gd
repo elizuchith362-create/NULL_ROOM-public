@@ -310,7 +310,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 			return
 	var chair_visual := desk_model.get_node_or_null("AnimatedChairVisualRoot") as Node3D
 	if chair_visual == null or absf(chair_visual.position.y) > 0.001:
-		_fail("Chair geometry must use selective leg grounding, not a floating whole-root lift")
+		_fail("Chair-only visual root must remain aligned with the imported assembly")
 		return
 	var stowed_body_position: Vector3 = world.get("computer_chair_stowed_position")
 	var pulled_body_position: Vector3 = world.get("computer_chair_pulled_position")
@@ -321,26 +321,33 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if chair_visual.position.distance_to(stowed_visual_position) > 0.002:
 		_fail("Imported chair mesh and chair physics body do not share the initial tucked pose")
 		return
-	var chair_leg_blend_start := float(desk_model.get_meta("chair_leg_grounding_blend_start", -1.0))
-	var chair_leg_blend_end := float(desk_model.get_meta("chair_leg_grounding_blend_end", -1.0))
-	if not is_equal_approx(chair_leg_blend_start, 0.10) or not is_equal_approx(chair_leg_blend_end, 0.32):
-		_fail("Chair lower-leg grounding blend is missing or has drifted")
-		return
 	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
 	if seat_collision == null or seat_collision.shape == null or seat_collision.disabled:
 		_fail("Chair seat collision is missing or disabled")
 		return
-	var chair_region_lift := float(desk_model.get_meta("chair_region_vertical_offset", 0.0))
+	# The imported chair is grounded as one rigid shape. Confirm the source-space
+	# correction matches its measured lowest point, then measure its transformed
+	# world-space clearance against the actual walkable floor.
+	var chair_ground_offset := float(desk_model.get_meta("chair_region_ground_offset", INF))
+	var chair_source_min_y := float(desk_model.get_meta("chair_region_source_min_y", INF))
 	var chair_region_vertices := int(desk_model.get_meta("chair_region_affected_vertices", 0))
-	if chair_region_lift < 0.099 or chair_region_vertices <= 0:
-		_fail("Imported chair vertices were not translated upward independently of the desktop")
+	if not is_finite(chair_ground_offset) or not is_finite(chair_source_min_y) or chair_region_vertices <= 0:
+		_fail("Rigid chair grounding metadata or source geometry is missing")
+		return
+	if absf(chair_ground_offset + chair_source_min_y) > 0.001:
+		_fail("Rigid chair ground correction no longer offsets its measured source-space lowest point")
+		return
+	var chair_visual_lowest_world_y := float(world.call("_get_computer_chair_visual_lowest_world_y"))
+	var chair_visual_floor_clearance := chair_visual_lowest_world_y - 0.15
+	if chair_visual_floor_clearance < -0.025 or chair_visual_floor_clearance > 0.06:
+		_fail("Rigid chair visual does not meet the floor without sinking or floating: clearance=%s" % str(chair_visual_floor_clearance))
 		return
 	var chair_parent := chair.get_parent() as Node3D
 	var chair_parent_scale_y := chair_parent.global_transform.basis.get_scale().y if chair_parent != null else 1.0
-	var expected_chair_world_lift := chair_region_lift * desk_model.scale.y * desk.global_transform.basis.get_scale().y
+	var expected_chair_world_lift := chair_ground_offset * desk_model.scale.y * desk.global_transform.basis.get_scale().y
 	var expected_chair_body_y := 0.15 + expected_chair_world_lift / maxf(absf(chair_parent_scale_y), 0.001)
 	if absf(chair.position.y - expected_chair_body_y) > 0.002:
-		_fail("Chair visual lift was not synchronized with its seat/back/leg collision body")
+		_fail("Rigid chair visual grounding offset was not synchronized with the seat and leg collision bodies")
 		return
 	var chair_stowed_position: Vector3 = world.get("computer_chair_stowed_position")
 	var chair_pulled_position: Vector3 = world.get("computer_chair_pulled_position")
