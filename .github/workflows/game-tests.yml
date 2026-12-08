@@ -123,6 +123,13 @@ jobs:
               fi
             fi
           fi
+          # The 3D release branch is the deployable player build. Every push
+          # must run the full browser lifecycle (including legacy iframe return
+          # and the chair pull/sit/stand/stow sequence) before Pages can publish.
+          if [ "${GITHUB_REF_NAME}" = "release/3d-latest" ]; then
+            FULL_BROWSER=true
+            echo "3D latest release: forcing the full browser gameplay regression."
+          fi
           echo "godot_checks=$GODOT_CHECKS" >> "$GITHUB_OUTPUT"
           echo "full_browser=$FULL_BROWSER" >> "$GITHUB_OUTPUT"
           echo "title_browser=$TITLE_BROWSER" >> "$GITHUB_OUTPUT"
