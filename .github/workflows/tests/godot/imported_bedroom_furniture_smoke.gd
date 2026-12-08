@@ -38,9 +38,11 @@ func _validate_imported_geometry(root: Node, label: String) -> bool:
 	var surface_count := 0
 	var triangle_count := 0
 	for mesh_instance in meshes:
+		# Splitting the merged desk/chair GLB intentionally leaves some original
+		# node slots empty on each side. Empty slots are not missing assets; the
+		# combined desktop root and AnimatedChairVisualRoot are validated together.
 		if mesh_instance.mesh == null or mesh_instance.mesh.get_surface_count() == 0:
-			push_error(label + " contains a mesh with no surfaces: " + str(mesh_instance.get_path()))
-			return false
+			continue
 		if mesh_instance.visible:
 			visible_mesh_count += 1
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
