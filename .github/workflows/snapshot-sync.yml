@@ -151,6 +151,33 @@ jobs:
 
           rm -rf .private-source .circleci
 
+          # The shared Pages root is owned by release/3d-latest. Restore this
+          # no-op publisher after every private snapshot so main can never
+          # re-enable the legacy direct publisher.
+          cat > .github/workflows/deploy-pages.yml <<'DISABLED_PAGES_WORKFLOW'
+name: Legacy NULL ROOM Pages Publisher (disabled)
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+concurrency:
+  group: null-room-pages-publisher
+  cancel-in-progress: true
+
+permissions:
+  contents: read
+
+jobs:
+  publishing-disabled:
+    runs-on: ubuntu-24.04
+    steps:
+      - name: Keep the shared Pages root reserved for 3D latest
+        run: echo "Main-branch Pages publishing is disabled; release/3d-latest owns the shared Pages root."
+DISABLED_PAGES_WORKFLOW
+
           git add -A
           if git diff --cached --quiet; then
             echo "No snapshot changes to publish."
