@@ -334,7 +334,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return state?.mirror_surface_uses_projective_mapping === true &&
       Array.isArray(state.mirror_fixed_point_screen) &&
       state.mirror_fixed_point_screen.length === 2 &&
-      state.camera_position;
+      Boolean(state.camera_position);
   }), { timeout: 10000, message: 'Projective mirror telemetry did not update after head-only rotation' }).toBe(true);
   await page.waitForTimeout(450);
   const mirrorStateAfterYaw = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
