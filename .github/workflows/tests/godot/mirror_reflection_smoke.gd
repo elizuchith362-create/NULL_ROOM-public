@@ -82,8 +82,8 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Test camera is not on the reflective/front side of the mirror")
 		return
 	var expected_position := source_position - 2.0 * signed_distance * plane_normal
-	var expected_forward := (-player_camera.global_basis.z).normalized()
-	expected_forward = (expected_forward - 2.0 * plane_normal * expected_forward.dot(plane_normal)).normalized()
+	var expected_forward := plane_normal
+	var expected_up := mirror_surface.global_basis.y.normalized()
 	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
 		_fail("Mirror reflection camera refused a valid front-facing camera pose")
 		return
@@ -91,16 +91,19 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Mirror virtual camera position is not reflected across the glass plane")
 		return
 	var actual_forward := (-mirror_camera.global_basis.z).normalized()
-	if actual_forward.dot(expected_forward) < 0.999:
-		_fail("Mirror virtual camera orientation does not match the reflected player camera")
+	var actual_up := mirror_camera.global_basis.y.normalized()
+	if actual_forward.dot(expected_forward) < 0.999 or actual_up.dot(expected_up) < 0.999:
+		_fail("Mirror projector orientation must remain aligned to the fixed mirror frame, not the player's head rotation")
 		return
-	if absf(mirror_camera.fov - player_camera.fov) > 0.05:
-		_fail("Mirror projector must preserve the player's lens FOV rather than zooming to fill the mirror")
+	if mirror_camera.projection != Camera3D.PROJECTION_PERSPECTIVE or mirror_camera.keep_aspect != Camera3D.KEEP_HEIGHT:
+		_fail("Mirror projector must use the perspective projection fitted to the mirror aperture")
 		return
-	if mirror_camera.projection != player_camera.projection or mirror_camera.keep_aspect != player_camera.keep_aspect:
-		_fail("Mirror projector must use the same projection mode and aspect convention as the player camera")
+	if mirror_camera.fov <= 8.0 or mirror_camera.fov >= 150.0:
+		_fail("Mirror projector aperture framing produced an invalid FOV")
 		return
 	var initial_eye_position := player_camera.global_position
+	var initial_projector_transform := mirror_camera.global_transform
+	var initial_projector_fov := mirror_camera.fov
 	player_camera.rotation.y += deg_to_rad(10.0)
 	await process_frame
 	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
@@ -109,8 +112,14 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if player_camera.global_position.distance_to(initial_eye_position) > 0.001:
 		_fail("Head-only mirror regression unexpectedly moved the player's eye position")
 		return
-	if absf(mirror_camera.fov - player_camera.fov) > 0.05:
-		_fail("Head-only camera rotation changed the mirror's perspective lens")
+	if mirror_camera.global_position.distance_to(initial_projector_transform.origin) > 0.001:
+		_fail("Head-only rotation incorrectly moved the reflected camera origin")
+		return
+	if (-mirror_camera.global_basis.z).normalized().dot((-initial_projector_transform.basis.z).normalized()) < 0.999:
+		_fail("Head-only rotation incorrectly rotated the mirror projector")
+		return
+	if absf(mirror_camera.fov - initial_projector_fov) > 0.01:
+		_fail("Head-only camera rotation changed the mirror aperture framing")
 		return
 
 	# Actual rendered pixels are validated in the browser/WebGL Playwright test;
