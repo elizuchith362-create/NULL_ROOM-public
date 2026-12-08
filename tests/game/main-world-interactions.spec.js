@@ -123,6 +123,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   const readWorldState = () => page.evaluate(() =>
     window.NULLROOM_GODOT_HOST.getStatus().e2eState || null
   );
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.chair_stowed === true && state?.chair_visual_split_ready === true;
+  }, { timeout: 15000, message: 'Chair must be split from the desktop and tucked under it at idle' }).toBe(true);
+
   const sendWorldCommand = async command => {
     const token = await page.evaluate(value =>
       window.NULLROOM_GODOT_HOST.sendE2ECommand(value), command
@@ -199,7 +204,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000, message: 'Wardrobe doors did not close or their active model geometry is invalid' }).toBe(true);
 
   await sendWorldCommand('open-computer');
-  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().e2eState?.player_seated === true), { timeout: 15000 }).toBe(true);
+  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().e2eState?.player_seated === true), { timeout: 20000 }).toBe(true);
+  const seatedChairState = await readWorldState();
+  expect(seatedChairState?.chair_pulled).toBe(true);
+  expect(seatedChairState?.chair_stowed).toBe(false);
+  expect(seatedChairState?.chair_visual_split_ready).toBe(true);
+  expect(seatedChairState?.chair_phase_history).toEqual(expect.arrayContaining([
+    'pulling_chair', 'sitting', 'seated'
+  ]));
   await expect.poll(() => page.evaluate(() => {
     const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;
     return state?.computer_panel_visible === true && state?.computer_launch_available === true &&
@@ -255,7 +267,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     timeout: 30000,
     intervals: [250, 500, 1000],
     message: 'Godot did not restore the visible seated computer desktop after returning from DARK RUINS'
-  }).toContain('#nr-e2e-p1-s1-t0');
+  }).toContain('#nr-e2e-p1-s1-t0-c0');
 
   // Keep keyboard focus on the page-level return control. The test harness
   // forwards this Escape action to Godot over the host bridge so it exercises
@@ -265,7 +277,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     timeout: 15000,
     intervals: [250, 500, 1000],
     message: 'Godot did not close the computer panel and finish standing up after Escape'
-  }).toContain('#nr-e2e-p0-s0-t0');
+  }).toContain('#nr-e2e-p0-s0-t0-c1');
 
   expect(pageErrors).toEqual([]);
 });
