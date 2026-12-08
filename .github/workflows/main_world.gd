@@ -18,6 +18,9 @@ var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
 var mirror_reflection_material: ShaderMaterial
+var mirror_reflection_local_plane_normal := Vector3.ZERO
+var mirror_reflection_plane_normal := Vector3.ZERO
+var mirror_reflection_plane_point := Vector3.ZERO
 var mirror_reflection_update_accumulator: float = 0.0
 var mirror_reflection_render_pending_frames: int = 0
 const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 24.0
@@ -950,9 +953,66 @@ func _mirror_reflect_vector(vector: Vector3, plane_normal: Vector3) -> Vector3:
 	return vector - 2.0 * plane_normal * vector.dot(plane_normal)
 
 
+func _cache_mirror_reflection_plane() -> bool:
+	if mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface) or mirror_reflection_surface.mesh == null:
+		return false
+	var faces := mirror_reflection_surface.mesh.get_faces()
+	if faces.size() < 3:
+		return false
+
+	# Imported GLBs do not always store the glass in local +Z. Find the broad
+	# planar face from the mesh triangles, then transform its normal correctly.
+	# Assuming global_basis.z here makes some rotated GLB panes use a tangent
+	# direction as their reflection plane normal.
+	var best_local_normal := Vector3.ZERO
+	var best_face_area_squared := 0.0
+	for face_index in range(0, faces.size() - 2, 3):
+		var face_normal := (faces[face_index + 1] - faces[face_index]).cross(
+			faces[face_index + 2] - faces[face_index]
+		)
+		var face_area_squared := face_normal.length_squared()
+		if face_area_squared > best_face_area_squared:
+			best_face_area_squared = face_area_squared
+			best_local_normal = face_normal.normalized()
+	if best_local_normal.length_squared() < 0.99:
+		return false
+
+	var normal_transform := mirror_reflection_surface.global_transform.basis.inverse().transposed()
+	var world_normal := (normal_transform * best_local_normal).normalized()
+	var mirror_root := get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	if mirror_root == null or world_normal.length_squared() < 0.99:
+		return false
+	var intended_front := mirror_root.global_basis.z.normalized()
+	if absf(world_normal.dot(intended_front)) < 0.85:
+		push_error("Mirror glass mesh normal does not align with the mirror's intended front direction.")
+		return false
+	if world_normal.dot(intended_front) < 0.0:
+		best_local_normal = -best_local_normal
+		world_normal = -world_normal
+
+	mirror_reflection_local_plane_normal = best_local_normal
+	mirror_reflection_plane_normal = world_normal
+	mirror_reflection_plane_point = mirror_reflection_surface.global_transform * mirror_reflection_surface.get_aabb().get_center()
+	print("Mirror plane cached from glass geometry: point=%s normal=%s" % [
+		str(mirror_reflection_plane_point), str(mirror_reflection_plane_normal)
+	])
+	return true
+
+
+func _get_mirror_reflection_plane_normal() -> Vector3:
+	return mirror_reflection_plane_normal
+
+
+func _get_mirror_reflection_plane_point() -> Vector3:
+	return mirror_reflection_plane_point
+
+
 func _setup_live_mirror_reflection() -> void:
 	if mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface) or mirror_reflection_surface.mesh == null:
 		push_warning("Live mirror reflection was skipped because no valid mirror glass surface is available.")
+		return
+	if not _cache_mirror_reflection_plane():
+		push_error("Live mirror reflection was skipped because its physical glass plane could not be derived from mesh geometry.")
 		return
 	var mirror_root := get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
 	if mirror_root == null:
@@ -1093,8 +1153,8 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	if not is_instance_valid(mirror_reflection_viewport) or not is_instance_valid(mirror_reflection_camera) or not is_instance_valid(mirror_reflection_surface):
 		return false
 
-	var plane_point := mirror_reflection_surface.global_position
-	var plane_normal := mirror_reflection_surface.global_basis.z.normalized()
+	var plane_point := mirror_reflection_plane_point
+	var plane_normal := mirror_reflection_plane_normal
 	if plane_normal.length_squared() < 0.99:
 		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_render_pending_frames = 0
@@ -4072,7 +4132,7 @@ func _process_e2e_commands() -> void:
 			look_target_refresh_timer = 0.0
 		"mirror-position-shift":
 			var mirror_target := get_node_or_null("BedroomFurniture/MirrorInteraction") as Node3D
-			var mirror_normal := mirror_reflection_surface.global_basis.z.normalized() if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else Vector3.ZERO
+			var mirror_normal := mirror_reflection_plane_normal
 			if mirror_target == null or mirror_normal.length_squared() < 0.99:
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Mirror target or front-plane normal is missing';", true)
 			else:
@@ -4136,7 +4196,7 @@ func _e2e_aim_at_mirror() -> bool:
 	var target := get_node_or_null("BedroomFurniture/MirrorInteraction") as Node3D
 	if target == null or mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface):
 		return false
-	var front_normal := mirror_reflection_surface.global_basis.z.normalized()
+	var front_normal := mirror_reflection_plane_normal
 	if front_normal.length_squared() < 0.99:
 		return false
 	var saved_player_height := player.global_position.y
@@ -4215,8 +4275,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var mirror_camera_plane_distance := -1.0
 	var mirror_viewport_size := get_viewport().get_visible_rect().size
 	if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface):
-		var mirror_plane_normal := mirror_reflection_surface.global_basis.z.normalized()
-		mirror_camera_plane_distance = absf((camera_position - mirror_reflection_surface.global_position).dot(mirror_plane_normal))
+		var mirror_plane_normal := mirror_reflection_plane_normal
+		mirror_camera_plane_distance = absf((camera_position - mirror_reflection_plane_point).dot(mirror_plane_normal))
 		var mirror_aabb := mirror_reflection_surface.get_aabb()
 		for corner_index in range(8):
 			var mirror_world_corner := mirror_reflection_surface.global_transform * mirror_aabb.get_endpoint(corner_index)
@@ -4225,9 +4285,35 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 				mirror_screen_corners.append([mirror_screen_corner.x, mirror_screen_corner.y])
 		# A stable off-centre point lets the browser regression sample the same
 		# physical patch of glass before and after a head-only camera rotation.
-		var fixed_local_point := mirror_aabb.position + mirror_aabb.size * Vector3(0.23, 0.58, 0.5)
+		# Sample a true point on the broad front face, offset from the crosshair.
+		# The GLB may place its thin axis on X, Y or Z, so derive the local
+		# normal and choose horizontal/vertical tangent axes from its transform.
+		var mirror_local_center := mirror_aabb.get_center()
+		var mirror_local_extent := mirror_aabb.size.dot(mirror_reflection_local_plane_normal.abs())
+		var fixed_local_point := mirror_local_center + mirror_reflection_local_plane_normal * mirror_local_extent * 0.5
+		var horizontal_axis := Vector3.ZERO
+		var vertical_axis := Vector3.ZERO
+		var horizontal_score := -1.0
+		var vertical_score := -1.0
+		for local_axis in [Vector3.RIGHT, Vector3.UP, Vector3.BACK]:
+			if absf(local_axis.dot(mirror_reflection_local_plane_normal)) > 0.8:
+				continue
+			var axis_extent := mirror_aabb.size.dot(local_axis.abs())
+			var world_axis := (mirror_reflection_surface.global_basis * local_axis).normalized()
+			var horizontal_alignment := Vector2(world_axis.x, world_axis.z).length()
+			var vertical_alignment := absf(world_axis.dot(Vector3.UP))
+			if horizontal_alignment * axis_extent > horizontal_score:
+				horizontal_score = horizontal_alignment * axis_extent
+				horizontal_axis = local_axis
+			if vertical_alignment * axis_extent > vertical_score:
+				vertical_score = vertical_alignment * axis_extent
+				vertical_axis = local_axis
+		if horizontal_axis != Vector3.ZERO:
+			fixed_local_point += horizontal_axis * mirror_aabb.size.dot(horizontal_axis.abs()) * 0.16
+		if vertical_axis != Vector3.ZERO:
+			fixed_local_point += vertical_axis * mirror_aabb.size.dot(vertical_axis.abs()) * 0.05
 		var fixed_world_point := mirror_reflection_surface.global_transform * fixed_local_point
-		if not view_camera.is_position_behind(fixed_world_point):
+		if view_camera.is_position_in_frustum(fixed_world_point):
 			var fixed_screen_point := view_camera.unproject_position(fixed_world_point)
 			mirror_fixed_point_screen = [fixed_screen_point.x, fixed_screen_point.y]
 	var mirror_material := mirror_reflection_surface.material_override as ShaderMaterial if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else null

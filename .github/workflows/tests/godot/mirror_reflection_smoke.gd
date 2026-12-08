@@ -75,8 +75,15 @@ func _run_mirror_reflection_smoke_test() -> void:
 	player_camera.look_at(mirror_surface.global_position, Vector3.UP)
 	await process_frame
 	var source_position := player_camera.global_position
-	var plane_point := mirror_surface.global_position
-	var plane_normal := mirror_surface.global_basis.z.normalized()
+	var plane_point: Vector3 = world.call("_get_mirror_reflection_plane_point")
+	var plane_normal: Vector3 = world.call("_get_mirror_reflection_plane_normal")
+	if plane_normal.length_squared() < 0.99:
+		_fail("Mirror plane normal was not derived from its actual glass mesh")
+		return
+	var intended_front := mirror_root.global_basis.z.normalized()
+	if plane_normal.dot(intended_front) < 0.99:
+		_fail("Derived glass normal does not match the mirror's intended front direction")
+		return
 	var signed_distance := (source_position - plane_point).dot(plane_normal)
 	if signed_distance <= 0.05:
 		_fail("Test camera is not on the reflective/front side of the mirror")
