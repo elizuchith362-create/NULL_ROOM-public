@@ -14,6 +14,15 @@ signal computer_requested
 @onready var door_hinge: Node3D = $BedroomFurniture/RearDoor/Hinge
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
+var mirror_reflection_surface: MeshInstance3D
+var mirror_reflection_viewport: SubViewport
+var mirror_reflection_camera: Camera3D
+var mirror_reflection_update_timer: float = 0.0
+var mirror_reflection_was_visible: bool = false
+const MIRROR_REFLECTION_UPDATE_INTERVAL: float = 1.0 / 30.0
+const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
+const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 768
+const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1152
 
 const LAMP_ON_ENERGY: float = 5.2
 const LAMP_GLOW_ON_ENERGY: float = 0.32
@@ -833,6 +842,8 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	if mirror_root == null or legacy_frame == null or legacy_glass == null:
 		push_error("Optimized mirror integration requires the original mirror root, frame and glass nodes.")
 		return
+	# Keep the live reflection available even when the optimized model is rejected by the mobile asset budget.
+	mirror_reflection_surface = legacy_glass
 	# Keep the original mirror visible until the replacement has passed every
 	# load/budget/geometry check. A mobile-budget rejection must never leave a
 	# blank wall where the mirror used to be.
@@ -913,6 +924,7 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	mirror_surface.material_override = fitted_mirror_material
 	mirror_surface.layers = 2
 	mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mirror_reflection_surface = mirror_surface
 	legacy_frame.visible = false
 	legacy_glass.visible = false
 
@@ -924,6 +936,132 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		str(mirror_surface.name == "GeneratedMirrorGlassSurface")
 	])
 
+
+func _set_geometry_layer_recursive(node: Node, layer_mask: int) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).layers = layer_mask
+	for child in node.get_children():
+		_set_geometry_layer_recursive(child, layer_mask)
+
+
+func _mirror_reflect_vector(vector: Vector3, plane_normal: Vector3) -> Vector3:
+	return vector - 2.0 * plane_normal * vector.dot(plane_normal)
+
+
+func _setup_live_mirror_reflection() -> void:
+	if mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface) or mirror_reflection_surface.mesh == null:
+		push_warning("Live mirror reflection was skipped because no valid mirror glass surface is available.")
+		return
+	var mirror_root := get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	if mirror_root == null:
+		push_warning("Live mirror reflection was skipped because the full-length mirror root is missing.")
+		return
+	var main_viewport := get_viewport()
+	if main_viewport == null or main_viewport.world_3d == null:
+		push_warning("Live mirror reflection was skipped because the main World3D is not ready.")
+		return
+
+	# Keep every mirror mesh visible to the player camera, but exclude the entire mirror from its own reflection camera.
+	_set_geometry_layer_recursive(mirror_root, 2)
+	mirror_reflection_surface.layers = 2
+	mirror_reflection_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mirror_reflection_surface.set_meta("uses_live_planar_reflection", true)
+
+	# The mirror is mounted on the right wall. The reflected camera sits behind the mirror plane, so
+	# the backing wall must be excluded from that camera or it would completely occlude the room.
+	var right_wall_visual := get_node_or_null("Room/RightWall/Mesh") as MeshInstance3D
+	if right_wall_visual != null:
+		right_wall_visual.layers = 4
+
+	var mirror_bounds := mirror_reflection_surface.get_aabb()
+	var mirror_basis := mirror_reflection_surface.global_basis
+	var mirror_width := maxf(0.01, mirror_bounds.size.x * mirror_basis.x.length())
+	var mirror_height := maxf(0.01, mirror_bounds.size.y * mirror_basis.y.length())
+	var aspect_ratio := clampf(mirror_width / mirror_height, 0.25, 0.85)
+	var resolution_height := MIRROR_REFLECTION_MOBILE_HEIGHT if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_HEIGHT
+	var resolution_width := clampi(roundi(float(resolution_height) * aspect_ratio), 192, 640)
+
+	mirror_reflection_viewport = SubViewport.new()
+	mirror_reflection_viewport.name = "MirrorReflectionViewport"
+	mirror_reflection_viewport.size = Vector2i(resolution_width, resolution_height)
+	mirror_reflection_viewport.own_world_3d = false
+	mirror_reflection_viewport.world_3d = main_viewport.world_3d
+	mirror_reflection_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(mirror_reflection_viewport)
+
+	mirror_reflection_camera = Camera3D.new()
+	mirror_reflection_camera.name = "MirrorReflectionCamera"
+	mirror_reflection_camera.current = true
+	mirror_reflection_camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	mirror_reflection_camera.near = 0.05
+	mirror_reflection_camera.far = MIRROR_REFLECTION_MAX_DISTANCE + 4.0
+	# Exclude layer 2 (the mirror itself) and layer 4 (the wall directly behind it).
+	mirror_reflection_camera.cull_mask = 0xFFFFF & ~((1 << 1) | (1 << 3))
+	mirror_reflection_viewport.add_child(mirror_reflection_camera)
+
+	var reflection_material := StandardMaterial3D.new()
+	reflection_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
+	reflection_material.albedo_texture = mirror_reflection_viewport.get_texture()
+	reflection_material.albedo_color = Color.WHITE
+	reflection_material.metallic = 0.0
+	reflection_material.roughness = 0.06
+	reflection_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	mirror_reflection_surface.material_override = reflection_material
+	mirror_reflection_update_timer = MIRROR_REFLECTION_UPDATE_INTERVAL
+	mirror_reflection_was_visible = false
+	print("Live planar mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
+
+
+func _update_mirror_reflection_camera(delta: float, force_render: bool = false) -> bool:
+	if mirror_reflection_viewport == null or mirror_reflection_camera == null or mirror_reflection_surface == null:
+		return false
+	if not is_instance_valid(mirror_reflection_viewport) or not is_instance_valid(mirror_reflection_camera) or not is_instance_valid(mirror_reflection_surface):
+		return false
+
+	var plane_point := mirror_reflection_surface.global_position
+	var plane_normal := mirror_reflection_surface.global_basis.z.normalized()
+	if plane_normal.length_squared() < 0.99:
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
+	var source_position := view_camera.global_position
+	var signed_distance := (source_position - plane_point).dot(plane_normal)
+	var source_to_mirror_distance := source_position.distance_to(plane_point)
+	var mirror_is_in_view := force_render or view_camera.is_position_in_frustum(plane_point)
+	if not mirror_is_in_view or signed_distance <= 0.05 or source_to_mirror_distance > MIRROR_REFLECTION_MAX_DISTANCE:
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		mirror_reflection_was_visible = false
+		return false
+
+	# Reflect the real camera position and orientation across the mirror plane.
+	var reflected_position := source_position - 2.0 * signed_distance * plane_normal
+	var source_basis := view_camera.global_basis.orthonormalized()
+	var source_forward := (-source_basis.z).normalized()
+	var source_up := source_basis.y.normalized()
+	var reflected_forward := _mirror_reflect_vector(source_forward, plane_normal).normalized()
+	var reflected_up := _mirror_reflect_vector(source_up, plane_normal).normalized()
+	var reflected_right := reflected_forward.cross(reflected_up).normalized()
+	if reflected_right.length_squared() < 0.99:
+		return false
+	reflected_up = reflected_right.cross(reflected_forward).normalized()
+	var reflected_basis := Basis(reflected_right, reflected_up, -reflected_forward).orthonormalized()
+	mirror_reflection_camera.global_transform = Transform3D(reflected_basis, reflected_position)
+
+	# Fit the vertical field of view to the mirror aperture and camera-to-plane distance.
+	var mirror_bounds := mirror_reflection_surface.get_aabb()
+	var mirror_world_height := maxf(0.01, mirror_bounds.size.y * mirror_reflection_surface.global_basis.y.length())
+	var reflection_fov := rad_to_deg(2.0 * atan((mirror_world_height * 0.5) / maxf(0.05, absf(signed_distance))))
+	mirror_reflection_camera.fov = clampf(reflection_fov, 8.0, 100.0)
+
+	mirror_reflection_update_timer += maxf(0.0, delta)
+	if force_render or not mirror_reflection_was_visible:
+		mirror_reflection_update_timer = MIRROR_REFLECTION_UPDATE_INTERVAL
+	mirror_reflection_was_visible = true
+	if mirror_reflection_update_timer >= MIRROR_REFLECTION_UPDATE_INTERVAL:
+		mirror_reflection_update_timer = fmod(mirror_reflection_update_timer, MIRROR_REFLECTION_UPDATE_INTERVAL)
+		# UPDATE_ONCE renders one fresh frame, then disables itself until the next 30 Hz tick.
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	return true
 
 func _bake_imported_mesh_to_root_space(
 	source_mesh: ArrayMesh,
@@ -3520,6 +3658,7 @@ func _ready() -> void:
 		_setup_fallback_window_blind()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
+	_setup_live_mirror_reflection()
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
 	_fit_furniture_interaction_bounds()
@@ -3686,6 +3825,7 @@ func _physics_process(delta: float) -> void:
 	_update_footstep_audio(delta)
 
 func _process(delta: float) -> void:
+	_update_mirror_reflection_camera(delta)
 	if computer_return_pending:
 		_process_host_return_signal()
 	if e2e_telemetry_enabled:
