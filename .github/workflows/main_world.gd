@@ -18,6 +18,9 @@ var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
 var mirror_reflection_material: ShaderMaterial
+var mirror_reflection_update_accumulator: float = 0.0
+const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 24.0
+const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 30.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
 const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1152
@@ -1092,6 +1095,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var plane_point := mirror_reflection_surface.global_position
 	var plane_normal := mirror_reflection_surface.global_basis.z.normalized()
 	if plane_normal.length_squared() < 0.99:
+		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 	var source_position := view_camera.global_position
@@ -1099,6 +1103,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var source_to_mirror_distance := source_position.distance_to(plane_point)
 	var mirror_is_in_view := force_render or view_camera.is_position_in_frustum(plane_point)
 	if not mirror_is_in_view or signed_distance <= 0.05 or source_to_mirror_distance > MIRROR_REFLECTION_MAX_DISTANCE:
+		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 
@@ -1136,11 +1141,17 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 		mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
 		mirror_reflection_material.set_shader_parameter("reflection_view", reflection_view)
 
-	# Render continuously while the mirror is in view. The old one-shot cadence
-	# could leave a solid clear-color image on devices where the first viewport frame
-	# was not scheduled until after UPDATE_ONCE had already been disabled.
-	# Rendering is paused as soon as the mirror leaves the player's view.
-	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
+	# Planar reflection is expensive on mobile GPUs. Refresh it at a capped
+	# cadence instead of forcing a second full-scene render on every game frame.
+	# UPDATE_ONCE renders the next viewport frame then returns to DISABLED; the
+	# accumulator schedules the next update at 24 FPS on mobile or 30 FPS on desktop.
+	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
+	mirror_reflection_update_accumulator += maxf(delta, 0.0)
+	if force_render or mirror_reflection_update_accumulator >= 1.0 / target_update_fps:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	else:
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	return true
 
 func _bake_imported_mesh_to_root_space(
@@ -4055,7 +4066,13 @@ func _process_e2e_commands() -> void:
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Mirror target or front-plane normal is missing';", true)
 			else:
 				# Move 16 cm straight toward the glass, not sideways along it.
+				# Also restore the local eye yaw here, so the move command can
+				# realign the player in one operation without a separate mailbox call.
 				player.velocity = Vector3.ZERO
+				view_camera.rotation.y = 0.0
+				player.force_update_transform()
+				head.force_update_transform()
+				view_camera.force_update_transform()
 				player.global_position -= mirror_normal * 0.16
 				var mirror_direction := (mirror_target.global_position - view_camera.global_position).normalized()
 				player.rotation.y = atan2(-mirror_direction.x, -mirror_direction.z)
