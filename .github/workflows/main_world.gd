@@ -4115,35 +4115,27 @@ func _e2e_aim_at_mirror() -> bool:
 	var saved_player_height := player.global_position.y
 	# The small lateral offsets avoid unrelated furniture while keeping the
 	# centre ray inside the fitted mirror interaction bounds.
-	var lateral_offsets := [
-		Vector3.ZERO,
-		lateral_axis * 0.28,
-		-lateral_axis * 0.28,
-		lateral_axis * 0.52,
-		-lateral_axis * 0.52
-	]
-	for lateral_offset in lateral_offsets:
-		player.velocity = Vector3.ZERO
-		player.global_position = target.global_position + front_normal * 1.72 + lateral_offset
-		player.global_position.y = saved_player_height
-		player.rotation = Vector3.ZERO
-		head.rotation = Vector3.ZERO
-		view_camera.rotation = Vector3.ZERO
-		player.force_update_transform()
-		head.force_update_transform()
-		view_camera.force_update_transform()
-		var direction := (target.global_position - view_camera.global_position).normalized()
-		player.rotation.y = atan2(-direction.x, -direction.z)
-		pitch = asin(clampf(direction.y, -1.0, 1.0))
-		head.rotation.x = pitch
-		player.force_update_transform()
-		head.force_update_transform()
-		view_camera.force_update_transform()
-		cached_look_target = null
-		look_target_refresh_timer = 0.0
-		if _get_look_target() == target:
-			return true
-	return false
+	# Stay centred on the mirror and let the regular per-frame physics query
+	# validate the interaction after the physics server has synchronized transforms.
+	player.velocity = Vector3.ZERO
+	player.global_position = target.global_position + front_normal * 1.72
+	player.global_position.y = saved_player_height
+	player.rotation = Vector3.ZERO
+	head.rotation = Vector3.ZERO
+	view_camera.rotation = Vector3.ZERO
+	player.force_update_transform()
+	head.force_update_transform()
+	view_camera.force_update_transform()
+	var direction := (target.global_position - view_camera.global_position).normalized()
+	player.rotation.y = atan2(-direction.x, -direction.z)
+	pitch = asin(clampf(direction.y, -1.0, 1.0))
+	head.rotation.x = pitch
+	player.force_update_transform()
+	head.force_update_transform()
+	view_camera.force_update_transform()
+	cached_look_target = null
+	look_target_refresh_timer = 0.0
+	return true
 
 
 func _handle_escape_input() -> bool:
