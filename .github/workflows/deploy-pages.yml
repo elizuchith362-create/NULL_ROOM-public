@@ -31,22 +31,13 @@ jobs:
           ref: ${{ github.sha }}
           fetch-depth: 1
 
-      - name: Install only the Godot audio runtime dependency
+      - name: Verify preinstalled build tools
         run: |
           set -euo pipefail
           command -v curl >/dev/null
           command -v unzip >/dev/null
           command -v python3 >/dev/null
           python3 -m pip --version
-          if ! dpkg-query -W -f='${Status}' libpulse0 2>/dev/null | grep -q 'install ok installed'; then
-            apt_options=(
-              -o Acquire::Retries=1
-              -o Acquire::http::Timeout=15
-              -o Acquire::https::Timeout=15
-            )
-            timeout --signal=TERM --kill-after=10s 90s \
-              sudo apt-get install -y --no-install-recommends "${apt_options[@]}" libpulse0
-          fi
       - name: Build embedded CJK UI font subset
         run: |
           set -euo pipefail
@@ -69,6 +60,16 @@ jobs:
           unzip -oq /tmp/godot-editor.zip -d "$HOME/.cache/null-room/godot-4.7.2"
           mv "$HOME/.cache/null-room/godot-4.7.2/Godot_v4.7.2-stable_linux.x86_64" "$HOME/.cache/null-room/godot-4.7.2/godot"
           chmod +x "$HOME/.cache/null-room/godot-4.7.2/godot"
+      - name: Check Godot runtime shared libraries
+        run: |
+          set -euo pipefail
+          missing="$(ldd "$HOME/.cache/null-room/godot-4.7.2/godot" | grep 'not found' || true)"
+          if [ -n "$missing" ]; then
+            echo "::error::Godot runtime has missing shared libraries:"
+            echo "$missing"
+            exit 1
+          fi
+
           echo "$HOME/.cache/null-room/godot-4.7.2" >> "$GITHUB_PATH"
 
       - name: Install Godot Web export templates
@@ -81,13 +82,13 @@ jobs:
           cp -a /tmp/godot-templates/templates/. "$TEMPLATE_DIR/"
 
       - name: Import Godot project resources
-        run: godot --headless --path .github/workflows --editor --import
+        run: godot --headless --audio-driver Dummy --path .github/workflows --editor --import
 
       - name: Export Godot Web build
         run: |
           set -euo pipefail
           mkdir -p build/godot
-          godot --headless --verbose --path .github/workflows --export-release "Web" ../../build/godot/index.html 2>&1 | tee build/godot-export.log
+          godot --headless --audio-driver Dummy --verbose --path .github/workflows --export-release "Web" ../../build/godot/index.html 2>&1 | tee build/godot-export.log
 
       - name: Harden browser touch handling on the exported Web canvas
         run: python3 scripts/harden_godot_web_touch.py
