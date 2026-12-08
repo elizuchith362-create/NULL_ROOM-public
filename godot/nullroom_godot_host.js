@@ -7,7 +7,7 @@
   const CONFIG = Object.freeze({
     enabled: !TITLE_TEST_MODE,
     exportUrl: 'godot/index.html',
-    startupTimeoutMs: 90000
+    startupTimeoutMs: 240000
   });
   const E2E_MODE = new URLSearchParams(window.location.search).get('e2e') === '1';
   const stage = document.getElementById('stage');
@@ -89,8 +89,12 @@
     worldFrame.addEventListener('load', () => {
       worldFrameLoaded = true;
       if (worldFrame.contentWindow) {
+        // Pass E2E mode as an explicit same-origin handshake as well as a URL
+        // query parameter. This avoids losing the test flag across embedded
+        // Web exports and keeps the production default strictly disabled.
+        if (E2E_MODE) worldFrame.contentWindow.__NULLROOM_E2E_HOST_ENABLED = true;
         worldFrame.contentWindow.postMessage({
-          type: 'nullroom-host-ready', version: 1
+          type: 'nullroom-host-ready', version: 1, e2e: E2E_MODE
         }, window.location.origin);
       }
       inspectWorldStartup();
@@ -126,7 +130,9 @@
       legacyReturnPending = false;
       try {
         if (frame.contentWindow) {
-          frame.contentWindow.__NULLROOM_HOST_RETURNED_FROM_LEGACY = true;
+          frame.contentWindow.postMessage({
+            type: 'nullroom-host-return', version: 1
+          }, window.location.origin);
           frame.contentWindow.focus();
         }
       } catch (error) {}
@@ -180,6 +186,27 @@
 
     if (data.type === 'nullroom-e2e-state' && E2E_MODE) {
       e2eState = data.detail || null;
+      // Expose only the small set of state transitions needed by the browser
+      // regression through the URL. Playwright can read page.url() without
+      // evaluating JavaScript on a renderer that is busy resuming WebGL.
+      const state = e2eState;
+      if (
+        state &&
+        typeof state.computer_panel_visible === 'boolean' &&
+        typeof state.player_seated === 'boolean' &&
+        typeof state.computer_transition_active === 'boolean'
+      ) {
+        const marker = '#nr-e2e-p' + (state.computer_panel_visible ? '1' : '0') +
+          '-s' + (state.player_seated ? '1' : '0') +
+          '-t' + (state.computer_transition_active ? '1' : '0');
+        if (window.location.hash !== marker) {
+          window.history.replaceState(
+            window.history.state,
+            '',
+            window.location.pathname + window.location.search + marker
+          );
+        }
+      }
       return;
     }
     if (data.type !== 'nullroom-godot') return;
@@ -206,14 +233,39 @@
   });
 
   window.addEventListener('nullroom:room-return', () => {
-    if (CONFIG.enabled) showWorld();
+    // The title shell owns the initial screen. The 3D iframe is created lazily
+  // when the player chooses Continue or New Game, so startup timeout begins
+  // only after an actual room-entry request.
   });
+
+  let e2eCommandSequence = 0;
+
+  function sendE2ECommand(command) {
+    if (!E2E_MODE || !worldFrame || typeof command !== 'string') return '';
+    const token = 'nullroom-e2e-' + (++e2eCommandSequence);
+    try {
+      // Never read or mutate globals on the WebGL iframe from the parent.
+      // Chromium can block those cross-frame accesses after the iframe returns
+      // from the legacy game. postMessage is asynchronous and origin-checked.
+      worldFrame.contentWindow.postMessage({
+        type: 'nullroom-e2e-command',
+        version: 1,
+        command,
+        token
+      }, window.location.origin);
+      return token;
+    } catch (error) {
+      console.error('[NULL ROOM] Failed to send E2E command:', error);
+      return '';
+    }
+  }
 
   window.NULLROOM_GODOT_HOST = Object.freeze({
     get enabled() { return CONFIG.enabled; },
     get ready() { return worldReady && !worldError; },
     showWorld,
     openLegacyGame,
+    sendE2ECommand,
     getWorldFrame: () => worldFrame,
     getStatus: () => ({
       enabled: CONFIG.enabled,
