@@ -4,7 +4,7 @@ const { test, expect } = require('@playwright/test');
 
 
 test('3D host and packaged Godot Web export are reachable', async ({ page }) => {
-  await page.goto('/');
+  await page.goto('http://127.0.0.1:4173/index.html');
   const paths = [
     '/godot/nullroom_godot_host.js',
     '/godot/index.html',
