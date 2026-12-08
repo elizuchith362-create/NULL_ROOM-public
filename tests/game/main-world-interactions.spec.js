@@ -391,9 +391,8 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await sendWorldCommand('mirror-camera-reset-yaw');
   await page.waitForTimeout(250);
 
-  // Moving the player's eye changes the reflected ray through the same
-  // physical point on the glass. Re-project that point after movement rather
-  // than reusing a stale whole-pane screen crop.
+  // Walk 16 cm toward the mirror plane along its normal. The lens must stay
+  // fixed while the reflected view changes at the same physical glass point.
   const mirrorStateBeforeMove = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
   const fixedPatchBeforeMove = await captureFixedMirrorPatch();
   await sendWorldCommand('mirror-position-shift');
@@ -408,6 +407,10 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     Math.abs(mirrorStateAfterMove.mirror_reflection_fov - mirrorStateBeforeMove.mirror_reflection_fov),
     'Walking toward the mirror changed the reflection FOV and caused artificial zoom'
   ).toBeLessThan(0.01);
+  expect(
+    mirrorStateAfterMove.mirror_camera_plane_distance,
+    'The browser regression did not move the eye closer along the mirror normal'
+  ).toBeLessThan(mirrorStateBeforeMove.mirror_camera_plane_distance - 0.1);
   const eyeMovement = Math.hypot(
     mirrorStateAfterMove.camera_position.x - mirrorStateBeforeMove.camera_position.x,
     mirrorStateAfterMove.camera_position.y - mirrorStateBeforeMove.camera_position.y,
