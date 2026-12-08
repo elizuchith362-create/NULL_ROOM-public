@@ -4049,7 +4049,10 @@ func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> boo
 	player.global_position = target_node.global_position + approach_direction.normalized() * 2.1
 	player.global_position.y = saved_player_height
 	player.rotation.y = 0.0
-	head.rotation.x = 0.0
+	# Clear every head-pivot axis as well as the camera's local rotation.
+	# Earlier E2E actions can leave head yaw/pitch behind; resetting only X
+	# makes the subsequent world-space aim calculation point off-centre.
+	head.rotation = Vector3.ZERO
 	view_camera.rotation = Vector3.ZERO
 	player.force_update_transform()
 	head.force_update_transform()
