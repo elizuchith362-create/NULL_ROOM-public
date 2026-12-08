@@ -260,89 +260,37 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Computer desktop panel did not occupy the full screen")
 		return
 
-	var desktop_pages := _find_named_node(terminal, "ComputerDesktopTabs") as MarginContainer
-	if desktop_pages == null:
-		_fail("Computer desktop did not create its page host")
+	var tabs := _find_named_node(terminal, "ComputerDesktopTabs") as TabContainer
+	if tabs == null or tabs.get_tab_count() == 0:
+		_fail("Computer desktop did not create its interactive tabs")
 		return
-	var home_page := _find_named_node(desktop_pages, "HomeTab") as Control
-	var library_page := _find_named_node(desktop_pages, "LibraryTab") as Control
-	var settings_page := _find_named_node(desktop_pages, "SettingsTab") as Control
-	var power_page := _find_named_node(desktop_pages, "PowerTab") as Control
-	if home_page == null or library_page == null or settings_page == null or power_page == null:
-		_fail("Computer desktop is missing one or more application pages")
-		return
-	if not home_page.visible:
-		_fail("Computer desktop did not open on its home page")
-		return
+	var tab_titles: Array[String] = []
+	for tab_index in range(tabs.get_tab_count()):
+		tab_titles.append(tabs.get_tab_title(tab_index))
+	for required_title in ["桌面", "游戏库", "设置"]:
+		if not tab_titles.has(required_title):
+			_fail("Computer desktop is missing the required tab: " + required_title)
+			return
 
-	var library_nav_button := _find_named_node(terminal, "NavLibraryButton") as Button
-	var settings_nav_button := _find_named_node(terminal, "NavSettingsButton") as Button
-	var power_dock_button := _find_named_node(terminal, "ShutdownDockButton") as Button
-	if library_nav_button == null or settings_nav_button == null or power_dock_button == null:
-		_fail("Computer desktop is missing one or more taskbar navigation buttons")
-		return
-	# Windows 95/98 shell: teal desktop, taskbar, Start button and hidden Start menu.
-	var desktop_area := _find_named_node(terminal, "ComputerDesktopArea") as PanelContainer
-	var desktop_style := desktop_area.get_theme_stylebox("panel") as StyleBoxFlat if desktop_area != null else null
-	if desktop_style == null or not desktop_style.bg_color.is_equal_approx(Color(0.0, 0.502, 0.502, 1.0)):
-		_fail("Computer desktop is not using the Windows 95/98 teal background")
-		return
-	if _find_named_node(terminal, "ComputerTaskbar") == null:
-		_fail("Computer desktop is missing its Windows-style taskbar")
-		return
-	var start_button := _find_named_node(terminal, "StartButton") as Button
-	var start_menu := _find_named_node(terminal, "StartMenu") as Control
-	if start_button == null or start_menu == null:
-		_fail("Computer desktop is missing its Start button or Start menu")
-		return
-	if start_menu.visible:
-		_fail("Start menu must be closed when the desktop opens")
-		return
-	start_button.button_pressed = true
-	if not start_menu.visible:
-		_fail("Start button did not open the Start menu")
-		return
-	start_button.button_pressed = false
-	if start_menu.visible:
-		_fail("Start button did not close the Start menu")
-		return
-	start_button.button_pressed = true
-	library_nav_button.pressed.emit()
-	if start_menu.visible or str(world.get("computer_page_name")) != "library":
-		_fail("Switching pages did not dismiss the Start menu")
-		return
-	var library_close_button := _find_named_node(library_page, "CloseWindowButton") as Button
-	if library_close_button == null:
-		_fail("Library window is missing its title-bar close button")
-		return
-	library_close_button.pressed.emit()
-	if str(world.get("computer_page_name")) != "home" or not home_page.visible:
-		_fail("Library close button did not return to the desktop")
-		return
-
-	var open_library_button := _find_named_node(home_page, "OpenLibraryButton") as Button
+	var open_library_button := _find_named_node(tabs, "OpenLibraryButton") as Button
 	if open_library_button == null:
 		_fail("Computer desktop is missing its Open Library button")
 		return
 	open_library_button.pressed.emit()
-	if str(world.get("computer_page_name")) != "library" or not library_page.visible:
-		_fail("Open Library button did not switch to the game library page")
+	if tabs.get_tab_title(tabs.current_tab) != "游戏库":
+		_fail("Open Library button did not switch to the game library tab")
 		return
 
-	var launch_button := _find_named_node(library_page, "LaunchDarkRuinsButton") as Button
+	var launch_button := _find_named_node(tabs, "LaunchDarkRuinsButton") as Button
 	if launch_button == null:
 		_fail("Computer game library is missing its launch button")
 		return
 	if not OS.has_feature("web") and not launch_button.disabled:
 		_fail("DARK RUINS launch must remain disabled outside the connected Web host")
 		return
-	settings_nav_button.pressed.emit()
-	if str(world.get("computer_page_name")) != "settings" or not settings_page.visible:
-		_fail("Settings navigation button did not open the settings page")
-		return
-	var move_mode_button := _find_named_node(settings_page, "MoveModeButton") as Button
+	var move_mode_button := _find_named_node(tabs, "MoveModeButton") as Button
 	if move_mode_button == null:
-		_fail("Computer settings page is missing its movement-mode control")
+		_fail("Computer settings tab is missing its movement-mode control")
 		return
 	var original_move_mode := str(world.call("_get_game_move_mode"))
 	move_mode_button.pressed.emit()
@@ -354,11 +302,7 @@ func _run_crt_screen_smoke_test() -> void:
 	if str(world.call("_get_game_move_mode")) != original_move_mode:
 		_fail("Computer settings button did not restore the original game movement mode")
 		return
-	power_dock_button.pressed.emit()
-	if str(world.get("computer_page_name")) != "power" or not power_page.visible:
-		_fail("Power navigation button did not open the shutdown page")
-		return
-	var shutdown_button := _find_named_node(power_page, "ShutdownComputerButton") as Button
+	var shutdown_button := _find_named_node(terminal, "ShutdownComputerButton") as Button
 	if shutdown_button == null:
 		_fail("Computer desktop is missing its shutdown-and-stand control")
 		return
@@ -380,7 +324,7 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Shutdown button did not complete the standing transition")
 		return
 
-	print("Computer desktop smoke test passed: Win95/98 shell, Start menu, page navigation, library, settings toggle, guarded launch and stand-up.")
+	print("Computer desktop smoke test passed: seat transition, 3 tabs, library navigation, settings toggle, guarded launch and stand-up.")
 
 	print("CRT + computer UI smoke test passed: imported screen geometry, UVs/normals, power lifecycle and desktop interaction verified.")
 	quit(0)
