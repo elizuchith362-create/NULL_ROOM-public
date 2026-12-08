@@ -18,28 +18,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     // Mirror the legacy iframe's test acknowledgement into the URL so the
     // runner never polls the parent renderer while the Godot WebGL canvas is busy.
     if (window.self !== window.top) return;
-    let returnedFromLegacyGame = false;
-    let escapeSentAfterReturn = false;
-    window.addEventListener('click', event => {
-      if (event.target instanceof Element && event.target.id === 'returnRoom') {
-        returnedFromLegacyGame = true;
-      }
-    }, true);
-    window.addEventListener('keydown', event => {
-      if (!returnedFromLegacyGame || escapeSentAfterReturn ||
-          (event.key !== 'Escape' && event.code !== 'Escape')) return;
-      const worldFrame = document.getElementById('godotWorldFrame');
-      if (!worldFrame?.contentWindow) return;
-      escapeSentAfterReturn = true;
-      // Keep the user's keyboard action at the parent page; route the test-only
-      // command over postMessage instead of forcing focus into the WebGL iframe.
-      worldFrame.contentWindow.postMessage({
-        type: 'nullroom-e2e-command',
-        version: 1,
-        command: 'press-escape',
-        token: 'nullroom-e2e-test-return-escape'
-      }, window.location.origin);
-    }, true);
+    // Escape after returning is sent explicitly through the Godot E2E mailbox below.
     window.addEventListener('message', event => {
       const data = event.data;
       const gameFrame = document.getElementById('gameFrame');
@@ -276,15 +255,22 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     message: 'Godot did not restore the visible seated computer desktop after returning from DARK RUINS'
   }).toContain('#nr-e2e-p1-s1-t0-c0');
 
-  // Keep keyboard focus on the page-level return control. The test harness
-  // forwards this Escape action to Godot over the host bridge so it exercises
-  // the real Escape handler without re-focusing the resumed WebGL iframe.
-  await page.keyboard.press('Escape');
-  await expect.poll(() => page.url(), {
-    timeout: 15000,
+  // Use the explicit Godot E2E mailbox for Escape after the iframe hand-off.
+  // This calls the same _handle_escape_input() function as the production key
+  // handler while avoiding browser focus ambiguity after the iframe switch.
+  await sendWorldCommand('press-escape');
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.computer_panel_visible === false &&
+      state?.player_seated === false &&
+      state?.chair_stowed === true &&
+      state?.chair_motion_active === false &&
+      state?.chair_phase === 'idle';
+  }, {
+    timeout: 20000,
     intervals: [250, 500, 1000],
-    message: 'Godot did not close the computer panel and finish standing up after Escape'
-  }).toContain('#nr-e2e-p0-s0-t0-c1');
+    message: 'Escape did not close the computer and complete the stand-before-stow sequence'
+  }).toBe(true);
   const completedChairState = await readWorldState();
   const chairPhases = completedChairState?.chair_phase_history || [];
   const pullingHistoryIndex = chairPhases.indexOf('pulling_chair');
