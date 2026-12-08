@@ -4,19 +4,26 @@ const { test, expect } = require('@playwright/test');
 
 
 test('3D host and packaged Godot Web export are reachable', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173/index.html');
+  // Verify the local static payload without browser navigation. This keeps
+  // the check independent of Playwright baseURL and avoids downloading large
+  // wasm/pck files merely to prove that the server exposes them.
+  const origin = 'http://127.0.0.1:4173';
+  const shellResponse = await page.request.get(`${origin}/index.html?e2e=1`);
+  expect(shellResponse.ok(), '3D title shell is unavailable').toBeTruthy();
+  expect(await shellResponse.text()).toContain('godot/nullroom_godot_host.js');
+
   const paths = [
-    '/godot/nullroom_godot_host.js',
     '/godot/index.html',
     '/godot/index.js',
     '/godot/index.wasm',
     '/godot/index.pck'
   ];
   for (const path of paths) {
-    const response = await page.request.get(new URL(path, page.url()).toString());
+    const response = await page.request.head(`${origin}${path}`);
     expect(response.ok(), `3D startup resource is unavailable: ${path}`).toBeTruthy();
   }
-  const hostScript = await page.request.get(new URL('/godot/nullroom_godot_host.js', page.url()).toString());
+  const hostScript = await page.request.get(`${origin}/godot/nullroom_godot_host.js`);
+  expect(hostScript.ok(), 'Godot host bridge script is unavailable').toBeTruthy();
   expect(await hostScript.text()).toContain("exportUrl: 'godot/index.html'");
 });
 
