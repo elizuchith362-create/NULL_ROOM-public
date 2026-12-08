@@ -5581,6 +5581,7 @@ func _animate_computer_chair_back_under_desk() -> void:
 	return_tween.finished.connect(func():
 		computer_chair_is_pulled = false
 		computer_chair_motion_active = false
+		_set_computer_seat_phase("idle")
 		computer_transition_active = false
 		computer_transition_tween = null
 		if not mobile_controls_active and not _is_modal_open():
