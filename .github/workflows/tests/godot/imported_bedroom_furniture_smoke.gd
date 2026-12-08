@@ -310,6 +310,15 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if chair_visual == null or absf(chair_visual.position.y) > 0.001:
 		_fail("Chair geometry must use selective leg grounding, not a floating whole-root lift")
 		return
+	var stowed_body_position: Vector3 = world.get("computer_chair_stowed_position")
+	var pulled_body_position: Vector3 = world.get("computer_chair_pulled_position")
+	if chair.position.distance_to(stowed_body_position) > 0.002 or chair.position.distance_to(pulled_body_position) < 0.25:
+		_fail("Chair must start tucked beneath the desktop with a separate pull-out pose")
+		return
+	var stowed_visual_position: Vector3 = world.get("computer_chair_visual_stowed_position")
+	if chair_visual.position.distance_to(stowed_visual_position) > 0.002:
+		_fail("Imported chair mesh and chair physics body do not share the initial tucked pose")
+		return
 	var chair_leg_blend_start := float(desk_model.get_meta("chair_leg_grounding_blend_start", -1.0))
 	var chair_leg_blend_end := float(desk_model.get_meta("chair_leg_grounding_blend_end", -1.0))
 	if not is_equal_approx(chair_leg_blend_start, 0.10) or not is_equal_approx(chair_leg_blend_end, 0.32):
