@@ -69,6 +69,9 @@ def validate_export() -> None:
     assert "context.resume()" in html, (
         "Web export does not resume the Godot AudioContext from a browser gesture"
     )
+    assert "NULL_ROOM: expose Godot Web download progress" in html and "window.__NULLROOM_GODOT_LOAD_PROGRESS" in html, (
+        "Web export does not expose PCK/WASM download progress to the parent title host"
+    )
     engine_js = (ROOT / "index.js").read_text(encoding="utf-8")
     assert "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;" in engine_js, (
         "Godot Web runtime does not expose its actual AudioContext to the gesture unlock listener"
