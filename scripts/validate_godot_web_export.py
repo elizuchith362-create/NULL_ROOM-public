@@ -28,6 +28,11 @@ MOBILE_EXCLUDED_ASSETS = (
     "desk_chair_set.glb",
 )
 
+# Documentation media for the editor-only Poibuilder plugin is not runtime content.
+EXCLUDED_EXPORT_PATHS = (
+    "addons/poibuilder/docs-site/",
+)
+
 REQUIRED_ROOM_AUDIO_MP3 = (
     "freesound_community-room-tone-with-computer-noise-33598.mp3",
     "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
@@ -90,6 +95,7 @@ def validate_export() -> None:
     file_count = struct.unpack_from("<I", pck, directory_offset)[0]
     offset = directory_offset + 4
     paths = []
+    packed_files = []
 
     for index in range(file_count):
         assert offset + 4 <= len(pck), f"Truncated PCK directory entry {index}"
@@ -101,7 +107,10 @@ def validate_export() -> None:
             name = pck[offset : offset + name_length].decode("utf-8")
         except UnicodeDecodeError as error:
             raise AssertionError(f"Invalid UTF-8 path in PCK record {index}") from error
+        metadata_offset = offset + name_length
+        packed_size = struct.unpack_from("<Q", pck, metadata_offset + 8)[0]
         paths.append(name)
+        packed_files.append((name, packed_size))
         offset = record_end
 
     assert any(
@@ -124,6 +133,15 @@ def validate_export() -> None:
     assert not included_mobile_heavy_assets, (
         "Mobile/Web PCK still contains oversized furniture GLBs: "
         f"{included_mobile_heavy_assets}"
+    )
+
+    excluded_export_entries = [
+        name.replace("\\\\", "/") for name in paths
+        if any(prefix in name.replace("\\\\", "/") for prefix in EXCLUDED_EXPORT_PATHS)
+    ]
+    assert not excluded_export_entries, (
+        "Mobile/Web PCK contains editor documentation that should be excluded: "
+        f"{excluded_export_entries[:10]}"
     )
 
     missing_audio = [
@@ -158,6 +176,9 @@ def validate_export() -> None:
         "Main scene, script, imported textures, short gameplay WAVs, and the clock "
         "loop are present; all eight original MP3 source recordings are retained and decodable."
     )
+    print("Largest packed PCK resources (path, bytes):")
+    for name, size in sorted(packed_files, key=lambda item: item[1], reverse=True)[:15]:
+        print(f"  {size:>12,}  {name}")
 
 
 if __name__ == "__main__":
