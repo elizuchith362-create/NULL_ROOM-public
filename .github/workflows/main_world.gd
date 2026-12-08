@@ -52,7 +52,6 @@ const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 # The room floor is a 0.30 m box centred at Y=0; its walkable top is Y=0.15.
 const BEDROOM_FLOOR_TOP_Y: float = 0.15
 const DESK_CHAIR_REGION_MAX_SOURCE_X: float = -0.08
-const DESK_CHAIR_REGION_VERTICAL_OFFSET: float = 0.10
 const DESK_REGION_HORIZONTAL_SCALE: float = 1.18
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/vintage_computer_set_20261206.glb"
 # New upload bounds: X[-0.4062, 0.5416], Y[0, 0.5415], Z[-0.2752, 0.3224].
@@ -141,6 +140,7 @@ var computer_chair_pulled_position := Vector3.ZERO
 var computer_chair_stowed_position := Vector3.ZERO
 var computer_chair_visual_pulled_position := Vector3.ZERO
 var computer_chair_visual_stowed_position := Vector3.ZERO
+var computer_chair_ground_correction_source: float = 0.0
 var computer_chair_is_pulled := false
 var computer_chair_motion_active := false
 var computer_seat_phase := "idle"
@@ -540,6 +540,7 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var desk_region_max := Vector2(-INF, -INF)
 	var chair_vertex_count := 0
 	var desk_vertex_count := 0
+	var chair_region_min_y := INF
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
 		if source_mesh == null:
@@ -552,6 +553,7 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 			for vertex in vertices:
 				if vertex.x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
 					chair_vertex_count += 1
+					chair_region_min_y = minf(chair_region_min_y, vertex.y)
 				else:
 					desk_vertex_count += 1
 					desk_region_min.x = minf(desk_region_min.x, vertex.x)
@@ -559,9 +561,13 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 					desk_region_max.x = maxf(desk_region_max.x, vertex.x)
 					desk_region_max.y = maxf(desk_region_max.y, vertex.z)
 
-	if chair_vertex_count <= 0 or desk_vertex_count <= 0:
+	if chair_vertex_count <= 0 or desk_vertex_count <= 0 or not is_finite(chair_region_min_y):
 		return false
 
+	# Fit the chair to the room floor using the imported model's real lowest
+	# point. This moves the entire chair rigidly instead of bending its legs by
+	# lifting only their upper vertices.
+	var chair_ground_offset := -chair_region_min_y
 	var desk_region_center := (desk_region_min + desk_region_max) * 0.5
 	var chair_visual_root := imported_root.duplicate() as Node3D
 	if chair_visual_root == null:
@@ -634,11 +640,10 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				var vertex := vertices[vertex_index]
 				var is_chair_vertex := vertex.x <= DESK_CHAIR_REGION_MAX_SOURCE_X
 				if is_chair_vertex:
-					# Keep the caster base and the lowest leg section grounded. Blend
-					# the lift through the lower struts, then raise the seat/back fully;
-					# translating every vertex equally made all five wheels float.
-					var leg_lift_weight := clampf((vertex.y - 0.10) / 0.22, 0.0, 1.0)
-					vertex.y += DESK_CHAIR_REGION_VERTICAL_OFFSET * leg_lift_weight
+					# Preserve the uploaded chair geometry as a rigid shape. The full
+					# chair region is offset just enough to put its lowest point on the
+					# floor; no individual leg or caster vertices are stretched.
+					vertex.y += chair_ground_offset
 				else:
 					vertex.x = desk_region_center.x + (vertex.x - desk_region_center.x) * DESK_REGION_HORIZONTAL_SCALE
 					vertex.z = desk_region_center.y + (vertex.z - desk_region_center.y) * DESK_REGION_HORIZONTAL_SCALE
@@ -710,10 +715,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 
 	imported_root.add_child(chair_visual_root)
 	chair_visual_root.position = Vector3.ZERO
-	imported_root.set_meta("chair_region_vertical_offset", DESK_CHAIR_REGION_VERTICAL_OFFSET)
+	imported_root.set_meta("chair_region_ground_offset", chair_ground_offset)
+	imported_root.set_meta("chair_region_source_min_y", chair_region_min_y)
 	imported_root.set_meta("chair_region_affected_vertices", chair_vertex_count)
-	imported_root.set_meta("chair_leg_grounding_blend_start", 0.10)
-	imported_root.set_meta("chair_leg_grounding_blend_end", 0.32)
 	imported_root.set_meta("desk_region_horizontal_scale", DESK_REGION_HORIZONTAL_SCALE)
 	imported_root.set_meta("desk_region_center_source", desk_region_center)
 	imported_root.set_meta("chair_region_vertex_count", chair_vertex_count)
@@ -817,7 +821,8 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	var desk_global_scale_y := desk.global_transform.basis.get_scale().y
 	var chair_parent := chair.get_parent() as Node3D
 	var chair_parent_global_scale_y := chair_parent.global_transform.basis.get_scale().y if chair_parent != null else 1.0
-	var chair_world_lift := DESK_CHAIR_REGION_VERTICAL_OFFSET * DESK_CHAIR_SET_SCALE.y * desk_global_scale_y
+	computer_chair_ground_correction_source = float(imported_set.get_meta("chair_region_ground_offset", 0.0))
+	var chair_world_lift := computer_chair_ground_correction_source * DESK_CHAIR_SET_SCALE.y * desk_global_scale_y
 	# The chair body's origin is expressed in its parent's coordinates. Do not
 	# divide by the chair's own scale: that scales its children, not its origin.
 	chair.position.y = BEDROOM_FLOOR_TOP_Y + chair_world_lift / maxf(absf(chair_parent_global_scale_y), 0.001)
@@ -4084,6 +4089,24 @@ func _handle_escape_input() -> bool:
 	return true
 
 
+func _get_computer_chair_visual_lowest_world_y() -> float:
+	if computer_chair_visual == null or not is_instance_valid(computer_chair_visual):
+		return 0.0
+	var mesh_nodes: Array[Node] = []
+	if computer_chair_visual is MeshInstance3D:
+		mesh_nodes.append(computer_chair_visual)
+	mesh_nodes.append_array(computer_chair_visual.find_children("*", "MeshInstance3D", true, false))
+	var lowest_world_y := INF
+	for node in mesh_nodes:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var bounds := mesh_instance.get_aabb()
+		for corner_index in range(8):
+			lowest_world_y = minf(lowest_world_y, mesh_instance.to_global(bounds.get_endpoint(corner_index)).y)
+	return lowest_world_y if is_finite(lowest_world_y) else 0.0
+
+
 func _computer_chair_is_stowed() -> bool:
 	if computer_chair == null or not is_instance_valid(computer_chair):
 		return false
@@ -4198,6 +4221,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"chair_phase": computer_seat_phase,
 		"chair_phase_history": computer_seat_phase_history,
 		"chair_visual_split_ready": computer_chair_visual != null and is_instance_valid(computer_chair_visual),
+		"chair_ground_correction_source": computer_chair_ground_correction_source,
+		"chair_visual_lowest_world_y": _get_computer_chair_visual_lowest_world_y(),
+		"chair_visual_floor_clearance": _get_computer_chair_visual_lowest_world_y() - BEDROOM_FLOOR_TOP_Y,
 		"chair_body_position": [computer_chair.position.x, computer_chair.position.y, computer_chair.position.z] if computer_chair != null and is_instance_valid(computer_chair) else [],
 		"computer_screen_on": computer_screen_is_on,
 		"computer_model_loaded": get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") != null and (get_node("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D).visible,
