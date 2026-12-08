@@ -987,6 +987,8 @@ func _setup_live_mirror_reflection() -> void:
 	mirror_reflection_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
 	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	add_child(mirror_reflection_viewport)
+	main_viewport.size_changed.connect(_sync_mirror_reflection_viewport_size)
+	call_deferred("_sync_mirror_reflection_viewport_size")
 
 	mirror_reflection_camera = Camera3D.new()
 	mirror_reflection_camera.name = "MirrorReflectionCamera"
@@ -1060,6 +1062,27 @@ void fragment() {
 	print("Live projective mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
 
 
+func _sync_mirror_reflection_viewport_size() -> void:
+	if mirror_reflection_viewport == null or not is_instance_valid(mirror_reflection_viewport):
+		return
+	var main_viewport := get_viewport()
+	if main_viewport == null:
+		return
+	var main_size := main_viewport.get_visible_rect().size
+	if main_size.x < 2.0 or main_size.y < 2.0:
+		return
+	var resolution_height := MIRROR_REFLECTION_MOBILE_HEIGHT if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_HEIGHT
+	var aspect := main_size.x / main_size.y
+	var resolution_width := clampi(roundi(float(resolution_height) * aspect), 192, 2048)
+	var target_size := Vector2i(resolution_width, resolution_height)
+	if mirror_reflection_viewport.size != target_size:
+		mirror_reflection_viewport.size = target_size
+		if mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera):
+			mirror_reflection_camera.force_update_transform()
+		if mirror_reflection_material != null and is_instance_valid(mirror_reflection_material):
+			mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
+
+
 func _update_mirror_reflection_camera(delta: float, force_render: bool = false) -> bool:
 	if mirror_reflection_viewport == null or mirror_reflection_camera == null or mirror_reflection_surface == null:
 		return false
@@ -1079,20 +1102,16 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 
-	# A mirror's reflected image is determined by the eye POSITION and the
-	# mirror plane. Eye rotation alone must not rotate the projector or slide the
-	# room texture across the glass. Aim this virtual camera along the mirror's
-	# room-facing normal, with its vertical axis inherited from the mirror frame.
+	# Reflect the player's complete camera pose across the mirror plane. Both
+	# position and orientation are required: a mirror is a virtual view from the
+	# reflected eye, not a second camera permanently aimed at the mirror frame.
 	var reflected_position := source_position - 2.0 * signed_distance * plane_normal
-	var mirror_basis := mirror_reflection_surface.global_basis.orthonormalized()
-	var reflected_forward := mirror_basis.z.normalized()
-	var reflected_up := mirror_basis.y.normalized()
+	var source_basis := view_camera.global_basis.orthonormalized()
+	var source_forward := (-source_basis.z).normalized()
+	var source_up := source_basis.y.normalized()
+	var reflected_forward := _mirror_reflect_vector(source_forward, plane_normal).normalized()
+	var reflected_up := _mirror_reflect_vector(source_up, plane_normal).normalized()
 	var reflected_right := reflected_forward.cross(reflected_up).normalized()
-	if reflected_right.length_squared() < 0.99:
-		var fallback_up := Vector3.UP
-		if absf(reflected_forward.dot(fallback_up)) > 0.98:
-			fallback_up = Vector3.FORWARD
-		reflected_right = reflected_forward.cross(fallback_up).normalized()
 	if reflected_right.length_squared() < 0.99:
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
@@ -1101,35 +1120,18 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var reflected_transform := Transform3D(reflected_basis, reflected_position)
 	mirror_reflection_camera.global_transform = reflected_transform
 
-	# Projective texturing must use the exact same camera that rendered the
-	# viewport. Fit its perspective to the complete mirror aperture, including
-	# off-centre player positions, rather than borrowing the player's FOV.
-	mirror_reflection_camera.projection = Camera3D.PROJECTION_PERSPECTIVE
-	mirror_reflection_camera.keep_aspect = Camera3D.KEEP_HEIGHT
-	mirror_reflection_camera.frustum_offset = Vector2.ZERO
-	mirror_reflection_camera.h_offset = 0.0
-	mirror_reflection_camera.v_offset = 0.0
-	var viewport_aspect := maxf(
-		0.25,
-		float(mirror_reflection_viewport.size.x) / maxf(1.0, float(mirror_reflection_viewport.size.y))
-	)
-	var mirror_bounds := mirror_reflection_surface.get_aabb()
+	# Keep the player's lens unchanged at every distance. Recomputing FOV from
+	# the mirror's apparent size creates an artificial zoom as the player walks
+	# toward the glass. The projective shader maps the mirror through this same
+	# fixed-lens camera, so no aperture-specific zoom is necessary.
+	mirror_reflection_camera.projection = view_camera.projection
+	mirror_reflection_camera.fov = view_camera.fov
+	mirror_reflection_camera.size = view_camera.size
+	mirror_reflection_camera.keep_aspect = view_camera.keep_aspect
+	mirror_reflection_camera.frustum_offset = view_camera.frustum_offset
+	mirror_reflection_camera.h_offset = view_camera.h_offset
+	mirror_reflection_camera.v_offset = view_camera.v_offset
 	var reflection_view := reflected_transform.affine_inverse()
-	var max_vertical_tangent := 0.01
-	for corner_index in range(8):
-		var world_corner := mirror_reflection_surface.global_transform * mirror_bounds.get_endpoint(corner_index)
-		var camera_corner := reflection_view * world_corner
-		var corner_depth := -camera_corner.z
-		if corner_depth <= 0.05:
-			mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-			return false
-		max_vertical_tangent = maxf(max_vertical_tangent, absf(camera_corner.y) / corner_depth)
-		max_vertical_tangent = maxf(max_vertical_tangent, absf(camera_corner.x) / (corner_depth * viewport_aspect))
-	mirror_reflection_camera.fov = clampf(
-		rad_to_deg(2.0 * atan(max_vertical_tangent * 1.08)),
-		8.0,
-		150.0
-	)
 	if mirror_reflection_material != null and is_instance_valid(mirror_reflection_material):
 		mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
 		mirror_reflection_material.set_shader_parameter("reflection_view", reflection_view)
