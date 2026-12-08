@@ -3505,7 +3505,7 @@ func _ready() -> void:
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
 	if OS.has_feature("web"):
-	_notify_web_host("world-ready")
+		_notify_web_host("world-ready")
 
 func _exit_tree() -> void:
 	# Stop looping ambience and any one-shot audio before the scene releases its
