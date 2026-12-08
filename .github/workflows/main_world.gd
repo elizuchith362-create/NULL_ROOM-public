@@ -1049,6 +1049,11 @@ void fragment() {
 	mirror_reflection_material = ShaderMaterial.new()
 	mirror_reflection_material.shader = reflection_shader
 	mirror_reflection_material.set_shader_parameter("reflection_texture", mirror_reflection_viewport.get_texture())
+	# Seed valid matrices immediately. The normal per-frame update replaces
+	# these with the reflected camera pose whenever the mirror enters view.
+	# This also keeps the material fully initialized before the first render.
+	mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
+	mirror_reflection_material.set_shader_parameter("reflection_view", mirror_reflection_camera.global_transform.affine_inverse())
 	mirror_reflection_surface.material_override = mirror_reflection_material
 	mirror_reflection_surface.set_meta("uses_projective_reflection", true)
 	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
