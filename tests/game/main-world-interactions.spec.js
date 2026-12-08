@@ -366,28 +366,38 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await sendWorldCommand('mirror-camera-reset-yaw');
   await page.waitForTimeout(250);
 
-  // Moving the player changes the real reflected rays and therefore the mirror view.
-  // A live reflection must change viewpoint; a stale texture must remain unchanged.
+  // Moving the player's eye changes the reflected ray through the same
+  // physical point on the glass. Re-project that point after movement rather
+  // than reusing a stale whole-pane screen crop.
+  const mirrorStateBeforeMove = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
+  const fixedPatchBeforeMove = await captureFixedMirrorPatch();
   await sendWorldCommand('mirror-position-shift');
-  await page.waitForTimeout(500);
-  const shiftedMirrorPng = await page.screenshot({ clip: crop });
-  const shiftedPixels = decodeScreenshotPng(shiftedMirrorPng);
-  let absolutePixelDelta = 0;
-  let comparedChannels = 0;
-  const compareStride = Math.max(1, Math.floor((shiftedPixels.width * shiftedPixels.height) / 18000));
-  for (let pixelIndex = 0; pixelIndex < shiftedPixels.width * shiftedPixels.height; pixelIndex += compareStride) {
-    for (let channel = 0; channel < 3; channel += 1) {
-      absolutePixelDelta += Math.abs(
-        mirrorPixels.pixels[pixelIndex * mirrorPixels.channels + channel] -
-        shiftedPixels.pixels[pixelIndex * shiftedPixels.channels + channel]
-      );
-      comparedChannels += 1;
-    }
-  }
-  const meanViewChange = absolutePixelDelta / Math.max(1, comparedChannels);
-  console.log('Mirror live-view movement check:', JSON.stringify({ meanPixelDelta: meanViewChange }));
-  await testInfo.attach('mirror-glass-shifted-view.png', { body: shiftedMirrorPng, contentType: 'image/png' });
-  expect(meanViewChange, 'Mirror pixels did not change after shifting the player viewpoint').toBeGreaterThan(5);
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return Boolean(state?.camera_position && state?.mirror_fixed_point_screen?.length === 2) &&
+      state.timestamp_msec > mirrorStateBeforeMove.timestamp_msec;
+  }), { timeout: 10000, message: 'Mirror telemetry did not refresh after moving the player' }).toBe(true);
+  await page.waitForTimeout(250);
+  const mirrorStateAfterMove = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
+  const eyeMovement = Math.hypot(
+    mirrorStateAfterMove.camera_position.x - mirrorStateBeforeMove.camera_position.x,
+    mirrorStateAfterMove.camera_position.y - mirrorStateBeforeMove.camera_position.y,
+    mirrorStateAfterMove.camera_position.z - mirrorStateBeforeMove.camera_position.z
+  );
+  expect(eyeMovement, 'Movement regression did not translate the player eye position').toBeGreaterThan(0.1);
+  const fixedPatchAfterMove = await captureFixedMirrorPatch();
+  const fixedColorBeforeMove = averagePatchColor(fixedPatchBeforeMove);
+  const fixedColorAfterMove = averagePatchColor(fixedPatchAfterMove);
+  const meanViewChange = fixedColorBeforeMove.reduce((sum, value, channel) =>
+    sum + Math.abs(value - fixedColorAfterMove[channel]), 0) / 3;
+  console.log('Mirror fixed-point movement check:', JSON.stringify({
+    eyeMovement,
+    meanRgbDelta: meanViewChange
+  }));
+  expect(
+    meanViewChange,
+    'The reflection did not change at the same physical mirror point after the player moved'
+  ).toBeGreaterThan(3);
 
   await worldFrame.evaluate(frame => {
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'open-computer';
