@@ -197,8 +197,25 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       Array.isArray(state.mirror_screen_corners) &&
       state.mirror_screen_corners.length >= 4 &&
       Array.isArray(state.mirror_fixed_point_screen) &&
-      state.mirror_fixed_point_screen.length === 2;
+      state.mirror_fixed_point_screen.length === 2 &&
+      Number.isFinite(state.camera_fov) &&
+      Number.isFinite(state.mirror_reflection_fov) &&
+      Array.isArray(state.mirror_reflection_viewport_size) &&
+      state.mirror_reflection_viewport_size[0] > 0 &&
+      state.mirror_reflection_viewport_size[1] > 0;
   }), { timeout: 10000, message: 'Mirror viewport camera/texture did not become live in WebGL' }).toBe(true);
+
+  const mirrorOpticsAtStart = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
+  expect(
+    Math.abs(mirrorOpticsAtStart.mirror_reflection_fov - mirrorOpticsAtStart.camera_fov),
+    'Mirror projector FOV differs from the player lens and can create artificial magnification'
+  ).toBeLessThan(0.01);
+  const mainAspectAtStart = mirrorOpticsAtStart.mirror_viewport_size[0] / mirrorOpticsAtStart.mirror_viewport_size[1];
+  const mirrorRenderAspect = mirrorOpticsAtStart.mirror_reflection_viewport_size[0] / mirrorOpticsAtStart.mirror_reflection_viewport_size[1];
+  expect(
+    Math.abs(mirrorRenderAspect - mainAspectAtStart),
+    'Mirror reflection viewport aspect ratio does not match the visible game viewport'
+  ).toBeLessThan(0.02);
 
   await page.waitForTimeout(700);
   const mirrorProjection = await worldFrame.evaluate(frame => {
@@ -379,6 +396,10 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000, message: 'Mirror telemetry did not refresh after moving the player' }).toBe(true);
   await page.waitForTimeout(250);
   const mirrorStateAfterMove = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
+  expect(
+    Math.abs(mirrorStateAfterMove.mirror_reflection_fov - mirrorStateBeforeMove.mirror_reflection_fov),
+    'Walking toward the mirror changed the reflection FOV and caused artificial zoom'
+  ).toBeLessThan(0.01);
   const eyeMovement = Math.hypot(
     mirrorStateAfterMove.camera_position.x - mirrorStateBeforeMove.camera_position.x,
     mirrorStateAfterMove.camera_position.y - mirrorStateBeforeMove.camera_position.y,
