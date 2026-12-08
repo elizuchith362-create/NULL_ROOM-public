@@ -355,6 +355,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000, message: 'Projective mirror telemetry did not update after head-only rotation' }).toBe(true);
   await page.waitForTimeout(450);
   const mirrorStateAfterYaw = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
+  expect(
+    Math.abs(mirrorStateAfterYaw.mirror_reflection_fov - mirrorOpticsAtStart.camera_fov),
+    'Turning toward/away from the mirror changed the reflection lens and caused artificial zoom'
+  ).toBeLessThan(0.01);
+  expect(
+    Math.abs(mirrorStateAfterYaw.camera_fov - mirrorOpticsAtStart.camera_fov),
+    'The player camera lens unexpectedly changed during the mirror head-turn test'
+  ).toBeLessThan(0.01);
   const eyeDisplacement = Math.hypot(
     mirrorStateAfterYaw.camera_position.x - mirrorStateBeforeYaw.camera_position.x,
     mirrorStateAfterYaw.camera_position.y - mirrorStateBeforeYaw.camera_position.y,
