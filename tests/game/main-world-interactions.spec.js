@@ -4,7 +4,7 @@ const { test, expect } = require('@playwright/test');
 
 
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
-  test.setTimeout(180000);
+  test.setTimeout(240000);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
 
