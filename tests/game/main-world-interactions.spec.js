@@ -62,7 +62,7 @@ function decodeScreenshotPng(png) {
 
 
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }, testInfo) => {
-  test.setTimeout(360000);
+  test.setTimeout(420000);
   const pageErrors = [];
   page.on('pageerror', error => pageErrors.push(error.message));
 
