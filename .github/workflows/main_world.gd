@@ -19,6 +19,7 @@ var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
 var mirror_reflection_material: ShaderMaterial
 var mirror_reflection_update_accumulator: float = 0.0
+var mirror_reflection_render_pending_frames: int = 0
 const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 24.0
 const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 30.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
@@ -1096,6 +1097,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var plane_normal := mirror_reflection_surface.global_basis.z.normalized()
 	if plane_normal.length_squared() < 0.99:
 		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 	var source_position := view_camera.global_position
@@ -1143,13 +1145,19 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 
 	# Planar reflection is expensive on mobile GPUs. Refresh it at a capped
 	# cadence instead of forcing a second full-scene render on every game frame.
-	# UPDATE_ONCE renders the next viewport frame then returns to DISABLED; the
-	# accumulator schedules the next update at 24 FPS on mobile or 30 FPS on desktop.
+	# Keep UPDATE_ONCE armed until Godot has consumed the request. Disabling it
+	# on the very next _process tick can cancel the pending render on slow WebGL.
 	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
 	mirror_reflection_update_accumulator += maxf(delta, 0.0)
 	if force_render or mirror_reflection_update_accumulator >= 1.0 / target_update_fps:
 		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		mirror_reflection_render_pending_frames = 3
+	elif mirror_reflection_render_pending_frames > 0:
+		mirror_reflection_render_pending_frames -= 1
+		if mirror_reflection_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED or mirror_reflection_render_pending_frames <= 0:
+			mirror_reflection_render_pending_frames = 0
+			mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	else:
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	return true
