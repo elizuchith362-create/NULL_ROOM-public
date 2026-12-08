@@ -17,6 +17,7 @@ signal computer_requested
 var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
+var mirror_reflection_material: ShaderMaterial
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
 const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 768
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1152
@@ -934,52 +935,6 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	])
 
 
-func _ensure_planar_mirror_uvs(surface: MeshInstance3D) -> bool:
-	if surface == null or surface.mesh == null:
-		return false
-	var source_mesh := surface.mesh
-	var source_bounds := source_mesh.get_aabb()
-	if source_bounds.size.x <= 0.0001 or source_bounds.size.y <= 0.0001:
-		push_error("Mirror glass mesh has no usable planar XY bounds for viewport UV projection.")
-		return false
-	var projected_mesh := ArrayMesh.new()
-	var u_extent := maxf(source_bounds.size.x, 0.0001)
-	var v_extent := maxf(source_bounds.size.y, 0.0001)
-	var total_vertices := 0
-	for surface_index in range(source_mesh.get_surface_count()):
-		var arrays: Array = source_mesh.surface_get_arrays(surface_index).duplicate()
-		if arrays.size() <= Mesh.ARRAY_VERTEX or typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
-			push_error("Mirror glass surface %d has no vertex array; refusing to bind an unmapped viewport texture." % surface_index)
-			return false
-		var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-		if vertices.is_empty():
-			push_error("Mirror glass surface %d contains no vertices." % surface_index)
-			return false
-		var uv := PackedVector2Array()
-		uv.resize(vertices.size())
-		for vertex_index in range(vertices.size()):
-			var vertex := vertices[vertex_index]
-			uv[vertex_index] = Vector2(
-				clampf((vertex.x - source_bounds.position.x) / u_extent, 0.0, 1.0),
-				1.0 - clampf((vertex.y - source_bounds.position.y) / v_extent, 0.0, 1.0)
-			)
-		while arrays.size() <= Mesh.ARRAY_TEX_UV:
-			arrays.append(null)
-		arrays[Mesh.ARRAY_TEX_UV] = uv
-		projected_mesh.add_surface_from_arrays(source_mesh.surface_get_primitive_type(surface_index), arrays)
-		var source_material := source_mesh.surface_get_material(surface_index)
-		if source_material != null:
-			projected_mesh.surface_set_material(surface_index, source_material)
-		total_vertices += vertices.size()
-	if projected_mesh.get_surface_count() != source_mesh.get_surface_count():
-		push_error("Planar UV projection did not preserve every mirror glass surface.")
-		return false
-	surface.mesh = projected_mesh
-	surface.set_meta("uses_generated_planar_uvs", true)
-	print("Generated planar viewport UVs for mirror glass: vertices=%d bounds=%s" % [total_vertices, str(source_bounds.size)])
-	return true
-
-
 func _set_geometry_layer_recursive(node: Node, layer_mask: int) -> void:
 	if node is GeometryInstance3D:
 		(node as GeometryInstance3D).layers = layer_mask
@@ -1016,13 +971,13 @@ func _setup_live_mirror_reflection() -> void:
 	if right_wall_visual != null:
 		right_wall_visual.layers = 8
 
-	var mirror_bounds := mirror_reflection_surface.get_aabb()
-	var mirror_basis := mirror_reflection_surface.global_basis
-	var mirror_width := maxf(0.01, mirror_bounds.size.x * mirror_basis.x.length())
-	var mirror_height := maxf(0.01, mirror_bounds.size.y * mirror_basis.y.length())
-	var aspect_ratio := clampf(mirror_width / mirror_height, 0.25, 0.85)
+	# The projector viewport must use the player's viewport aspect ratio. The
+	# mirror aperture is mapped into this image by projected world coordinates,
+	# not by stretching the entire camera image over fixed 0..1 UVs.
+	var main_view_size := main_viewport.get_visible_rect().size
+	var viewport_aspect := maxf(0.25, main_view_size.x / maxf(1.0, main_view_size.y))
 	var resolution_height := MIRROR_REFLECTION_MOBILE_HEIGHT if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_HEIGHT
-	var resolution_width := clampi(roundi(float(resolution_height) * aspect_ratio), 192, 640)
+	var resolution_width := clampi(roundi(float(resolution_height) * viewport_aspect), 192, 2048)
 
 	mirror_reflection_viewport = SubViewport.new()
 	mirror_reflection_viewport.name = "MirrorReflectionViewport"
@@ -1036,9 +991,15 @@ func _setup_live_mirror_reflection() -> void:
 	mirror_reflection_camera = Camera3D.new()
 	mirror_reflection_camera.name = "MirrorReflectionCamera"
 	mirror_reflection_camera.current = true
-	mirror_reflection_camera.keep_aspect = Camera3D.KEEP_HEIGHT
+	mirror_reflection_camera.projection = view_camera.projection
+	mirror_reflection_camera.fov = view_camera.fov
+	mirror_reflection_camera.size = view_camera.size
+	mirror_reflection_camera.keep_aspect = view_camera.keep_aspect
+	mirror_reflection_camera.frustum_offset = view_camera.frustum_offset
+	mirror_reflection_camera.h_offset = view_camera.h_offset
+	mirror_reflection_camera.v_offset = view_camera.v_offset
 	mirror_reflection_camera.near = 0.05
-	mirror_reflection_camera.far = MIRROR_REFLECTION_MAX_DISTANCE + 4.0
+	mirror_reflection_camera.far = maxf(view_camera.far, MIRROR_REFLECTION_MAX_DISTANCE + 4.0)
 	# Exclude layer 2 (the mirror itself) and layer 4 (the wall directly behind it).
 	mirror_reflection_camera.cull_mask = 0xFFFFF & ~((1 << 1) | (1 << 3))
 	mirror_reflection_viewport.add_child(mirror_reflection_camera)
@@ -1051,23 +1012,47 @@ func _setup_live_mirror_reflection() -> void:
 		mirror_reflection_camera = null
 		return
 
-	# The source GLB has POSITION/NORMAL but no TEXCOORD_0; generate planar XY UVs before sampling the viewport texture.
-	if not _ensure_planar_mirror_uvs(mirror_reflection_surface):
-		push_error("Live mirror reflection cannot be enabled because planar UV generation failed.")
-		mirror_reflection_viewport.queue_free()
-		mirror_reflection_viewport = null
-		mirror_reflection_camera = null
-		return
-	var reflection_material := StandardMaterial3D.new()
-	reflection_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	reflection_material.albedo_texture = mirror_reflection_viewport.get_texture()
-	reflection_material.albedo_color = Color.WHITE
-	reflection_material.metallic = 0.0
-	reflection_material.roughness = 0.06
-	reflection_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	mirror_reflection_surface.material_override = reflection_material
+	# Project every mirror fragment through the reflected camera. This keeps a
+	# fixed point on the physical mirror tied to the same reflected world point
+	# when the player only turns their head or camera in place.
+	var reflection_shader := Shader.new()
+	reflection_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_opaque;
+
+uniform sampler2D reflection_texture : filter_linear, repeat_disable;
+uniform mat4 reflection_projection;
+uniform mat4 reflection_view;
+uniform vec3 outside_frustum_color = vec3(0.008, 0.006, 0.005);
+
+varying vec4 reflection_clip_position;
+
+void vertex() {
+	vec4 world_position = MODEL_MATRIX * vec4(VERTEX, 1.0);
+	reflection_clip_position = reflection_projection * reflection_view * world_position;
+}
+
+void fragment() {
+	if (reflection_clip_position.w <= 0.00001) {
+		ALBEDO = outside_frustum_color;
+	} else {
+		vec2 ndc = reflection_clip_position.xy / reflection_clip_position.w;
+		vec2 reflection_uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+		if (reflection_uv.x < 0.0 || reflection_uv.x > 1.0 || reflection_uv.y < 0.0 || reflection_uv.y > 1.0) {
+			ALBEDO = outside_frustum_color;
+		} else {
+			ALBEDO = texture(reflection_texture, reflection_uv).rgb;
+		}
+	}
+}
+"""
+	mirror_reflection_material = ShaderMaterial.new()
+	mirror_reflection_material.shader = reflection_shader
+	mirror_reflection_material.set_shader_parameter("reflection_texture", mirror_reflection_viewport.get_texture())
+	mirror_reflection_surface.material_override = mirror_reflection_material
+	mirror_reflection_surface.set_meta("uses_projective_reflection", true)
 	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	print("Live planar mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
+	print("Live projective mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
 
 
 func _update_mirror_reflection_camera(delta: float, force_render: bool = false) -> bool:
@@ -1103,11 +1088,18 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var reflected_basis := Basis(reflected_right, reflected_up, -reflected_forward).orthonormalized()
 	mirror_reflection_camera.global_transform = Transform3D(reflected_basis, reflected_position)
 
-	# Fit the vertical field of view to the mirror aperture and camera-to-plane distance.
-	var mirror_bounds := mirror_reflection_surface.get_aabb()
-	var mirror_world_height := maxf(0.01, mirror_bounds.size.y * mirror_reflection_surface.global_basis.y.length())
-	var reflection_fov := rad_to_deg(2.0 * atan((mirror_world_height * 0.5) / maxf(0.05, absf(signed_distance))))
-	mirror_reflection_camera.fov = clampf(reflection_fov, 8.0, 100.0)
+	# Preserve the player's actual lens/projection. The mirror aperture occupies
+	# only the portion of this image that its projected surface covers.
+	mirror_reflection_camera.projection = view_camera.projection
+	mirror_reflection_camera.fov = view_camera.fov
+	mirror_reflection_camera.size = view_camera.size
+	mirror_reflection_camera.keep_aspect = view_camera.keep_aspect
+	mirror_reflection_camera.frustum_offset = view_camera.frustum_offset
+	mirror_reflection_camera.h_offset = view_camera.h_offset
+	mirror_reflection_camera.v_offset = view_camera.v_offset
+	if mirror_reflection_material != null and is_instance_valid(mirror_reflection_material):
+		mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
+		mirror_reflection_material.set_shader_parameter("reflection_view", mirror_reflection_camera.global_transform.affine_inverse())
 
 	# Render continuously while the mirror is in view. The old one-shot cadence
 	# could leave a solid clear-color image on devices where the first viewport frame
@@ -4010,6 +4002,19 @@ func _process_e2e_commands() -> void:
 		"aim-mirror":
 			if not _e2e_aim_at_target("BedroomFurniture/MirrorInteraction", Vector3.LEFT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction target is missing';", true)
+		"mirror-camera-yaw":
+			# Rotate the head in place, without translating the player's eye position.
+			head.rotation.y += deg_to_rad(10.0)
+			head.force_update_transform()
+			view_camera.force_update_transform()
+			cached_look_target = null
+			look_target_refresh_timer = 0.0
+		"mirror-camera-reset-yaw":
+			head.rotation.y -= deg_to_rad(10.0)
+			head.force_update_transform()
+			view_camera.force_update_transform()
+			cached_look_target = null
+			look_target_refresh_timer = 0.0
 		"mirror-position-shift":
 			var mirror_target := get_node_or_null("BedroomFurniture/MirrorInteraction") as Node3D
 			if mirror_target == null:
@@ -4100,6 +4105,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			wardrobe_right_door_height = _wardrobe_mesh_bounds_in_world(right_height_mesh).size.y
 			wardrobe_carcass_height = carcass_height_bounds.size.y
 	var mirror_screen_corners: Array = []
+	var mirror_fixed_point_screen: Array = []
 	var mirror_viewport_size := get_viewport().get_visible_rect().size
 	if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface):
 		var mirror_aabb := mirror_reflection_surface.get_aabb()
@@ -4108,12 +4114,21 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			if not view_camera.is_position_behind(mirror_world_corner):
 				var mirror_screen_corner := view_camera.unproject_position(mirror_world_corner)
 				mirror_screen_corners.append([mirror_screen_corner.x, mirror_screen_corner.y])
-	var mirror_material := mirror_reflection_surface.material_override as StandardMaterial3D if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else null
+		# A stable off-centre point lets the browser regression sample the same
+		# physical patch of glass before and after a head-only camera rotation.
+		var fixed_local_point := mirror_aabb.position + mirror_aabb.size * Vector3(0.23, 0.58, 0.5)
+		var fixed_world_point := mirror_reflection_surface.global_transform * fixed_local_point
+		if not view_camera.is_position_behind(fixed_world_point):
+			var fixed_screen_point := view_camera.unproject_position(fixed_world_point)
+			mirror_fixed_point_screen = [fixed_screen_point.x, fixed_screen_point.y]
+	var mirror_material := mirror_reflection_surface.material_override as ShaderMaterial if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else null
 	var state := {
 		"mirror_reflection_camera_active": mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) and mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera) and mirror_reflection_viewport.get_camera_3d() == mirror_reflection_camera,
 		"mirror_reflection_render_mode": mirror_reflection_viewport.render_target_update_mode if mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) else -1,
-		"mirror_surface_uses_viewport_texture": mirror_material != null and mirror_material.albedo_texture is ViewportTexture,
+		"mirror_surface_uses_viewport_texture": mirror_material != null and mirror_material.get_shader_parameter("reflection_texture") is ViewportTexture,
+		"mirror_surface_uses_projective_mapping": mirror_material != null and bool(mirror_reflection_surface.get_meta("uses_projective_reflection", false)),
 		"mirror_screen_corners": mirror_screen_corners,
+		"mirror_fixed_point_screen": mirror_fixed_point_screen,
 		"mirror_viewport_size": [mirror_viewport_size.x, mirror_viewport_size.y],
 		"ready": true,
 		"room_audio_unlocked": room_audio_unlocked,
