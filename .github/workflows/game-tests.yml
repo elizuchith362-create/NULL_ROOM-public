@@ -289,6 +289,10 @@ jobs:
           restore-keys: |
             godot-import-${{ runner.os }}-4.7.2-
 
+      - name: Clear stale imported textures after Web preprocessing
+        if: steps.build_mode.outputs.build == 'true'
+        run: rm -rf .github/workflows/.godot/imported
+
       - name: Import Godot project resources
         if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
         run: godot --headless --path .github/workflows --editor --import
