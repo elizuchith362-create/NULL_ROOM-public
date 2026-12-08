@@ -37,35 +37,23 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Reflection camera must exclude the mirror surface and the backing wall")
 		return
 
-	var projected_mesh := mirror_surface.mesh as ArrayMesh
-	if projected_mesh == null or projected_mesh.get_surface_count() == 0:
-		_fail("Mirror glass did not receive an ArrayMesh with planar UVs")
+	var reflection_material := mirror_surface.material_override as ShaderMaterial
+	if reflection_material == null or reflection_material.shader == null:
+		_fail("Mirror glass does not use the projective ShaderMaterial")
 		return
-	var projected_arrays: Array = projected_mesh.surface_get_arrays(0)
-	var projected_vertices: PackedVector3Array = projected_arrays[Mesh.ARRAY_VERTEX]
-	var projected_uvs: PackedVector2Array = projected_arrays[Mesh.ARRAY_TEX_UV]
-	if projected_uvs.size() != projected_vertices.size():
-		_fail("Every mirror glass vertex must have a generated UV coordinate")
+	if not bool(mirror_surface.get_meta("uses_projective_reflection", false)):
+		_fail("Mirror glass did not confirm projective reflection mapping")
 		return
-	var uv_min := Vector2(INF, INF)
-	var uv_max := Vector2(-INF, -INF)
-	for uv_value in projected_uvs:
-		uv_min.x = minf(uv_min.x, uv_value.x)
-		uv_min.y = minf(uv_min.y, uv_value.y)
-		uv_max.x = maxf(uv_max.x, uv_value.x)
-		uv_max.y = maxf(uv_max.y, uv_value.y)
-	if uv_min.x > 0.01 or uv_min.y > 0.01 or uv_max.x < 0.99 or uv_max.y < 0.99:
-		_fail("Mirror glass UVs must cover the full 0..1 viewport texture rectangle: min=%s max=%s" % [str(uv_min), str(uv_max)])
+	if not (reflection_material.get_shader_parameter("reflection_texture") is ViewportTexture):
+		_fail("Projective mirror material is not sampling its live SubViewport texture")
 		return
-	if not bool(mirror_surface.get_meta("uses_generated_planar_uvs", false)):
-		_fail("Mirror glass did not confirm generated planar UV projection")
-		return
-	var reflection_material := mirror_surface.material_override as StandardMaterial3D
-	if reflection_material == null or not (reflection_material.albedo_texture is ViewportTexture):
-		_fail("Mirror material is not sampling its live SubViewport texture")
-		return
-	if reflection_material.shading_mode != BaseMaterial3D.SHADING_MODE_UNSHADED or reflection_material.metallic > 0.01:
-		_fail("Live mirror texture must not be darkened by the old metallic placeholder material")
+	var shader_code := reflection_material.shader.code
+	for required_shader_term in ["MODEL_MATRIX", "reflection_projection", "reflection_view", "reflection_clip_position.xy / reflection_clip_position.w"]:
+		if not shader_code.contains(required_shader_term):
+			_fail("Projective mirror shader is missing required mapping term: " + required_shader_term)
+			return
+	if reflection_material.get_shader_parameter("reflection_projection") == null or reflection_material.get_shader_parameter("reflection_view") == null:
+		_fail("Projective mirror camera matrices were not passed to the shader")
 		return
 
 	var right_wall := world.get_node_or_null("Room/RightWall/Mesh") as MeshInstance3D
@@ -106,15 +94,29 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if actual_forward.dot(expected_forward) < 0.999:
 		_fail("Mirror virtual camera orientation does not match the reflected player camera")
 		return
-	var mirror_world_height := mirror_surface.get_aabb().size.y * mirror_surface.global_basis.y.length()
-	var expected_fov := rad_to_deg(2.0 * atan((mirror_world_height * 0.5) / absf(signed_distance)))
-	if absf(mirror_camera.fov - clampf(expected_fov, 8.0, 100.0)) > 0.05:
-		_fail("Mirror reflection field of view does not match the physical mirror aperture")
+	if absf(mirror_camera.fov - player_camera.fov) > 0.05:
+		_fail("Mirror projector must preserve the player's lens FOV rather than zooming to fill the mirror")
+		return
+	if mirror_camera.projection != player_camera.projection or mirror_camera.keep_aspect != player_camera.keep_aspect:
+		_fail("Mirror projector must use the same projection mode and aspect convention as the player camera")
+		return
+	var initial_eye_position := player_camera.global_position
+	player_camera.rotation.y += deg_to_rad(10.0)
+	await process_frame
+	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
+		_fail("Mirror projector stopped updating after a head-only camera rotation")
+		return
+	if player_camera.global_position.distance_to(initial_eye_position) > 0.001:
+		_fail("Head-only mirror regression unexpectedly moved the player's eye position")
+		return
+	if absf(mirror_camera.fov - player_camera.fov) > 0.05:
+		_fail("Head-only camera rotation changed the mirror's perspective lens")
 		return
 
-	# Actual rendered pixels are validated in the browser/WebGL Playwright test; the CI headless Dummy renderer cannot read GPU viewport textures.
+	# Actual rendered pixels are validated in the browser/WebGL Playwright test;
+	# the headless Dummy renderer cannot read GPU viewport textures.
 
-	print("PASS: live mirror planar reflection, viewport texture, wall exclusion, reflected camera pose and aperture FOV")
+	print("PASS: projective mirror mapping, live viewport texture, reflected camera pose, stable lens and fixed-eye rotation")
 	quit(0)
 
 func _fail(message: String) -> void:
