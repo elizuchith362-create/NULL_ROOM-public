@@ -97,7 +97,22 @@
   function inspectWorldStartup() {
     if (!worldFrame || worldReady || worldError) return;
     try {
-      const notice = worldFrame.contentWindow.document.getElementById('status-notice');
+      const child = worldFrame.contentWindow;
+      const progress = child && child.__NULLROOM_GODOT_LOAD_PROGRESS;
+      const loadingNotice = document.getElementById('titleLoading');
+      if (progress && loadingNotice && loadingNotice.classList.contains('show')) {
+        const current = Math.max(0, Number(progress.current || 0));
+        const reportedTotal = Math.max(0, Number(progress.total || 0));
+        const expectedTotal = Math.max(0, Number(progress.expected || 0));
+        const total = reportedTotal > 0 ? reportedTotal : expectedTotal;
+        const currentMiB = (current / 1048576).toFixed(1);
+        const totalMiB = total > 0 ? (total / 1048576).toFixed(1) : '';
+        const percent = reportedTotal > 0 ? '（' + Math.min(100, Math.round(current / reportedTotal * 100)) + '%）' : '（估算）';
+        loadingNotice.textContent = total > 0
+          ? '正在加载 3D 卧室：' + currentMiB + ' / ' + totalMiB + ' MiB ' + percent
+          : '正在加载 3D 卧室：已下载 ' + currentMiB + ' MiB';
+      }
+      const notice = child.document.getElementById('status-notice');
       if (notice && notice.textContent.trim() && window.getComputedStyle(notice).display !== 'none') {
         reportWorldFailure(notice.textContent.trim());
         return;
