@@ -30,7 +30,8 @@ on:
 
 concurrency:
   group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+  # Do not cancel a passing 3D run while its Pages publish job is queued.
+  cancel-in-progress: false
 
 permissions:
   contents: read
