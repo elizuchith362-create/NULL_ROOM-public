@@ -3954,6 +3954,9 @@ func _process_e2e_commands() -> void:
 		"aim-wardrobe":
 			if not _e2e_aim_at_target("BedroomFurniture/WardrobeInteraction", Vector3.LEFT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WardrobeInteraction target is missing';", true)
+		"aim-mirror":
+			if not _e2e_aim_at_target("BedroomFurniture/MirrorInteraction", Vector3.LEFT):
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction target is missing';", true)
 		"interact":
 			_interact()
 		_:
@@ -4030,7 +4033,22 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			wardrobe_left_door_height = _wardrobe_mesh_bounds_in_world(left_height_mesh).size.y
 			wardrobe_right_door_height = _wardrobe_mesh_bounds_in_world(right_height_mesh).size.y
 			wardrobe_carcass_height = carcass_height_bounds.size.y
+	var mirror_screen_corners: Array = []
+	var mirror_viewport_size := get_viewport().get_visible_rect().size
+	if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface):
+		var mirror_aabb := mirror_reflection_surface.get_aabb()
+		for corner_index in range(8):
+			var mirror_world_corner := mirror_reflection_surface.global_transform * mirror_aabb.get_endpoint(corner_index)
+			if not view_camera.is_position_behind(mirror_world_corner):
+				var mirror_screen_corner := view_camera.unproject_position(mirror_world_corner)
+				mirror_screen_corners.append([mirror_screen_corner.x, mirror_screen_corner.y])
+	var mirror_material := mirror_reflection_surface.material_override as StandardMaterial3D if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else null
 	var state := {
+		"mirror_reflection_camera_active": mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) and mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera) and mirror_reflection_viewport.get_camera_3d() == mirror_reflection_camera,
+		"mirror_reflection_render_mode": mirror_reflection_viewport.render_target_update_mode if mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) else -1,
+		"mirror_surface_uses_viewport_texture": mirror_material != null and mirror_material.albedo_texture is ViewportTexture,
+		"mirror_screen_corners": mirror_screen_corners,
+		"mirror_viewport_size": [mirror_viewport_size.x, mirror_viewport_size.y],
 		"ready": true,
 		"room_audio_unlocked": room_audio_unlocked,
 		"ambient_playing": ambient_audio_player != null and is_instance_valid(ambient_audio_player) and ambient_audio_player.playing,

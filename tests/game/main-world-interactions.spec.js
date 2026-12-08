@@ -1,5 +1,63 @@
 const { test, expect } = require('@playwright/test');
 
+const { inflateSync } = require('node:zlib');
+
+function decodeScreenshotPng(png) {
+  const signature = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]);
+  if (!png.subarray(0, 8).equals(signature)) throw new Error('Playwright screenshot is not a PNG');
+  let offset = 8;
+  let width = 0, height = 0, bitDepth = 0, colorType = 0, interlace = 0;
+  const idat = [];
+  while (offset < png.length) {
+    const length = png.readUInt32BE(offset); offset += 4;
+    const type = png.toString('ascii', offset, offset + 4); offset += 4;
+    const data = png.subarray(offset, offset + length); offset += length + 4;
+    if (type === 'IHDR') {
+      width = data.readUInt32BE(0);
+      height = data.readUInt32BE(4);
+      bitDepth = data[8];
+      colorType = data[9];
+      interlace = data[12];
+    } else if (type === 'IDAT') {
+      idat.push(data);
+    } else if (type === 'IEND') {
+      break;
+    }
+  }
+  const channels = colorType === 6 ? 4 : colorType === 2 ? 3 : 0;
+  if (!width || !height || bitDepth !== 8 || channels === 0 || interlace !== 0) {
+    throw new Error(`Unsupported screenshot PNG format: ${width}x${height}, depth=${bitDepth}, type=${colorType}, interlace=${interlace}`);
+  }
+  const stride = width * channels;
+  const raw = inflateSync(Buffer.concat(idat));
+  const pixels = Buffer.alloc(height * stride);
+  const paeth = (a, b, c) => {
+    const p = a + b - c;
+    const pa = Math.abs(p - a), pb = Math.abs(p - b), pc = Math.abs(p - c);
+    return pa <= pb && pa <= pc ? a : pb <= pc ? b : c;
+  };
+  for (let y = 0; y < height; y += 1) {
+    const inputRow = y * (stride + 1);
+    const filter = raw[inputRow];
+    const outputRow = y * stride;
+    for (let x = 0; x < stride; x += 1) {
+      const value = raw[inputRow + 1 + x];
+      const left = x >= channels ? pixels[outputRow + x - channels] : 0;
+      const up = y > 0 ? pixels[outputRow - stride + x] : 0;
+      const upperLeft = y > 0 && x >= channels ? pixels[outputRow - stride + x - channels] : 0;
+      let decoded = value;
+      if (filter === 1) decoded += left;
+      else if (filter === 2) decoded += up;
+      else if (filter === 3) decoded += Math.floor((left + up) / 2);
+      else if (filter === 4) decoded += paeth(left, up, upperLeft);
+      else if (filter !== 0) throw new Error(`Unsupported PNG filter: ${filter}`);
+      pixels[outputRow + x] = decoded & 255;
+    }
+  }
+  return { width, height, channels, pixels };
+}
+
+
 // Keep full browser coverage for the 2026-12-06 computer scale and CRT glass alignment pass.
 
 
@@ -122,6 +180,94 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       Math.abs(state.wardrobe_left_height / state.wardrobe_carcass_height - targetRatio) < 0.01 &&
       Math.abs(state.wardrobe_right_height / state.wardrobe_carcass_height - targetRatio) < 0.01;
   }), { timeout: 10000, message: 'Wardrobe doors did not return to the closed angle' }).toBe(true);
+
+
+  // Inspect the actual live mirror through Chromium/WebGL. The headless Godot
+  // smoke test checks camera/texture wiring; this test checks rendered pixels.
+  await sendWorldCommand('aim-mirror');
+  await expect.poll(() => worldFrame.evaluate(frame =>
+    frame.contentWindow.__NULLROOM_E2E_STATE?.look_target
+  ), { timeout: 10000, message: 'The full-length mirror was not reachable by the centre ray' }).toBe('MirrorInteraction');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.mirror_reflection_camera_active === true &&
+      state?.mirror_surface_uses_viewport_texture === true &&
+      state?.mirror_reflection_render_mode === 4 &&
+      Array.isArray(state.mirror_screen_corners) &&
+      state.mirror_screen_corners.length >= 4;
+  }), { timeout: 10000, message: 'Mirror viewport camera/texture did not become live in WebGL' }).toBe(true);
+
+  await page.waitForTimeout(700);
+  const mirrorProjection = await worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    const points = state.mirror_screen_corners;
+    const viewport = state.mirror_viewport_size;
+    const canvas = frame.contentDocument?.querySelector('canvas');
+    if (!canvas || !points?.length || !viewport?.[0] || !viewport?.[1]) return null;
+    const rect = canvas.getBoundingClientRect();
+    const xs = points.map(point => point[0]);
+    const ys = points.map(point => point[1]);
+    return {
+      canvas: { left: rect.left, top: rect.top, width: rect.width, height: rect.height },
+      viewportWidth: viewport[0],
+      viewportHeight: viewport[1],
+      minX: Math.min(...xs), maxX: Math.max(...xs),
+      minY: Math.min(...ys), maxY: Math.max(...ys)
+    };
+  });
+  expect(mirrorProjection, 'Could not project the mirror surface into the live WebGL canvas').toBeTruthy();
+  const frameBox = await worldFrame.boundingBox();
+  expect(frameBox, 'Godot world iframe has no visible bounds').not.toBeNull();
+  const scaleX = mirrorProjection.canvas.width / mirrorProjection.viewportWidth;
+  const scaleY = mirrorProjection.canvas.height / mirrorProjection.viewportHeight;
+  // Crop the inner glass, not its ornate frame or the centre reticle.
+  const left = mirrorProjection.canvas.left + (mirrorProjection.minX + (mirrorProjection.maxX - mirrorProjection.minX) * 0.16) * scaleX;
+  const right = mirrorProjection.canvas.left + (mirrorProjection.maxX - (mirrorProjection.maxX - mirrorProjection.minX) * 0.16) * scaleX;
+  const top = mirrorProjection.canvas.top + (mirrorProjection.minY + (mirrorProjection.maxY - mirrorProjection.minY) * 0.12) * scaleY;
+  const bottom = mirrorProjection.canvas.top + (mirrorProjection.maxY - (mirrorProjection.maxY - mirrorProjection.minY) * 0.12) * scaleY;
+  const crop = {
+    x: frameBox.x + left,
+    y: frameBox.y + top,
+    width: right - left,
+    height: bottom - top
+  };
+  expect(crop.width, 'Projected mirror glass crop is too narrow').toBeGreaterThan(70);
+  expect(crop.height, 'Projected mirror glass crop is too short').toBeGreaterThan(150);
+  const mirrorPng = await page.screenshot({ clip: crop });
+  const mirrorPixels = decodeScreenshotPng(mirrorPng);
+  const pixelAt = (x, y) => {
+    const index = (y * mirrorPixels.width + x) * mirrorPixels.channels;
+    return [mirrorPixels.pixels[index], mirrorPixels.pixels[index + 1], mirrorPixels.pixels[index + 2]];
+  };
+  const referencePixel = pixelAt(Math.floor(mirrorPixels.width / 2), Math.floor(mirrorPixels.height / 2));
+  let maxMirrorColorDelta = 0;
+  const sampledColors = new Set();
+  for (let sampleY = 1; sampleY < 9; sampleY += 1) {
+    for (let sampleX = 1; sampleX < 9; sampleX += 1) {
+      const pixel = pixelAt(
+        Math.floor((mirrorPixels.width - 1) * sampleX / 9),
+        Math.floor((mirrorPixels.height - 1) * sampleY / 9)
+      );
+      const delta = Math.abs(pixel[0] - referencePixel[0]) +
+        Math.abs(pixel[1] - referencePixel[1]) +
+        Math.abs(pixel[2] - referencePixel[2]);
+      maxMirrorColorDelta = Math.max(maxMirrorColorDelta, delta);
+      sampledColors.add(pixel.map(channel => Math.round(channel / 16)).join(','));
+    }
+  }
+  console.log('Mirror WebGL pixel check:', JSON.stringify({
+    crop: { width: mirrorPixels.width, height: mirrorPixels.height },
+    maxRgbDelta: maxMirrorColorDelta,
+    sampledColorBuckets: sampledColors.size
+  }));
+  expect(
+    maxMirrorColorDelta,
+    'Mirror glass is still a uniform brown/clear-color panel instead of reflecting the room'
+  ).toBeGreaterThan(36);
+  expect(
+    sampledColors.size,
+    'Mirror glass contains too few distinct colors to represent the reflected bedroom'
+  ).toBeGreaterThan(8);
 
   await worldFrame.evaluate(frame => {
     frame.contentWindow.__NULLROOM_E2E_COMMAND = 'open-computer';
