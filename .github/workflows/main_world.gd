@@ -4111,14 +4111,9 @@ func _e2e_aim_at_mirror() -> bool:
 	var front_normal := mirror_reflection_surface.global_basis.z.normalized()
 	if front_normal.length_squared() < 0.99:
 		return false
-	var lateral_axis := Vector3.UP.cross(front_normal).normalized()
 	var saved_player_height := player.global_position.y
-	# The small lateral offsets avoid unrelated furniture while keeping the
-	# centre ray inside the fitted mirror interaction bounds.
-	# Stay centred on the mirror and let the regular per-frame physics query
-	# validate the interaction after the physics server has synchronized transforms.
 	player.velocity = Vector3.ZERO
-	player.global_position = target.global_position + front_normal * 1.72
+	player.global_position = target.global_position + front_normal * 2.1
 	player.global_position.y = saved_player_height
 	player.rotation = Vector3.ZERO
 	head.rotation = Vector3.ZERO
@@ -4126,13 +4121,21 @@ func _e2e_aim_at_mirror() -> bool:
 	player.force_update_transform()
 	head.force_update_transform()
 	view_camera.force_update_transform()
-	var direction := (target.global_position - view_camera.global_position).normalized()
-	player.rotation.y = atan2(-direction.x, -direction.z)
-	pitch = asin(clampf(direction.y, -1.0, 1.0))
-	head.rotation.x = pitch
-	player.force_update_transform()
-	head.force_update_transform()
-	view_camera.force_update_transform()
+
+	# The camera is offset from the head pivot. Rotating the player changes the
+	# camera's world-space origin, so a one-shot direction computed before yaw
+	# is applied is no longer accurate. Iterate using the camera's *updated*
+	# origin until its centre ray points at the interaction target.
+	for iteration in range(6):
+		var direction := (target.global_position - view_camera.global_position).normalized()
+		var horizontal_length := Vector2(direction.x, direction.z).length()
+		player.rotation.y = atan2(-direction.x, -direction.z)
+		pitch = atan2(direction.y, maxf(horizontal_length, 0.0001))
+		head.rotation.x = pitch
+		player.force_update_transform()
+		head.force_update_transform()
+		view_camera.force_update_transform()
+
 	cached_look_target = null
 	look_target_refresh_timer = 0.0
 	return true
