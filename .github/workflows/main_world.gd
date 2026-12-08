@@ -1106,7 +1106,9 @@ void fragment() {
 		ALBEDO = outside_frustum_color;
 	} else {
 		vec2 ndc = reflection_clip_position.xy / reflection_clip_position.w;
-		vec2 reflection_uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+		// Explicitly reverse horizontal sampling on the glass. This is the final image-space
+		// mirror operation, independent of camera-handedness and model UV orientation.
+		vec2 reflection_uv = vec2(1.0 - (ndc.x * 0.5 + 0.5), 0.5 - ndc.y * 0.5);
 		if (reflection_uv.x < 0.0 || reflection_uv.x > 1.0 || reflection_uv.y < 0.0 || reflection_uv.y > 1.0) {
 			ALBEDO = outside_frustum_color;
 		} else {
@@ -1125,6 +1127,7 @@ void fragment() {
 	mirror_reflection_material.set_shader_parameter("reflection_view", mirror_reflection_camera.global_transform.affine_inverse())
 	mirror_reflection_surface.material_override = mirror_reflection_material
 	mirror_reflection_surface.set_meta("uses_projective_reflection", true)
+	mirror_reflection_surface.set_meta("mirror_horizontal_uv_flip", true)
 	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	print("Live projective mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
 
@@ -2169,6 +2172,18 @@ func _setup_imported_window_visual() -> void:
 		push_error("Optimized independent window frame requires the preserved glass and night-view layers.")
 		return
 
+	var clear_window_glass := StandardMaterial3D.new()
+	clear_window_glass.albedo_color = Color(0.58, 0.70, 0.80, 0.12)
+	clear_window_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	clear_window_glass.metallic = 0.0
+	clear_window_glass.metallic_specular = 0.78
+	clear_window_glass.roughness = 0.10
+	clear_window_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	clear_window_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	window_glass.material_override = clear_window_glass
+	window_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	window_glass.set_meta("uses_tinted_window_glass", true)
+
 	# Keep the previous window and curtain visible until the replacement has
 	# loaded, passed geometry fitting, and been attached successfully.
 	if not ResourceLoader.exists(WINDOW_FRAME_MODEL_PATH):
@@ -2198,22 +2213,50 @@ func _setup_imported_window_visual() -> void:
 	# Do not assume the GLB root's authored scale is the only transform that
 	# affects its imported mesh. The final fit is verified against the actual
 	# world-space mesh bounds after the model has entered the scene tree.
-	# Prevent harsh white mobile specular hotspots while retaining source textures.
+	# Apply a restrained walnut grain to the imported wooden frame. Existing
+	# albedo maps are retained and multiplied by the procedural grain; surfaces
+	# without a map receive a dark-walnut fallback instead of default grey.
+	var window_wood_shader := Shader.new()
+	window_wood_shader.code = """
+shader_type spatial;
+render_mode cull_back;
+
+uniform sampler2D source_albedo : source_color, filter_linear_mipmap, repeat_enable;
+uniform bool has_source_albedo = false;
+uniform vec4 source_tint : source_color = vec4(0.30, 0.105, 0.045, 1.0);
+
+void fragment() {
+	vec3 base_color = source_tint.rgb;
+	if (has_source_albedo) {
+		base_color *= texture(source_albedo, UV).rgb;
+	}
+	float long_grain = sin(UV.y * 210.0 + sin(UV.x * 13.0) * 4.0);
+	float fine_grain = sin(UV.y * 610.0 + sin(UV.x * 37.0) * 2.0);
+	float broad_variation = sin(UV.y * 31.0 + sin(UV.x * 4.0) * 1.7);
+	float grain = 0.93 + long_grain * 0.035 + fine_grain * 0.012 + broad_variation * 0.025;
+	ALBEDO = base_color * grain;
+	METALLIC = 0.0;
+	ROUGHNESS = 0.88;
+	SPECULAR = 0.15;
+}
+"""
 	for mesh_node in imported_window.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := mesh_node as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
 			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
-			if source_material == null:
-				continue
-			var matte_material := source_material.duplicate() as BaseMaterial3D
-			if matte_material == null:
-				continue
-			matte_material.metallic = 0.0
-			matte_material.roughness = maxf(matte_material.roughness, 0.88)
-			matte_material.metallic_specular = 0.16
-			mesh_instance.set_surface_override_material(surface_index, matte_material)
+			var wood_material := ShaderMaterial.new()
+			wood_material.shader = window_wood_shader
+			if source_material != null:
+				wood_material.set_shader_parameter("source_albedo", source_material.albedo_texture)
+				wood_material.set_shader_parameter("has_source_albedo", source_material.albedo_texture != null)
+				wood_material.set_shader_parameter("source_tint", source_material.albedo_color)
+			else:
+				wood_material.set_shader_parameter("has_source_albedo", false)
+				wood_material.set_shader_parameter("source_tint", Color(0.30, 0.105, 0.045, 1.0))
+			mesh_instance.set_surface_override_material(surface_index, wood_material)
+		mesh_instance.set_meta("uses_procedural_window_wood", true)
 
 
 	# Measure the real wall aperture from the four collision solids. The old
@@ -2303,9 +2346,13 @@ func _setup_imported_window_visual() -> void:
 	backing_root.name = "TwoTallGreyWindowPanes"
 	add_child(backing_root)
 	var backing_material := StandardMaterial3D.new()
-	backing_material.albedo_color = Color(0.34, 0.35, 0.36, 1.0)
-	backing_material.roughness = 0.96
+	backing_material.albedo_color = Color(0.075, 0.115, 0.16, 0.34)
+	backing_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	backing_material.roughness = 0.22
 	backing_material.metallic = 0.0
+	backing_material.metallic_specular = 0.58
+	backing_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	backing_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	var backing_mesh := BoxMesh.new()
 	backing_mesh.size = Vector3(0.028, opening_height * 0.96, opening_width * 0.485)
 	for z_sign in [-1.0, 1.0]:
@@ -2313,6 +2360,7 @@ func _setup_imported_window_visual() -> void:
 		pane.name = "GreyTallPane_Left" if z_sign < 0.0 else "GreyTallPane_Right"
 		pane.mesh = backing_mesh
 		pane.material_override = backing_material
+		pane.set_meta("uses_tinted_window_pane", true)
 		backing_root.add_child(pane)
 		pane.global_position = Vector3(
 			wall_inner_face_x - wall_thickness_world * 0.28,
@@ -2504,12 +2552,31 @@ func _setup_imported_window_visual() -> void:
 		14
 	)
 	blind.mesh = blind_mesh
-	var blind_material := StandardMaterial3D.new()
-	blind_material.albedo_color = Color(0.58, 0.53, 0.46, 1.0)
-	blind_material.roughness = 1.0
-	blind_material.metallic = 0.0
-	blind_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var blind_fabric_shader := Shader.new()
+	blind_fabric_shader.code = """
+shader_type spatial;
+render_mode cull_disabled;
+
+uniform vec4 fabric_tint : source_color = vec4(0.53, 0.48, 0.41, 1.0);
+
+void fragment() {
+	// Fine warp/weft fibres give the pleated blind a woven-linen surface.
+	float warp = sin(UV.x * 310.0 + sin(UV.y * 18.0) * 0.35);
+	float weft = sin(UV.y * 250.0 + sin(UV.x * 13.0) * 0.30);
+	float slub = sin(UV.x * 39.0 + sin(UV.y * 7.0) * 1.6);
+	float fold_tone = 0.975 + 0.025 * cos(UV.x * 87.9646);
+	float weave = 0.965 + warp * 0.018 + weft * 0.014 + slub * 0.012;
+	ALBEDO = fabric_tint.rgb * weave * fold_tone;
+	METALLIC = 0.0;
+	ROUGHNESS = 0.99;
+	SPECULAR = 0.06;
+}
+"""
+	var blind_material := ShaderMaterial.new()
+	blind_material.shader = blind_fabric_shader
+	blind_material.set_shader_parameter("fabric_tint", Color(0.53, 0.48, 0.41, 1.0))
 	blind.material_override = blind_material
+	blind.set_meta("uses_procedural_linen_material", true)
 	blind.position = Vector3.ZERO
 	roller_root.add_child(blind)
 
@@ -2532,8 +2599,9 @@ func _setup_imported_window_visual() -> void:
 	# The pleats are built into the cloth surface itself. A continuous wave mesh
 	# avoids the old paper-board silhouette and the detached dark box ridges.
 	var hem_material := StandardMaterial3D.new()
-	hem_material.albedo_color = Color(0.39, 0.35, 0.30, 1.0)
-	hem_material.roughness = 1.0
+	hem_material.albedo_color = Color(0.37, 0.33, 0.28, 1.0)
+	hem_material.roughness = 0.98
+	hem_material.metallic = 0.0
 	var curtain_hem := MeshInstance3D.new()
 	curtain_hem.name = "CurtainBottomHem"
 	var curtain_hem_mesh := BoxMesh.new()

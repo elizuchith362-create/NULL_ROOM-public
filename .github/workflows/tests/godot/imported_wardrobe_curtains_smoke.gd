@@ -1126,6 +1126,50 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.035:
 		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface")
 		return
+	var live_blind := curtains.get_node_or_null("NewRollerBlind/DroppedBlindCloth") as MeshInstance3D
+	if live_blind == null or not (live_blind.material_override is ShaderMaterial):
+		_fail("Live roller blind is missing its procedural woven-linen material")
+		return
+	if not bool(live_blind.get_meta("uses_procedural_linen_material", false)):
+		_fail("Live roller blind did not mark its woven-linen material as active")
+		return
+	var blind_shader_material := live_blind.material_override as ShaderMaterial
+	if blind_shader_material.shader == null or not blind_shader_material.shader.code.contains("float warp") or not blind_shader_material.shader.code.contains("float weft"):
+		_fail("Live roller blind material is missing the linen warp/weft surface detail")
+		return
+	var live_window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
+	if live_window_glass == null or not (live_window_glass.material_override is StandardMaterial3D):
+		_fail("Window glass is missing its dedicated tinted glazing material")
+		return
+	var live_glass_material := live_window_glass.material_override as StandardMaterial3D
+	if not bool(live_window_glass.get_meta("uses_tinted_window_glass", false)) or live_glass_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or live_glass_material.albedo_color.a > 0.2:
+		_fail("Window glass must remain clear and translucent so the night view is visible")
+		return
+	var imported_frame := curtains.get_node_or_null("OptimizedWindowFrameModel") as Node3D
+	var has_procedural_wood := false
+	if imported_frame != null:
+		for candidate in imported_frame.find_children("*", "MeshInstance3D", true, false):
+			var frame_mesh := candidate as MeshInstance3D
+			if frame_mesh != null and bool(frame_mesh.get_meta("uses_procedural_window_wood", false)):
+				has_procedural_wood = true
+				for surface_index in range(frame_mesh.mesh.get_surface_count()):
+					var wood_surface := frame_mesh.get_surface_override_material(surface_index) as ShaderMaterial
+					if wood_surface == null or wood_surface.shader == null or not wood_surface.shader.code.contains("long_grain"):
+						_fail("Imported window frame is missing its procedural walnut grain surface")
+						return
+	if not has_procedural_wood:
+		_fail("Imported window frame has no procedural walnut material assignment")
+		return
+	var tinted_panes := world.get_node_or_null("TwoTallGreyWindowPanes") as Node3D
+	if tinted_panes == null or tinted_panes.get_child_count() != 2:
+		_fail("Window assembly is missing its pair of translucent tinted panes")
+		return
+	for pane_node in tinted_panes.get_children():
+		var pane_mesh := pane_node as MeshInstance3D
+		var pane_material := pane_mesh.material_override as StandardMaterial3D if pane_mesh != null else null
+		if pane_material == null or pane_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or not bool(pane_mesh.get_meta("uses_tinted_window_pane", false)):
+			_fail("One of the tall window panes is missing its tinted transparent glazing material")
+			return
 	var fallback_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var fallback_wall_inner_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
 	if fallback_glass == null or absf(fallback_glass.global_position.x - fallback_wall_inner_x) > 0.02:

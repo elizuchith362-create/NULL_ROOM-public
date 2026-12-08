@@ -44,11 +44,14 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if not bool(mirror_surface.get_meta("uses_projective_reflection", false)):
 		_fail("Mirror glass did not confirm projective reflection mapping")
 		return
+	if not bool(mirror_surface.get_meta("mirror_horizontal_uv_flip", false)):
+		_fail("Mirror glass did not enable the explicit final horizontal image flip")
+		return
 	if not (reflection_material.get_shader_parameter("reflection_texture") is ViewportTexture):
 		_fail("Projective mirror material is not sampling its live SubViewport texture")
 		return
 	var shader_code := reflection_material.shader.code
-	for required_shader_term in ["MODEL_MATRIX", "reflection_projection", "reflection_view", "reflection_clip_position.xy / reflection_clip_position.w"]:
+	for required_shader_term in ["MODEL_MATRIX", "reflection_projection", "reflection_view", "reflection_clip_position.xy / reflection_clip_position.w", "1.0 - (ndc.x * 0.5 + 0.5)"]:
 		if not shader_code.contains(required_shader_term):
 			_fail("Projective mirror shader is missing required mapping term: " + required_shader_term)
 			return
