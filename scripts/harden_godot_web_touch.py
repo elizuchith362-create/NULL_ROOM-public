@@ -109,7 +109,7 @@ def expose_download_progress() -> None:
 \t\t\t\twindow.__NULLROOM_GODOT_LOAD_PROGRESS = {
 \t\t\t\t\tcurrent: current,
 \t\t\t\t\ttotal: total,
-\t\t\t\t\texpected: (GODOT_CONFIG.fileSizes.index.pck || 0) + (GODOT_CONFIG.fileSizes.index.wasm || 0),
+\t\t\t\t\texpected: (GODOT_CONFIG.fileSizes['index.pck'] || 0) + (GODOT_CONFIG.fileSizes['index.wasm'] || 0),
 \t\t\t\t\tupdatedAt: performance.now()
 \t\t\t\t};
 """
