@@ -1,14 +1,14 @@
 name: Build and Deploy NULL ROOM Web
 
 on:
-  # Publish only tested 3D snapshots from release/3d-latest.
+  # Publish only tested snapshots from main.
   workflow_run:
     workflows:
       - NULL ROOM 3D Regression Tests
     types:
       - completed
     branches:
-      - release/3d-latest
+      - main
 
 permissions:
   actions: read
@@ -25,7 +25,7 @@ jobs:
   deploy:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_branch == 'release/3d-latest'
+      github.event.workflow_run.head_branch == 'main'
     runs-on: ubuntu-24.04
     timeout-minutes: 15
     environment:
