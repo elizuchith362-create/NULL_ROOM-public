@@ -121,3 +121,48 @@ test('new game lazily starts and reveals the actual 3D world behind the opening 
     () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.getStatus().visible === true)
   ).toBe(true);
 });
+
+
+test('3D room startup survives Android-style mobile landscape emulation', async ({ browser }) => {
+  test.setTimeout(300000);
+  const context = await browser.newContext({
+    viewport: { width: 915, height: 412 },
+    deviceScaleFactor: 3,
+    isMobile: true,
+    hasTouch: true,
+    userAgent: 'Mozilla/5.0 (Linux; Android 15; Mobile) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/131.0.0.0 Mobile Safari/537.36'
+  });
+  const page = await context.newPage();
+  const runtimeErrors = [];
+  page.on('pageerror', error => runtimeErrors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') runtimeErrors.push(message.text());
+  });
+
+  try {
+    await page.goto('http://127.0.0.1:4173/index.html?e2e=1', {
+      waitUntil: 'domcontentloaded'
+    });
+    await expect(page.locator('#newGameBtn')).toBeEnabled();
+    await page.locator('#newGameBtn').click();
+    await expect(page.locator('#titleLoading')).toHaveClass(/show/);
+
+    await expect.poll(() => page.evaluate(() => {
+      const status = window.NULLROOM_GODOT_HOST?.getStatus?.();
+      return status?.ready === true || !!status?.worldError;
+    }), {
+      timeout: 240000,
+      intervals: [500, 1000, 2000],
+      message: 'Android-style browser did not complete Godot Web startup'
+    }).toBe(true);
+
+    const status = await page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus());
+    expect(status.ready, `Android-style Godot startup failed: ${status.worldError || 'no world-ready handshake'}`).toBe(true);
+    expect(status.e2eState?.mobile_controls).toBe(true);
+    await expect(page.locator('#godotWorldFrame')).toBeVisible();
+    await expect(page.locator('#titleScreen')).toBeHidden();
+    expect(runtimeErrors).toEqual([]);
+  } finally {
+    await context.close();
+  }
+});
