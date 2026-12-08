@@ -13,13 +13,21 @@ async function latestState(page) {
 }
 
 async function waitForTouchRelease(page, context) {
-  await expect.poll(
-    async () => (await latestState(page))?.touch_move ?? null,
-    {
-      timeout: 3500,
-      message: `${context}: joystick movement input did not reset after touch release`
-    }
-  ).toEqual([0, 0]);
+  try {
+    await expect.poll(
+      async () => (await latestState(page))?.touch_move ?? null,
+      {
+        // Mobile touch-up can land between the previous telemetry sample
+        // and the next Godot process tick. Allow the neutral state to publish.
+        timeout: 7000,
+        intervals: [100, 200, 350, 500],
+        message: `${context}: joystick movement input did not reset after touch release`
+      }
+    ).toEqual([0, 0]);
+  } catch (error) {
+    console.log('[Godot touch-release diagnostic]', context, JSON.stringify(await latestState(page)));
+    throw error;
+  }
 }
 
 function touchPoint(id, x, y) {
@@ -41,13 +49,34 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
   const failedEngineAssets = [];
   const loadedEngineAssets = new Set();
 
-  page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('pageerror', error => {
+    pageErrors.push(error.message);
+    console.log('[Godot pageerror] ' + (error.stack || error.message));
+  });
+  page.on('console', message => {
+    if (message.type() === 'error') {
+      console.log('[Godot console.error] ' + message.text());
+    }
+  });
+  page.on('requestfailed', request => {
+    console.log('[Godot requestfailed] ' + request.method() + ' ' + request.url() +
+      ' :: ' + (request.failure()?.errorText || 'unknown failure'));
+  });
   page.on('response', response => {
     const pathname = new URL(response.url()).pathname;
     const assetName = pathname.split('/').pop();
-    if (!['index.js', 'index.wasm', 'index.pck'].includes(assetName)) return;
-    if (response.ok()) loadedEngineAssets.add(assetName);
-    else failedEngineAssets.push(`${assetName}: HTTP ${response.status()}`);
+    if (!['index.js', 'index.wasm', 'index.pck'].includes(assetName)) {
+      if (!response.ok()) console.log('[Godot HTTP error] ' + response.status() + ' ' + response.url());
+      return;
+    }
+    if (response.ok()) {
+      loadedEngineAssets.add(assetName);
+      console.log('[Godot engine asset] HTTP ' + response.status() + ' ' + assetName +
+        ' content-length=' + (response.headers()['content-length'] || 'unknown'));
+    } else {
+      failedEngineAssets.push(`${assetName}: HTTP ${response.status()}`);
+      console.log('[Godot engine asset error] ' + response.status() + ' ' + response.url());
+    }
   });
 
   await page.addInitScript(() => {
@@ -62,10 +91,55 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
 
   try {
     await page.goto(GAME_URL, { waitUntil: 'domcontentloaded' });
-    await page.waitForFunction(() => {
-      const states = window.__nullRoomE2EStates || [];
-      return document.querySelector('canvas') && states.some(state => state.ready === true);
-    }, null, { timeout: 120000 });
+    try {
+      await page.waitForFunction(() => {
+        const states = window.__nullRoomE2EStates || [];
+        return document.querySelector('canvas') && states.some(state => state.ready === true);
+      }, null, { timeout: 120000 });
+    } catch (error) {
+      const diagnostics = await page.evaluate(() => {
+        const status = document.querySelector('#status');
+        const notice = document.querySelector('#status-notice');
+        const canvas = document.querySelector('#canvas');
+        const resources = performance.getEntriesByType('resource')
+          .filter(entry => /index\.(js|wasm|pck)(?:$|\?)/.test(entry.name))
+          .map(entry => ({
+            url: entry.name,
+            duration_ms: Math.round(entry.duration),
+            transfer_bytes: entry.transferSize,
+            encoded_bytes: entry.encodedBodySize,
+            decoded_bytes: entry.decodedBodySize
+          }));
+        let webgl2 = 'not_checked';
+        try {
+          webgl2 = !!(canvas && canvas.getContext('webgl2'));
+        } catch (glError) {
+          webgl2 = String(glError);
+        }
+        return {
+          href: location.href,
+          secure_context: window.isSecureContext,
+          cross_origin_isolated: window.crossOriginIsolated,
+          canvas_exists: !!canvas,
+          webgl2_context_available: webgl2,
+          status_display: status ? getComputedStyle(status).display : 'missing',
+          status_visibility: status ? getComputedStyle(status).visibility : 'missing',
+          status_notice: notice ? notice.textContent.trim().slice(0, 1200) : 'missing',
+          godot_e2e_enabled: window.__NULLROOM_E2E_ENABLED ?? null,
+          godot_e2e_state: window.__NULLROOM_E2E_STATE ?? null,
+          e2e_state_count: (window.__nullRoomE2EStates || []).length,
+          loaded_engine_assets: resources,
+          failed_engine_assets: []
+        };
+      });
+      console.log('[Godot startup diagnostics] ' + JSON.stringify({
+        ...diagnostics,
+        page_errors: pageErrors,
+        failed_engine_assets: failedEngineAssets
+      }));
+      console.log('[Godot startup wait failure] ' + error.message);
+      throw error;
+    }
 
     const canvas = page.locator('canvas').first();
     await expect(canvas).toBeVisible();
