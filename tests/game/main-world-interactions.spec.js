@@ -192,9 +192,12 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.mirror_reflection_camera_active === true &&
       state?.mirror_surface_uses_viewport_texture === true &&
+      state?.mirror_surface_uses_projective_mapping === true &&
       state?.mirror_reflection_render_mode === 4 &&
       Array.isArray(state.mirror_screen_corners) &&
-      state.mirror_screen_corners.length >= 4;
+      state.mirror_screen_corners.length >= 4 &&
+      Array.isArray(state.mirror_fixed_point_screen) &&
+      state.mirror_fixed_point_screen.length === 2;
   }), { timeout: 10000, message: 'Mirror viewport camera/texture did not become live in WebGL' }).toBe(true);
 
   await page.waitForTimeout(700);
@@ -285,8 +288,98 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     'The central mirror pane is still nearly uniform; frame and edge pixels are excluded'
   ).toBeGreaterThan(16);
 
-  // Move the player a small amount sideways and keep the mirror centered. A live reflection
-  // must change viewpoint; a static clear-color or stale texture will remain unchanged.
+  // A mirror patch is anchored to a world-space point on the glass. Rotating
+  // the head without moving the eye must not slide the reflected room beneath
+  // that fixed point (the old fixed-UV screen projection failed this check).
+  const captureFixedMirrorPatch = async () => {
+    const projectedPoint = await worldFrame.evaluate(frame => {
+      const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+      const point = state?.mirror_fixed_point_screen;
+      const viewport = state?.mirror_viewport_size;
+      const canvas = frame.contentDocument?.querySelector('canvas');
+      if (!canvas || !point || point.length !== 2 || !viewport?.[0] || !viewport?.[1]) return null;
+      const rect = canvas.getBoundingClientRect();
+      return {
+        x: rect.left + point[0] * rect.width / viewport[0],
+        y: rect.top + point[1] * rect.height / viewport[1]
+      };
+    });
+    expect(projectedPoint, 'Could not project the fixed mirror sample point').toBeTruthy();
+    const clip = {
+      x: Math.round(frameBox.x + projectedPoint.x) - 6,
+      y: Math.round(frameBox.y + projectedPoint.y) - 6,
+      width: 12,
+      height: 12
+    };
+    expect(clip.x).toBeGreaterThanOrEqual(0);
+    expect(clip.y).toBeGreaterThanOrEqual(0);
+    const png = await page.screenshot({ clip });
+    return decodeScreenshotPng(png);
+  };
+  const averagePatchColor = pixels => {
+    const total = [0, 0, 0];
+    const count = pixels.width * pixels.height;
+    for (let index = 0; index < count; index += 1) {
+      for (let channel = 0; channel < 3; channel += 1) {
+        total[channel] += pixels.pixels[index * pixels.channels + channel];
+      }
+    }
+    return total.map(value => value / count);
+  };
+  const mirrorStateBeforeYaw = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
+  const fixedPatchBeforeYaw = await captureFixedMirrorPatch();
+  await testInfo.attach('mirror-fixed-point-before-head-turn.png', {
+    body: await page.screenshot({ clip: {
+      x: Math.round(frameBox.x + mirrorProjection.canvas.left + mirrorProjection.minX * scaleX),
+      y: Math.round(frameBox.y + mirrorProjection.canvas.top + mirrorProjection.minY * scaleY),
+      width: Math.max(12, Math.round((mirrorProjection.maxX - mirrorProjection.minX) * scaleX)),
+      height: Math.max(12, Math.round((mirrorProjection.maxY - mirrorProjection.minY) * scaleY))
+    } }),
+    contentType: 'image/png'
+  });
+  await sendWorldCommand('mirror-camera-yaw');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.mirror_surface_uses_projective_mapping === true &&
+      Array.isArray(state.mirror_fixed_point_screen) &&
+      state.mirror_fixed_point_screen.length === 2 &&
+      state.camera_position;
+  }), { timeout: 10000, message: 'Projective mirror telemetry did not update after head-only rotation' }).toBe(true);
+  await page.waitForTimeout(450);
+  const mirrorStateAfterYaw = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
+  const eyeDisplacement = Math.hypot(
+    mirrorStateAfterYaw.camera_position.x - mirrorStateBeforeYaw.camera_position.x,
+    mirrorStateAfterYaw.camera_position.y - mirrorStateBeforeYaw.camera_position.y,
+    mirrorStateAfterYaw.camera_position.z - mirrorStateBeforeYaw.camera_position.z
+  );
+  expect(eyeDisplacement, 'Head-only rotation unexpectedly moved the player's eye position').toBeLessThan(0.001);
+  const fixedPatchAfterYaw = await captureFixedMirrorPatch();
+  const fixedColorBefore = averagePatchColor(fixedPatchBeforeYaw);
+  const fixedColorAfter = averagePatchColor(fixedPatchAfterYaw);
+  const fixedPointColorDelta = fixedColorBefore.reduce((sum, value, channel) =>
+    sum + Math.abs(value - fixedColorAfter[channel]), 0) / 3;
+  console.log('Mirror fixed-point head-turn check:', JSON.stringify({
+    eyeDisplacement,
+    meanRgbDelta: fixedPointColorDelta
+  }));
+  await testInfo.attach('mirror-fixed-point-after-head-turn.png', {
+    body: await page.screenshot({ clip: {
+      x: Math.round(frameBox.x + mirrorProjection.canvas.left + mirrorProjection.minX * scaleX),
+      y: Math.round(frameBox.y + mirrorProjection.canvas.top + mirrorProjection.minY * scaleY),
+      width: Math.max(12, Math.round((mirrorProjection.maxX - mirrorProjection.minX) * scaleX)),
+      height: Math.max(12, Math.round((mirrorProjection.maxY - mirrorProjection.minY) * scaleY))
+    } }),
+    contentType: 'image/png'
+  });
+  expect(
+    fixedPointColorDelta,
+    'The reflected image slid across a fixed glass point when the camera rotated without moving'
+  ).toBeLessThan(24);
+  await sendWorldCommand('mirror-camera-reset-yaw');
+  await page.waitForTimeout(250);
+
+  // Moving the player changes the real reflected rays and therefore the mirror view.
+  // A live reflection must change viewpoint; a stale texture must remain unchanged.
   await sendWorldCommand('mirror-position-shift');
   await page.waitForTimeout(500);
   const shiftedMirrorPng = await page.screenshot({ clip: crop });
