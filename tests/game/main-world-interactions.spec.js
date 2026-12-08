@@ -208,14 +208,26 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   }), { timeout: 10000, message: 'Wardrobe doors did not close or their active model geometry is invalid' }).toBe(true);
 
   await sendWorldCommand('open-computer');
+  // The chair must physically leave its tucked position before the player/camera
+  // transition begins. Observe the actual telemetry phase, not just the final pose.
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.chair_phase === 'pulling_chair' &&
+      state?.chair_motion_active === true &&
+      state?.player_seated === false &&
+      state?.computer_panel_visible === false;
+  }, { timeout: 10000, message: 'Chair pull-out must start before the player begins sitting' }).toBe(true);
   await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().e2eState?.player_seated === true), { timeout: 20000 }).toBe(true);
   const seatedChairState = await readWorldState();
   expect(seatedChairState?.chair_pulled).toBe(true);
   expect(seatedChairState?.chair_stowed).toBe(false);
   expect(seatedChairState?.chair_visual_split_ready).toBe(true);
-  expect(seatedChairState?.chair_phase_history).toEqual(expect.arrayContaining([
-    'pulling_chair', 'sitting', 'seated'
-  ]));
+  const pullingPhaseIndex = seatedChairState?.chair_phase_history?.indexOf('pulling_chair') ?? -1;
+  const sittingPhaseIndex = seatedChairState?.chair_phase_history?.indexOf('sitting') ?? -1;
+  const seatedPhaseIndex = seatedChairState?.chair_phase_history?.indexOf('seated') ?? -1;
+  expect(pullingPhaseIndex).toBeGreaterThanOrEqual(0);
+  expect(sittingPhaseIndex).toBeGreaterThan(pullingPhaseIndex);
+  expect(seatedPhaseIndex).toBeGreaterThan(sittingPhaseIndex);
   await expect.poll(() => page.evaluate(() => {
     const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;
     return state?.computer_panel_visible === true && state?.computer_launch_available === true &&
@@ -277,6 +289,22 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // forwards this Escape action to Godot over the host bridge so it exercises
   // the real Escape handler without re-focusing the resumed WebGL iframe.
   await page.keyboard.press('Escape');
+  // During the stand tween the chair stays extended. Only after the player
+  // leaves the seated pose may the chair start returning under the desk.
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.chair_phase === 'standing' &&
+      state?.player_seated === true &&
+      state?.chair_pulled === true &&
+      state?.chair_motion_active === false;
+  }, { timeout: 10000, message: 'Player must stand first while the chair remains pulled out' }).toBe(true);
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.chair_phase === 'stowing_chair' &&
+      state?.player_seated === false &&
+      state?.chair_pulled === true &&
+      state?.chair_motion_active === true;
+  }, { timeout: 10000, message: 'Chair must start returning only after the player has stood up' }).toBe(true);
   await expect.poll(() => page.url(), {
     timeout: 15000,
     intervals: [250, 500, 1000],
