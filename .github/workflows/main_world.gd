@@ -19,7 +19,7 @@ var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
 var mirror_reflection_material: ShaderMaterial
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
-const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 768
+const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1152
 
 const LAMP_ON_ENERGY: float = 5.2
