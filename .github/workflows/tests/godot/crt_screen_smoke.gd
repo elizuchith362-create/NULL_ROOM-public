@@ -281,6 +281,45 @@ func _run_crt_screen_smoke_test() -> void:
 	if library_nav_button == null or settings_nav_button == null or power_dock_button == null:
 		_fail("Computer desktop is missing one or more taskbar navigation buttons")
 		return
+	# Windows 95/98 shell: teal desktop, taskbar, Start button and hidden Start menu.
+	var desktop_area := _find_named_node(terminal, "ComputerDesktopArea") as PanelContainer
+	var desktop_style := desktop_area.get_theme_stylebox("panel") as StyleBoxFlat if desktop_area != null else null
+	if desktop_style == null or not desktop_style.bg_color.is_equal_approx(Color(0.0, 0.502, 0.502, 1.0)):
+		_fail("Computer desktop is not using the Windows 95/98 teal background")
+		return
+	if _find_named_node(terminal, "ComputerTaskbar") == null:
+		_fail("Computer desktop is missing its Windows-style taskbar")
+		return
+	var start_button := _find_named_node(terminal, "StartButton") as Button
+	var start_menu := _find_named_node(terminal, "StartMenu") as Control
+	if start_button == null or start_menu == null:
+		_fail("Computer desktop is missing its Start button or Start menu")
+		return
+	if start_menu.visible:
+		_fail("Start menu must be closed when the desktop opens")
+		return
+	start_button.button_pressed = true
+	if not start_menu.visible:
+		_fail("Start button did not open the Start menu")
+		return
+	start_button.button_pressed = false
+	if start_menu.visible:
+		_fail("Start button did not close the Start menu")
+		return
+	start_button.button_pressed = true
+	library_nav_button.pressed.emit()
+	if start_menu.visible or str(world.get("computer_page_name")) != "library":
+		_fail("Switching pages did not dismiss the Start menu")
+		return
+	var library_close_button := _find_named_node(library_page, "CloseWindowButton") as Button
+	if library_close_button == null:
+		_fail("Library window is missing its title-bar close button")
+		return
+	library_close_button.pressed.emit()
+	if str(world.get("computer_page_name")) != "home" or not home_page.visible:
+		_fail("Library close button did not return to the desktop")
+		return
+
 	var open_library_button := _find_named_node(home_page, "OpenLibraryButton") as Button
 	if open_library_button == null:
 		_fail("Computer desktop is missing its Open Library button")
@@ -341,7 +380,7 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Shutdown button did not complete the standing transition")
 		return
 
-	print("Computer desktop smoke test passed: seat transition, page navigation, library, settings toggle, guarded launch and stand-up.")
+	print("Computer desktop smoke test passed: Win95/98 shell, Start menu, page navigation, library, settings toggle, guarded launch and stand-up.")
 
 	print("CRT + computer UI smoke test passed: imported screen geometry, UVs/normals, power lifecycle and desktop interaction verified.")
 	quit(0)
