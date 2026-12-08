@@ -4035,8 +4035,8 @@ func _process_e2e_commands() -> void:
 			if not _e2e_aim_at_target("BedroomFurniture/WardrobeInteraction", Vector3.LEFT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WardrobeInteraction target is missing';", true)
 		"aim-mirror":
-			if not _e2e_aim_at_target("BedroomFurniture/MirrorInteraction", Vector3.LEFT):
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction target is missing';", true)
+			if not _e2e_aim_at_mirror():
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction is not reachable from the mirror front side';", true)
 		"mirror-camera-yaw":
 			# Rotate the camera around its own optical origin; the eye position stays fixed.
 			view_camera.rotation.y += deg_to_rad(10.0)
@@ -4050,10 +4050,13 @@ func _process_e2e_commands() -> void:
 			look_target_refresh_timer = 0.0
 		"mirror-position-shift":
 			var mirror_target := get_node_or_null("BedroomFurniture/MirrorInteraction") as Node3D
-			if mirror_target == null:
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'MirrorInteraction target is missing';", true)
+			var mirror_normal := mirror_reflection_surface.global_basis.z.normalized() if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else Vector3.ZERO
+			if mirror_target == null or mirror_normal.length_squared() < 0.99:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Mirror target or front-plane normal is missing';", true)
 			else:
-				player.global_position.z += 0.16
+				# Move 16 cm straight toward the glass, not sideways along it.
+				player.velocity = Vector3.ZERO
+				player.global_position -= mirror_normal * 0.16
 				var mirror_direction := (mirror_target.global_position - view_camera.global_position).normalized()
 				player.rotation.y = atan2(-mirror_direction.x, -mirror_direction.z)
 				pitch = asin(clampf(mirror_direction.y, -1.0, 1.0))
@@ -4099,6 +4102,50 @@ func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> boo
 	return true
 
 
+func _e2e_aim_at_mirror() -> bool:
+	# Derive the approach direction from the actual reflective plane, so the
+	# browser test always starts on the correct side even if the mirror rotates.
+	var target := get_node_or_null("BedroomFurniture/MirrorInteraction") as Node3D
+	if target == null or mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface):
+		return false
+	var front_normal := mirror_reflection_surface.global_basis.z.normalized()
+	if front_normal.length_squared() < 0.99:
+		return false
+	var lateral_axis := Vector3.UP.cross(front_normal).normalized()
+	var saved_player_height := player.global_position.y
+	# The small lateral offsets avoid unrelated furniture while keeping the
+	# centre ray inside the fitted mirror interaction bounds.
+	var lateral_offsets := [
+		Vector3.ZERO,
+		lateral_axis * 0.28,
+		-lateral_axis * 0.28,
+		lateral_axis * 0.52,
+		-lateral_axis * 0.52
+	]
+	for lateral_offset in lateral_offsets:
+		player.velocity = Vector3.ZERO
+		player.global_position = target.global_position + front_normal * 1.72 + lateral_offset
+		player.global_position.y = saved_player_height
+		player.rotation = Vector3.ZERO
+		head.rotation = Vector3.ZERO
+		view_camera.rotation = Vector3.ZERO
+		player.force_update_transform()
+		head.force_update_transform()
+		view_camera.force_update_transform()
+		var direction := (target.global_position - view_camera.global_position).normalized()
+		player.rotation.y = atan2(-direction.x, -direction.z)
+		pitch = asin(clampf(direction.y, -1.0, 1.0))
+		head.rotation.x = pitch
+		player.force_update_transform()
+		head.force_update_transform()
+		view_camera.force_update_transform()
+		cached_look_target = null
+		look_target_refresh_timer = 0.0
+		if _get_look_target() == target:
+			return true
+	return false
+
+
 func _handle_escape_input() -> bool:
 	if not _is_modal_open():
 		return false
@@ -4142,8 +4189,11 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			wardrobe_carcass_height = carcass_height_bounds.size.y
 	var mirror_screen_corners: Array = []
 	var mirror_fixed_point_screen: Array = []
+	var mirror_camera_plane_distance := -1.0
 	var mirror_viewport_size := get_viewport().get_visible_rect().size
 	if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface):
+		var mirror_plane_normal := mirror_reflection_surface.global_basis.z.normalized()
+		mirror_camera_plane_distance = absf((camera_position - mirror_reflection_surface.global_position).dot(mirror_plane_normal))
 		var mirror_aabb := mirror_reflection_surface.get_aabb()
 		for corner_index in range(8):
 			var mirror_world_corner := mirror_reflection_surface.global_transform * mirror_aabb.get_endpoint(corner_index)
@@ -4169,6 +4219,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"mirror_reflection_viewport_size": [mirror_reflection_viewport.size.x, mirror_reflection_viewport.size.y] if mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) else [0, 0],
 		"camera_fov": view_camera.fov,
 		"mirror_reflection_fov": mirror_reflection_camera.fov if mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera) else -1.0,
+		"mirror_camera_plane_distance": mirror_camera_plane_distance,
 		"ready": true,
 		"room_audio_unlocked": room_audio_unlocked,
 		"ambient_playing": ambient_audio_player != null and is_instance_valid(ambient_audio_player) and ambient_audio_player.playing,
