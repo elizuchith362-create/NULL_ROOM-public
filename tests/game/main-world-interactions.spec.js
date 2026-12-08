@@ -396,11 +396,14 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   const mirrorStateBeforeMove = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
   const fixedPatchBeforeMove = await captureFixedMirrorPatch();
   await sendWorldCommand('mirror-position-shift');
-  await expect.poll(() => worldFrame.evaluate(frame => {
+  await expect.poll(() => worldFrame.evaluate((frame, previousTimestamp) => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return Boolean(state?.camera_position && state?.mirror_fixed_point_screen?.length === 2) &&
-      state.timestamp_msec > mirrorStateBeforeMove.timestamp_msec;
-  }), { timeout: 10000, message: 'Mirror telemetry did not refresh after moving the player' }).toBe(true);
+      state.timestamp_msec > previousTimestamp;
+  }, mirrorStateBeforeMove.timestamp_msec), {
+    timeout: 10000,
+    message: 'Mirror telemetry did not refresh after moving the player'
+  }).toBe(true);
   await page.waitForTimeout(250);
   const mirrorStateAfterMove = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE);
   expect(
