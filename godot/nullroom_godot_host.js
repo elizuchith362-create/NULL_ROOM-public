@@ -23,6 +23,47 @@
   let launchError = '';
   let readyTimeout = 0;
   let e2eState = null;
+  let startupStage = '等待创建 3D iframe';
+  let startupElapsedMs = 0;
+
+  function readStartupDiagnostics() {
+    const details = [];
+    details.push('阶段=' + startupStage + (startupElapsedMs > 0 ? ' (' + (startupElapsedMs / 1000).toFixed(1) + 's)' : ''));
+    if (!worldFrame) return details.join('；');
+    try {
+      const child = worldFrame.contentWindow;
+      const doc = worldFrame.contentDocument;
+      if (!child || !doc) return details.join('；') + '；iframe 文档不可读';
+      details.push('iframe=' + doc.readyState + (worldFrameLoaded ? '/load' : '/未触发 load'));
+      const progress = doc.getElementById('status-progress');
+      const notice = doc.getElementById('status-notice');
+      const overlay = doc.getElementById('status');
+      if (progress) {
+        const max = Number(progress.max || 0);
+        const value = Number(progress.value || 0);
+        details.push('Godot 进度=' + (max > 0 ? value + '/' + max + ' (' + Math.round(value / max * 100) + '%)' : '初始化中/未提供数值'));
+      }
+      if (notice && notice.textContent.trim()) {
+        details.push('Godot 提示=' + notice.textContent.trim().replace(/\s+/g, ' ').slice(0, 180));
+      } else if (overlay) {
+        details.push('Godot 状态层=' + child.getComputedStyle(overlay).visibility + '/' + child.getComputedStyle(overlay).display);
+      }
+      const pck = child.performance.getEntriesByType('resource')
+        .filter(entry => entry.name.includes('/godot/index.pck') || entry.name.endsWith('/index.pck'))
+        .slice(-1)[0];
+      const wasm = child.performance.getEntriesByType('resource')
+        .filter(entry => entry.name.endsWith('/index.wasm'))
+        .slice(-1)[0];
+      const describe = entry => entry
+        ? Math.round((entry.transferSize || entry.decodedBodySize || 0) / 1048576) + ' MiB/' + (entry.duration / 1000).toFixed(1) + 's'
+        : '暂无完成记录';
+      details.push('PCK=' + describe(pck));
+      details.push('WASM=' + describe(wasm));
+    } catch (error) {
+      details.push('诊断读取失败=' + String(error).slice(0, 120));
+    }
+    return details.join('；');
+  }
 
   function reportWorldFailure(message) {
     worldError = String(message || 'Godot Web could not start').slice(0, 500);
@@ -88,6 +129,7 @@
     });
     worldFrame.addEventListener('load', () => {
       worldFrameLoaded = true;
+      if (startupStage === '等待创建 3D iframe') startupStage = 'Godot HTML 已载入，等待 WebAssembly/PCK';
       if (worldFrame.contentWindow) {
         // Pass E2E mode as an explicit same-origin handshake as well as a URL
         // query parameter. This avoids losing the test flag across embedded
@@ -213,7 +255,14 @@
     }
     if (data.type !== 'nullroom-godot') return;
 
+    if (data.action === 'startup-stage') {
+      startupStage = String(data.detail || 'Godot 正在初始化');
+      startupElapsedMs = Number(data.elapsed_ms || 0);
+      return;
+    }
     if (data.action === 'world-ready') {
+      startupStage = '3D 世界已就绪';
+      startupElapsedMs = Number(data.elapsed_ms || startupElapsedMs);
       worldReady = true;
       worldError = '';
       if (readyTimeout) {
@@ -277,6 +326,9 @@
       visible: worldVisible,
       worldError,
       launchError,
+      startupStage,
+      startupElapsedMs,
+      startupDiagnostics: readStartupDiagnostics(),
       e2eState
     })
   });
