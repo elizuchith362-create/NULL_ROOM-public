@@ -235,9 +235,10 @@
   });
 
   window.addEventListener('nullroom:room-return', () => {
-    // The title shell owns the initial screen. The 3D iframe is created lazily
-  // when the player chooses Continue or New Game, so startup timeout begins
-  // only after an actual room-entry request.
+    // The player is returning from DARK RUINS to the already loaded 3D room.
+    // Re-show the existing WebGL iframe and notify Godot to restore the seated
+    // computer session. Do not create a room if this event fires on the title.
+    if (worldFrame && worldReady && !worldError) showWorld();
   });
 
   let e2eCommandSequence = 0;
@@ -280,5 +281,6 @@
     })
   });
 
-  if (CONFIG.enabled) showWorld();
+  // Do not create the 3D iframe behind an idle title screen. The title
+  // shell calls showWorld() only after Continue or New Game is selected.
 })();
