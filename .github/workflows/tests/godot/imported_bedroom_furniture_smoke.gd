@@ -289,32 +289,29 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if seat_collision == null or seat_collision.shape == null or seat_collision.disabled:
 		_fail("Chair seat collision is missing or disabled")
 		return
+	var chair_region_lift := float(desk_model.get_meta("chair_region_vertical_offset", 0.0))
+	var chair_region_vertices := int(desk_model.get_meta("chair_region_affected_vertices", 0))
+	if chair_region_lift < 0.099 or chair_region_vertices <= 0:
+		_fail("Imported chair vertices were not translated upward independently of the desktop")
+		return
+	var chair_parent := chair.get_parent() as Node3D
+	var chair_parent_scale_y := chair_parent.global_transform.basis.get_scale().y if chair_parent != null else 1.0
+	var expected_chair_world_lift := chair_region_lift * desk_model.scale.y * desk.global_transform.basis.get_scale().y
+	var expected_chair_body_y := 0.15 + expected_chair_world_lift / maxf(absf(chair_parent_scale_y), 0.001)
+	if absf(chair.position.y - expected_chair_body_y) > 0.002:
+		_fail("Chair visual lift was not synchronized with its seat/back/leg collision body")
+		return
+	if not is_equal_approx(seat_collision.position.y, 0.547):
+		_fail("Chair seat collider is no longer aligned with the raised imported cushion")
+		return
+	var fitted_desk_collision_size := (desk_collision.shape as BoxShape3D).size
+	var fitted_desk_region_scale := float(desk_model.get_meta("desk_region_horizontal_scale", 0.0))
+	if fitted_desk_region_scale < 1.17 or fitted_desk_collision_size.x < 3.15 or fitted_desk_collision_size.z < 1.18:
+		_fail("Desk collision footprint was not expanded with the slightly larger imported desktop")
+		return
 	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
 	if seat_marker != null and seat_marker.visible:
 		_fail("Legacy chair seat marker must remain hidden beside the imported cushion")
-		return
-
-	# The combined imported desk/chair assembly was enlarged. Verify the live
-	# desktop, chair sit target/colliders, and computer all received the same fit.
-	if (
-		absf(desk_model.scale.x - 2.67) > 0.002
-		or absf(desk_model.scale.y - 1.62) > 0.002
-		or absf(desk_model.scale.z - 2.75) > 0.002
-	):
-		_fail("Imported desk/chair assembly did not receive the enlarged room-scale proportions")
-		return
-	if seat_marker == null or absf(seat_marker.position.y - 0.6111) > 0.003 or absf(seat_marker.scale.y - 1.1172) > 0.003:
-		_fail("Chair sit-pose marker was not raised and scaled with the taller imported chair")
-		return
-	var fitted_seat_shape := seat_collision.shape as BoxShape3D
-	if (
-		fitted_seat_shape == null
-		or absf(seat_collision.position.y - 0.6111) > 0.003
-		or fitted_seat_shape.size.x < 1.05
-		or fitted_seat_shape.size.y < 0.14
-		or fitted_seat_shape.size.z < 0.98
-	):
-		_fail("Chair seat collision no longer matches the enlarged seat and sit target")
 		return
 	if not _legacy_meshes_hidden(desk, desk_model, "Desk") or not _legacy_meshes_hidden(chair, desk_model, "Chair"):
 		_fail("One or more legacy desk/chair meshes remain visible")
@@ -329,13 +326,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if not _validate_imported_geometry(computer_model, "Uploaded computer"):
 		_fail("Uploaded computer geometry/UV/material validation failed")
 		return
-	if (
-		absf(computer_model.scale.x - 1.1859) > 0.002
-		or absf(computer_model.scale.y - 0.9492) > 0.002
-		or absf(computer_model.scale.z - 1.1859) > 0.002
-		or absf(computer_model.position.y - 0.9161) > 0.003
-	):
-		_fail("Uploaded computer was not enlarged or raised to match the new desktop height")
+	var expected_computer_scale := Vector3(1.43, 1.15, 1.43)
+	if (computer_model.scale - expected_computer_scale).length() > 0.01:
+		_fail("Uploaded computer was not enlarged to the updated 0.92 m world scale")
 		return
 	var legacy_monitor := desk.get_node_or_null("ComputerMonitor") as Node3D
 	if legacy_monitor != null and legacy_monitor.visible:
