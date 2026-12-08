@@ -130,6 +130,25 @@ var pre_computer_seat_position := Vector3.ZERO
 var pre_computer_seat_rotation := Vector3.ZERO
 var pre_computer_seat_head_position := Vector3.ZERO
 var pre_computer_seat_pitch := 0.0
+var computer_ui: Dictionary = {}
+var computer_page_name := "home"
+var computer_clock_timer: Timer
+var computer_open_tween: Tween
+# Computer desktop palette: phosphor teal and warm amber, matching the room's CRT glow.
+const COMPUTER_UI_BASE := Color(0.020, 0.043, 0.055, 1.0)
+const COMPUTER_UI_BAR := Color(0.031, 0.067, 0.082, 1.0)
+const COMPUTER_UI_WINDOW := Color(0.047, 0.098, 0.118, 0.98)
+const COMPUTER_UI_BORDER := Color(0.165, 0.353, 0.385, 1.0)
+const COMPUTER_UI_ACCENT := Color(0.435, 0.839, 0.851, 1.0)
+const COMPUTER_UI_AMBER := Color(0.878, 0.702, 0.416, 1.0)
+const COMPUTER_UI_TEXT := Color(0.875, 0.941, 0.918, 1.0)
+const COMPUTER_UI_MUTED := Color(0.498, 0.639, 0.651, 1.0)
+const COMPUTER_UI_GOOD := Color(0.435, 0.839, 0.651, 1.0)
+const COMPUTER_UI_WARN := Color(0.878, 0.639, 0.416, 1.0)
+const COMPUTER_UI_DANGER := Color(0.835, 0.435, 0.380, 1.0)
+const COMPUTER_PAGE_ORDER := ["home", "library", "settings", "power"]
+const COMPUTER_PAGE_TITLES := {"home": "桌面", "library": "游戏库", "settings": "系统设置", "power": "关机"}
+const COMPUTER_SCANLINE_SHADER := "shader_type canvas_item;\nuniform float line_strength = 0.09;\nuniform float vignette_strength = 0.5;\nvoid fragment() {\nfloat scan = 0.5 + 0.5 * sin(UV.y * 120.0 * 6.28318);\nfloat dark_line = (1.0 - scan) * line_strength;\nfloat edge = distance(UV, vec2(0.5));\nfloat vignette = smoothstep(0.38, 0.95, edge) * vignette_strength;\nCOLOR = vec4(0.0, 0.0, 0.0, clamp(dark_line + vignette, 0.0, 0.8));\n}\n"
 var joystick_touch_index := -1
 var look_touch_index := -1
 var look_last_position := Vector2.ZERO
@@ -174,11 +193,6 @@ var room_sfx_cutoff_timer: Timer
 var active_room_sfx_name := ""
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
-var furniture_editor_enabled := false
-var furniture_editor_poll_timer := 0.0
-var furniture_editor_base_transforms: Dictionary = {}
-var furniture_editor_saved_camera_transform := Transform3D.IDENTITY
-var furniture_editor_camera_active := false
 const FALL_RECOVERY_Y := -3.0
 
 # Runtime effects use short clips matched to their interactions. The original
@@ -3491,9 +3505,6 @@ func _ready() -> void:
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
 	if OS.has_feature("web"):
-		furniture_editor_enabled = bool(JavaScriptBridge.eval("(new URLSearchParams(window.location.search).get('editor') === '1') || (window.parent && new URLSearchParams(window.parent.location.search).get('editor') === '1')"))
-		if furniture_editor_enabled:
-			_capture_furniture_editor_baselines()
 	_notify_web_host("world-ready")
 
 func _exit_tree() -> void:
@@ -3628,11 +3639,6 @@ func _process(delta: float) -> void:
 		_process_host_return_signal()
 	if e2e_telemetry_enabled:
 		_process_e2e_commands()
-	if furniture_editor_enabled:
-		furniture_editor_poll_timer -= delta
-		if furniture_editor_poll_timer <= 0.0:
-			furniture_editor_poll_timer = 0.06
-			_process_furniture_editor_command()
 	if clock_event_completed and not clock_event_active:
 		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + delta * 6.0, 360.0)
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
@@ -5178,10 +5184,12 @@ func _stand_from_computer_chair() -> void:
 
 func _open_computer_terminal() -> void:
 	_hide_interaction_text()
-	if computer_panel != null:
+	if computer_panel != null and is_instance_valid(computer_panel):
 		computer_panel.visible = true
 		_set_computer_screen_power(true)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+		_refresh_computer_desktop_state()
+		_play_computer_open_animation()
 		return
 
 	var layer := get_node_or_null("InteractionUI") as CanvasLayer
@@ -5190,275 +5198,772 @@ func _open_computer_terminal() -> void:
 		return
 
 	var viewport_size := get_viewport().get_visible_rect().size
-	var compact_layout := viewport_size.x < 560.0 or viewport_size.y < 420.0
-	var title_font_size := 14 if compact_layout else 17
-	var body_font_size := 13 if compact_layout else 15
-	var page_spacing := 10 if compact_layout else 14
+	var compact := viewport_size.x < 560.0 or viewport_size.y < 420.0
 
+	computer_ui = {"flow_blocks": [], "nav": {}, "pages": {}, "tick": 0}
+	computer_page_name = "home"
 	computer_panel = PanelContainer.new()
 	computer_panel.name = "ComputerTerminal"
 	_apply_ui_theme(computer_panel)
 	computer_panel.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
-	computer_panel.offset_left = 18.0
-	computer_panel.offset_top = 18.0
-	computer_panel.offset_right = -18.0
-	computer_panel.offset_bottom = -18.0
 	computer_panel.visible = true
 	computer_panel.mouse_filter = Control.MOUSE_FILTER_STOP
+	computer_panel.clip_contents = true
 	_set_computer_screen_power(true)
-
-	var desktop_style := StyleBoxFlat.new()
-	desktop_style.bg_color = Color(0.025, 0.045, 0.058, 0.98)
-	desktop_style.border_color = Color(0.24, 0.48, 0.53, 0.95)
-	desktop_style.set_border_width_all(2)
-	desktop_style.set_corner_radius_all(8)
-	desktop_style.content_margin_left = 14.0 if compact_layout else 22.0
-	desktop_style.content_margin_right = 14.0 if compact_layout else 22.0
-	desktop_style.content_margin_top = 12.0 if compact_layout else 18.0
-	desktop_style.content_margin_bottom = 12.0 if compact_layout else 18.0
-	computer_panel.add_theme_stylebox_override("panel", desktop_style)
+	computer_panel.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_BASE, COMPUTER_UI_BORDER, 3, 6, 0.0, 0.0))
 	layer.add_child(computer_panel)
 
-	var desktop := VBoxContainer.new()
-	desktop.add_theme_constant_override("separation", page_spacing)
-	computer_panel.add_child(desktop)
+	var root := VBoxContainer.new()
+	root.name = "DesktopRoot"
+	root.add_theme_constant_override("separation", 0)
+	computer_panel.add_child(root)
 
-	var title_bar := HBoxContainer.new()
-	title_bar.add_theme_constant_override("separation", 8)
-	desktop.add_child(title_bar)
+	# Top bar: system mark, current location, link state and clock.
+	var top_bar := PanelContainer.new()
+	top_bar.name = "ComputerTopBar"
+	top_bar.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_BAR, COMPUTER_UI_BORDER, 1, 0, 10.0, 5.0))
+	root.add_child(top_bar)
+	var top_row := HBoxContainer.new()
+	top_row.add_theme_constant_override("separation", 8)
+	top_bar.add_child(top_row)
+	var logo := _computer_badge("NR", COMPUTER_UI_ACCENT, 26.0, 11)
+	logo.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	top_row.add_child(logo)
+	top_row.add_child(_computer_label("NULL ROOM OS", 13 if compact else 15, COMPUTER_UI_TEXT))
+	var location_label := _computer_label("桌面", 12 if compact else 13, COMPUTER_UI_MUTED)
+	location_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	top_row.add_child(location_label)
+	computer_ui["location"] = location_label
+	var bridge_chip := _computer_label("● 桥接" if compact else "● 游戏桥接", 11 if compact else 12, COMPUTER_UI_MUTED)
+	top_row.add_child(bridge_chip)
+	computer_ui["bridge_chip"] = bridge_chip
+	var clock_label := _computer_label("00:00", 12 if compact else 13, COMPUTER_UI_TEXT)
+	top_row.add_child(clock_label)
+	computer_ui["clock_top"] = clock_label
 
-	var system_mark := Label.new()
-	system_mark.text = "NR"
-	system_mark.add_theme_font_size_override("font_size", 19 if not compact_layout else 16)
-	system_mark.add_theme_color_override("font_color", Color(0.42, 0.86, 0.88))
-	title_bar.add_child(system_mark)
+	# Desktop area: gradient wallpaper, faint watermark and the page host.
+	var desktop_area := PanelContainer.new()
+	desktop_area.name = "ComputerDesktopArea"
+	desktop_area.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	desktop_area.clip_contents = true
+	desktop_area.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_BASE, Color(0.0, 0.0, 0.0, 0.0), 0, 0, 0.0, 0.0))
+	root.add_child(desktop_area)
 
-	var heading := Label.new()
-	heading.text = "NULL ROOM  /  PERSONAL COMPUTER"
-	heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	heading.add_theme_font_size_override("font_size", title_font_size)
-	heading.add_theme_color_override("font_color", Color(0.88, 0.93, 0.91))
-	title_bar.add_child(heading)
+	var wallpaper_gradient := Gradient.new()
+	wallpaper_gradient.set_color(0, Color(0.035, 0.105, 0.125, 1.0))
+	wallpaper_gradient.set_color(1, Color(0.012, 0.024, 0.035, 1.0))
+	wallpaper_gradient.add_point(0.55, Color(0.027, 0.066, 0.086, 1.0))
+	var wallpaper_texture := GradientTexture2D.new()
+	wallpaper_texture.gradient = wallpaper_gradient
+	wallpaper_texture.width = 4
+	wallpaper_texture.height = 128
+	wallpaper_texture.fill = GradientTexture2D.FILL_LINEAR
+	wallpaper_texture.fill_from = Vector2(0.0, 0.0)
+	wallpaper_texture.fill_to = Vector2(0.0, 1.0)
+	var wallpaper := TextureRect.new()
+	wallpaper.name = "ComputerWallpaper"
+	wallpaper.texture = wallpaper_texture
+	wallpaper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	wallpaper.stretch_mode = TextureRect.STRETCH_SCALE
+	wallpaper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desktop_area.add_child(wallpaper)
 
-	var power_state := Label.new()
-	power_state.text = "● ONLINE"
-	power_state.add_theme_font_size_override("font_size", 11 if compact_layout else 13)
-	power_state.add_theme_color_override("font_color", Color(0.45, 0.86, 0.65))
-	title_bar.add_child(power_state)
+	var watermark := _computer_label("NULL ROOM", 28 if compact else 46, Color(0.435, 0.839, 0.851, 0.07))
+	watermark.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	watermark.vertical_alignment = VERTICAL_ALIGNMENT_BOTTOM
+	watermark.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	desktop_area.add_child(watermark)
 
-	desktop.add_child(HSeparator.new())
+	var pages_host := MarginContainer.new()
+	pages_host.name = "ComputerDesktopTabs"
+	pages_host.add_theme_constant_override("margin_left", 8)
+	pages_host.add_theme_constant_override("margin_right", 8)
+	pages_host.add_theme_constant_override("margin_top", 8)
+	pages_host.add_theme_constant_override("margin_bottom", 8)
+	desktop_area.add_child(pages_host)
 
-	var tabs := TabContainer.new()
-	tabs.name = "ComputerDesktopTabs"
-	tabs.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	tabs.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	tabs.tab_changed.connect(_on_computer_tab_changed)
-	tabs.add_theme_font_size_override("font_size", 12 if compact_layout else 14)
-	desktop.add_child(tabs)
+	var pages: Dictionary = computer_ui["pages"]
+	var home_page := _build_computer_home_page(compact)
+	var library_page := _build_computer_library_page(compact)
+	var settings_page := _build_computer_settings_page(compact)
+	var power_page := _build_computer_power_page(compact)
+	pages["home"] = home_page
+	pages["library"] = library_page
+	pages["settings"] = settings_page
+	pages["power"] = power_page
+	for page_key in COMPUTER_PAGE_ORDER:
+		var page := pages[page_key] as Control
+		page.visible = false
+		pages_host.add_child(page)
 
-	var home_page := VBoxContainer.new()
-	home_page.name = "HomeTab"
-	home_page.add_theme_constant_override("separation", page_spacing)
-	tabs.add_child(home_page)
-	tabs.set_tab_title(tabs.get_tab_count() - 1, "桌面")
+	# Taskbar: application switcher and the power button.
+	var taskbar := PanelContainer.new()
+	taskbar.name = "ComputerTaskbar"
+	taskbar.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_BAR, COMPUTER_UI_BORDER, 1, 0, 8.0, 6.0))
+	root.add_child(taskbar)
+	var task_row := HBoxContainer.new()
+	task_row.add_theme_constant_override("separation", 6)
+	taskbar.add_child(task_row)
 
-	var welcome := Label.new()
-	welcome.text = "欢迎回来。"
-	welcome.add_theme_font_size_override("font_size", 23 if not compact_layout else 19)
-	welcome.add_theme_color_override("font_color", Color(0.91, 0.95, 0.92))
-	home_page.add_child(welcome)
+	var nav: Dictionary = computer_ui["nav"]
+	var nav_entries := [["home", "桌面", "NavHomeButton"], ["library", "游戏库", "NavLibraryButton"], ["settings", "设置", "NavSettingsButton"]]
+	for entry in nav_entries:
+		var nav_key: String = entry[0]
+		var nav_button := Button.new()
+		nav_button.name = entry[2]
+		nav_button.text = entry[1]
+		nav_button.toggle_mode = true
+		_computer_style_button(nav_button, COMPUTER_UI_ACCENT, Vector2(58.0 if compact else 86.0, 38.0), 12 if compact else 14, 6.0 if compact else 12.0)
+		task_row.add_child(nav_button)
+		nav_button.pressed.connect(_show_computer_page.bind(nav_key))
+		nav[nav_key] = nav_button
 
-	var home_description := Label.new()
-	home_description.text = "NULL ROOM 工作站  /  本地应用程序"
-	home_description.add_theme_font_size_override("font_size", body_font_size)
-	home_description.add_theme_color_override("font_color", Color(0.58, 0.72, 0.73))
-	home_page.add_child(home_description)
+	if compact:
+		var task_spacer := Control.new()
+		task_spacer.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		task_row.add_child(task_spacer)
+	else:
+		var esc_hint := _computer_label("ESC 关闭电脑" if not mobile_controls_active else "关闭电脑以离开座位", 12, COMPUTER_UI_MUTED)
+		esc_hint.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		esc_hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+		task_row.add_child(esc_hint)
 
+	var power_dock_button := Button.new()
+	power_dock_button.name = "ShutdownDockButton"
+	power_dock_button.text = "关机"
+	_computer_style_button(power_dock_button, COMPUTER_UI_DANGER, Vector2(58.0 if compact else 86.0, 38.0), 12 if compact else 14, 6.0 if compact else 12.0)
+	task_row.add_child(power_dock_button)
+	power_dock_button.pressed.connect(_show_computer_page.bind("power"))
+	computer_ui["power_dock_button"] = power_dock_button
+
+	# Screen overlay: faint scanlines and vignette. It never intercepts input.
+	var scan_shader := Shader.new()
+	scan_shader.code = COMPUTER_SCANLINE_SHADER
+	var scan_material := ShaderMaterial.new()
+	scan_material.shader = scan_shader
+	var overlay := ColorRect.new()
+	overlay.name = "ComputerScreenOverlay"
+	overlay.color = Color(1.0, 1.0, 1.0, 1.0)
+	overlay.material = scan_material
+	overlay.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	computer_panel.add_child(overlay)
+
+	computer_clock_timer = Timer.new()
+	computer_clock_timer.name = "ComputerClockTimer"
+	computer_clock_timer.wait_time = 1.0
+	computer_clock_timer.one_shot = false
+	computer_clock_timer.autostart = true
+	computer_panel.add_child(computer_clock_timer)
+	computer_clock_timer.timeout.connect(_on_computer_clock_tick)
+
+	if not get_viewport().size_changed.is_connected(_apply_computer_layout):
+		get_viewport().size_changed.connect(_apply_computer_layout)
+	_apply_computer_layout()
+	_show_computer_page("home")
+	_computer_update_clock()
+	_play_computer_open_animation()
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _computer_box(bg: Color, border: Color, border_width: int = 1, radius: int = 4, margin_h: float = 8.0, margin_v: float = 6.0) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = bg
+	style.border_color = border
+	style.set_border_width_all(border_width)
+	style.set_corner_radius_all(radius)
+	style.content_margin_left = margin_h
+	style.content_margin_right = margin_h
+	style.content_margin_top = margin_v
+	style.content_margin_bottom = margin_v
+	return style
+
+
+func _computer_label(text: String, font_size: int, color: Color, wrap: bool = false) -> Label:
+	var label := Label.new()
+	label.text = text
+	label.add_theme_font_size_override("font_size", font_size)
+	label.add_theme_color_override("font_color", color)
+	if wrap:
+		label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+		label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	else:
+		label.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	return label
+
+
+func _computer_rule() -> ColorRect:
+	var rule := ColorRect.new()
+	rule.color = Color(0.165, 0.353, 0.385, 0.6)
+	rule.custom_minimum_size = Vector2(0.0, 1.0)
+	rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	return rule
+
+
+func _computer_badge(code: String, accent: Color, size_px: float, font_size: int) -> PanelContainer:
+	var badge := PanelContainer.new()
+	badge.custom_minimum_size = Vector2(size_px, size_px)
+	badge.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_theme_stylebox_override("panel", _computer_box(Color(accent.r * 0.22, accent.g * 0.22, accent.b * 0.22, 1.0), accent, 2, 8, 2.0, 2.0))
+	var text := _computer_label(code, font_size, accent)
+	text.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	text.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	text.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	badge.add_child(text)
+	return badge
+
+
+func _computer_chip(text: String, color: Color) -> PanelContainer:
+	var chip := PanelContainer.new()
+	chip.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	chip.add_theme_stylebox_override("panel", _computer_box(Color(color.r * 0.2, color.g * 0.2, color.b * 0.2, 1.0), Color(color.r, color.g, color.b, 0.6), 1, 10, 8.0, 2.0))
+	chip.add_child(_computer_label(text, 11, color))
+	return chip
+
+
+func _computer_style_button(button: Button, accent: Color, min_size: Vector2, font_size: int, margin_h: float = 12.0) -> void:
+	button.custom_minimum_size = min_size
+	var normal := _computer_box(Color(accent.r * 0.18, accent.g * 0.18, accent.b * 0.18, 0.96), Color(accent.r, accent.g, accent.b, 0.55), 1, 5, margin_h, 6.0)
+	var hover := _computer_box(Color(accent.r * 0.30, accent.g * 0.30, accent.b * 0.30, 0.98), accent, 1, 5, margin_h, 6.0)
+	var pressed := _computer_box(Color(accent.r * 0.45, accent.g * 0.45, accent.b * 0.45, 1.0), accent.lightened(0.25), 2, 5, margin_h, 6.0)
+	var disabled := _computer_box(Color(0.07, 0.10, 0.11, 0.9), Color(0.25, 0.31, 0.32, 0.8), 1, 5, margin_h, 6.0)
+	var focus := _computer_box(Color(0.0, 0.0, 0.0, 0.0), COMPUTER_UI_AMBER, 2, 5, margin_h, 6.0)
+	button.add_theme_stylebox_override("normal", normal)
+	button.add_theme_stylebox_override("hover", hover)
+	button.add_theme_stylebox_override("pressed", pressed)
+	button.add_theme_stylebox_override("hover_pressed", pressed)
+	button.add_theme_stylebox_override("disabled", disabled)
+	button.add_theme_stylebox_override("focus", focus)
+	button.add_theme_color_override("font_color", COMPUTER_UI_TEXT)
+	button.add_theme_color_override("font_hover_color", Color(1.0, 1.0, 1.0, 1.0))
+	button.add_theme_color_override("font_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+	button.add_theme_color_override("font_hover_pressed_color", Color(1.0, 1.0, 1.0, 1.0))
+	button.add_theme_color_override("font_disabled_color", Color(0.45, 0.53, 0.54, 1.0))
+	button.add_theme_font_size_override("font_size", font_size)
+	button.clip_text = true
+
+
+func _computer_window(title: String, path_text: String, accent: Color, compact: bool, scrollable: bool, status_text: String, closable: bool) -> Dictionary:
+	var frame := PanelContainer.new()
+	frame.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	frame.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	frame.clip_contents = true
+	frame.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_WINDOW, accent, 2, 6, 0.0, 0.0))
+	var column := VBoxContainer.new()
+	column.add_theme_constant_override("separation", 0)
+	frame.add_child(column)
+
+	var title_bar := PanelContainer.new()
+	title_bar.add_theme_stylebox_override("panel", _computer_box(Color(accent.r * 0.32, accent.g * 0.32, accent.b * 0.32, 1.0), accent, 0, 0, 10.0, 5.0))
+	column.add_child(title_bar)
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 8)
+	title_bar.add_child(title_row)
+	var dot := ColorRect.new()
+	dot.color = accent
+	dot.custom_minimum_size = Vector2(10.0, 10.0)
+	dot.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dot.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	title_row.add_child(dot)
+	var title_label := _computer_label(title, 13 if compact else 15, COMPUTER_UI_TEXT)
+	title_label.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.add_child(title_label)
+	if not compact:
+		title_row.add_child(_computer_label(path_text, 11, COMPUTER_UI_MUTED))
+	if closable:
+		var close_button := Button.new()
+		close_button.name = "CloseWindowButton"
+		close_button.text = "x"
+		_computer_style_button(close_button, COMPUTER_UI_DANGER, Vector2(30.0, 26.0), 13, 4.0)
+		title_row.add_child(close_button)
+		close_button.pressed.connect(_show_computer_page.bind("home"))
+
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	var pad := 8 if compact else 14
+	margin.add_theme_constant_override("margin_left", pad)
+	margin.add_theme_constant_override("margin_right", pad)
+	margin.add_theme_constant_override("margin_top", pad)
+	margin.add_theme_constant_override("margin_bottom", pad)
+	var body := VBoxContainer.new()
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 8 if compact else 11)
+	margin.add_child(body)
+	if scrollable:
+		var scroll := ScrollContainer.new()
+		scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+		scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+		column.add_child(scroll)
+		scroll.add_child(margin)
+	else:
+		column.add_child(margin)
+
+	var status_label: Label = null
+	if not status_text.is_empty():
+		var strip := PanelContainer.new()
+		strip.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_BAR, COMPUTER_UI_BORDER, 1, 0, 10.0, 4.0))
+		column.add_child(strip)
+		status_label = _computer_label(status_text, 11, COMPUTER_UI_MUTED)
+		strip.add_child(status_label)
+	return {"frame": frame, "body": body, "status": status_label}
+
+
+func _computer_app_icon(parent: Control, button_name: String, code: String, caption: String, accent: Color, compact: bool, on_press: Callable) -> Button:
+	var card := PanelContainer.new()
+	card.custom_minimum_size = Vector2(78.0 if compact else 96.0, 86.0 if compact else 104.0)
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.add_theme_stylebox_override("panel", _computer_box(Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, 8, 4.0, 6.0))
+	parent.add_child(card)
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 6)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(column)
+	var badge := _computer_badge(code, accent, 48.0 if compact else 58.0, 16 if compact else 20)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	column.add_child(badge)
+	var caption_label := _computer_label(caption, 12 if compact else 13, COMPUTER_UI_TEXT)
+	caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(caption_label)
+
+	var hit := Button.new()
+	hit.name = button_name
+	hit.add_theme_stylebox_override("normal", _computer_box(Color(0.0, 0.0, 0.0, 0.0), Color(0.0, 0.0, 0.0, 0.0), 0, 8, 0.0, 0.0))
+	hit.add_theme_stylebox_override("hover", _computer_box(Color(accent.r, accent.g, accent.b, 0.14), Color(accent.r, accent.g, accent.b, 0.7), 1, 8, 0.0, 0.0))
+	hit.add_theme_stylebox_override("pressed", _computer_box(Color(accent.r, accent.g, accent.b, 0.26), accent, 2, 8, 0.0, 0.0))
+	hit.add_theme_stylebox_override("hover_pressed", _computer_box(Color(accent.r, accent.g, accent.b, 0.26), accent, 2, 8, 0.0, 0.0))
+	hit.add_theme_stylebox_override("focus", _computer_box(Color(0.0, 0.0, 0.0, 0.0), COMPUTER_UI_AMBER, 2, 8, 0.0, 0.0))
+	card.add_child(hit)
+	hit.pressed.connect(_play_keyboard_tap)
+	hit.pressed.connect(on_press)
+	return hit
+
+
+func _computer_status_row(grid: GridContainer, caption: String, key: String, initial: String, color: Color, compact: bool) -> void:
+	grid.add_child(_computer_label(caption, 12 if compact else 13, COMPUTER_UI_MUTED))
+	var value := _computer_label(initial, 12 if compact else 13, color)
+	value.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	grid.add_child(value)
+	computer_ui["value_" + key] = value
+
+
+func _computer_build_mode_card(caption: String, is_joystick: bool) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	card.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_theme_stylebox_override("panel", _computer_box(Color(0.04, 0.08, 0.095, 0.9), COMPUTER_UI_BORDER, 1, 8, 8.0, 8.0))
+	var column := VBoxContainer.new()
+	column.alignment = BoxContainer.ALIGNMENT_CENTER
+	column.add_theme_constant_override("separation", 8)
+	column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	card.add_child(column)
+	var drawing := CenterContainer.new()
+	drawing.custom_minimum_size = Vector2(0.0, 54.0)
+	drawing.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(drawing)
+	if is_joystick:
+		var ring := PanelContainer.new()
+		ring.custom_minimum_size = Vector2(48.0, 48.0)
+		ring.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.add_theme_stylebox_override("panel", _computer_box(Color(0.06, 0.12, 0.14, 1.0), COMPUTER_UI_MUTED, 2, 24, 0.0, 0.0))
+		drawing.add_child(ring)
+		var knob_center := CenterContainer.new()
+		knob_center.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		ring.add_child(knob_center)
+		var knob := Panel.new()
+		knob.custom_minimum_size = Vector2(20.0, 20.0)
+		knob.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		knob.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_ACCENT, COMPUTER_UI_ACCENT, 0, 10, 0.0, 0.0))
+		knob_center.add_child(knob)
+	else:
+		var pad := GridContainer.new()
+		pad.columns = 3
+		pad.mouse_filter = Control.MOUSE_FILTER_IGNORE
+		pad.add_theme_constant_override("h_separation", 2)
+		pad.add_theme_constant_override("v_separation", 2)
+		drawing.add_child(pad)
+		var lit_cells := [1, 3, 4, 5, 7]
+		for cell_index in range(9):
+			if lit_cells.has(cell_index):
+				var pad_key := Panel.new()
+				pad_key.custom_minimum_size = Vector2(15.0, 15.0)
+				pad_key.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				pad_key.add_theme_stylebox_override("panel", _computer_box(COMPUTER_UI_ACCENT, COMPUTER_UI_ACCENT, 0, 3, 0.0, 0.0))
+				pad.add_child(pad_key)
+			else:
+				var pad_gap := Control.new()
+				pad_gap.custom_minimum_size = Vector2(15.0, 15.0)
+				pad_gap.mouse_filter = Control.MOUSE_FILTER_IGNORE
+				pad.add_child(pad_gap)
+	var caption_label := _computer_label(caption, 13, COMPUTER_UI_TEXT)
+	caption_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	caption_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	column.add_child(caption_label)
+	return card
+
+
+func _computer_set_card_active(card: PanelContainer, active: bool) -> void:
+	if card == null or not is_instance_valid(card):
+		return
+	var border := COMPUTER_UI_AMBER if active else COMPUTER_UI_BORDER
+	var fill := Color(0.12, 0.10, 0.06, 0.95) if active else Color(0.04, 0.08, 0.095, 0.9)
+	card.add_theme_stylebox_override("panel", _computer_box(fill, border, 2 if active else 1, 8, 8.0, 8.0))
+
+
+func _computer_set_label(key: String, text: String, color: Variant = null) -> void:
+	var raw: Variant = computer_ui.get(key)
+	if raw == null or not is_instance_valid(raw):
+		return
+	var label := raw as Label
+	if label == null:
+		return
+	label.text = text
+	if color is Color:
+		label.add_theme_color_override("font_color", color)
+
+
+func _build_computer_home_page(compact: bool) -> Control:
+	var scroll := ScrollContainer.new()
+	scroll.name = "HomeTab"
+	scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	var margin := MarginContainer.new()
+	margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	margin.add_theme_constant_override("margin_left", 4)
+	margin.add_theme_constant_override("margin_right", 4)
+	margin.add_theme_constant_override("margin_top", 2)
+	margin.add_theme_constant_override("margin_bottom", 6)
+	scroll.add_child(margin)
+	var column := VBoxContainer.new()
+	column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	column.add_theme_constant_override("separation", 12 if compact else 16)
+	margin.add_child(column)
+
+	column.add_child(_computer_label("欢迎回来。", 19 if compact else 25, COMPUTER_UI_TEXT))
+	column.add_child(_computer_label("NULL ROOM 工作站  /  本地应用程序", 12 if compact else 14, COMPUTER_UI_MUTED, true))
+
+	var flow := HFlowContainer.new()
+	flow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	flow.add_theme_constant_override("h_separation", 14)
+	flow.add_theme_constant_override("v_separation", 14)
+	column.add_child(flow)
+	var blocks: Array = computer_ui["flow_blocks"]
+
+	# Desktop icons.
+	var icon_card := PanelContainer.new()
+	icon_card.add_theme_stylebox_override("panel", _computer_box(Color(0.03, 0.07, 0.085, 0.72), Color(0.165, 0.353, 0.385, 0.6), 1, 8, 8.0, 8.0))
+	flow.add_child(icon_card)
+	blocks.append(icon_card)
+	var icon_grid := GridContainer.new()
+	icon_grid.columns = 2
+	icon_grid.add_theme_constant_override("h_separation", 6)
+	icon_grid.add_theme_constant_override("v_separation", 6)
+	icon_card.add_child(icon_grid)
+	_computer_app_icon(icon_grid, "LibraryIconButton", "LIB", "游戏库", COMPUTER_UI_ACCENT, compact, _show_computer_page.bind("library"))
+	_computer_app_icon(icon_grid, "DarkRuinsIconButton", "DR", "DARK RUINS", COMPUTER_UI_AMBER, compact, _show_computer_page.bind("library"))
+	_computer_app_icon(icon_grid, "SettingsIconButton", "SET", "系统设置", COMPUTER_UI_ACCENT, compact, _show_computer_page.bind("settings"))
+	_computer_app_icon(icon_grid, "PowerIconButton", "PWR", "关机", COMPUTER_UI_DANGER, compact, _show_computer_page.bind("power"))
+
+	# Recently used application with a quick launch button.
 	var recent_card := PanelContainer.new()
-	recent_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var recent_style := StyleBoxFlat.new()
-	recent_style.bg_color = Color(0.055, 0.09, 0.105, 0.98)
-	recent_style.border_color = Color(0.16, 0.32, 0.36, 0.9)
-	recent_style.set_border_width_all(1)
-	recent_style.set_corner_radius_all(7)
-	recent_style.content_margin_left = 14.0
-	recent_style.content_margin_right = 14.0
-	recent_style.content_margin_top = 12.0
-	recent_style.content_margin_bottom = 12.0
-	recent_card.add_theme_stylebox_override("panel", recent_style)
-	home_page.add_child(recent_card)
-
-	var recent_content := VBoxContainer.new()
-	recent_content.add_theme_constant_override("separation", 9)
-	recent_card.add_child(recent_content)
-
-	var recent_heading := Label.new()
-	recent_heading.text = "最近使用"
-	recent_heading.add_theme_font_size_override("font_size", 12)
-	recent_heading.add_theme_color_override("font_color", Color(0.48, 0.72, 0.75))
-	recent_content.add_child(recent_heading)
-
-	var recent_game_title := Label.new()
-	recent_game_title.text = "DARK RUINS"
-	recent_game_title.add_theme_font_size_override("font_size", 21 if not compact_layout else 18)
-	recent_game_title.add_theme_color_override("font_color", Color(0.9, 0.86, 0.75))
-	recent_content.add_child(recent_game_title)
-
-	var recent_game_details := Label.new()
-	recent_game_details.text = "NULL ROOM 游戏库中的主游戏。保存进度由原游戏统一管理。"
-	recent_game_details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	recent_game_details.add_theme_font_size_override("font_size", body_font_size)
-	recent_game_details.add_theme_color_override("font_color", Color(0.78, 0.84, 0.82))
-	recent_content.add_child(recent_game_details)
-
+	recent_card.add_theme_stylebox_override("panel", _computer_box(Color(0.055, 0.09, 0.105, 0.94), COMPUTER_UI_BORDER, 1, 8, 12.0, 10.0))
+	flow.add_child(recent_card)
+	blocks.append(recent_card)
+	var recent_column := VBoxContainer.new()
+	recent_column.add_theme_constant_override("separation", 8)
+	recent_card.add_child(recent_column)
+	recent_column.add_child(_computer_label("最近使用", 11, COMPUTER_UI_ACCENT))
+	recent_column.add_child(_computer_label("DARK RUINS", 18 if compact else 21, COMPUTER_UI_AMBER))
+	recent_column.add_child(_computer_label("NULL ROOM 游戏库中的主游戏。保存进度由原游戏统一管理。", 12 if compact else 14, Color(0.78, 0.84, 0.82, 1.0), true))
+	var home_launch := Button.new()
+	home_launch.name = "HomeLaunchButton"
+	home_launch.text = "直接启动"
+	home_launch.disabled = true
+	_computer_style_button(home_launch, COMPUTER_UI_AMBER, Vector2(0.0, 42.0), 14)
+	recent_column.add_child(home_launch)
+	home_launch.pressed.connect(_play_keyboard_tap)
+	home_launch.pressed.connect(_start_legacy_game)
+	computer_ui["home_launch_button"] = home_launch
 	var open_library_button := Button.new()
 	open_library_button.name = "OpenLibraryButton"
 	open_library_button.text = "打开游戏库"
-	open_library_button.custom_minimum_size = Vector2(0, 42)
-	recent_content.add_child(open_library_button)
-	open_library_button.pressed.connect(func() -> void:
-		tabs.current_tab = 1
-	)
+	_computer_style_button(open_library_button, COMPUTER_UI_ACCENT, Vector2(0.0, 40.0), 14)
+	recent_column.add_child(open_library_button)
+	open_library_button.pressed.connect(_play_keyboard_tap)
+	open_library_button.pressed.connect(_show_computer_page.bind("library"))
 
-	var library_page := VBoxContainer.new()
-	library_page.name = "LibraryTab"
-	library_page.add_theme_constant_override("separation", page_spacing)
-	tabs.add_child(library_page)
-	tabs.set_tab_title(tabs.get_tab_count() - 1, "游戏库")
+	# System monitor: power, link, application, controls, clock and save state.
+	var monitor := _computer_window("系统监视器", "SYSTEM", COMPUTER_UI_GOOD, compact, false, "", false)
+	var monitor_frame := monitor["frame"] as PanelContainer
+	monitor_frame.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	flow.add_child(monitor_frame)
+	blocks.append(monitor_frame)
+	var monitor_body := monitor["body"] as VBoxContainer
+	var rows := GridContainer.new()
+	rows.columns = 2
+	rows.add_theme_constant_override("h_separation", 12)
+	rows.add_theme_constant_override("v_separation", 7)
+	monitor_body.add_child(rows)
+	_computer_status_row(rows, "电源", "power", "● ONLINE", COMPUTER_UI_GOOD, compact)
+	_computer_status_row(rows, "游戏桥接", "bridge", "检测中", COMPUTER_UI_MUTED, compact)
+	_computer_status_row(rows, "DARK RUINS", "game", "检测中", COMPUTER_UI_MUTED, compact)
+	_computer_status_row(rows, "控制方式", "control", "十字键", COMPUTER_UI_TEXT, compact)
+	_computer_status_row(rows, "本机时间", "clock", "00:00", COMPUTER_UI_TEXT, compact)
+	_computer_status_row(rows, "存档", "save", "由原游戏管理", COMPUTER_UI_MUTED, compact)
+	return scroll
 
-	var library_heading := Label.new()
-	library_heading.text = "游戏库"
-	library_heading.add_theme_font_size_override("font_size", 22 if not compact_layout else 19)
-	library_heading.add_theme_color_override("font_color", Color(0.91, 0.95, 0.92))
-	library_page.add_child(library_heading)
 
-	var game_card := PanelContainer.new()
-	game_card.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	var card_style := StyleBoxFlat.new()
-	card_style.bg_color = Color(0.065, 0.105, 0.12, 0.98)
-	card_style.border_color = Color(0.16, 0.32, 0.36, 0.9)
-	card_style.set_border_width_all(1)
-	card_style.set_corner_radius_all(8)
-	card_style.content_margin_left = 16.0
-	card_style.content_margin_right = 16.0
-	card_style.content_margin_top = 14.0
-	card_style.content_margin_bottom = 14.0
-	game_card.add_theme_stylebox_override("panel", card_style)
-	library_page.add_child(game_card)
+func _build_computer_library_page(compact: bool) -> Control:
+	var window := _computer_window("游戏库", "NR-OS / LIBRARY", COMPUTER_UI_AMBER, compact, true, "应用状态：检测中", true)
+	var frame := window["frame"] as PanelContainer
+	frame.name = "LibraryTab"
+	computer_ui["status_library"] = window["status"]
+	var body := window["body"] as VBoxContainer
 
-	var game_info := VBoxContainer.new()
-	game_info.add_theme_constant_override("separation", 9)
-	game_card.add_child(game_info)
+	var game_row := HBoxContainer.new()
+	game_row.add_theme_constant_override("separation", 14)
+	body.add_child(game_row)
 
-	var game_title := Label.new()
-	game_title.text = "DARK RUINS"
-	game_title.add_theme_font_size_override("font_size", 23 if not compact_layout else 20)
-	game_title.add_theme_color_override("font_color", Color(0.9, 0.86, 0.75))
-	game_info.add_child(game_title)
+	var cover := PanelContainer.new()
+	cover.custom_minimum_size = Vector2(64.0 if compact else 82.0, 82.0 if compact else 104.0)
+	cover.size_flags_vertical = Control.SIZE_SHRINK_BEGIN
+	cover.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover.add_theme_stylebox_override("panel", _computer_box(Color(0.13, 0.07, 0.06, 1.0), COMPUTER_UI_AMBER, 2, 6, 4.0, 4.0))
+	game_row.add_child(cover)
+	var cover_label := _computer_label("DARK\nRUINS", 13 if compact else 16, COMPUTER_UI_AMBER)
+	cover_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	cover_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	cover_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	cover.add_child(cover_label)
 
-	var status := Label.new()
-	status.text = "已安装  ·  NULL ROOM 游戏库"
-	status.add_theme_font_size_override("font_size", 12)
-	status.add_theme_color_override("font_color", Color(0.62, 0.75, 0.74))
-	game_info.add_child(status)
+	var info := VBoxContainer.new()
+	info.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	info.add_theme_constant_override("separation", 6)
+	game_row.add_child(info)
+	info.add_child(_computer_label("DARK RUINS", 20 if compact else 24, COMPUTER_UI_AMBER))
+	var chips := HFlowContainer.new()
+	chips.add_theme_constant_override("h_separation", 6)
+	chips.add_theme_constant_override("v_separation", 6)
+	chips.add_child(_computer_chip("已安装", COMPUTER_UI_GOOD))
+	chips.add_child(_computer_chip("像素横版动作", COMPUTER_UI_ACCENT))
+	info.add_child(chips)
+	info.add_child(_computer_label("已安装  ·  NULL ROOM 游戏库", 12, COMPUTER_UI_MUTED, true))
 
-	var details := Label.new()
-	details.text = "从这台电脑启动游戏。运行期间，卧室会暂时切换到游戏画面；返回时会保留当前电脑桌面和坐姿。"
-	details.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	details.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	details.add_theme_font_size_override("font_size", body_font_size)
-	details.add_theme_color_override("font_color", Color(0.78, 0.84, 0.82))
-	game_info.add_child(details)
-
-	var bridge_enabled := _is_web_game_bridge_enabled()
-	var bridge_status := Label.new()
-	if bridge_enabled:
-		bridge_status.text = "连接状态：游戏窗口桥接已连接。"
-	elif OS.has_feature("web"):
-		bridge_status.text = "连接状态：3D 房间尚未完成加载，请稍后重试。"
-	else:
-		bridge_status.text = "连接状态：当前运行环境不支持网页游戏窗口切换。"
-	bridge_status.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	bridge_status.add_theme_font_size_override("font_size", 12)
-	bridge_status.add_theme_color_override("font_color", Color(0.72, 0.78, 0.76))
-	game_info.add_child(bridge_status)
+	body.add_child(_computer_label("从这台电脑启动游戏。运行期间，卧室会暂时切换到游戏画面；返回时会保留当前电脑桌面和坐姿。", 12 if compact else 14, Color(0.78, 0.84, 0.82, 1.0), true))
+	body.add_child(_computer_rule())
+	body.add_child(_computer_label("启动器状态", 12, COMPUTER_UI_ACCENT))
+	var bridge_detail := _computer_label("连接状态：检测中。", 12 if compact else 13, COMPUTER_UI_MUTED, true)
+	computer_ui["bridge_detail"] = bridge_detail
+	body.add_child(bridge_detail)
 
 	var start_button := Button.new()
 	start_button.name = "LaunchDarkRuinsButton"
-	start_button.text = "启动 DARK RUINS" if bridge_enabled else "游戏入口暂不可用"
-	start_button.disabled = not bridge_enabled
-	start_button.custom_minimum_size = Vector2(0, 46)
-	game_info.add_child(start_button)
+	start_button.text = "游戏入口暂不可用"
+	start_button.disabled = true
+	_computer_style_button(start_button, COMPUTER_UI_AMBER, Vector2(0.0, 50.0), 16)
+	body.add_child(start_button)
 	computer_launch_button = start_button
 	start_button.pressed.connect(_play_keyboard_tap)
 	start_button.pressed.connect(_start_legacy_game)
+	return frame
 
-	var settings_page := VBoxContainer.new()
-	settings_page.name = "SettingsTab"
-	settings_page.add_theme_constant_override("separation", page_spacing)
-	tabs.add_child(settings_page)
-	tabs.set_tab_title(tabs.get_tab_count() - 1, "设置")
 
-	var settings_heading := Label.new()
-	settings_heading.text = "系统设置"
-	settings_heading.add_theme_font_size_override("font_size", 22 if not compact_layout else 19)
-	settings_heading.add_theme_color_override("font_color", Color(0.91, 0.95, 0.92))
-	settings_page.add_child(settings_heading)
+func _build_computer_settings_page(compact: bool) -> Control:
+	var window := _computer_window("系统设置", "NR-OS / SETTINGS", COMPUTER_UI_ACCENT, compact, true, "设置会保存在当前设备中。", true)
+	var frame := window["frame"] as PanelContainer
+	frame.name = "SettingsTab"
+	var body := window["body"] as VBoxContainer
 
-	var settings_description := Label.new()
-	settings_description.text = "这里的选项只影响 DARK RUINS 游戏内的移动控制，不会改变卧室中的行走方式。"
-	settings_description.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	settings_description.add_theme_font_size_override("font_size", body_font_size)
-	settings_description.add_theme_color_override("font_color", Color(0.72, 0.80, 0.78))
-	settings_page.add_child(settings_description)
+	body.add_child(_computer_label("DARK RUINS 控制方式", 15 if compact else 18, COMPUTER_UI_TEXT))
+	body.add_child(_computer_label("这里的选项只影响 DARK RUINS 游戏内的移动控制，不会改变卧室中的行走方式。", 12 if compact else 14, COMPUTER_UI_MUTED, true))
+	var mode_status := _computer_label("当前游戏控制方式：", 13 if compact else 15, COMPUTER_UI_AMBER, true)
+	computer_ui["mode_status"] = mode_status
+	body.add_child(mode_status)
 
-	var move_mode_status := Label.new()
-	move_mode_status.text = "当前游戏控制方式：" + ("虚拟摇杆" if _get_game_move_mode() == "joystick" else "十字键")
-	move_mode_status.add_theme_font_size_override("font_size", body_font_size)
-	move_mode_status.add_theme_color_override("font_color", Color(0.86, 0.91, 0.88))
-	settings_page.add_child(move_mode_status)
+	var cards := HBoxContainer.new()
+	cards.add_theme_constant_override("separation", 10)
+	body.add_child(cards)
+	var joystick_card := _computer_build_mode_card("虚拟摇杆", true)
+	var dpad_card := _computer_build_mode_card("十字键", false)
+	cards.add_child(joystick_card)
+	cards.add_child(dpad_card)
+	computer_ui["mode_card_joystick"] = joystick_card
+	computer_ui["mode_card_dpad"] = dpad_card
 
 	var move_mode_button := Button.new()
 	move_mode_button.name = "MoveModeButton"
 	move_mode_button.text = "切换游戏控制方式"
-	move_mode_button.custom_minimum_size = Vector2(0, 44)
-	settings_page.add_child(move_mode_button)
+	_computer_style_button(move_mode_button, COMPUTER_UI_ACCENT, Vector2(0.0, 46.0), 15)
+	body.add_child(move_mode_button)
 	move_mode_button.pressed.connect(_play_keyboard_tap)
 	move_mode_button.pressed.connect(func() -> void:
 		_toggle_game_move_mode(move_mode_button)
 		move_mode_button.text = "切换游戏控制方式"
-		move_mode_status.text = "当前游戏控制方式：" + ("虚拟摇杆" if _get_game_move_mode() == "joystick" else "十字键")
+		_refresh_computer_desktop_state()
 	)
 
-	var settings_note := Label.new()
-	settings_note.text = "设置会保存在当前设备中。"
-	settings_note.add_theme_font_size_override("font_size", 12)
-	settings_note.add_theme_color_override("font_color", Color(0.52, 0.65, 0.66))
-	settings_page.add_child(settings_note)
+	body.add_child(_computer_rule())
+	body.add_child(_computer_label("系统信息", 12, COMPUTER_UI_ACCENT))
+	var info_rows := GridContainer.new()
+	info_rows.columns = 2
+	info_rows.add_theme_constant_override("h_separation", 12)
+	info_rows.add_theme_constant_override("v_separation", 7)
+	body.add_child(info_rows)
+	_computer_status_row(info_rows, "系统", "info_system", "NULL ROOM OS", COMPUTER_UI_TEXT, compact)
+	_computer_status_row(info_rows, "终端", "info_terminal", "个人电脑", COMPUTER_UI_TEXT, compact)
+	_computer_status_row(info_rows, "电源", "info_power", "● ONLINE", COMPUTER_UI_GOOD, compact)
+	return frame
 
-	desktop.add_child(HSeparator.new())
 
-	var footer := HBoxContainer.new()
-	footer.add_theme_constant_override("separation", 10)
-	desktop.add_child(footer)
+func _build_computer_power_page(compact: bool) -> Control:
+	var window := _computer_window("关机", "NR-OS / POWER", COMPUTER_UI_DANGER, compact, true, "系统状态：在线", true)
+	var frame := window["frame"] as PanelContainer
+	frame.name = "PowerTab"
+	var body := window["body"] as VBoxContainer
 
-	var footer_note := Label.new()
-	footer_note.text = "ESC 关闭电脑" if not mobile_controls_active else "关闭电脑以离开座位"
-	footer_note.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer_note.add_theme_font_size_override("font_size", 11 if compact_layout else 12)
-	footer_note.add_theme_color_override("font_color", Color(0.55, 0.68, 0.68))
-	footer.add_child(footer_note)
+	var badge := _computer_badge("PWR", COMPUTER_UI_DANGER, 60.0 if compact else 72.0, 18 if compact else 22)
+	badge.size_flags_horizontal = Control.SIZE_SHRINK_CENTER
+	body.add_child(badge)
+	var heading := _computer_label("关闭电脑并起身？", 18 if compact else 22, COMPUTER_UI_TEXT, true)
+	heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(heading)
+	var detail := _computer_label("屏幕将会熄灭，你会从电脑前站起来。", 12 if compact else 14, COMPUTER_UI_MUTED, true)
+	detail.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(detail)
+	var hint := _computer_label("ESC 关闭电脑" if not mobile_controls_active else "关闭电脑以离开座位", 12, COMPUTER_UI_MUTED, true)
+	hint.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	body.add_child(hint)
 
 	var close_button := Button.new()
 	close_button.name = "ShutdownComputerButton"
 	close_button.text = "关机并起身"
-	close_button.custom_minimum_size = Vector2(128 if compact_layout else 150, 44)
-	footer.add_child(close_button)
+	_computer_style_button(close_button, COMPUTER_UI_DANGER, Vector2(0.0, 50.0), 16)
+	body.add_child(close_button)
 	close_button.pressed.connect(_play_keyboard_tap)
 	close_button.pressed.connect(_close_computer_terminal)
 
-	tabs.current_tab = 0
-	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	var cancel_button := Button.new()
+	cancel_button.name = "CancelShutdownButton"
+	cancel_button.text = "返回桌面"
+	_computer_style_button(cancel_button, COMPUTER_UI_ACCENT, Vector2(0.0, 44.0), 14)
+	body.add_child(cancel_button)
+	cancel_button.pressed.connect(_show_computer_page.bind("home"))
+	return frame
+
+
+func _show_computer_page(page_name: String) -> void:
+	var pages: Dictionary = computer_ui.get("pages", {})
+	if not pages.has(page_name):
+		return
+	var previous_page := computer_page_name
+	computer_page_name = page_name
+	for key in pages.keys():
+		var page := pages[key] as Control
+		if page != null and is_instance_valid(page):
+			page.visible = (key == page_name)
+	var nav: Dictionary = computer_ui.get("nav", {})
+	for key in nav.keys():
+		var nav_button := nav[key] as Button
+		if nav_button != null and is_instance_valid(nav_button):
+			nav_button.set_pressed_no_signal(key == page_name)
+	_computer_set_label("location", COMPUTER_PAGE_TITLES.get(page_name, "桌面"))
+	if previous_page != page_name:
+		_on_computer_tab_changed(COMPUTER_PAGE_ORDER.find(page_name))
+		var shown := pages[page_name] as Control
+		if shown != null and is_instance_valid(shown):
+			shown.modulate = Color(1.0, 1.0, 1.0, 0.0)
+			var page_tween := shown.create_tween()
+			page_tween.tween_property(shown, "modulate:a", 1.0, 0.14)
+	_refresh_computer_desktop_state()
+
+
+func _play_computer_open_animation() -> void:
+	if computer_panel == null or not is_instance_valid(computer_panel):
+		return
+	if computer_open_tween != null and computer_open_tween.is_running():
+		computer_open_tween.kill()
+	computer_panel.modulate = Color(1.0, 1.0, 1.0, 0.0)
+	computer_open_tween = create_tween()
+	computer_open_tween.tween_property(computer_panel, "modulate:a", 1.0, 0.22)
+
+
+func _apply_computer_layout() -> void:
+	if computer_panel == null or not is_instance_valid(computer_panel):
+		return
+	var viewport_size := get_viewport().get_visible_rect().size
+	var compact := viewport_size.x < 560.0 or viewport_size.y < 420.0
+	var edge := 8.0 if compact else 18.0
+	computer_panel.offset_left = edge
+	computer_panel.offset_top = edge
+	computer_panel.offset_right = -edge
+	computer_panel.offset_bottom = -edge
+	var block_width := clampf(viewport_size.x - edge * 2.0 - 56.0, 150.0, 260.0)
+	var blocks: Array = computer_ui.get("flow_blocks", [])
+	for block in blocks:
+		var control := block as Control
+		if control != null and is_instance_valid(control):
+			control.custom_minimum_size.x = block_width
+
+
+func _computer_update_clock() -> void:
+	var now := Time.get_datetime_dict_from_system()
+	var clock_text := "%02d:%02d" % [int(now.get("hour", 0)), int(now.get("minute", 0))]
+	_computer_set_label("clock_top", clock_text)
+	_computer_set_label("value_clock", clock_text)
+
+
+func _on_computer_clock_tick() -> void:
+	if computer_panel == null or not is_instance_valid(computer_panel) or not computer_panel.visible:
+		return
+	_computer_update_clock()
+	computer_ui["tick"] = int(computer_ui.get("tick", 0)) + 1
+	if int(computer_ui["tick"]) % 2 == 0:
+		_refresh_computer_desktop_state()
+
+
+func _refresh_computer_desktop_state() -> void:
+	if computer_ui.is_empty():
+		return
+	var is_web := OS.has_feature("web")
+	var bridge_ready := _is_web_game_bridge_enabled()
+	var bridge_detail := "连接状态：游戏窗口桥接已连接。"
+	var bridge_short := "已连接"
+	var bridge_color := COMPUTER_UI_GOOD
+	if not bridge_ready:
+		if is_web:
+			bridge_detail = "连接状态：3D 房间尚未完成加载，请稍后重试。"
+			bridge_short = "等待加载"
+			bridge_color = COMPUTER_UI_WARN
+		else:
+			bridge_detail = "连接状态：当前运行环境不支持网页游戏窗口切换。"
+			bridge_short = "不可用"
+			bridge_color = COMPUTER_UI_MUTED
+	_computer_set_label("bridge_detail", bridge_detail, bridge_color)
+	_computer_set_label("bridge_chip", "● 桥接" if get_viewport().get_visible_rect().size.x < 560.0 else "● 游戏桥接", bridge_color)
+	_computer_set_label("value_bridge", bridge_short, bridge_color)
+	_computer_set_label("value_game", "已安装  ·  可启动" if bridge_ready else "已安装  ·  入口不可用", COMPUTER_UI_GOOD if bridge_ready else COMPUTER_UI_WARN)
+	_computer_set_label("status_library", "应用状态：DARK RUINS 就绪，可以启动。" if bridge_ready else "应用状态：等待游戏窗口桥接。")
+
+	var launch_text := "启动 DARK RUINS" if bridge_ready else "游戏入口暂不可用"
+	if computer_launch_button != null and is_instance_valid(computer_launch_button):
+		computer_launch_button.disabled = not bridge_ready
+		computer_launch_button.text = launch_text
+	var home_launch := computer_ui.get("home_launch_button") as Button
+	if home_launch != null and is_instance_valid(home_launch):
+		home_launch.disabled = not bridge_ready
+		home_launch.text = "直接启动" if bridge_ready else "入口暂不可用"
+
+	var mode := _get_game_move_mode()
+	var mode_text := "虚拟摇杆" if mode == "joystick" else "十字键"
+	_computer_set_label("mode_status", "当前游戏控制方式：" + mode_text)
+	_computer_set_label("value_control", mode_text)
+	_computer_set_card_active(computer_ui.get("mode_card_joystick") as PanelContainer, mode == "joystick")
+	_computer_set_card_active(computer_ui.get("mode_card_dpad") as PanelContainer, mode != "joystick")
+	_computer_update_clock()
+
+
 func _on_computer_tab_changed(_tab_index: int) -> void:
 	_play_keyboard_tap()
 
@@ -5533,6 +6038,8 @@ func _toggle_game_move_mode(button: Button) -> void:
 func _close_computer_terminal() -> void:
 	_set_computer_screen_power(false)
 	if computer_panel != null:
+		if computer_page_name == "power":
+			_show_computer_page("home")
 		computer_panel.visible = false
 	if player_is_seated_at_computer:
 		_stand_from_computer_chair()
@@ -5643,133 +6150,3 @@ func _notify_web_host(action: String) -> void:
 		JavaScriptBridge.eval(script)
 
 
-func _capture_furniture_editor_baselines() -> void:
-	await get_tree().process_frame
-	var model := get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
-	if model == null:
-		push_warning("Furniture editor: imported wardrobe model is not available.")
-		return
-	var left := model.get_node_or_null("Door_Left_Pivot/WardrobeDoorLeft") as Node3D
-	var right := model.get_node_or_null("Door_Right_Pivot/WardrobeDoorRight") as Node3D
-	var body := model.find_child("ImportedWardrobeCarcass", true, false) as Node3D
-	for pair in [["cabinet", model], ["body", body], ["left", left], ["right", right]]:
-		var key := str(pair[0])
-		var node := pair[1] as Node3D
-		if node != null:
-			furniture_editor_base_transforms[key] = {"position": node.position, "rotation": node.rotation, "scale": node.scale}
-	JavaScriptBridge.eval("window.__NULLROOM_EDITOR_READY = " + ("true" if furniture_editor_base_transforms.size() >= 3 else "false") + ";", true)
-
-
-func _process_furniture_editor_command() -> void:
-	var raw := str(JavaScriptBridge.eval("JSON.stringify(window.__NULLROOM_EDITOR_COMMAND || null)", true))
-	if raw.is_empty() or raw == "null":
-		return
-	JavaScriptBridge.eval("window.__NULLROOM_EDITOR_COMMAND = null;", true)
-	var parsed: Variant = JSON.parse_string(raw)
-	if not parsed is Dictionary:
-		return
-	var command: Dictionary = parsed
-	match str(command.get("action", "")):
-		"apply":
-			_apply_furniture_editor_transform(command)
-		"view":
-			_set_furniture_editor_view(str(command.get("view", "front")))
-		"restore_view":
-			_restore_furniture_editor_view()
-		"reset":
-			_reset_furniture_editor_target(str(command.get("target", "left")))
-		"status":
-			_publish_furniture_editor_status()
-
-
-func _get_furniture_editor_node(target: String) -> Node3D:
-	var model := get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
-	if model == null:
-		return null
-	match target:
-		"cabinet":
-			return model
-		"body":
-			return model.find_child("ImportedWardrobeCarcass", true, false) as Node3D
-		"left":
-			return model.find_child("WardrobeLeftDoorPivot", true, false).get_node_or_null("WardrobeDoorLeft") as Node3D if model.find_child("WardrobeLeftDoorPivot", true, false) != null else null
-		"right":
-			return model.find_child("WardrobeRightDoorPivot", true, false).get_node_or_null("WardrobeDoorRight") as Node3D if model.find_child("WardrobeRightDoorPivot", true, false) != null else null
-	return null
-
-
-func _apply_furniture_editor_transform(command: Dictionary) -> void:
-	var target := str(command.get("target", "left"))
-	var node := _get_furniture_editor_node(target)
-	if node == null:
-		return
-	var p: Array = command.get("position", [0.0, 0.0, 0.0])
-	var r: Array = command.get("rotation", [0.0, 0.0, 0.0])
-	var s: Array = command.get("scale", [1.0, 1.0, 1.0])
-	if p.size() != 3 or r.size() != 3 or s.size() != 3:
-		return
-	var base: Dictionary = furniture_editor_base_transforms.get(target, {})
-	var base_p: Vector3 = base.get("position", node.position)
-	var base_r: Vector3 = base.get("rotation", node.rotation)
-	var base_s: Vector3 = base.get("scale", node.scale)
-	node.position = base_p + Vector3(float(p[0]), float(p[1]), float(p[2]))
-	node.rotation = base_r + Vector3(deg_to_rad(float(r[0])), deg_to_rad(float(r[1])), deg_to_rad(float(r[2])))
-	node.scale = base_s * Vector3(float(s[0]), float(s[1]), float(s[2]))
-	_publish_furniture_editor_status()
-
-
-func _reset_furniture_editor_target(target: String) -> void:
-	var node := _get_furniture_editor_node(target)
-	var base: Dictionary = furniture_editor_base_transforms.get(target, {})
-	if node == null or base.is_empty():
-		return
-	node.position = base["position"]
-	node.rotation = base["rotation"]
-	node.scale = base["scale"]
-	_publish_furniture_editor_status()
-
-
-func _set_furniture_editor_view(view_name: String) -> void:
-	if not furniture_editor_camera_active:
-		furniture_editor_saved_camera_transform = view_camera.global_transform
-		furniture_editor_camera_active = true
-	var model := get_node_or_null("BedroomFurniture/Wardrobe/OptimizedWardrobeModel") as Node3D
-	if model == null:
-		return
-	var center := model.global_position + Vector3(0.0, 1.0, 0.0)
-	var offset := Vector3(0.0, 0.0, 3.8)
-	match view_name:
-		"side":
-			offset = Vector3(3.5, 0.2, 0.0)
-		"threequarter":
-			offset = Vector3(2.7, 0.25, 2.7)
-		"back":
-			offset = Vector3(0.0, 0.0, -3.8)
-		"front":
-			offset = Vector3(0.0, 0.0, 3.8)
-	view_camera.global_position = center + offset
-	view_camera.look_at(center, Vector3.UP)
-
-
-func _restore_furniture_editor_view() -> void:
-	if furniture_editor_camera_active:
-		view_camera.global_transform = furniture_editor_saved_camera_transform
-		furniture_editor_camera_active = false
-
-
-func _publish_furniture_editor_status() -> void:
-	var payload: Dictionary = {}
-	for target in ["cabinet", "body", "left", "right"]:
-		var node := _get_furniture_editor_node(target)
-		var base: Dictionary = furniture_editor_base_transforms.get(target, {})
-		if node == null or base.is_empty():
-			continue
-		var bp: Vector3 = base["position"]
-		var br: Vector3 = base["rotation"]
-		var bs: Vector3 = base["scale"]
-		payload[target] = {
-			"position": [node.position.x - bp.x, node.position.y - bp.y, node.position.z - bp.z],
-			"rotation": [rad_to_deg(node.rotation.x - br.x), rad_to_deg(node.rotation.y - br.y), rad_to_deg(node.rotation.z - br.z)],
-			"scale": [node.scale.x / maxf(bs.x, 0.0001), node.scale.y / maxf(bs.y, 0.0001), node.scale.z / maxf(bs.z, 0.0001)]
-		}
-	JavaScriptBridge.eval("window.__NULLROOM_EDITOR_STATE = " + JSON.stringify(payload) + ";", true)
