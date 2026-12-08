@@ -416,11 +416,24 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     mirrorStateAfterMove.camera_position.z - mirrorStateBeforeMove.camera_position.z
   );
   expect(eyeMovement, 'Movement regression did not translate the player eye position').toBeGreaterThan(0.1);
-  const fixedPatchAfterMove = await captureFixedMirrorPatch();
   const fixedColorBeforeMove = averagePatchColor(fixedPatchBeforeMove);
-  const fixedColorAfterMove = averagePatchColor(fixedPatchAfterMove);
-  const meanViewChange = fixedColorBeforeMove.reduce((sum, value, channel) =>
-    sum + Math.abs(value - fixedColorAfterMove[channel]), 0) / 3;
+  let fixedPatchAfterMove = null;
+  let fixedColorAfterMove = [0, 0, 0];
+  let meanViewChange = 0;
+  // UPDATE_ONCE can complete after the player's transform changes. Poll the
+  // real rendered patch instead of relying on a single fixed 250 ms delay.
+  // The threshold stays strict: only a visible change at the same glass point passes.
+  await expect.poll(async () => {
+    fixedPatchAfterMove = await captureFixedMirrorPatch();
+    fixedColorAfterMove = averagePatchColor(fixedPatchAfterMove);
+    meanViewChange = fixedColorBeforeMove.reduce((sum, value, channel) =>
+      sum + Math.abs(value - fixedColorAfterMove[channel]), 0) / 3;
+    return meanViewChange;
+  }, {
+    timeout: 3000,
+    intervals: [150, 300, 600],
+    message: 'The reflected image did not refresh at the same physical glass point after player movement'
+  }).toBeGreaterThan(3);
   console.log('Mirror fixed-point movement check:', JSON.stringify({
     eyeMovement,
     meanRgbDelta: meanViewChange,
