@@ -216,13 +216,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Interaction ray depth failed its rotated-box regression")
 		return
 
-	# The replacement computer must be the reduced uploaded assembly, not the retired CRT placeholder.
+	# The computer uses the enlarged uploaded assembly fitted to the raised desk and chair set.
 	var computer_set := world.get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D
 	if computer_set == null or not computer_set.visible:
 		_fail("Reduced uploaded computer assembly is missing or hidden")
 		return
-	if not computer_set.scale.is_equal_approx(Vector3(1.0588, 0.8471, 1.0588)):
-		_fail("Uploaded computer assembly scale no longer matches the measured 0.72 m world-scale profile")
+	if not computer_set.scale.is_equal_approx(Vector3(1.43, 1.15, 1.43)):
+		_fail("Uploaded computer assembly scale no longer matches the enlarged desk-and-chair fit")
 		return
 	var crt_overlay := computer_set.find_child("ImportedCRTGlassOverlay", true, false) as MeshInstance3D
 	if crt_overlay == null or crt_overlay.mesh == null:
