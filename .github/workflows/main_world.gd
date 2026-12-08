@@ -114,6 +114,7 @@ var crosshair_label: Label
 var computer_panel: PanelContainer
 var computer_launch_button: Button
 var computer_screen_material: BaseMaterial3D
+var startup_started_at_msec: int = 0
 var computer_screen_light: OmniLight3D
 var computer_screen_tween: Tween
 var computer_screen_light_tween: Tween
@@ -3710,22 +3711,34 @@ func _get_interaction_target_range(target: Node) -> float:
 
 
 func _ready() -> void:
+	_report_startup_stage("开始构建卧室场景")
+	_report_startup_stage("加载床和床头柜模型")
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
+	_report_startup_stage("加载床头灯模型与材质")
 	_setup_imported_bedside_lamp_visual()
+	_report_startup_stage("加载书架模型并检查网格")
 	_setup_imported_bookshelf_visual()
+	_report_startup_stage("加载书本模型并检查网格")
 	_setup_imported_bookshelf_book_stack()
+	_report_startup_stage("加载书桌、椅子模型并检查网格")
 	_setup_imported_desk_chair_set_visual()
+	_report_startup_stage("加载房门和时钟模型")
 	_setup_imported_rear_door_visual()
 	_setup_wall_clock_visual()
+	_report_startup_stage("加载衣柜和窗户模型")
 	_setup_imported_wardrobe_visual()
 	_setup_imported_window_visual()
 	if window_blind_mesh == null:
 		_setup_fallback_window_blind()
 	_remove_window_moon_geometry()
+	_report_startup_stage("加载全身镜模型")
 	_setup_imported_full_length_mirror_visual()
+	_report_startup_stage("初始化电脑屏幕")
 	_setup_legacy_computer_screen()
+	_report_startup_stage("加载电脑主机、显示器和材质")
 	_setup_imported_computer_set_visual()
+	_report_startup_stage("调整家具交互范围")
 	_fit_furniture_interaction_bounds()
 	_register_interaction_groups()
 	_set_computer_screen_power(false, false)
@@ -3740,8 +3753,10 @@ func _ready() -> void:
 	interaction_aim_query.collide_with_areas = true
 	interaction_aim_query.collide_with_bodies = false
 	interaction_aim_query.exclude = [player.get_rid()]
+	_report_startup_stage("创建触控界面与字幕")
 	mobile_controls_active = _should_build_mobile_controls()
 	_build_hud()
+	_report_startup_stage("加载房间音频")
 	_init_room_audio()
 	if mobile_controls_active:
 		_build_mobile_controls()
@@ -3785,7 +3800,15 @@ window.addEventListener('message', function(event) {
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
 	if OS.has_feature("web"):
-		_notify_web_host("world-ready")
+		_report_startup_stage("卧室初始化完成，发送 world-ready")
+		var elapsed_ms := Time.get_ticks_msec() - startup_started_at_msec
+		var payload := JSON.stringify({
+			"type": "nullroom-godot",
+			"action": "world-ready",
+			"elapsed_ms": elapsed_ms,
+			"version": 1
+		})
+		JavaScriptBridge.eval("window.parent.postMessage(" + payload + ", window.location.origin);", true)
 
 func _exit_tree() -> void:
 	# Stop looping ambience and any one-shot audio before the scene releases its
@@ -6076,6 +6099,22 @@ func _set_touch_move(direction: Vector2, pressed: bool) -> void:
 	else:
 		touch_move -= direction
 	touch_move = touch_move.limit_length()
+
+
+func _report_startup_stage(stage_name: String) -> void:
+	if startup_started_at_msec <= 0:
+		startup_started_at_msec = Time.get_ticks_msec()
+	var elapsed_ms := Time.get_ticks_msec() - startup_started_at_msec
+	print("[NULL ROOM STARTUP] %s (%d ms)" % [stage_name, elapsed_ms])
+	if OS.has_feature("web"):
+		var payload := JSON.stringify({
+			"type": "nullroom-godot",
+			"action": "startup-stage",
+			"detail": stage_name,
+			"elapsed_ms": elapsed_ms,
+			"version": 1
+		})
+		JavaScriptBridge.eval("window.parent.postMessage(" + payload + ", window.location.origin);", true)
 
 
 func _notify_web_host(action: String) -> void:
