@@ -11,6 +11,7 @@ on:
       - '!.github/workflows/game-tests.yml'
       - '!.github/workflows/snapshot-sync.yml'
       - '!.github/workflows/deploy-pages.yml'
+      - '!.github/workflows/deploy-3d-pages.yml'
       - 'scripts/**'
       - 'assets/**'
       - 'tests/**'
