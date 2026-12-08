@@ -1,17 +1,23 @@
-name: Legacy NULL ROOM Web Publisher (disabled)
+name: Legacy NULL ROOM Pages Publisher (disabled)
 
-# The shared GitHub Pages root is owned by release/3d-latest.
-# The main branch must never overwrite the current 3D release after it publishes.
+# The main branch is no longer allowed to publish the shared Pages root.
+# A no-op run with the legacy concurrency key also drains any stale publisher.
 on:
+  push:
+    branches:
+      - main
   workflow_dispatch:
+
+concurrency:
+  group: null-room-pages-publisher
+  cancel-in-progress: true
 
 permissions:
   contents: read
 
 jobs:
-  legacy-publish-disabled:
-    if: false
+  publishing-disabled:
     runs-on: ubuntu-24.04
     steps:
-      - name: Explain the publishing boundary
-        run: echo "Main-branch Pages publishing is disabled; release/3d-latest owns the shared Pages root."
+      - name: Keep the shared Pages root reserved for 3D latest
+        run: echo "Main-branch publishing is disabled; release/3d-latest owns the shared Pages root."
