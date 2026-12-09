@@ -285,30 +285,37 @@ func _add_multimesh(
 	instance.multimesh = multimesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	# Enter the scene tree before writing instance data. This ensures the
-	# MultiMeshInstance3D has initialized the backing buffer that the renderer
-	# and gameplay tests will subsequently read.
 	add_child(instance)
-	var attached_multimesh := instance.multimesh
-	if attached_multimesh == null:
-		push_error("MultiMesh %s lost its resource when attached to the scene tree." % node_name)
-		return instance
-	var first_failed_index := -1
-	var failed_transform_count := 0
+
+	# Bulk-write the 3D transform buffer instead of calling set_instance_transform
+	# for every element. Godot's headless Dummy renderer intentionally leaves the
+	# per-instance setter/getter unimplemented; MultiMesh.buffer is supported by
+	# both the real renderers and the Dummy backend used by CI.
+	var transform_buffer := PackedFloat32Array()
+	transform_buffer.resize(transforms.size() * 12)
 	for index in range(transforms.size()):
-		var expected_transform := transforms[index]
-		attached_multimesh.set_instance_transform(index, expected_transform)
-		var stored_transform := attached_multimesh.get_instance_transform(index)
-		if not stored_transform.is_equal_approx(expected_transform):
-			failed_transform_count += 1
-			if first_failed_index < 0:
-				first_failed_index = index
-	if failed_transform_count > 0:
-		push_error("MultiMesh %s failed to retain %d/%d instance transforms (first mismatch at %d)." % [
+		var transform := transforms[index]
+		var offset := index * 12
+		transform_buffer[offset] = transform.basis.x.x
+		transform_buffer[offset + 1] = transform.basis.x.y
+		transform_buffer[offset + 2] = transform.basis.x.z
+		transform_buffer[offset + 3] = transform.basis.y.x
+		transform_buffer[offset + 4] = transform.basis.y.y
+		transform_buffer[offset + 5] = transform.basis.y.z
+		transform_buffer[offset + 6] = transform.basis.z.x
+		transform_buffer[offset + 7] = transform.basis.z.y
+		transform_buffer[offset + 8] = transform.basis.z.z
+		transform_buffer[offset + 9] = transform.origin.x
+		transform_buffer[offset + 10] = transform.origin.y
+		transform_buffer[offset + 11] = transform.origin.z
+	multimesh.set_buffer(transform_buffer)
+
+	var stored_buffer := multimesh.get_buffer()
+	if stored_buffer.size() != transforms.size() * 12:
+		push_error("MultiMesh %s buffer size mismatch: stored=%d expected=%d." % [
 			node_name,
-			failed_transform_count,
-			transforms.size(),
-			first_failed_index
+			stored_buffer.size(),
+			transforms.size() * 12
 		])
 	return instance
 
