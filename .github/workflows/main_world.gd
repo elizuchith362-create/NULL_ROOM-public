@@ -926,10 +926,11 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	if furniture_root == null:
 		push_error("BedroomFurniture root is missing; cannot create the chair motion assembly.")
 		return
+	var chair_origin_global := chair.global_position
 	computer_chair_motion_root = Node3D.new()
 	computer_chair_motion_root.name = "ComputerChairMotionRoot"
 	furniture_root.add_child(computer_chair_motion_root)
-	computer_chair_motion_root.global_transform = Transform3D.IDENTITY
+	computer_chair_motion_root.global_transform = Transform3D(Basis.IDENTITY, chair_origin_global)
 	chair.reparent(computer_chair_motion_root, true)
 	computer_chair_visual.reparent(computer_chair_motion_root, true)
 
