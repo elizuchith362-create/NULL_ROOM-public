@@ -164,6 +164,7 @@ var cached_look_target: Node
 var interaction_request_pending := false
 var pending_interaction_target: Node
 var interaction_attempt_count: int = 0
+var interaction_button_touch_count: int = 0
 var interaction_last_target_name := ""
 var interaction_aim_shape: CapsuleShape3D
 var interaction_aim_query: PhysicsShapeQueryParameters3D
@@ -4703,6 +4704,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"active_touch_indices": mobile_touch_roles.keys(),
 		"active_touch_role_count": mobile_touch_roles.size(),
 		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
+		"interaction_attempt_count": interaction_attempt_count,
+		"interaction_button_touch_count": interaction_button_touch_count,
+		"interaction_last_target_name": interaction_last_target_name,
 		"touch_move": [touch_move.x, touch_move.y],
 		"clock_checked_count": clock_checked_count,
 		"door_open": door_is_open,
@@ -4816,17 +4820,36 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		var touch_role := str(mobile_touch_roles.get(touch.index, ""))
+		# Do not rely on Button.pressed for Android/WebGL. Some embedded browsers
+		# deliver the finger stream before Godot's GUI mouse emulation, so a visible
+		# prompt can appear clickable but never activate. Capture this gesture and
+		# invoke the same centre-reticle interaction path exactly once on release.
+		if touch.pressed and _is_over_interaction_button(touch.position):
+			mobile_touch_roles[touch.index] = "interaction"
+			get_viewport().set_input_as_handled()
+			return
+		if not touch.pressed and touch_role == "interaction":
+			mobile_touch_roles.erase(touch.index)
+			if _is_over_interaction_button(touch.position) and not _is_modal_open():
+				interaction_button_touch_count += 1
+				_interact()
+			get_viewport().set_input_as_handled()
+			return
 		var allow_gui := false
 		if touch.pressed:
 			allow_gui = _is_modal_open() or _is_over_interaction_button(touch.position)
 		else:
-			allow_gui = str(mobile_touch_roles.get(touch.index, "")) == "ui"
+			allow_gui = touch_role == "ui"
 		_handle_mobile_screen_touch(touch)
 		if not allow_gui:
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
+		if str(mobile_touch_roles.get(drag.index, "")) == "interaction":
+			get_viewport().set_input_as_handled()
+			return
 		var allow_gui := str(mobile_touch_roles.get(drag.index, "")) == "ui"
 		_handle_mobile_screen_drag(drag)
 		if not allow_gui:
