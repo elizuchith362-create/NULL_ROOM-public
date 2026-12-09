@@ -250,15 +250,29 @@ func _run_crt_screen_smoke_test() -> void:
 		return
 	mobile_interaction_button.pressed.emit()
 	# Button input queues the selected target for the following physics tick.
+	# Seating is a two-stage transition: first pull the rigid chair assembly out,
+	# then animate the player/camera onto its seat anchor. Await the final state,
+	# not the first chair-motion Tween stored in computer_transition_tween.
 	await physics_frame
 	await physics_frame
-	var seat_tween := world.get("computer_transition_tween") as Tween
-	if seat_tween == null:
-		_fail("Seating transition tween was not created")
-		return
-	await seat_tween.finished
-	if not bool(world.get("player_is_seated_at_computer")):
-		_fail("Tapping the contextual mobile button did not complete the seated transition")
+	var seating_watchdog := create_timer(3.0)
+	while (
+		not bool(world.get("player_is_seated_at_computer"))
+		and seating_watchdog.time_left > 0.0
+	):
+		await process_frame
+	if (
+		not bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or not bool(world.get("computer_chair_is_pulled"))
+		or str(world.get("computer_seat_phase")) != "seated"
+	):
+		_fail("Mobile button did not finish the complete chair-pull + player-seating sequence: seated=%s active=%s chair_pulled=%s phase=%s" % [
+			str(world.get("player_is_seated_at_computer")),
+			str(world.get("computer_transition_active")),
+			str(world.get("computer_chair_is_pulled")),
+			str(world.get("computer_seat_phase"))
+		])
 		return
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
 	if terminal == null or not terminal.visible:
