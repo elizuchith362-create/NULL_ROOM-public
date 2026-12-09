@@ -118,6 +118,15 @@ jobs:
           mkdir -p build/model-tools
           python3 -m pip install --target build/model-tools --disable-pip-version-check trimesh==4.11.1 numpy pillow
           PYTHONPATH=build/model-tools python3 scripts/build_wardrobe_model.py
+      - name: Install ffmpeg for mobile Web texture preprocessing
+        run: |
+          set -euo pipefail
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update -qq
+            sudo apt-get install -y ffmpeg
+          fi
+          ffmpeg -version | head -n 1
+
       - name: Optimize mobile Godot Web textures and embedded model images
         run: PYTHONPATH=build/model-tools python3 scripts/optimize_godot_web_assets.py
 
