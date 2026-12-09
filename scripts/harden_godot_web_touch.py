@@ -182,6 +182,22 @@ def version_engine_assets() -> None:
         raise RuntimeError("Godot Web export has no closing head tag for build metadata")
     HTML_PATH.write_text(html, encoding="utf-8")
 
+    # Persist immutable payload names for downstream deploy and PCK validators.
+    manifest = {
+        "build_id": build_id.lower(),
+        "executable": asset_base,
+        "main_pack": f"{asset_base}.pck",
+        "javascript": f"{asset_base}.js",
+        "webassembly": f"{asset_base}.wasm",
+    }
+    (build_dir / "null-room-build.json").write_text(
+        json.dumps(manifest, indent=2) + "\\n",
+        encoding="utf-8",
+    )
+    verified_html = HTML_PATH.read_text(encoding="utf-8")
+    if config_marker not in verified_html or f'<script src="{asset_base}.js"></script>' not in verified_html:
+        raise RuntimeError("Versioned Godot Web HTML did not retain its executable references")
+
     # The outer room shell also receives a build marker and versioned host script URL.
     root_html_path = Path("index.html")
     if root_html_path.is_file():
