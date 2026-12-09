@@ -156,11 +156,17 @@ def version_engine_assets() -> None:
     config = json.loads(html[config_start:config_end])
 
     sizes = config.get("fileSizes", {})
-    for extension in (".js", ".wasm", ".pck"):
+    for extension in (
+        ".js",
+        ".wasm",
+        ".pck",
+        ".audio.worklet.js",
+        ".audio.position.worklet.js",
+    ):
         source = build_dir / f"index{extension}"
         target = build_dir / f"{asset_base}{extension}"
         if not source.is_file() or source.stat().st_size == 0:
-            raise FileNotFoundError(f"Godot Web export is missing {source.name}")
+            raise FileNotFoundError(f"Godot Web export is missing required runtime asset {source.name}")
         if target.exists():
             target.unlink()
         source.rename(target)
@@ -209,6 +215,8 @@ def version_engine_assets() -> None:
         "main_pack": f"{asset_base}.pck",
         "javascript": f"{asset_base}.js",
         "webassembly": f"{asset_base}.wasm",
+        "audio_worklet": f"{asset_base}.audio.worklet.js",
+        "audio_position_worklet": f"{asset_base}.audio.position.worklet.js",
     }
     (build_dir / "null-room-build.json").write_text(
         json.dumps(manifest, indent=2) + "\n",
@@ -220,6 +228,10 @@ def version_engine_assets() -> None:
         raise RuntimeError("Versioned Godot Web HTML lost GODOT_CONFIG")
     if f'src="{asset_base}.js"' not in verified_html and f"src='{asset_base}.js'" not in verified_html:
         raise RuntimeError("Versioned Godot Web HTML does not reference its renamed JS runtime")
+    for suffix in (".audio.worklet.js", ".audio.position.worklet.js"):
+        side_asset = build_dir / f"{asset_base}{suffix}"
+        if not side_asset.is_file() or side_asset.stat().st_size == 0:
+            raise RuntimeError(f"Versioned Godot Web export is missing {side_asset.name}")
 
     # The outer room shell also receives a build marker and versioned host script URL.
     root_html_path = Path("index.html")
