@@ -4,6 +4,7 @@ module.exports = defineConfig({
   testDir: './tests',
   testMatch: [
     '**/main-world-interactions.spec.js',
+    '**/window-curtain-touch.spec.js',
     '**/live-gameplay.spec.js',
     '**/title-screen.spec.js',
     '**/computer-iframe-launch.spec.js'
