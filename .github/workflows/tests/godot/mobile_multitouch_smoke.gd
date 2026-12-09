@@ -81,9 +81,15 @@ func _run_mobile_multitouch_smoke_test() -> void:
 	if absf(player.rotation.y - initial_yaw) > 0.0001 or absf(float(world.get("pitch")) - initial_pitch) > 0.0001:
 		_fail("Movement pointer changed camera rotation")
 		return
+	# A small finger drift is still a tap and must not rotate the camera.
 	world.call("_input", _drag(8, look_start + Vector2(18.0, -12.0)))
+	if absf(player.rotation.y - initial_yaw) > 0.0001 or absf(float(world.get("pitch")) - initial_pitch) > 0.0001:
+		_fail("Sub-threshold look jitter rotated the camera during a tap")
+		return
+	# Crossing the 32 px deadzone turns the same pointer into a real look drag.
+	world.call("_input", _drag(8, look_start + Vector2(48.0, -36.0)))
 	if absf(player.rotation.y - initial_yaw) < 0.04 or absf(float(world.get("pitch")) - initial_pitch) < 0.02:
-		_fail("Independent look pointer did not rotate the camera")
+		_fail("Independent look pointer did not rotate after crossing the tap deadzone")
 		return
 
 	world.call("_input", _touch(3, joystick_center, false))
@@ -97,7 +103,7 @@ func _run_mobile_multitouch_smoke_test() -> void:
 
 	var yaw_after_move_release := player.rotation.y
 	var pitch_after_move_release := float(world.get("pitch"))
-	world.call("_input", _drag(8, look_start + Vector2(28.0, -7.0)))
+	world.call("_input", _drag(8, look_start + Vector2(75.0, -8.0)))
 	if absf(player.rotation.y - yaw_after_move_release) < 0.02 or absf(float(world.get("pitch")) - pitch_after_move_release) < 0.01:
 		_fail("Look pointer stopped responding when movement pointer was released")
 		return
