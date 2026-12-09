@@ -46,12 +46,13 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 
 	_world.set("mobile_controls_active", true)
 	var player := _world.get_node_or_null("Player") as CharacterBody3D
+	var head := _world.get_node_or_null("Player/Head") as Node3D
 	var camera := _world.get_node_or_null("Player/Head/Camera3D") as Camera3D
 	var original_camera_local_position := camera.position if camera != null else Vector3(0.0, 0.5, 0.35)
 	var desk := _world.get_node_or_null("BedroomFurniture/DeskInteraction") as Area3D
 	var computer := _world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
-	if player == null or camera == null or desk == null or computer == null:
-		_fail("Player, camera, desk target or computer target is missing")
+	if player == null or head == null or camera == null or desk == null or computer == null:
+		_fail("Player, head, camera, desk target or computer target is missing")
 		return
 
 	var desk_collision := desk.get_node_or_null("CollisionShape3D") as CollisionShape3D
