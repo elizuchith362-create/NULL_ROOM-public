@@ -4206,6 +4206,8 @@ func _setup_player_character_model() -> void:
 		return
 	character.name = "CloudgazerCharacter"
 	character.position = Vector3.ZERO
+	# GLB front faces +Z; the game controller and camera move toward -Z.
+	character.rotation.y = PI
 	character.scale = Vector3.ONE * PLAYER_CHARACTER_MODEL_SCALE
 	character.set_meta("is_player_character_visual", true)
 	player.add_child(character)
