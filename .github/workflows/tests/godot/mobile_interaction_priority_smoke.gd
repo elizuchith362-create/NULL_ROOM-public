@@ -238,24 +238,43 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		)
 		return
 	var lamp_taps_before := int(_world.get("mobile_world_tap_count"))
+	var lamp_attempts_before := int(_world.get("mobile_world_tap_attempt_count"))
+	var lamp_interactions_before := int(_world.get("interaction_attempt_count"))
 	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
 	var lamp_down := InputEventScreenTouch.new()
 	lamp_down.index = 0
 	lamp_down.position = lamp_screen_position
 	lamp_down.pressed = true
 	_world.call("_input", lamp_down)
+	var lamp_role_after_press := str((_world.get("mobile_touch_roles") as Dictionary).get(0, ""))
 	var lamp_up := InputEventScreenTouch.new()
 	lamp_up.index = 0
 	lamp_up.position = lamp_screen_position
 	lamp_up.pressed = false
 	_world.call("_input", lamp_up)
+	var lamp_tap_delta := int(_world.get("mobile_world_tap_count")) - lamp_taps_before
+	var lamp_attempt_delta := int(_world.get("mobile_world_tap_attempt_count")) - lamp_attempts_before
+	var lamp_interaction_delta := int(_world.get("interaction_attempt_count")) - lamp_interactions_before
 	if (
 		player.global_position.distance_to(stationary_position) > 0.001
-		or int(_world.get("mobile_world_tap_count")) != lamp_taps_before + 1
+		or lamp_tap_delta != 1
 		or bool(_world.get("bedside_lamp_is_on")) == lamp_state_before
 		or str(_world.get("mobile_world_tap_last_target")) != "LampInteraction"
 	):
-		_fail("Bedside lamp did not respond to a stationary touchscreen tap")
+		_fail(
+			"Bedside lamp stationary tap failed: role=%s attempt_delta=%d tap_delta=%d interaction_delta=%d last_target=%s button_taps=%d touch_roles=%s modal=%s player_delta=%.4f"
+			% [
+				lamp_role_after_press,
+				lamp_attempt_delta,
+				lamp_tap_delta,
+				lamp_interaction_delta,
+				str(_world.get("mobile_world_tap_last_target")),
+				int(_world.get("interaction_button_touch_count")),
+				str(_world.get("mobile_touch_roles")),
+				str(bool(_world.call("_is_modal_open"))),
+				player.global_position.distance_to(stationary_position)
+			]
+		)
 		return
 
 	var curtain_target_path := "BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction"
