@@ -1069,6 +1069,15 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	chair.visible = false
 	var legacy_chair_visuals_removed := _remove_legacy_chair_visuals(chair, seat_marker)
 	chair.set_meta("legacy_visual_meshes_removed", legacy_chair_visuals_removed)
+	var remaining_legacy_chair_visuals := chair.find_children("*", "VisualInstance3D", true, false)
+	if not remaining_legacy_chair_visuals.is_empty():
+		push_error("Legacy chair visual purge left %d renderable nodes; refusing to start with a duplicate chair." % remaining_legacy_chair_visuals.size())
+		return
+	var verified_seat_anchor := chair.get_node_or_null("Seat") as Marker3D
+	if verified_seat_anchor == null or not bool(verified_seat_anchor.get_meta("non_visual_seat_anchor", false)):
+		push_error("Chair sit anchor must be a non-rendering Marker3D before the imported chair can be animated.")
+		return
+	chair.set_meta("legacy_visual_instances_remaining", 0)
 
 	# Replace the legacy desk furniture meshes. Preserve the nested computer
 	# monitor, keyboard and all interaction/physics nodes.
@@ -4544,6 +4553,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var clock_position := clock_target.global_position if clock_target != null else Vector3.ZERO
 	var bed_target := get_node_or_null("BedroomFurniture/BedInteraction") as Node3D
 	var bed_position := bed_target.global_position if bed_target != null else Vector3.ZERO
+	var imported_desk_chair_set := get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet") as Node3D
+	var chair_seat_anchor: Node = computer_chair.get_node_or_null("Seat") if computer_chair != null and is_instance_valid(computer_chair) else null
 	var master_bus_index := AudioServer.get_bus_index("Master")
 	var master_bus_peak_left_db := -120.0
 	var master_bus_muted := true
@@ -4637,6 +4648,13 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"chair_phase": computer_seat_phase,
 		"chair_phase_history": computer_seat_phase_history,
 		"chair_visual_split_ready": computer_chair_visual != null and is_instance_valid(computer_chair_visual),
+		"chair_seat_anchor_is_marker": chair_seat_anchor is Marker3D,
+		"chair_seat_anchor_non_visual": chair_seat_anchor != null and bool(chair_seat_anchor.get_meta("non_visual_seat_anchor", false)),
+		"chair_split_threshold_x": float(imported_desk_chair_set.get_meta("desk_chair_split_threshold_x", 0.0)) if imported_desk_chair_set != null else 0.0,
+		"chair_split_chair_components": int(imported_desk_chair_set.get_meta("desk_chair_chair_component_count", 0)) if imported_desk_chair_set != null else 0,
+		"chair_split_desk_components": int(imported_desk_chair_set.get_meta("desk_chair_desk_component_count", 0)) if imported_desk_chair_set != null else 0,
+		"chair_split_chair_triangles": int(imported_desk_chair_set.get_meta("chair_region_triangle_count", 0)) if imported_desk_chair_set != null else 0,
+		"chair_split_desk_triangles": int(imported_desk_chair_set.get_meta("desk_region_triangle_count", 0)) if imported_desk_chair_set != null else 0,
 		"chair_legacy_visual_meshes_remaining": _get_remaining_legacy_chair_visual_count(),
 		"chair_legacy_visual_meshes_removed": int(computer_chair.get_meta("legacy_visual_meshes_removed", 0)) if computer_chair != null and is_instance_valid(computer_chair) else 0,
 		"chair_ground_correction_source": computer_chair_ground_correction_source,
@@ -5871,9 +5889,10 @@ func _sit_at_computer_chair() -> void:
 		return
 
 	computer_chair = get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
-	var seat := computer_chair.get_node_or_null("Seat") as MeshInstance3D if computer_chair != null else null
-	if computer_chair == null or seat == null or seat.mesh == null:
-		# Keep the computer usable if a future scene variant omits the chair.
+	var seat := computer_chair.get_node_or_null("Seat") as Marker3D if computer_chair != null else null
+	if computer_chair == null or seat == null or not bool(seat.get_meta("non_visual_seat_anchor", false)):
+		# The old renderable seat mesh is deliberately replaced with a Marker3D.
+		# Do not fall back to a MeshInstance check or the chair can never enter its sit animation.
 		computer_requested.emit()
 		return
 
@@ -5917,14 +5936,24 @@ func _animate_player_into_computer_chair() -> void:
 	if not computer_transition_active:
 		return
 	var chair := computer_chair
-	var seat := chair.get_node_or_null("Seat") as MeshInstance3D if chair != null else null
-	if chair == null or seat == null or seat.mesh == null:
+	var seat := chair.get_node_or_null("Seat") as Marker3D if chair != null else null
+	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D if chair != null else null
+	if (
+		chair == null
+		or seat == null
+		or not bool(seat.get_meta("non_visual_seat_anchor", false))
+		or seat_collision == null
+		or not (seat_collision.shape is BoxShape3D)
+	):
 		computer_transition_active = false
 		computer_requested.emit()
 		return
 
-	var seat_scale_y := seat.global_transform.basis.get_scale().y
-	var seat_top := seat.global_position.y + seat.mesh.get_aabb().size.y * 0.5 * seat_scale_y
+	# The marker is at the cushion centre; derive the sitting height from the
+	# real fitted seat collider, not from the removed render-only placeholder.
+	var seat_collision_box := seat_collision.shape as BoxShape3D
+	var seat_collision_scale_y := absf(seat_collision.global_transform.basis.get_scale().y)
+	var seat_top := seat_collision.global_position.y + seat_collision_box.size.y * 0.5 * seat_collision_scale_y
 	var capsule := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	var capsule_half_height := 0.85
 	if capsule != null and capsule.shape is CapsuleShape3D:
