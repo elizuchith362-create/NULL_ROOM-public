@@ -7224,7 +7224,6 @@ class W98Icon extends Control:
 			_:
 				_r(4.0, 4.0, 24.0, 24.0, Color(0.502, 0.502, 0.502, 1.0))
 
-
 func _get_computer_font() -> Font:
 	if computer_font != null:
 		return computer_font
