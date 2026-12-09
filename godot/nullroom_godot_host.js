@@ -187,6 +187,10 @@
     }
     if (data.type !== 'nullroom-godot') return;
 
+    if (data.action === 'startup-stage') {
+      window.dispatchEvent(new CustomEvent('nullroom:godot-startup-stage', { detail: { stage: String(data.detail || ''), elapsedMs: Number(data.elapsed_ms || 0) } }));
+      return;
+    }
     if (data.action === 'world-ready') {
       worldReady = true;
       worldError = '';
