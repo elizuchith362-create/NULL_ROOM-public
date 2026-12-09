@@ -51,6 +51,24 @@ jobs:
           ref: ${{ github.event_name == 'workflow_run' && 'refs/heads/main' || github.sha }}
           fetch-depth: 1
 
+      - name: Checkout verified 3D latest source snapshot
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success'
+        uses: actions/checkout@v4
+        with:
+          ref: refs/heads/release/3d-latest
+          path: build/3d-source
+          fetch-depth: 1
+
+      - name: Download validated 3D Godot Web export
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success'
+        uses: actions/download-artifact@v4
+        with:
+          name: null-room-validated-web-build
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: build/3d-godot
+
       - name: Verify preinstalled build tools
         run: |
           set -euo pipefail
@@ -172,6 +190,31 @@ jobs:
             ./ site/
           mkdir -p site/godot
           cp -a build/godot/. site/godot/
+
+          # Keep the existing main/2D homepage at /. Publish the tested 3D
+          # release as an independent /3d/ entry only after its own workflow
+          # completed successfully; its Godot export comes from that exact run.
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; then
+            for file in index.html null-room-build.json; do
+              test -s "build/3d-godot/$file" || {
+                echo "::error::Validated 3D export is missing $file."
+                exit 1
+              }
+            done
+            mkdir -p site/3d site/3d/godot
+            rsync -a \
+              --exclude='.git/' \
+              --exclude='.github/' \
+              --exclude='node_modules/' \
+              --exclude='build/' \
+              --exclude='site/' \
+              --exclude='test-results/' \
+              --exclude='playwright-report/' \
+              build/3d-source/ site/3d/
+            cp -a build/3d-godot/. site/3d/godot/
+            echo "Included validated 3D release under /3d/."
+          fi
+
           touch site/.nojekyll
           echo "Pages payload size: $(du -sh site | cut -f1)"
 
@@ -211,7 +254,21 @@ jobs:
         run: |
           set -euo pipefail
           BASE_URL="${DEPLOYED_URL%/}"
-          for path in "/" "/godot/index.html" "/godot/index.js" "/godot/index.wasm" "/godot/index.pck"; do
+          for path in "/" "/godot/index.html"; do
             echo "Checking ${BASE_URL}${path}"
             curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}${path}" -o /dev/null
           done
+
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; then
+            for path in "/3d/" "/3d/godot/index.html" "/3d/godot/null-room-build.json"; do
+              echo "Checking validated 3D route: ${BASE_URL}${path}"
+              curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}${path}" -o /dev/null
+            done
+            manifest="$(curl --fail --location --silent --show-error "${BASE_URL}/3d/godot/null-room-build.json")"
+            javascript="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["javascript"])' <<< "$manifest")"
+            webassembly="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["webassembly"])' <<< "$manifest")"
+            pack="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["main_pack"])' <<< "$manifest")"
+            for file in "$javascript" "$webassembly" "$pack"; do
+              curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}/3d/godot/$file" -o /dev/null
+            done
+          fi
