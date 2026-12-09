@@ -1065,15 +1065,18 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Detached houses must not crowd the forest-edge window view")
 		return
 	var road := forest_exterior.get_node_or_null("RoadSurface") as MeshInstance3D
-	if road == null or not (road.mesh is BoxMesh) or road.position.x > -3.0 or absf(road.position.z - 6.8) > 0.1:
-		_fail("The real 3D asphalt road must sit to the right with its centre at the updated 6.8 m position")
+	if road == null or not (road.mesh is BoxMesh):
+		_fail("A real 3D asphalt road mesh must exist outside the window")
+		return
+	if road.position.x > -3.0 or absf(road.position.z - 3.5) > 0.1:
+		_fail("The real 3D asphalt road must sit to the right with its centre about 3.5 m beyond the window")
+		return
 	var road_center_x := road.position.x
 	for path in ["ForestRoadSidewalkNear", "ForestRoadSidewalkFar"]:
 		var sidewalk := forest_exterior.get_node_or_null(path) as MeshInstance3D
 		if sidewalk == null or absf(sidewalk.position.x - road_center_x) > 0.01:
 			_fail("Roadside sidewalks must line up with the asphalt road")
 			return
-		return
 	var forest_trunks := forest_exterior.get_node_or_null("ForestTreeTrunks") as MultiMeshInstance3D
 	var forest_canopies := forest_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
 	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 26:
