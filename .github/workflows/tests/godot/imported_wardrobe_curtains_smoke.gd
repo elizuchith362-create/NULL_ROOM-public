@@ -1023,7 +1023,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			if material == null:
 				_fail("Imported window/curtain surface is missing its material")
 				return
-	print("Window/curtain smoke: legacy skyline hidden; suburban homes, textured walls, sidewalks, fences and window glass validated.")
+	print("Window/curtain smoke: legacy panorama hidden; real 3D forest, road, bus shelter and window glass validated.")
 	for legacy_path in [
 		"LeftCurtain",
 		"RightCurtain",
@@ -1057,35 +1057,30 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Legacy flat night scenery must stay hidden behind the modeled 3D suburban exterior")
 		return
 
-	var suburban_exterior := world.get_node_or_null("WindowExterior3D") as Node3D
-	if suburban_exterior == null:
-		_fail("The procedural suburban 3D window exterior was not created")
+	var forest_exterior := world.get_node_or_null("WindowExterior3D") as Node3D
+	if forest_exterior == null:
+		_fail("The procedural forest-edge 3D window exterior was not created")
 		return
-	var suburban_homes := suburban_exterior.find_children("SuburbanHomeBody_*", "MeshInstance3D", true, false)
-	if suburban_homes.size() < 4:
-		_fail("The window exterior must contain at least four independently modeled suburban homes")
+	if forest_exterior.find_children("SuburbanHomeBody_*", "MeshInstance3D", true, false).size() != 0:
+		_fail("Detached houses must not crowd the forest-edge window view")
 		return
-	for home_node in suburban_homes:
-		var home_mesh := home_node as MeshInstance3D
-		if home_mesh.mesh == null or not (home_mesh.mesh is BoxMesh):
-			_fail("A suburban home body is missing its real 3D box geometry: " + home_node.name)
-			return
-		var home_material := home_mesh.get_active_material(0) as StandardMaterial3D
-		if home_material == null or home_material.albedo_texture == null:
-			_fail("A suburban house wall is missing its authored surface texture: " + home_node.name)
-			return
-	var residential_sidewalks := suburban_exterior.find_children("ResidentialSidewalk_*", "MeshInstance3D", true, false)
-	if residential_sidewalks.size() < 2:
-		_fail("The suburban exterior must have sidewalks on both sides of the road")
+	var road := forest_exterior.get_node_or_null("RoadSurface") as MeshInstance3D
+	if road == null or not (road.mesh is BoxMesh) or road.position.x < 3.0 or road.position.z < 10.0:
+		_fail("A real asphalt road must sit to the right at a distance beyond the window")
 		return
-	var residential_fence_pickets := suburban_exterior.find_children("FrontYardFencePicket_*", "MeshInstance3D", true, false)
-	if residential_fence_pickets.size() < 24:
-		_fail("The suburban exterior is missing the modeled front-yard fencing")
+	var forest_trunks := forest_exterior.get_node_or_null("ForestTreeTrunks") as MultiMeshInstance3D
+	var forest_canopies := forest_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 26:
+		_fail("Forest roadside view is missing its dense 3D tree line")
 		return
-	var residential_windows := suburban_exterior.find_children("SuburbanHomeWindowGlass_*", "MeshInstance3D", true, false)
-	if residential_windows.size() < 8:
-		_fail("The suburban homes must contain visible 3D window glass")
+	if forest_canopies == null or forest_canopies.multimesh == null or forest_canopies.multimesh.instance_count < 26:
+		_fail("Forest roadside view is missing its layered pine canopy")
 		return
+	if forest_exterior.get_node_or_null("BusStopShelterRoof") == null or forest_exterior.get_node_or_null("BusStopBenchSeat") == null or forest_exterior.get_node_or_null("ForestBusStopSignBoard") == null:
+		_fail("Small roadside bus shelter must include its roof, bench and stop sign")
+		return
+	if forest_exterior.find_children("ForestRoadStreetLampPole_*", "MeshInstance3D", true, false).size() < 3:
+		_fail("Forest road needs multiple modeled street lamps")
 	for legacy_path in [
 		"Frame",
 		"WindowMullionVertical",
