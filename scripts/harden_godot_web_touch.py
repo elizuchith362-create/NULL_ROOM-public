@@ -172,13 +172,17 @@ def version_engine_assets() -> None:
         f"{asset_base}.pck": int(sizes.get("index.pck", (build_dir / f"{asset_base}.pck").stat().st_size)),
     }
     html, script_reference_count = re.subn(
-        r'(<script\\b[^>]*\\bsrc=["\\'])index\\.js(["\\'][^>]*>)',
+        r'(<script\b[^>]*\bsrc=["\'])index\.js(["\'][^>]*>)',
         lambda match: f"{match.group(1)}{asset_base}.js{match.group(2)}",
         html,
         count=1,
     )
     if script_reference_count != 1:
-        raise RuntimeError("Could not rewrite the Godot Web index.js script reference")
+        script_tags = re.findall(r'<script\b[^>]*>', html)
+        raise RuntimeError(
+            "Could not rewrite the Godot Web index.js script reference; "
+            f"found {script_reference_count} matches in {script_tags[:5]!r}"
+        )
     html = html[:config_start] + json.dumps(config, separators=(",", ":")) + html[config_end:]
     build_meta = f'<meta name="nullroom-build" content="{build_id.lower()}">'
     if '<meta name="nullroom-build"' in html:
