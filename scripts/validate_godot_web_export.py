@@ -108,6 +108,7 @@ def validate_export() -> None:
     file_count = struct.unpack_from("<I", pck, directory_offset)[0]
     offset = directory_offset + 4
     paths = []
+    pck_entries = []
 
     for index in range(file_count):
         assert offset + 4 <= len(pck), f"Truncated PCK directory entry {index}"
@@ -120,6 +121,9 @@ def validate_export() -> None:
         except UnicodeDecodeError as error:
             raise AssertionError(f"Invalid UTF-8 path in PCK record {index}") from error
         paths.append(name)
+        record_start = offset + name_length
+        resource_offset, resource_size = struct.unpack_from("<QQ", pck, record_start)
+        pck_entries.append((resource_size, name))
         offset = record_end
 
     assert any(
@@ -173,6 +177,9 @@ def validate_export() -> None:
         f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes "
         f"(build {asset_base})"
     )
+    print("Largest PCK resources:")
+    for resource_size, resource_name in sorted(pck_entries, reverse=True)[:25]:
+        print(f"  {resource_size:>12,} bytes  {resource_name}")
     print(
         "Main scene, script, imported textures, short gameplay WAVs, and the clock "
         "loop are present; all eight original MP3 source recordings are retained and decodable."
