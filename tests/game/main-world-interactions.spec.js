@@ -730,12 +730,21 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
 
   const worldFrame = page.locator('#godotWorldFrame');
   await expect(worldFrame).toBeAttached();
-  await expect.poll(() => worldFrame.evaluate(frame =>
-    frame.contentWindow.location.pathname.endsWith('/godot/index.html')
-  ), {
-    timeout: 10000,
-    message: '标题页没有加载正确的 Godot 卧室导出'
-  }).toBe(true);
+  const worldFrameLocation = await worldFrame.evaluate(frame => ({
+    requestedPath: new URL(frame.src).pathname,
+    finalPath: frame.contentWindow.location.pathname,
+    finalUrl: frame.contentWindow.location.href
+  }));
+  console.log('Godot bedroom iframe route:', JSON.stringify(worldFrameLocation));
+  expect(
+    worldFrameLocation.requestedPath.endsWith('/godot/index.html'),
+    'Host bridge must request the integrated Godot bedroom export: ' + JSON.stringify(worldFrameLocation)
+  ).toBe(true);
+  expect(
+    worldFrameLocation.finalPath.endsWith('/godot/index.html') ||
+      worldFrameLocation.finalPath.endsWith('/godot/'),
+    'Godot bedroom iframe resolved outside the /godot/ export directory: ' + JSON.stringify(worldFrameLocation)
+  ).toBe(true);
 
   // Some headless Chromium builds do not instantiate AudioWorklet during
   // startup. Probe both exact runtime URLs from inside the world iframe so
