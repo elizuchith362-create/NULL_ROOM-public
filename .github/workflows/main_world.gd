@@ -628,6 +628,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var desk_region_min := Vector2(INF, INF)
 	var desk_region_max := Vector2(-INF, -INF)
 	var connected_component_count := 0
+	var chair_component_count := 0
+	var desk_component_count := 0
+	var chair_split_threshold_x := DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE
 
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
@@ -747,9 +750,12 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 			for component_key in component_x_sums.keys():
 				var component_root := int(component_key)
 				var component_center_x := float(component_x_sums[component_root]) / float(component_triangle_counts[component_root])
-				component_is_chair[component_root] = component_center_x <= (
-					DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE
-				)
+				var is_chair_component := component_center_x <= chair_split_threshold_x
+				component_is_chair[component_root] = is_chair_component
+				if is_chair_component:
+					chair_component_count += 1
+				else:
+					desk_component_count += 1
 			connected_component_count += component_is_chair.size()
 
 			var triangle_is_chair := PackedByteArray()
@@ -902,6 +908,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	imported_root.set_meta("chair_region_transform_aware", true)
 	imported_root.set_meta("desk_chair_component_aware", true)
 	imported_root.set_meta("desk_chair_connected_component_count", connected_component_count)
+	imported_root.set_meta("desk_chair_chair_component_count", chair_component_count)
+	imported_root.set_meta("desk_chair_desk_component_count", desk_component_count)
+	imported_root.set_meta("desk_chair_split_threshold_x", chair_split_threshold_x)
 	imported_root.set_meta("desk_chair_position_weld_tolerance", 0.00001)
 	imported_root.set_meta("desk_chair_component_x_tolerance", DESK_CHAIR_COMPONENT_X_TOLERANCE)
 	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d, chair_ground_offset=%.4f" % [
@@ -984,10 +993,28 @@ func _setup_imported_desk_chair_set_visual() -> void:
 				mobile_triangle_count, MOBILE_DESK_CHAIR_TRIANGLE_BUDGET
 			])
 			return
-	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
-	if seat_marker == null or seat_marker.mesh == null:
-		push_error("Original chair seat marker is missing; legacy visuals remain disabled.")
-		return
+	var seat_node := chair.get_node_or_null("Seat")
+	var seat_marker := seat_node as Marker3D
+	if seat_marker == null:
+		var legacy_seat_mesh := seat_node as MeshInstance3D
+		if legacy_seat_mesh == null or legacy_seat_mesh.mesh == null:
+			push_error("Original chair seat anchor is missing; legacy visuals remain disabled.")
+			return
+		# Replace the old renderable cushion placeholder with a real non-rendering
+		# Marker3D at exactly the same local transform. Sit animation reads this
+		# anchor; it must never leave a second static seat visible during pull-out.
+		var seat_marker_transform := legacy_seat_mesh.transform
+		var seat_marker_index := legacy_seat_mesh.get_index()
+		chair.remove_child(legacy_seat_mesh)
+		legacy_seat_mesh.free()
+		seat_marker = Marker3D.new()
+		seat_marker.name = "Seat"
+		seat_marker.transform = seat_marker_transform
+		seat_marker.set_meta("non_visual_seat_anchor", true)
+		chair.add_child(seat_marker)
+		chair.move_child(seat_marker, mini(seat_marker_index, chair.get_child_count() - 1))
+	else:
+		seat_marker.set_meta("non_visual_seat_anchor", true)
 
 	if not _adjust_imported_desk_chair_regions(imported_set):
 		imported_set.free()
@@ -1102,23 +1129,20 @@ func _setup_imported_desk_chair_set_visual() -> void:
 
 func _remove_legacy_chair_visuals(
 	chair_body: StaticBody3D,
-	retained_seat_marker: MeshInstance3D
+	retained_seat_marker: Marker3D
 ) -> int:
 	if chair_body == null:
 		return 0
 	var removed_count := 0
 	var legacy_visual_nodes := chair_body.find_children("*", "VisualInstance3D", true, false)
 	for legacy_visual_node in legacy_visual_nodes:
-		if legacy_visual_node == retained_seat_marker:
-			(legacy_visual_node as VisualInstance3D).visible = false
-			continue
 		var legacy_visual := legacy_visual_node as VisualInstance3D
 		if legacy_visual == null or not is_instance_valid(legacy_visual):
 			continue
 		legacy_visual.free()
 		removed_count += 1
 	if retained_seat_marker != null and is_instance_valid(retained_seat_marker):
-		retained_seat_marker.visible = false
+		retained_seat_marker.set_meta("non_visual_seat_anchor", true)
 	return removed_count
 
 
