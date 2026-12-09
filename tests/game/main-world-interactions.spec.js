@@ -152,6 +152,13 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   expect(idleChairState?.chair_visual_floor_clearance).toBeLessThanOrEqual(0.06);
   expect(idleChairState?.chair_legacy_visual_meshes_remaining).toBe(0);
   expect(idleChairState?.chair_legacy_visual_meshes_removed).toBeGreaterThan(0);
+  expect(idleChairState?.chair_seat_anchor_is_marker).toBe(true);
+  expect(idleChairState?.chair_seat_anchor_non_visual).toBe(true);
+  expect(idleChairState?.chair_split_threshold_x).toBeLessThan(0);
+  expect(idleChairState?.chair_split_chair_components).toBeGreaterThan(0);
+  expect(idleChairState?.chair_split_desk_components).toBeGreaterThan(0);
+  expect(idleChairState?.chair_split_chair_triangles).toBeGreaterThan(0);
+  expect(idleChairState?.chair_split_desk_triangles).toBeGreaterThan(0);
 
   const sendWorldCommand = async command => {
     const token = await page.evaluate(value =>
