@@ -353,7 +353,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var chair_parent_scale_y := chair_parent.global_transform.basis.get_scale().y if chair_parent != null else 1.0
 	var expected_chair_world_lift := chair_ground_offset * desk_model.scale.y * desk.global_transform.basis.get_scale().y
 	var expected_chair_body_y := 0.15 + expected_chair_world_lift / maxf(absf(chair_parent_scale_y), 0.001)
-	if absf(chair.position.y - expected_chair_body_y) > 0.002:
+	if absf(chair.global_position.y - expected_chair_body_y) > 0.002:
 		_fail("Rigid chair visual grounding offset was not synchronized with the seat and leg collision bodies")
 		return
 	var chair_stowed_position: Vector3 = world.get("computer_chair_stowed_position")
