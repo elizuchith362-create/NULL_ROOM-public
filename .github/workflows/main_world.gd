@@ -4457,6 +4457,7 @@ func _process(delta: float) -> void:
 		subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
 		if subtitle_time_remaining <= 0.0:
 			_hide_interaction_text()
+	_update_player_locomotion_animation()
 	var modal_open := _is_modal_open()
 	var target: Node = cached_look_target
 	if modal_open or clock_event_active:
@@ -4466,7 +4467,6 @@ func _process(delta: float) -> void:
 		target = null
 	if e2e_telemetry_enabled:
 		e2e_telemetry_elapsed += delta
-	_update_player_locomotion_animation()
 		if e2e_telemetry_elapsed >= 0.15:
 			e2e_telemetry_elapsed = 0.0
 			_emit_e2e_telemetry(target, modal_open)
