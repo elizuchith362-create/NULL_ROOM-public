@@ -209,6 +209,8 @@ const JOYSTICK_RADIUS: float = 58.0
 const INTERACTION_AIM_DISTANCE: float = 4.1
 const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
+const MOBILE_TAP_MAX_DRIFT_PIXELS: float = 32.0
+const MOBILE_TAP_MAX_DURATION_MSEC: int = 850
 const CURTAIN_RAISED_HOTSPOT_HEIGHT: float = 0.30
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
@@ -4871,16 +4873,19 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 	var touch_distance := start_position.distance_to(event.position)
 	var is_world_tap := (
 		(touch_role == "look" or touch_role == "tap")
-		and touch_distance <= 18.0
-		and touch_duration <= 450
+		and touch_distance <= MOBILE_TAP_MAX_DRIFT_PIXELS
+		and touch_duration <= MOBILE_TAP_MAX_DURATION_MSEC
 		and not _is_modal_open()
 	)
 	_release_mobile_screen_touch(event.index)
 	if is_world_tap:
+		# Resolve against the finger-up position. The camera remains still during
+		# the tap deadzone, so screen coordinates and the view transform stay in
+		# the same frame of reference even when the fingertip drifts slightly.
 		mobile_world_tap_attempt_count += 1
-		mobile_world_tap_last_screen_position = start_position
+		mobile_world_tap_last_screen_position = event.position
 		mobile_world_tap_last_target_name = ""
-		var direct_target := _get_screen_interaction_target(start_position)
+		var direct_target := _get_screen_interaction_target(event.position)
 		if direct_target != null:
 			mobile_world_tap_count += 1
 			mobile_world_tap_last_target_name = str(direct_target.name)
@@ -4918,6 +4923,16 @@ func _handle_mobile_screen_drag(event: InputEventScreenDrag) -> void:
 		_update_virtual_joystick(event.position)
 		return
 	if role != "look" or event.index != look_touch_index or _is_modal_open():
+		return
+	var start_position: Vector2 = mobile_touch_start_positions.get(event.index, event.position)
+	var total_drag_distance := start_position.distance_to(event.position)
+	# A touchscreen tap often wanders a few pixels while the finger settles.
+	# Do not rotate the camera until that motion clearly becomes a drag; otherwise
+	# a harmless tap changes the view while its click ray still references the
+	# original touch point. The matching release threshold below then treats it
+	# as one consistent tap gesture.
+	if total_drag_distance <= MOBILE_TAP_MAX_DRIFT_PIXELS:
+		look_last_position = event.position
 		return
 	var look_delta := event.position - look_last_position
 	look_last_position = event.position
