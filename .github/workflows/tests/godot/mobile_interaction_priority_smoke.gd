@@ -259,7 +259,8 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	lamp_up.position = lamp_release_position
 	lamp_up.pressed = false
 	_world.call("_input", lamp_up)
-	# Mobile tap resolution intentionally runs after the next physics frame.
+	# The tap queue flushes on process_frame after physics synchronization.
+	await process_frame
 	await process_frame
 	var lamp_tap_delta := int(_world.get("mobile_world_tap_count")) - lamp_taps_before
 	var lamp_attempt_delta := int(_world.get("mobile_world_tap_attempt_count")) - lamp_attempts_before
@@ -343,6 +344,7 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	curtain_up.position = curtain_release_position
 	curtain_up.pressed = false
 	_world.call("_input", curtain_up)
+	await process_frame
 	await process_frame
 	if (
 		player.global_position.distance_to(stationary_position) > 0.001
