@@ -495,15 +495,15 @@ func _build_forest(ground_y: float) -> void:
 					Vector3(tree_height * 0.35, tree_height * 0.28, tree_height * 0.35)
 				))
 			if is_near_tree:
-				# Branch mass projects toward the window while the trunk stays behind the walk.
+				# Keep a light branch fringe in the window sightline without letting crowns cover the entire aperture.
 				var oak_overhang_center := Vector3(
 					tree_x,
 					ground_y + trunk_height + tree_height * 0.28,
-					tree_z - 2.4
+					tree_z - 0.6
 				)
 				near_oak_overhang_transforms.append(_scaled_transform(
 					oak_overhang_center,
-					Vector3(tree_height * 0.68, tree_height * 0.48, tree_height * 0.72)
+					Vector3(tree_height * 0.48, tree_height * 0.34, tree_height * 0.52)
 				))
 		else:
 			var crown_width_factor := rng.randf_range(0.49, 0.58) if is_near_tree else rng.randf_range(0.60, 0.76)
@@ -521,15 +521,15 @@ func _build_forest(ground_y: float) -> void:
 				Vector3(crown_width * 0.58, tree_height * 0.33, crown_width * 0.58)
 			))
 			if is_near_tree:
-				# A low front branch layer moves the visible leaf edge about three metres closer.
+				# A restrained foreground crown layer frames the view without swallowing the opening.
 				var pine_overhang_center := Vector3(
 					tree_x,
 					ground_y + trunk_height + tree_height * 0.24,
-					tree_z - 2.4
+					tree_z - 0.6
 				)
 				near_pine_overhang_transforms.append(_scaled_transform(
 					pine_overhang_center,
-					Vector3(crown_width * 0.96, tree_height * 0.46, crown_width * 1.08)
+					Vector3(crown_width * 0.70, tree_height * 0.32, crown_width * 0.78)
 				))
 		tree_count += 1
 
