@@ -384,6 +384,8 @@ func _build_forest(ground_y: float) -> void:
 	var upper_canopy_transforms: Array[Transform3D] = []
 	var oak_lower_transforms: Array[Transform3D] = []
 	var oak_upper_transforms: Array[Transform3D] = []
+	var near_pine_overhang_transforms: Array[Transform3D] = []
+	var near_oak_overhang_transforms: Array[Transform3D] = []
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.055
@@ -407,27 +409,27 @@ func _build_forest(ground_y: float) -> void:
 	var tree_attempts := 0
 	# Concentrate most trunks in the actual window sightline while retaining
 	# a peripheral fringe so the woodland extends naturally beyond the frame.
-	while tree_count < 920 and tree_attempts < 11040:
+	while tree_count < 1100 and tree_attempts < 13200:
 		tree_attempts += 1
 		var tree_x := rng.randf_range(-27.5, 27.5)
 		if rng.randf() < 0.80:
 			tree_x = rng.randf_range(-11.5, 11.5)
 		var tree_z := 0.0
-		if tree_count < 360:
-			# Foreground trunks stay just beyond the far sidewalk.
-			tree_z = rng.randf_range(7.75, 14.2)
-		elif tree_count < 700:
-			# Pull the middle tree wall about 3.5 m closer to the window.
-			tree_z = rng.randf_range(10.5, 25.5)
+		if tree_count < 420:
+			# Keep trunks 0.28 m beyond the far sidewalk; low crowns do the foreground overhang.
+			tree_z = rng.randf_range(7.55, 13.8)
+		elif tree_count < 850:
+			# Bring the dense middle wall forward and overlap it with the near tree band.
+			tree_z = rng.randf_range(9.6, 23.5)
 		else:
-			tree_z = rng.randf_range(22.5, 41.5)
+			tree_z = rng.randf_range(21.5, 39.5)
 
 		# Keep the shelter, bench and stop sign legible; the rest of the verge
 		# is allowed to feel overgrown instead of leaving a wide empty strip.
 		if absf(tree_x - shelter_x) < 4.2 and absf(tree_z - shelter_z) < 3.3:
 			continue
 
-		var is_near_tree := tree_count < 360
+		var is_near_tree := tree_count < 420
 		var tree_height := rng.randf_range(5.0, 6.8) if is_near_tree else rng.randf_range(6.1, 9.4)
 		var trunk_height := tree_height * rng.randf_range(0.34, 0.42)
 		trunk_transforms.append(_scaled_transform(
@@ -463,6 +465,17 @@ func _build_forest(ground_y: float) -> void:
 					oak_upper_center + lobe_offset * 0.52,
 					Vector3(tree_height * 0.35, tree_height * 0.28, tree_height * 0.35)
 				))
+			if is_near_tree:
+				# Branch mass projects toward the window while the trunk stays behind the walk.
+				var oak_overhang_center := Vector3(
+					tree_x,
+					ground_y + trunk_height + tree_height * 0.28,
+					tree_z - 2.4
+				)
+				near_oak_overhang_transforms.append(_scaled_transform(
+					oak_overhang_center,
+					Vector3(tree_height * 0.68, tree_height * 0.48, tree_height * 0.72)
+				))
 		else:
 			var crown_width_factor := rng.randf_range(0.49, 0.58) if is_near_tree else rng.randf_range(0.60, 0.76)
 			var crown_width := tree_height * crown_width_factor
@@ -478,6 +491,17 @@ func _build_forest(ground_y: float) -> void:
 				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.68, tree_z),
 				Vector3(crown_width * 0.58, tree_height * 0.33, crown_width * 0.58)
 			))
+			if is_near_tree:
+				# A low front branch layer moves the visible leaf edge about three metres closer.
+				var pine_overhang_center := Vector3(
+					tree_x,
+					ground_y + trunk_height + tree_height * 0.24,
+					tree_z - 2.4
+				)
+				near_pine_overhang_transforms.append(_scaled_transform(
+					pine_overhang_center,
+					Vector3(crown_width * 0.96, tree_height * 0.46, crown_width * 1.08)
+				))
 		tree_count += 1
 
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
@@ -486,8 +510,10 @@ func _build_forest(ground_y: float) -> void:
 	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
 	_add_multimesh("ForestOakCanopyLower", oak_mesh, oak_lower_transforms, _oak_material)
 	_add_multimesh("ForestOakCanopyUpper", oak_mesh, oak_upper_transforms, _pine_light_material)
-	if tree_count < 620:
-		push_error("Forest placement failed to create the required dense tree line (%d / 640)." % tree_count)
+	_add_multimesh("ForestNearCanopyOverhangPine", pine_mesh, near_pine_overhang_transforms, _pine_light_material)
+	_add_multimesh("ForestNearCanopyOverhangOak", oak_mesh, near_oak_overhang_transforms, _oak_material)
+	if tree_count < 1000:
+		push_error("Forest placement failed to create the required dense tree line (%d / 1,100)." % tree_count)
 
 	var shrub_transforms: Array[Transform3D] = []
 	var shrub_mesh := SphereMesh.new()
@@ -497,12 +523,12 @@ func _build_forest(ground_y: float) -> void:
 	shrub_mesh.rings = 4
 	var shrub_count := 0
 	var shrub_attempts := 0
-	while shrub_count < 1000 and shrub_attempts < 12000:
+	while shrub_count < 1300 and shrub_attempts < 15600:
 		shrub_attempts += 1
 		var shrub_x := rng.randf_range(-27.2, 27.2)
 		if rng.randf() < 0.80:
 			shrub_x = rng.randf_range(-11.5, 11.5)
-		var shrub_z := rng.randf_range(7.4, 42.0)
+		var shrub_z := rng.randf_range(7.35, 42.0)
 		if absf(shrub_x - shelter_x) < 3.8 and absf(shrub_z - shelter_z) < 3.1:
 			continue
 		var shrub_size := rng.randf_range(0.36, 0.98)
@@ -512,6 +538,8 @@ func _build_forest(ground_y: float) -> void:
 		))
 		shrub_count += 1
 	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
+	if shrub_count < 1200:
+		push_error("Forest roadside underbrush placement was incomplete (%d / 1,300)." % shrub_count)
 
 	# Add a visible mid-height layer inside the window's sightline. The tall tree crowns
 	# alone sit above the sill, so these low-poly bushes fill the spaces between trunks.
@@ -523,7 +551,7 @@ func _build_forest(ground_y: float) -> void:
 	var understory_transforms: Array[Transform3D] = []
 	var understory_count := 0
 	var understory_attempts := 0
-	while understory_count < 720 and understory_attempts < 9000:
+	while understory_count < 1000 and understory_attempts < 12000:
 		understory_attempts += 1
 		var understory_x := rng.randf_range(-22.0, 22.0)
 		if rng.randf() < 0.82:
@@ -538,19 +566,19 @@ func _build_forest(ground_y: float) -> void:
 		))
 		understory_count += 1
 	_add_multimesh("ForestWindowUnderstory", understory_mesh, understory_transforms, _pine_light_material)
-	if understory_count < 700:
-		push_error("Window-height forest understory placement was incomplete (%d / 720)." % understory_count)
+	if understory_count < 950:
+		push_error("Window-height forest understory placement was incomplete (%d / 1,000)." % understory_count)
 
 	# Thousands of crossed-blade tufts provide a continuous grassy forest floor.
 	# MultiMesh keeps this dense ground cover to two draw calls on mobile.
 	var grass_mesh := _make_grass_tuft_mesh()
 	var grass_dark: Array[Transform3D] = []
 	var grass_light: Array[Transform3D] = []
-	for index in range(16000):
+	for index in range(22000):
 		var grass_x := rng.randf_range(-27.0, 27.0)
 		if rng.randf() < 0.80:
 			grass_x = rng.randf_range(-21.0, 21.0)
-		var grass_z := rng.randf_range(7.25, 42.5)
+		var grass_z := rng.randf_range(7.35, 42.5)
 		if absf(grass_x - ROAD_CENTER_X) < 14.45 and absf(grass_z - ROAD_CENTER_Z) < 4.0:
 			continue
 		if absf(grass_x - shelter_x) < 2.15 and absf(grass_z - shelter_z) < 1.7:
