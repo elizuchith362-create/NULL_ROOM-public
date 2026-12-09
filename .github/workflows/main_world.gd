@@ -192,6 +192,10 @@ var interface_theme: Theme
 var joystick_base: Panel
 var joystick_knob: Panel
 var interaction_button: Button
+var interaction_attempt_count: int = 0
+var interaction_button_touch_count: int = 0
+var interaction_last_target_name: String = ""
+var window_blind_toggle_count: int = 0
 const JOYSTICK_RADIUS: float = 58.0
 const INTERACTION_AIM_DISTANCE: float = 4.1
 const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
@@ -2144,7 +2148,9 @@ func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, 
 	var indices := PackedInt32Array()
 	for row in range(VERTICAL_SEGMENTS + 1):
 		var v := float(row) / float(VERTICAL_SEGMENTS)
-		var edge_envelope := 0.94 + 0.06 * sin(PI * v)
+		# Let the folds settle into the top and bottom hems. Full wave amplitude
+		# at both edges produced a scalloped cardboard silhouette in the room.
+		var edge_envelope := 0.18 + 0.82 * sin(PI * v)
 		var y := (0.5 - v) * height
 		for column in range(HORIZONTAL_SEGMENTS + 1):
 			var u := float(column) / float(HORIZONTAL_SEGMENTS)
@@ -2537,27 +2543,27 @@ func _setup_imported_window_visual() -> void:
 	var blind_mesh := _build_pleated_curtain_mesh(
 		blind_width,
 		blind_height,
-		0.032 / curtains_depth_scale,
-		14
+		0.055 / curtains_depth_scale,
+		12
 	)
 	blind.mesh = blind_mesh
 	var blind_material := _make_window_pbr_material(
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.78, 0.76, 0.70, 1.0),
-		Vector3(2.5, 2.0, 1.0),
-		0.96,
-		0.72,
+		Color(0.66, 0.62, 0.54, 1.0),
+		Vector3(1.7, 1.5, 1.0),
+		0.97,
+		0.95,
 		true
 	)
-	# In the dark bedroom, ordinary PBR diffuse lighting crushed the cloth map
-	# toward the old near-black look. Feed the same fabric albedo into emission
-	# at a restrained level so its woven pattern and warm linen tone remain visible.
+	# Keep the linen readable without washing away its woven contrast. A subtle
+	# emission lift is enough; the previous 0.72 emission flattened the texture
+	# into a bright white sheet in the lit bedroom.
 	blind_material.emission_enabled = true
 	blind_material.emission_texture = blind_material.albedo_texture
-	blind_material.emission = Color(0.66, 0.63, 0.56, 1.0)
-	blind_material.emission_energy_multiplier = 0.72
+	blind_material.emission = Color(0.72, 0.66, 0.55, 1.0)
+	blind_material.emission_energy_multiplier = 0.10
 	blind.material_override = blind_material
 	blind.set_meta("uses_fabric030_pbr", true)
 	blind.visible = true
@@ -2594,8 +2600,8 @@ func _setup_imported_window_visual() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.60, 0.58, 0.53, 1.0),
-		Vector3(2.5, 1.0, 1.0),
+		Color(0.54, 0.49, 0.41, 1.0),
+		Vector3(1.7, 1.0, 1.0),
 		0.96,
 		0.62,
 		true
@@ -4475,6 +4481,17 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"interaction_text": subtitle_body.text if subtitle_body != null and is_instance_valid(subtitle_body) else "",
 		"mobile_controls": mobile_controls_active,
 		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
+		"interaction_button_rect": [
+			interaction_button.get_global_rect().position.x,
+			interaction_button.get_global_rect().position.y,
+			interaction_button.get_global_rect().size.x,
+			interaction_button.get_global_rect().size.y
+		] if interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible else [],
+		"interaction_viewport_size": [get_viewport().get_visible_rect().size.x, get_viewport().get_visible_rect().size.y],
+		"interaction_attempt_count": interaction_attempt_count,
+		"interaction_button_touch_count": interaction_button_touch_count,
+		"interaction_last_target_name": interaction_last_target_name,
+		"window_blind_toggle_count": window_blind_toggle_count,
 		"touch_move": [touch_move.x, touch_move.y],
 		"clock_checked_count": clock_checked_count,
 		"door_open": door_is_open,
@@ -4571,17 +4588,37 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
+		var touch_role := str(mobile_touch_roles.get(touch.index, ""))
+		# Do not rely on Button.pressed for Android/WebGL. Some embedded browsers
+		# deliver the finger stream to the viewport before Godot's GUI mouse
+		# emulation, so a visible prompt can appear clickable but never activate.
+		# Capture the whole touch gesture here and invoke the same interaction
+		# path exactly once when the finger is released inside the action button.
+		if touch.pressed and _is_over_interaction_button(touch.position):
+			mobile_touch_roles[touch.index] = "interaction"
+			get_viewport().set_input_as_handled()
+			return
+		if not touch.pressed and touch_role == "interaction":
+			mobile_touch_roles.erase(touch.index)
+			if _is_over_interaction_button(touch.position) and not _is_modal_open():
+				interaction_button_touch_count += 1
+				_interact()
+			get_viewport().set_input_as_handled()
+			return
 		var allow_gui := false
 		if touch.pressed:
 			allow_gui = _is_modal_open() or _is_over_interaction_button(touch.position)
 		else:
-			allow_gui = str(mobile_touch_roles.get(touch.index, "")) == "ui"
+			allow_gui = touch_role == "ui"
 		_handle_mobile_screen_touch(touch)
 		if not allow_gui:
 			get_viewport().set_input_as_handled()
 		return
 	if event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
+		if str(mobile_touch_roles.get(drag.index, "")) == "interaction":
+			get_viewport().set_input_as_handled()
+			return
 		var allow_gui := str(mobile_touch_roles.get(drag.index, "")) == "ui"
 		_handle_mobile_screen_drag(drag)
 		if not allow_gui:
@@ -4700,7 +4737,9 @@ func _rotate_view(delta: Vector2) -> void:
 	head.rotation.x = pitch
 
 func _interact() -> void:
+	interaction_attempt_count += 1
 	var target := _get_look_target()
+	interaction_last_target_name = str(target.name) if target != null and is_instance_valid(target) else ""
 	if target == null or _is_modal_open() or clock_event_active:
 		return
 	# The lamp, wardrobe, and locked rear door each use their matching original
@@ -5524,18 +5563,18 @@ func _setup_fallback_window_blind() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.78, 0.76, 0.70, 1.0),
-		Vector3(2.5, 2.0, 1.0),
-		0.96,
-		0.72,
+		Color(0.66, 0.62, 0.54, 1.0),
+		Vector3(1.7, 1.5, 1.0),
+		0.97,
+		0.95,
 		true
 	)
-	# Match the live roller blind: preserve readable fabric detail in the
-	# low-light fallback instead of relying only on scene lighting.
+	# Match the normal roller blind: modest emission keeps the cloth readable
+	# without flattening the weave and folds into a uniformly bright surface.
 	fabric.emission_enabled = true
 	fabric.emission_texture = fabric.albedo_texture
-	fabric.emission = Color(0.66, 0.63, 0.56, 1.0)
-	fabric.emission_energy_multiplier = 0.72
+	fabric.emission = Color(0.72, 0.66, 0.55, 1.0)
+	fabric.emission_energy_multiplier = 0.10
 	var pleat_material := StandardMaterial3D.new()
 	pleat_material.albedo_color = Color(0.60, 0.58, 0.53, 1.0)
 	pleat_material.roughness = 0.96
@@ -5556,7 +5595,7 @@ func _setup_fallback_window_blind() -> void:
 	cloth.name = "FallbackCurtainCloth"
 	var cloth_width := opening_width * 0.94
 	var cloth_height := opening_height * 0.94
-	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.032, 14)
+	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.055, 12)
 	cloth.mesh = cloth_mesh
 	cloth.material_override = fabric
 	cloth.set_meta("uses_fabric030_pbr", true)
@@ -5643,6 +5682,7 @@ func _toggle_window_blind() -> void:
 	if window_blind_mesh == null or not is_instance_valid(window_blind_mesh):
 		_show_interaction_text("窗帘", "窗帘的拉绳卡住了。")
 		return
+	window_blind_toggle_count += 1
 	window_blind_is_raised = not window_blind_is_raised
 	if window_blind_tween != null and is_instance_valid(window_blind_tween):
 		window_blind_tween.kill()
