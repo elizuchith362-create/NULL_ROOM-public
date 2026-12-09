@@ -171,7 +171,14 @@ def version_engine_assets() -> None:
         f"{asset_base}.wasm": int(sizes.get("index.wasm", (build_dir / f"{asset_base}.wasm").stat().st_size)),
         f"{asset_base}.pck": int(sizes.get("index.pck", (build_dir / f"{asset_base}.pck").stat().st_size)),
     }
-    html = html.replace('<script src="index.js"></script>', f'<script src="{asset_base}.js"></script>', 1)
+    html, script_reference_count = re.subn(
+        r'(<script\\b[^>]*\\bsrc=["\\'])index\\.js(["\\'][^>]*>)',
+        lambda match: f"{match.group(1)}{asset_base}.js{match.group(2)}",
+        html,
+        count=1,
+    )
+    if script_reference_count != 1:
+        raise RuntimeError("Could not rewrite the Godot Web index.js script reference")
     html = html[:config_start] + json.dumps(config, separators=(",", ":")) + html[config_end:]
     build_meta = f'<meta name="nullroom-build" content="{build_id.lower()}">'
     if '<meta name="nullroom-build"' in html:
@@ -195,8 +202,10 @@ def version_engine_assets() -> None:
         encoding="utf-8",
     )
     verified_html = HTML_PATH.read_text(encoding="utf-8")
-    if config_marker not in verified_html or f'<script src="{asset_base}.js"></script>' not in verified_html:
-        raise RuntimeError("Versioned Godot Web HTML did not retain its executable references")
+    if config_marker not in verified_html:
+        raise RuntimeError("Versioned Godot Web HTML lost GODOT_CONFIG")
+    if f'src="{asset_base}.js"' not in verified_html:
+        raise RuntimeError("Versioned Godot Web HTML does not reference its renamed JS runtime")
 
     # The outer room shell also receives a build marker and versioned host script URL.
     root_html_path = Path("index.html")
