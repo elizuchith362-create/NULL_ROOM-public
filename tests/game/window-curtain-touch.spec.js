@@ -136,6 +136,12 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
   // screen location. This reproduces the real interaction instead of first
   // moving the centre reticle directly onto the top edge of the blind.
   const beforeLower = await readState();
+  expect(beforeLower?.look_target, 'Camera should still be aimed at the glass before tapping the raised roller').toBe('WindowInteraction');
+  expect(
+    Array.isArray(beforeLower?.curtain_interaction_screen_position) &&
+      beforeLower.curtain_interaction_screen_position.length === 2,
+    'The raised roller must expose a projected touchscreen target'
+  ).toBe(true);
   await tapWorldTarget('curtain_interaction_screen_position');
   await expect.poll(async () => {
     const state = await readState();
