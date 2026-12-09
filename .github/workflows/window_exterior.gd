@@ -32,8 +32,7 @@ func configure(
 	_build_materials()
 	_build_terrain_and_road(ground_y)
 	_build_sidewalks(ground_y)
-	_build_residential_houses(ground_y)
-	_build_suburban_landscaping(ground_y)
+	_build_forest(ground_y)
 	_build_street_furniture(ground_y)
 	_build_night_sky(ground_y, aperture_width, aperture_height)
 
@@ -234,155 +233,166 @@ func _add_multimesh(
 
 
 func _build_terrain_and_road(ground_y: float) -> void:
-	# A continuous terrain slab makes the road feel connected to the forest,
-	# rather than like a floating strip pasted behind the glass.
+	# Keep a broad forest floor, then place the country road to the right side
+	# of the view at a clear distance from the house.
 	_add_box(
 		"ForestGround",
-		Vector3(48.0, 0.22, ROAD_DEPTH + 4.0),
-		Vector3(0.0, ground_y - 0.14, ROAD_DEPTH * 0.5 + 1.0),
+		Vector3(54.0, 0.22, 42.0),
+		Vector3(0.0, ground_y - 0.14, 19.0),
 		_grass_material
 	)
 
-	var road_center_z := ROAD_START + ROAD_DEPTH * 0.5
+	var road_center_x := 7.5
+	var road_center_z := 17.0
 	_add_box(
 		"RoadSurface",
-		Vector3(ROAD_WIDTH, 0.10, ROAD_DEPTH),
-		Vector3(0.0, ground_y - 0.05, road_center_z),
+		Vector3(28.0, 0.10, ROAD_WIDTH),
+		Vector3(road_center_x, ground_y - 0.05, road_center_z),
 		_road_material
 	)
 
 	for side in [-1.0, 1.0]:
 		_add_box(
-			"GravelShoulder_" + str(int(side)),
-			Vector3(0.62, 0.035, ROAD_DEPTH),
-			Vector3(side * (ROAD_WIDTH * 0.5 + 0.31), ground_y - 0.006, road_center_z),
+			"ForestRoadGravelShoulder_" + str(int(side)),
+			Vector3(28.0, 0.035, 0.55),
+			Vector3(road_center_x, ground_y - 0.006, road_center_z + side * (ROAD_WIDTH * 0.5 + 0.275)),
 			_gravel_material
 		)
 
-	var line_material := _make_material(Color(0.48, 0.50, 0.48), 0.82)
+	var line_material := _make_material(Color(0.63, 0.62, 0.53), 0.84)
+	var marking_mesh := BoxMesh.new()
+	marking_mesh.size = Vector3.ONE
 	var edge_transforms: Array[Transform3D] = []
 	for side in [-1.0, 1.0]:
 		edge_transforms.append(_scaled_transform(
-			Vector3(side * (ROAD_WIDTH * 0.5 - 0.24), ground_y + 0.009, road_center_z),
-			Vector3(0.055, 0.012, ROAD_DEPTH - 0.5)
+			Vector3(road_center_x, ground_y + 0.009, road_center_z + side * (ROAD_WIDTH * 0.5 - 0.22)),
+			Vector3(27.4, 0.012, 0.055)
 		))
-	var edge_mesh := BoxMesh.new()
-	edge_mesh.size = Vector3(1.0, 1.0, 1.0)
-	_add_multimesh("RoadEdgeMarkings", edge_mesh, edge_transforms, line_material)
+	_add_multimesh("RoadEdgeMarkings", marking_mesh, edge_transforms, line_material)
 
 	var dash_transforms: Array[Transform3D] = []
-	for segment in range(11):
-		var dash_z := ROAD_START + 1.2 + float(segment) * 2.75
+	for segment in range(9):
+		var dash_x := road_center_x - 12.0 + float(segment) * 3.0
 		dash_transforms.append(_scaled_transform(
-			Vector3(0.0, ground_y + 0.012, dash_z),
-			Vector3(0.075, 0.014, 1.05)
+			Vector3(dash_x, ground_y + 0.012, road_center_z),
+			Vector3(1.05, 0.014, 0.075)
 		))
-	_add_multimesh("RoadCentreDashes", edge_mesh, dash_transforms, line_material)
+	_add_multimesh("RoadCentreDashes", marking_mesh, dash_transforms, line_material)
 
-	# A few low, irregular damp patches catch the lamp without turning the
-	# country road into a glossy mirror.
-	var wet_material := _make_material(Color(0.105, 0.13, 0.15), 0.34, 0.08)
-	for index in range(6):
-		var patch_x := -2.2 + float((index * 7) % 5) * 0.88
-		var patch_z := 3.2 + float(index) * 4.4
+	var wet_material := _make_material(Color(0.105, 0.13, 0.15), 0.36, 0.06)
+	for index in range(5):
+		var patch_x := road_center_x - 10.0 + float(index) * 4.5
+		var patch_z := road_center_z - 1.15 + float(index % 2) * 2.0
 		var patch := _add_box(
 			"RoadDampPatch_%02d" % index,
-			Vector3(0.34 + float(index % 3) * 0.18, 0.004, 0.52 + float(index % 2) * 0.42),
+			Vector3(0.55 + float(index % 2) * 0.35, 0.004, 0.34 + float(index % 3) * 0.16),
 			Vector3(patch_x, ground_y + 0.006, patch_z),
 			wet_material
 		)
 		patch.rotation.y = float(index % 3) * 0.17
 
 
-
 func _build_sidewalks(ground_y: float) -> void:
-	# A narrow residential street: curb, concrete footpath and small drain covers.
-	var road_center_z := ROAD_START + ROAD_DEPTH * 0.5
+	# A narrow concrete path follows the road; the road stays separated from the house.
+	var road_center_x := 7.5
+	var road_center_z := 17.0
 	for side in [-1.0, 1.0]:
-		var side_id := str(int(side))
+		var label := "Near" if side < 0.0 else "Far"
 		_add_box(
-			"ResidentialCurb_" + side_id,
-			Vector3(0.14, 0.18, ROAD_DEPTH),
-			Vector3(side * (ROAD_WIDTH * 0.5 + 0.035), ground_y + 0.005, road_center_z),
+			"ForestRoadCurb" + label,
+			Vector3(28.0, 0.13, 0.13),
+			Vector3(road_center_x, ground_y + 0.012, road_center_z + side * (ROAD_WIDTH * 0.5 + 0.045)),
 			_curb_material
 		)
 		_add_box(
-			"ResidentialSidewalk_" + side_id,
-			Vector3(0.82, 0.12, ROAD_DEPTH),
-			Vector3(side * (ROAD_WIDTH * 0.5 + 0.50), ground_y - 0.005, road_center_z),
+			"ForestRoadSidewalk" + label,
+			Vector3(28.0, 0.10, 0.78),
+			Vector3(road_center_x, ground_y - 0.005, road_center_z + side * (ROAD_WIDTH * 0.5 + 0.48)),
 			_sidewalk_material
 		)
-		for grate_index in range(8):
-			var grate_z := ROAD_START + 1.6 + float(grate_index) * 4.2
-			_add_box(
-				"SidewalkDrain_%s_%02d" % [side_id, grate_index],
-				Vector3(0.28, 0.018, 0.075),
-				Vector3(side * (ROAD_WIDTH * 0.5 + 0.40), ground_y + 0.062, grate_z),
-				_lamp_metal_material
-			)
 
 
-func _build_suburban_landscaping(ground_y: float) -> void:
-	# Broadleaf garden trees are spaced around the houses; the view should read
-	# as a quiet residential edge, not a dense forest or a highway cut.
+func _build_forest(ground_y: float) -> void:
+	# The bedroom is on the edge of a wooded suburb: no row of houses, no garden
+	# fences. Leave a visual clearing toward the right so the distant road and
+	# small bus stop can be read through the window.
 	var rng := RandomNumberGenerator.new()
-	rng.seed = TREE_SEED + 41
+	rng.seed = TREE_SEED + 81
 
 	var trunk_transforms: Array[Transform3D] = []
-	var canopy_main_transforms: Array[Transform3D] = []
-	var canopy_side_transforms: Array[Transform3D] = []
-	for index in range(12):
-		var side := -1.0 if index % 2 == 0 else 1.0
-		var pair_index := int(index / 2)
-		var depth := 4.5 + float(pair_index) * 5.4 + rng.randf_range(-0.8, 0.8)
-		var lateral := side * rng.randf_range(8.8, 12.2)
-		var tree_height := rng.randf_range(3.2, 4.4)
-		var trunk_height := tree_height * 0.48
+	var lower_canopy_transforms: Array[Transform3D] = []
+	var middle_canopy_transforms: Array[Transform3D] = []
+	var upper_canopy_transforms: Array[Transform3D] = []
+	for index in range(34):
+		var x := 0.0
+		var z := 0.0
+		if index < 12:
+			# Foreground tree clusters sit at the far left and right edges.
+			var side := -1.0 if index % 2 == 0 else 1.0
+			x = side * rng.randf_range(9.0, 17.0)
+			z = rng.randf_range(4.0, 13.5)
+		elif index < 26:
+			# The rear tree line forms the forest horizon behind the road.
+			x = rng.randf_range(-19.0, 25.0)
+			z = rng.randf_range(24.0, 38.0)
+		else:
+			# A few staggered trees deepen the left-hand wooded edge.
+			x = rng.randf_range(-20.0, -9.0)
+			z = rng.randf_range(13.0, 29.0)
+
+		var tree_height := rng.randf_range(5.1, 8.2)
+		var trunk_height := tree_height * rng.randf_range(0.34, 0.43)
 		trunk_transforms.append(_scaled_transform(
-			Vector3(lateral, ground_y + trunk_height * 0.5, depth),
-			Vector3(0.72, trunk_height, 0.72)
+			Vector3(x, ground_y + trunk_height * 0.5, z),
+			Vector3(1.0, trunk_height, 1.0)
 		))
-		canopy_main_transforms.append(_scaled_transform(
-			Vector3(lateral, ground_y + trunk_height + tree_height * 0.23, depth),
-			Vector3(tree_height * 0.62, tree_height * 0.46, tree_height * 0.58)
+		lower_canopy_transforms.append(_scaled_transform(
+			Vector3(x, ground_y + trunk_height + tree_height * 0.18, z),
+			Vector3(tree_height * 0.68, tree_height * 0.43, tree_height * 0.68)
 		))
-		canopy_side_transforms.append(_scaled_transform(
-			Vector3(lateral - side * tree_height * 0.19, ground_y + trunk_height + tree_height * 0.16, depth + 0.28),
-			Vector3(tree_height * 0.37, tree_height * 0.32, tree_height * 0.36)
+		middle_canopy_transforms.append(_scaled_transform(
+			Vector3(x, ground_y + trunk_height + tree_height * 0.45, z),
+			Vector3(tree_height * 0.53, tree_height * 0.39, tree_height * 0.53)
+		))
+		upper_canopy_transforms.append(_scaled_transform(
+			Vector3(x, ground_y + trunk_height + tree_height * 0.68, z),
+			Vector3(tree_height * 0.35, tree_height * 0.34, tree_height * 0.35)
 		))
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.055
-	trunk_mesh.bottom_radius = 0.085
+	trunk_mesh.bottom_radius = 0.095
 	trunk_mesh.height = 1.0
 	trunk_mesh.radial_segments = 7
-	var canopy_mesh := SphereMesh.new()
-	canopy_mesh.radius = 0.5
-	canopy_mesh.height = 1.0
-	canopy_mesh.radial_segments = 8
-	canopy_mesh.rings = 4
-	_add_multimesh("SuburbanTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
-	_add_multimesh("SuburbanTreeCanopies", canopy_mesh, canopy_main_transforms, _oak_material)
-	_add_multimesh("SuburbanTreeCanopyAccents", canopy_mesh, canopy_side_transforms, _pine_light_material)
+	var pine_mesh := ConeMesh.new()
+	pine_mesh.top_radius = 0.018
+	pine_mesh.bottom_radius = 0.5
+	pine_mesh.height = 1.0
+	pine_mesh.radial_segments = 7
+	pine_mesh.rings = 1
+	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
+	_add_multimesh("ForestPineCanopyLower", pine_mesh, lower_canopy_transforms, _pine_material)
+	_add_multimesh("ForestPineCanopyMiddle", pine_mesh, middle_canopy_transforms, _pine_light_material)
+	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
 
-	var hedge_transforms: Array[Transform3D] = []
-	var hedge_mesh := SphereMesh.new()
-	hedge_mesh.radius = 0.5
-	hedge_mesh.height = 0.62
-	hedge_mesh.radial_segments = 7
-	hedge_mesh.rings = 3
-	var house_depths := [8.5, 16.8, 25.4, 31.6]
-	var house_sides := [-1.0, 1.0, -1.0, 1.0]
-	for house_index in range(house_depths.size()):
-		var side: float = house_sides[house_index]
-		var house_depth: float = house_depths[house_index]
-		for offset in [-1.85, 1.85]:
-			var size := rng.randf_range(0.52, 0.78)
-			hedge_transforms.append(_scaled_transform(
-				Vector3(side * 4.55, ground_y + 0.28, house_depth + offset),
-				Vector3(size * 1.3, size, size * 0.92)
-			))
-	_add_multimesh("FrontYardHedges", hedge_mesh, hedge_transforms, _pine_material)
+	var shrub_transforms: Array[Transform3D] = []
+	var shrub_mesh := SphereMesh.new()
+	shrub_mesh.radius = 0.5
+	shrub_mesh.height = 0.62
+	shrub_mesh.radial_segments = 7
+	shrub_mesh.rings = 3
+	for index in range(22):
+		var side := -1.0 if index % 2 == 0 else 1.0
+		var shrub_x := side * rng.randf_range(7.8, 15.0)
+		var shrub_z := rng.randf_range(5.0, 12.5) if index < 12 else rng.randf_range(24.0, 36.0)
+		var size := rng.randf_range(0.45, 0.95)
+		shrub_transforms.append(_scaled_transform(
+			Vector3(shrub_x, ground_y + size * 0.36, shrub_z),
+			Vector3(size * 1.25, size * 0.72, size)
+		))
+	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
+
+
 
 
 func _build_residential_houses(ground_y: float) -> void:
@@ -561,83 +571,141 @@ func _build_residential_houses(ground_y: float) -> void:
 		)
 
 func _build_street_furniture(ground_y: float) -> void:
-	var lamp_x := -3.65
-	var lamp_z := 5.0
-	var pole_height := 4.65
+	var road_center_x := 7.5
+	var road_center_z := 17.0
+	var lamp_positions := [-1.5, 8.5, 17.0]
+	var pole_height := 5.0
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.035
 	pole_mesh.bottom_radius = 0.065
-	pole_mesh.height = pole_height
+	pole_mesh.height = 1.0
 	pole_mesh.radial_segments = 9
-	_add_mesh(
-		"StreetLampPole",
-		pole_mesh,
-		Vector3(lamp_x, ground_y + pole_height * 0.5, lamp_z),
+
+	for index in range(lamp_positions.size()):
+		var lamp_x: float = lamp_positions[index]
+		var lamp_z := road_center_z + ROAD_WIDTH * 0.5 + 0.72
+		var pole := _add_mesh(
+			"ForestRoadStreetLampPole_%02d" % index,
+			pole_mesh,
+			Vector3(lamp_x, ground_y + pole_height * 0.5, lamp_z),
+			_lamp_metal_material
+		)
+		pole.scale = Vector3(1.0, pole_height, 1.0)
+		_add_box(
+			"ForestRoadStreetLampArm_%02d" % index,
+			Vector3(0.78, 0.055, 0.065),
+			Vector3(lamp_x - 0.32, ground_y + pole_height - 0.17, lamp_z),
+			_lamp_metal_material
+		)
+		_add_box(
+			"ForestRoadStreetLampHead_%02d" % index,
+			Vector3(0.35, 0.12, 0.23),
+			Vector3(lamp_x - 0.70, ground_y + pole_height - 0.23, lamp_z),
+			_lamp_metal_material
+		)
+		_add_box(
+			"ForestRoadStreetLampEmitter_%02d" % index,
+			Vector3(0.25, 0.025, 0.15),
+			Vector3(lamp_x - 0.70, ground_y + pole_height - 0.295, lamp_z),
+			_lamp_glow_material
+		)
+		var lamp_light := OmniLight3D.new()
+		lamp_light.name = "ForestRoadStreetLampLight_%02d" % index
+		lamp_light.position = Vector3(lamp_x - 0.70, ground_y + pole_height - 0.42, lamp_z - 0.15)
+		lamp_light.light_color = Color(1.0, 0.75, 0.49)
+		lamp_light.light_energy = 0.82
+		lamp_light.omni_range = 7.0
+		lamp_light.shadow_enabled = false
+		add_child(lamp_light)
+
+	# Small roadside bus shelter on the near shoulder, on the right side of the
+	# view. It is a real 3D shelter with glass panels, bench and route sign.
+	var shelter_x := 10.8
+	var shelter_z := road_center_z - ROAD_WIDTH * 0.5 - 1.55
+	var shelter_glass := _make_material(Color(0.42, 0.58, 0.63, 0.20), 0.22, 0.12)
+	shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	shelter_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var shelter_metal := _make_material(Color(0.12, 0.15, 0.16), 0.58, 0.46)
+	var bench_material := _make_material(Color(0.22, 0.17, 0.12), 0.86)
+	_add_box(
+		"BusStopShelterRoof",
+		Vector3(3.05, 0.12, 1.42),
+		Vector3(shelter_x, ground_y + 2.16, shelter_z),
+		shelter_metal
+	)
+	_add_box(
+		"BusStopShelterBackGlass",
+		Vector3(2.92, 1.78, 0.045),
+		Vector3(shelter_x, ground_y + 1.12, shelter_z + 0.66),
+		shelter_glass
+	)
+	_add_box(
+		"BusStopShelterSideGlassLeft",
+		Vector3(0.045, 1.72, 1.30),
+		Vector3(shelter_x - 1.48, ground_y + 1.10, shelter_z),
+		shelter_glass
+	)
+	_add_box(
+		"BusStopShelterSideGlassRight",
+		Vector3(0.045, 1.72, 1.30),
+		Vector3(shelter_x + 1.48, ground_y + 1.10, shelter_z),
+		shelter_glass
+	)
+	for post_x in [-1.48, 1.48]:
+		for post_z in [-0.66, 0.66]:
+			var post := CylinderMesh.new()
+			post.top_radius = 0.035
+			post.bottom_radius = 0.045
+			post.height = 2.18
+			post.radial_segments = 7
+			_add_mesh(
+				"BusStopShelterPost_%s_%s" % [str(post_x), str(post_z)],
+				post,
+				Vector3(shelter_x + post_x, ground_y + 1.09, shelter_z + post_z),
+				shelter_metal
+			)
+	_add_box(
+		"BusStopBenchSeat",
+		Vector3(2.18, 0.10, 0.40),
+		Vector3(shelter_x, ground_y + 0.53, shelter_z + 0.34),
+		bench_material
+	)
+	_add_box(
+		"BusStopBenchBack",
+		Vector3(2.18, 0.46, 0.09),
+		Vector3(shelter_x, ground_y + 0.82, shelter_z + 0.54),
+		bench_material
+	)
+	for support_x in [-0.86, 0.86]:
+		_add_box(
+			"BusStopBenchSupport_%s" % str(support_x),
+			Vector3(0.09, 0.48, 0.30),
+			Vector3(shelter_x + support_x, ground_y + 0.28, shelter_z + 0.34),
+			shelter_metal
+		)
+
+	var sign_x := shelter_x + 1.95
+	var sign_z := shelter_z - 0.12
+	var sign_post := CylinderMesh.new()
+	sign_post.top_radius = 0.035
+	sign_post.bottom_radius = 0.045
+	sign_post.height = 2.55
+	sign_post.radial_segments = 7
+	_add_mesh("ForestBusStopSignPost", sign_post, Vector3(sign_x, ground_y + 1.275, sign_z), shelter_metal)
+	_add_box(
+		"ForestBusStopSignBoard",
+		Vector3(0.54, 0.72, 0.10),
+		Vector3(sign_x, ground_y + 2.45, sign_z),
 		_lamp_metal_material
 	)
 	_add_box(
-		"StreetLampArm",
-		Vector3(0.80, 0.055, 0.065),
-		Vector3(lamp_x + 0.34, ground_y + pole_height - 0.16, lamp_z),
-		_lamp_metal_material
-	)
-	_add_box(
-		"StreetLampHead",
-		Vector3(0.36, 0.11, 0.22),
-		Vector3(lamp_x + 0.70, ground_y + pole_height - 0.22, lamp_z),
-		_lamp_metal_material
-	)
-	_add_box(
-		"StreetLampEmitter",
-		Vector3(0.25, 0.025, 0.15),
-		Vector3(lamp_x + 0.70, ground_y + pole_height - 0.285, lamp_z),
+		"ForestBusStopSignInset",
+		Vector3(0.36, 0.52, 0.018),
+		Vector3(sign_x, ground_y + 2.45, sign_z - 0.06),
 		_lamp_glow_material
 	)
 
-	var lamp_light := OmniLight3D.new()
-	lamp_light.name = "StreetLampLight"
-	lamp_light.position = Vector3(lamp_x + 0.70, ground_y + pole_height - 0.40, lamp_z + 0.25)
-	lamp_light.light_color = Color(1.0, 0.73, 0.46)
-	lamp_light.light_energy = 1.05
-	lamp_light.omni_range = 8.5
-	lamp_light.shadow_enabled = false
-	add_child(lamp_light)
 
-	# A residential utility pole and restrained overhead cables give the street a lived-in suburban scale.
-	var power_x := 3.55
-	var power_z := 12.0
-	var power_height := 5.1
-	var power_pole := CylinderMesh.new()
-	power_pole.top_radius = 0.055
-	power_pole.bottom_radius = 0.09
-	power_pole.height = power_height
-	power_pole.radial_segments = 8
-	_add_mesh(
-		"SuburbanUtilityPole",
-		power_pole,
-		Vector3(power_x, ground_y + power_height * 0.5, power_z),
-		_bark_material
-	)
-	_add_box(
-		"UtilityCrossArm",
-		Vector3(1.05, 0.075, 0.075),
-		Vector3(power_x, ground_y + power_height - 0.28, power_z),
-		_lamp_metal_material
-	)
-	var cable_mesh := CylinderMesh.new()
-	cable_mesh.top_radius = 0.012
-	cable_mesh.bottom_radius = 0.012
-	cable_mesh.height = 18.0
-	cable_mesh.radial_segments = 5
-	var cable_material := _make_material(Color(0.035, 0.045, 0.05), 0.74, 0.12)
-	for index in range(3):
-		var cable := _add_mesh(
-			"OverheadCable_%d" % index,
-			cable_mesh,
-			Vector3(power_x + (float(index) - 1.0) * 0.32, ground_y + power_height - 0.20, 21.0),
-			cable_material
-		)
-		cable.rotation.x = PI * 0.5
 
 
 func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: float) -> void:
