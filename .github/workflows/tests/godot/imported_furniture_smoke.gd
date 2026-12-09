@@ -243,7 +243,9 @@ func _run_imported_furniture_smoke_test() -> void:
 	# Mobile/Web deliberately keep the lighter procedural fallback until a
 	# genuinely reduced GLB is supplied.
 	var desk := world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
+	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as StaticBody3D
+	if chair == null:
+		chair = world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
 	if desk == null or chair == null:
 		_fail("Original desk/chair physics bodies are missing")
 		return
