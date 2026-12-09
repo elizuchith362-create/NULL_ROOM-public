@@ -2594,14 +2594,30 @@ func _setup_imported_window_visual() -> void:
 		push_error("WindowInteraction requires a BoxShape3D ray-pick volume.")
 		return
 	var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
-	room_side_window_shape.size.z = 0.72
 	window_area_shape_node.shape = room_side_window_shape
-	var area_depth_world: float = (window_area_shape_node.shape as BoxShape3D).size.z * absf(window_area_shape_node.global_transform.basis.get_scale().z)
+	window_area.global_rotation = window_root.global_rotation
+	# The interaction Area3D can inherit a different parent scale from the room
+	# shell. Size the local box from the measured world aperture so its final
+	# world-space X/Y extents exactly cover the opening instead of keeping the
+	# stale dimensions serialized in main_world.tscn.
+	var window_area_world_scale := window_area_shape_node.global_transform.basis.get_scale()
+	room_side_window_shape.size = Vector3(
+		opening_width / maxf(absf(window_area_world_scale.x), 0.0001),
+		opening_height / maxf(absf(window_area_world_scale.y), 0.0001),
+		0.72 / maxf(absf(window_area_world_scale.z), 0.0001)
+	)
+	window_area_shape_node.shape = room_side_window_shape
+	var fitted_window_area_scale := window_area_shape_node.global_transform.basis.get_scale()
+	var area_depth_world: float = room_side_window_shape.size.z * absf(fitted_window_area_scale.z)
+	print("Window interaction aperture fit: world=%s local=%s depth=%.3f m" % [
+		Vector2(opening_width, opening_height),
+		Vector2(room_side_window_shape.size.x, room_side_window_shape.size.y),
+		area_depth_world
+	])
 	var window_area_center := opening_center_world
 	# Put the complete aim target just inside the room instead of on the wall plane.
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.06
 	window_area.global_position = window_area_center
-	window_area.global_rotation = window_root.global_rotation
 	var furniture_parent_scale := window_frame_parent.global_transform.basis.get_scale()
 	# Curtains is rotated 90 degrees around Y: its local X axis maps to
 	# world Z (the opening width), while local Z maps to world X (wall depth).
