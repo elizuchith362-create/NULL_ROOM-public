@@ -259,7 +259,7 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		player.global_position.distance_to(stationary_position) > 0.001
 		or lamp_tap_delta != 1
 		or bool(_world.get("bedside_lamp_is_on")) == lamp_state_before
-		or str(_world.get("mobile_world_tap_last_target")) != "LampInteraction"
+		or str(_world.get("mobile_world_tap_last_target_name")) != "LampInteraction"
 	):
 		_fail(
 			"Bedside lamp stationary tap failed: role=%s attempt_delta=%d tap_delta=%d interaction_delta=%d last_target=%s button_taps=%d touch_roles=%s modal=%s player_delta=%.4f"
@@ -268,7 +268,7 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 				lamp_attempt_delta,
 				lamp_tap_delta,
 				lamp_interaction_delta,
-				str(_world.get("mobile_world_tap_last_target")),
+				str(_world.get("mobile_world_tap_last_target_name")),
 				int(_world.get("interaction_button_touch_count")),
 				str(_world.get("mobile_touch_roles")),
 				str(bool(_world.call("_is_modal_open"))),
@@ -307,7 +307,7 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		or int(_world.get("mobile_world_tap_count")) != curtain_taps_before + 1
 		or int(_world.get("window_blind_toggle_count")) != curtain_toggles_before + 1
 		or not bool(_world.get("window_blind_is_raised"))
-		or str(_world.get("mobile_world_tap_last_target")) != "CurtainInteraction"
+		or str(_world.get("mobile_world_tap_last_target_name")) != "CurtainInteraction"
 	):
 		_fail("Curtain did not respond to a stationary touchscreen tap")
 		return
