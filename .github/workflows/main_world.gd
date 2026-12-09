@@ -18,18 +18,12 @@ var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
 var mirror_reflection_material: ShaderMaterial
-var mirror_player_reflection_proxy: Node3D
-var mirror_player_reflection_head_pivot: Node3D
 var mirror_reflection_local_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_point := Vector3.ZERO
-var mirror_reflection_update_accumulator: float = 0.0
-var mirror_reflection_render_pending_frames: int = 0
-const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 30.0
-const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 30.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
-const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
-const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1152
+const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 448
+const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 768
 
 const LAMP_ON_ENERGY: float = 5.2
 const LAMP_GLOW_ON_ENERGY: float = 0.32
@@ -958,148 +952,6 @@ func _mirror_reflect_vector(vector: Vector3, plane_normal: Vector3) -> Vector3:
 	return vector - 2.0 * plane_normal * vector.dot(plane_normal)
 
 
-func _add_mirror_player_reflection_part(
-	proxy: Node3D,
-	part_name: String,
-	mesh: Mesh,
-	local_position: Vector3,
-	material: Material,
-	parent_node: Node3D = null
-) -> MeshInstance3D:
-	var part := MeshInstance3D.new()
-	part.name = part_name
-	part.mesh = mesh
-	part.position = local_position
-	part.material_override = material
-	part.layers = 1 << 4
-	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	part.set_meta("mirror_only_player_reflection_part", true)
-	var destination: Node3D = proxy
-	if parent_node != null:
-		destination = parent_node
-	destination.add_child(part)
-	return part
-
-
-func _setup_mirror_player_reflection_proxy() -> void:
-	if player == null or view_camera == null or head == null:
-		return
-
-	const MIRROR_PLAYER_LAYER_BIT: int = 1 << 4
-	view_camera.cull_mask = view_camera.cull_mask & ~MIRROR_PLAYER_LAYER_BIT
-
-	var old_proxy := player.get_node_or_null("MirrorPlayerReflectionProxy")
-	if old_proxy != null:
-		old_proxy.queue_free()
-
-	mirror_player_reflection_proxy = Node3D.new()
-	mirror_player_reflection_proxy.name = "MirrorPlayerReflectionProxy"
-	mirror_player_reflection_proxy.set_meta("mirror_only_player_reflection", true)
-	player.add_child(mirror_player_reflection_proxy)
-
-	var clothing := StandardMaterial3D.new()
-	clothing.resource_name = "MirrorReflection_PlayerClothing"
-	clothing.albedo_color = Color(0.30, 0.33, 0.36, 1.0)
-	clothing.roughness = 0.94
-	clothing.emission_enabled = true
-	clothing.emission = Color(0.045, 0.052, 0.060, 1.0)
-	clothing.emission_energy_multiplier = 0.65
-	var trousers := StandardMaterial3D.new()
-	trousers.resource_name = "MirrorReflection_PlayerTrousers"
-	trousers.albedo_color = Color(0.105, 0.115, 0.13, 1.0)
-	trousers.roughness = 0.98
-	var skin := StandardMaterial3D.new()
-	skin.resource_name = "MirrorReflection_PlayerSkin"
-	skin.albedo_color = Color(0.62, 0.48, 0.39, 1.0)
-	skin.roughness = 0.96
-	var hair := StandardMaterial3D.new()
-	hair.resource_name = "MirrorReflection_PlayerHair"
-	hair.albedo_color = Color(0.035, 0.032, 0.030, 1.0)
-	hair.roughness = 0.98
-	var face_detail := StandardMaterial3D.new()
-	face_detail.resource_name = "MirrorReflection_PlayerFaceDetail"
-	face_detail.albedo_color = Color(0.025, 0.022, 0.020, 1.0)
-	face_detail.roughness = 1.0
-
-	var torso_mesh := CapsuleMesh.new()
-	torso_mesh.radius = 0.19
-	torso_mesh.height = 0.58
-	torso_mesh.radial_segments = 12
-	torso_mesh.rings = 6
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Torso", torso_mesh, Vector3(0.0, 0.0, 0.0), clothing)
-
-	var neck_mesh := CylinderMesh.new()
-	neck_mesh.top_radius = 0.062
-	neck_mesh.bottom_radius = 0.075
-	neck_mesh.height = 0.13
-	neck_mesh.radial_segments = 12
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Neck", neck_mesh, Vector3(0.0, 0.335, 0.0), skin)
-
-	mirror_player_reflection_head_pivot = Node3D.new()
-	mirror_player_reflection_head_pivot.name = "HeadPivot"
-	mirror_player_reflection_head_pivot.position = Vector3(0.0, 0.385, 0.0)
-	mirror_player_reflection_proxy.add_child(mirror_player_reflection_head_pivot)
-
-	var head_mesh := SphereMesh.new()
-	head_mesh.radius = 0.13
-	head_mesh.height = 0.26
-	head_mesh.radial_segments = 12
-	head_mesh.rings = 6
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "HeadMesh", head_mesh, Vector3(0.0, 0.105, -0.008), skin, mirror_player_reflection_head_pivot)
-	var hair_mesh := SphereMesh.new()
-	hair_mesh.radius = 0.137
-	hair_mesh.height = 0.115
-	hair_mesh.radial_segments = 12
-	hair_mesh.rings = 6
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Hair", hair_mesh, Vector3(0.0, 0.175, 0.012), hair, mirror_player_reflection_head_pivot)
-	var eye_mesh := SphereMesh.new()
-	eye_mesh.radius = 0.012
-	eye_mesh.height = 0.024
-	eye_mesh.radial_segments = 8
-	eye_mesh.rings = 4
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftEye", eye_mesh, Vector3(-0.045, 0.12, -0.119), face_detail, mirror_player_reflection_head_pivot)
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightEye", eye_mesh, Vector3(0.045, 0.12, -0.119), face_detail, mirror_player_reflection_head_pivot)
-	var nose_mesh := SphereMesh.new()
-	nose_mesh.radius = 0.016
-	nose_mesh.height = 0.03
-	nose_mesh.radial_segments = 8
-	nose_mesh.rings = 4
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Nose", nose_mesh, Vector3(0.0, 0.085, -0.132), skin, mirror_player_reflection_head_pivot)
-
-	var arm_mesh := CapsuleMesh.new()
-	arm_mesh.radius = 0.066
-	arm_mesh.height = 0.56
-	arm_mesh.radial_segments = 10
-	arm_mesh.rings = 5
-	var left_arm := _add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftArm", arm_mesh, Vector3(-0.28, -0.015, 0.0), clothing)
-	left_arm.rotation.z = 0.25
-	var right_arm := _add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightArm", arm_mesh, Vector3(0.28, -0.015, 0.0), clothing)
-	right_arm.rotation.z = -0.25
-
-	var leg_mesh := CapsuleMesh.new()
-	leg_mesh.radius = 0.083
-	leg_mesh.height = 0.72
-	leg_mesh.radial_segments = 10
-	leg_mesh.rings = 5
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftLeg", leg_mesh, Vector3(-0.105, -0.49, 0.015), trousers)
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightLeg", leg_mesh, Vector3(0.105, -0.49, 0.015), trousers)
-
-	var shoe_mesh := BoxMesh.new()
-	shoe_mesh.size = Vector3(0.17, 0.09, 0.28)
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftShoe", shoe_mesh, Vector3(-0.105, -0.84, -0.05), hair)
-	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightShoe", shoe_mesh, Vector3(0.105, -0.84, -0.05), hair)
-
-	mirror_player_reflection_proxy.set_meta("mirror_reflection_part_count", mirror_player_reflection_proxy.find_children("*", "MeshInstance3D", true, false).size())
-	print("Mirror player reflection proxy created: %d parts on layer 5." % int(mirror_player_reflection_proxy.get_meta("mirror_reflection_part_count")))
-
-
-func _sync_mirror_player_reflection_pose() -> void:
-	if mirror_player_reflection_head_pivot != null and is_instance_valid(mirror_player_reflection_head_pivot) and head != null and view_camera != null:
-		mirror_player_reflection_head_pivot.rotation = Vector3(head.rotation.x, view_camera.rotation.y, 0.0)
-
-
-
-
 func _cache_mirror_reflection_plane() -> bool:
 	if mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface) or mirror_reflection_surface.mesh == null:
 		return false
@@ -1214,7 +1066,7 @@ func _setup_live_mirror_reflection() -> void:
 	mirror_reflection_camera.near = 0.05
 	mirror_reflection_camera.far = maxf(view_camera.far, MIRROR_REFLECTION_MAX_DISTANCE + 4.0)
 	# Exclude layer 2 (the mirror itself) and layer 4 (the wall directly behind it).
-	mirror_reflection_camera.cull_mask = (0xFFFFF & ~((1 << 1) | (1 << 3))) | (1 << 4)
+	mirror_reflection_camera.cull_mask = 0xFFFFF & ~((1 << 1) | (1 << 3))
 	mirror_reflection_viewport.add_child(mirror_reflection_camera)
 	# Register the camera after it enters its own viewport; each Viewport has a separate active-camera slot.
 	mirror_reflection_camera.make_current()
@@ -1298,7 +1150,7 @@ func _sync_mirror_reflection_viewport_size() -> void:
 			mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
 
 
-func _update_mirror_reflection_camera(delta: float, force_render: bool = false) -> bool:
+func _update_mirror_reflection_camera(_delta: float, force_render: bool = false) -> bool:
 	if mirror_reflection_viewport == null or mirror_reflection_camera == null or mirror_reflection_surface == null:
 		return false
 	if not is_instance_valid(mirror_reflection_viewport) or not is_instance_valid(mirror_reflection_camera) or not is_instance_valid(mirror_reflection_surface):
@@ -1307,93 +1159,45 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var plane_point := mirror_reflection_plane_point
 	var plane_normal := mirror_reflection_plane_normal
 	if plane_normal.length_squared() < 0.99:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
+
 	var source_position := view_camera.global_position
 	var signed_distance := (source_position - plane_point).dot(plane_normal)
 	var source_to_mirror_distance := source_position.distance_to(plane_point)
 	var mirror_is_in_view := force_render or view_camera.is_position_in_frustum(plane_point)
 	if not mirror_is_in_view or signed_distance <= 0.05 or source_to_mirror_distance > MIRROR_REFLECTION_MAX_DISTANCE:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 
-	# Reflect the player's complete camera pose across the mirror plane. Both
-	# position and orientation are required: a mirror is a virtual view from the
-	# reflected eye, not a second camera permanently aimed at the mirror frame.
+	# A physical mirror uses the exact reflected eye position and viewing
+	# direction. Do not aim the virtual camera at a synthetic player model:
+	# the reflection must remain a projection of the live room scene.
 	var reflected_position := source_position - 2.0 * signed_distance * plane_normal
 	var source_basis := view_camera.global_basis.orthonormalized()
 	var source_forward := (-source_basis.z).normalized()
 	var source_up := source_basis.y.normalized()
 	var reflected_forward := _mirror_reflect_vector(source_forward, plane_normal).normalized()
 	var reflected_up_from_plane := _mirror_reflect_vector(source_up, plane_normal).normalized()
-	# Reflection reverses handedness. Keep Godot's camera basis right-handed by
-	# explicitly reversing its horizontal axis: a point on the player's right
-	# must appear on the mirror's left, as it does in a physical mirror.
-	var reflected_right_reference := -_mirror_reflect_vector(source_basis.x, plane_normal).normalized()
-	if reflected_right_reference.length_squared() < 0.99 or reflected_up_from_plane.length_squared() < 0.99:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
+
+	# Reflection reverses handedness. Reverse the camera's horizontal axis
+	# exactly once so the physical left/right mirror reversal is preserved.
+	var reflected_right := -_mirror_reflect_vector(source_basis.x, plane_normal).normalized()
+	if reflected_right.length_squared() < 0.99 or reflected_up_from_plane.length_squared() < 0.99:
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 
-	# Preserve the exact reflected gaze while the player's own body is already
-	# framed. At strongly oblique angles, the reflected gaze can miss the avatar
-	# and show only the opposite side of the room. Keep the virtual eye and lens,
-	# but re-aim the reflection at the live player when that happens.
-	var self_framing_active := false
-	if mirror_player_reflection_proxy != null and is_instance_valid(mirror_player_reflection_proxy):
-		var self_focus_point := mirror_player_reflection_proxy.global_position + Vector3.UP * 0.12
-		var self_direction := self_focus_point - reflected_position
-		if self_direction.length_squared() > 0.0001:
-			self_direction = self_direction.normalized()
-			if reflected_forward.dot(self_direction) < cos(deg_to_rad(39.0)):
-				reflected_forward = self_direction
-				self_framing_active = true
-
-	# Project the mirrored right axis onto the corrected view plane to keep
-	# left/right reversal stable when the mirror needs to reframe the player.
-	var reflected_right := reflected_right_reference
-	if self_framing_active:
-		reflected_right = reflected_right_reference - reflected_forward * reflected_right_reference.dot(reflected_forward)
-		if reflected_right.length_squared() < 0.0001:
-			var fallback_up := reflected_up_from_plane - reflected_forward * reflected_up_from_plane.dot(reflected_forward)
-			if fallback_up.length_squared() < 0.0001:
-				fallback_up = Vector3.UP - reflected_forward * Vector3.UP.dot(reflected_forward)
-			reflected_right = reflected_forward.cross(fallback_up)
-	if reflected_right.length_squared() < 0.0001:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		return false
-	reflected_right = reflected_right.normalized()
 	var reflected_up := reflected_right.cross(reflected_forward).normalized()
-	if reflected_up.length_squared() < 0.99:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
+	if reflected_up.length_squared() < 0.99 or reflected_up.dot(reflected_up_from_plane) < 0.999:
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
-	if self_framing_active:
-		if reflected_up.dot(reflected_up_from_plane) < 0.0:
-			reflected_right = -reflected_right
-			reflected_up = -reflected_up
-	elif reflected_up.dot(reflected_up_from_plane) < 0.999:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-		return false
+
 	var reflected_basis := Basis(reflected_right, reflected_up, -reflected_forward).orthonormalized()
 	var reflected_transform := Transform3D(reflected_basis, reflected_position)
 	mirror_reflection_camera.global_transform = reflected_transform
-	mirror_reflection_camera.set_meta("mirror_self_framing_active", self_framing_active)
 
-	# Keep the player's lens unchanged at every distance. Recomputing FOV from
-	# the mirror's apparent size creates an artificial zoom as the player walks
-	# toward the glass. The projective shader maps the mirror through this same
-	# fixed-lens camera, so no aperture-specific zoom is necessary.
+	# Keep the player's lens unchanged at every distance. The projective shader
+	# maps the mirror through this same fixed-lens camera, avoiding artificial zoom.
 	mirror_reflection_camera.projection = view_camera.projection
 	mirror_reflection_camera.fov = view_camera.fov
 	mirror_reflection_camera.size = view_camera.size
@@ -1406,27 +1210,12 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 		mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
 		mirror_reflection_material.set_shader_parameter("reflection_view", reflection_view)
 
-	# Planar reflection is expensive on mobile GPUs. Refresh it at a capped
-	# cadence instead of forcing a second full-scene render on every game frame.
-	# Keep UPDATE_ONCE armed until Godot has consumed the request. Disabling it
-	# on the very next _process tick can cancel the pending render on slow WebGL.
-	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
-	var update_interval := 1.0 / maxf(target_update_fps, 1.0)
-	mirror_reflection_update_accumulator += maxf(delta, 0.0)
-	if force_render or mirror_reflection_update_accumulator >= update_interval:
-		# Preserve the cadence phase instead of resetting the timer to zero.
-		# At 30 Hz this gives a stable every-two-frames refresh on 60 Hz phones.
-		mirror_reflection_update_accumulator = fposmod(mirror_reflection_update_accumulator, update_interval)
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		mirror_reflection_render_pending_frames = 3
-	elif mirror_reflection_render_pending_frames > 0:
-		mirror_reflection_render_pending_frames -= 1
-		if mirror_reflection_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED or mirror_reflection_render_pending_frames <= 0:
-			mirror_reflection_render_pending_frames = 0
-			mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	else:
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	# Refresh once per rendered game frame while the mirror is on-screen.
+	# Mobile cost is controlled by a smaller reflection target and visibility
+	# gating above, rather than a visibly choppy 30 Hz update timer.
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ALWAYS
 	return true
+
 
 func _bake_imported_mesh_to_root_space(
 	source_mesh: ArrayMesh,
@@ -4075,7 +3864,6 @@ func _ready() -> void:
 		_setup_fallback_window_blind()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
-	_setup_mirror_player_reflection_proxy()
 	_setup_live_mirror_reflection()
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
@@ -4243,7 +4031,6 @@ func _physics_process(delta: float) -> void:
 	_update_footstep_audio(delta)
 
 func _process(delta: float) -> void:
-	_sync_mirror_player_reflection_pose()
 	_update_mirror_reflection_camera(delta)
 	if computer_return_pending:
 		_process_host_return_signal()
