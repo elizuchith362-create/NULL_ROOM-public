@@ -167,14 +167,20 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state.window_blind_heightmap_scale <= 0.05 &&
       state.window_blind_emission_enabled === true &&
       state.window_blind_emission_texture_loaded === true &&
-      state.window_blind_emission_energy >= 0.04 &&
-      state.window_blind_emission_energy <= 0.08 &&
+      state.window_blind_emission_energy >= 0.015 &&
+      state.window_blind_emission_energy <= 0.025 &&
       state.window_blind_collision_layer === 0 &&
       state.window_interaction_ready === true &&
       Array.isArray(state.window_blind_material_tint) &&
-      state.window_blind_material_tint[0] >= 0.95 &&
-      state.window_blind_material_tint[1] >= 0.94 &&
-      state.window_blind_material_tint[2] >= 0.91;
+      state.window_blind_material_tint[0] >= 0.20 && state.window_blind_material_tint[0] <= 0.28 &&
+      state.window_blind_material_tint[1] >= 0.21 && state.window_blind_material_tint[1] <= 0.29 &&
+      state.window_blind_material_tint[2] >= 0.24 && state.window_blind_material_tint[2] <= 0.32 &&
+      Array.isArray(state.window_blind_uv_scale) &&
+      Math.abs(state.window_blind_uv_scale[0] - 3.2) < 0.01 &&
+      Math.abs(state.window_blind_uv_scale[1] - 2.4) < 0.01 &&
+      state.window_blind_normal_scale >= 0.68 &&
+      state.window_blind_normal_scale <= 0.78 &&
+      state.window_blind_roughness >= 0.95;
   }), { timeout: 10000, message: 'Live curtain material did not use the complete Fabric086 PBR texture set' }).toBe(true);
   await sendWorldCommand('aim-curtain');
   await expect.poll(() => worldFrame.evaluate(frame =>

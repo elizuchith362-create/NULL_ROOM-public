@@ -2144,30 +2144,47 @@ func _remove_window_moon_geometry() -> void:
 			unwanted_node.queue_free()
 
 
-func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, fold_count: int = 14) -> ArrayMesh:
+func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, fold_count: int = 16) -> ArrayMesh:
 	var cloth_mesh := ArrayMesh.new()
 	if width <= 0.01 or height <= 0.01 or amplitude <= 0.0:
 		return cloth_mesh
 
-	const HORIZONTAL_SEGMENTS := 84
-	const VERTICAL_SEGMENTS := 18
+	const HORIZONTAL_SEGMENTS := 120
+	const VERTICAL_SEGMENTS := 36
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for row in range(VERTICAL_SEGMENTS + 1):
 		var v := float(row) / float(VERTICAL_SEGMENTS)
-		# Let the folds settle into the top and bottom hems. Full wave amplitude
-		# at both edges produced a scalloped cardboard silhouette in the room.
+		# The wave fades into the top and bottom hems, but a small residual fold
+		# remains so the silhouette never becomes a perfectly rigid rectangle.
 		var edge_envelope := 0.18 + 0.82 * sin(PI * v)
+		var edge_derivative := 0.82 * PI * cos(PI * v)
 		var y := (0.5 - v) * height
 		for column in range(HORIZONTAL_SEGMENTS + 1):
 			var u := float(column) / float(HORIZONTAL_SEGMENTS)
 			var phase := u * TAU * float(fold_count)
-			var z := cos(phase) * amplitude * edge_envelope
-			var slope := -sin(phase) * TAU * float(fold_count) * amplitude * edge_envelope / width
+			# A restrained secondary ridge breaks the perfectly sinusoidal,
+			# corrugated-paper look while keeping the main vertical pleats readable.
+			var secondary_phase := phase * 2.0 + 0.35
+			var fold_profile := cos(phase) + 0.12 * cos(secondary_phase)
+			var fold_derivative := -sin(phase) - 0.24 * sin(secondary_phase)
+			var z := fold_profile * amplitude * edge_envelope
+			var slope_u := fold_derivative * TAU * float(fold_count) * amplitude * edge_envelope / width
+			var slope_v := fold_profile * amplitude * edge_derivative / height
 			vertices.append(Vector3((u - 0.5) * width, y, z))
-			normals.append(Vector3(-slope, 0.0, 1.0).normalized())
+			# Include the vertical derivative of the edge envelope. Omitting it
+			# made the top/bottom lighting inconsistent with the curved surface.
+			normals.append(Vector3(-slope_u, slope_v, 1.0).normalized())
+			# UV V runs from top to bottom while local Y runs upward. The -1
+			# handedness preserves that orientation for the OpenGL normal map.
+			var tangent := Vector3(1.0, 0.0, slope_u).normalized()
+			tangents.append(tangent.x)
+			tangents.append(tangent.y)
+			tangents.append(tangent.z)
+			tangents.append(-1.0)
 			uvs.append(Vector2(u, v))
 
 	for row in range(VERTICAL_SEGMENTS):
@@ -2186,6 +2203,7 @@ func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, 
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	cloth_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -2329,22 +2347,23 @@ func _make_fabric086_curtain_material(tint: Color) -> StandardMaterial3D:
 		return null
 	fabric.resource_name = "NULL_ROOM_Fabric086_Curtain"
 	fabric.albedo_color = tint
-	fabric.roughness = 0.96
+	fabric.roughness = 0.98
 	fabric.metallic = 0.0
-	fabric.metallic_specular = 0.16
-	fabric.uv1_scale = Vector3(1.7, 1.5, 1.0)
+	fabric.metallic_specular = 0.08
+	# More repeats make the 1K weave read as fine textile at room scale instead
+	# of a broad mottled surface across the whole two-metre curtain.
+	fabric.uv1_scale = Vector3(3.2, 2.4, 1.0)
 	fabric.normal_enabled = true
-	fabric.normal_scale = 0.68
+	fabric.normal_scale = 0.72
 	fabric.heightmap_enabled = true
-	# Keep parallax relief subtle: the mesh already contains the larger fabric folds.
-	fabric.heightmap_scale = 0.025
+	# Keep displacement subtle: the mesh carries the large drape folds and the
+	# normal map supplies the small woven-fibre relief.
+	fabric.heightmap_scale = 0.018
 	fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
-	# A restrained lift keeps the cloth readable in the deliberately dim room
-	# without flattening the albedo/normal detail into a bright sheet.
 	fabric.emission_enabled = true
 	fabric.emission_texture = fabric.albedo_texture
-	fabric.emission = Color(0.72, 0.74, 0.78, 1.0)
-	fabric.emission_energy_multiplier = 0.055
+	fabric.emission = Color(0.48, 0.50, 0.55, 1.0)
+	fabric.emission_energy_multiplier = 0.02
 	return fabric
 
 
@@ -2665,15 +2684,17 @@ func _setup_imported_window_visual() -> void:
 	var blind_mesh := _build_pleated_curtain_mesh(
 		blind_width,
 		blind_height,
-		0.055 / curtains_depth_scale,
-		12
+		0.048 / curtains_depth_scale,
+		16
 	)
 	blind.mesh = blind_mesh
-	var blind_material := _make_fabric086_curtain_material(Color(0.98, 0.97, 0.95, 1.0))
+	var blind_material := _make_fabric086_curtain_material(Color(0.24, 0.25, 0.28, 1.0))
 	if blind_material == null:
 		return
 	blind.material_override = blind_material
 	blind.set_meta("uses_fabric086_pbr", true)
+	blind.set_meta("has_analytic_normals_and_tangents", true)
+	blind.set_meta("curtain_fold_count", 16)
 	blind.visible = true
 	print("Roller blind PBR: albedo=%s normal=%s roughness=%s tint=%s" % [
 		str(blind_material.albedo_texture != null),
@@ -2713,7 +2734,7 @@ func _setup_imported_window_visual() -> void:
 	# avoids the old paper-board silhouette and the detached dark box ridges.
 	var hem_material := blind_material.duplicate() as StandardMaterial3D
 	hem_material.resource_name = "NULL_ROOM_Fabric086_CurtainHem"
-	hem_material.albedo_color = Color(0.82, 0.81, 0.79, 1.0)
+	hem_material.albedo_color = Color(0.27, 0.28, 0.31, 1.0)
 	var curtain_hem := MeshInstance3D.new()
 	curtain_hem.name = "CurtainBottomHem"
 	var curtain_hem_mesh := BoxMesh.new()
@@ -4640,6 +4661,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_blind_exists": window_blind_mesh != null and is_instance_valid(window_blind_mesh),
 		"window_blind_scale_y": window_blind_mesh.scale.y if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else 0.0,
 		"window_blind_material_tint": [blind_material.albedo_color.r, blind_material.albedo_color.g, blind_material.albedo_color.b] if blind_material != null else [],
+		"window_blind_uv_scale": [blind_material.uv1_scale.x, blind_material.uv1_scale.y] if blind_material != null else [],
+		"window_blind_normal_scale": blind_material.normal_scale if blind_material != null else 0.0,
+		"window_blind_roughness": blind_material.roughness if blind_material != null else 0.0,
 		"window_blind_pbr_maps_loaded": blind_material != null and blind_material.albedo_texture != null and blind_material.normal_texture != null and blind_material.roughness_texture != null and blind_material.heightmap_texture != null,
 		"window_blind_heightmap_enabled": blind_material != null and blind_material.heightmap_enabled,
 		"window_blind_heightmap_scale": blind_material.heightmap_scale if blind_material != null else 0.0,
@@ -5754,15 +5778,15 @@ func _setup_fallback_window_blind() -> void:
 	)
 	curtain_root.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
 
-	var fabric := _make_fabric086_curtain_material(Color(0.98, 0.97, 0.95, 1.0))
+	var fabric := _make_fabric086_curtain_material(Color(0.24, 0.25, 0.28, 1.0))
 	if fabric == null:
 		return
 	var pleat_material := StandardMaterial3D.new()
-	pleat_material.albedo_color = Color(0.60, 0.58, 0.53, 1.0)
+	pleat_material.albedo_color = Color(0.045, 0.05, 0.06, 1.0)
 	pleat_material.roughness = 0.96
 	var fallback_hem_material := fabric.duplicate() as StandardMaterial3D
 	fallback_hem_material.resource_name = "NULL_ROOM_Fabric086_FallbackHem"
-	fallback_hem_material.albedo_color = Color(0.82, 0.81, 0.79, 1.0)
+	fallback_hem_material.albedo_color = Color(0.27, 0.28, 0.31, 1.0)
 
 	var roller := MeshInstance3D.new()
 	roller.name = "CurtainRoller"
@@ -5780,10 +5804,12 @@ func _setup_fallback_window_blind() -> void:
 	cloth.name = "FallbackCurtainCloth"
 	var cloth_width := opening_width * 0.94
 	var cloth_height := opening_height * 0.94
-	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.055, 12)
+	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.048, 16)
 	cloth.mesh = cloth_mesh
 	cloth.material_override = fabric
 	cloth.set_meta("uses_fabric086_pbr", true)
+	cloth.set_meta("has_analytic_normals_and_tangents", true)
+	cloth.set_meta("curtain_fold_count", 16)
 	cloth.visible = true
 	curtain_root.add_child(cloth)
 	var hem := MeshInstance3D.new()

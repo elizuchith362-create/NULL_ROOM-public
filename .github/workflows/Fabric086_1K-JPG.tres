@@ -8,20 +8,20 @@
 [resource]
 albedo_color = Color(0.98, 0.97, 0.95, 1)
 albedo_texture = ExtResource("1")
-roughness = 0.96
+roughness = 0.98
 roughness_texture = ExtResource("2")
 roughness_texture_channel = 4
 metallic = 0.0
-metallic_specular = 0.16
+metallic_specular = 0.08
 normal_enabled = true
-normal_scale = 0.68
+normal_scale = 0.72
 normal_texture = ExtResource("3")
 heightmap_enabled = true
-heightmap_scale = 0.025
+heightmap_scale = 0.018
 heightmap_texture = ExtResource("4")
-uv1_scale = Vector3(1.7, 1.5, 1)
+uv1_scale = Vector3(3.2, 2.4, 1)
 cull_mode = 2
 emission_enabled = true
-emission = Color(0.72, 0.74, 0.78, 1)
-emission_energy_multiplier = 0.055
+emission = Color(0.48, 0.50, 0.55, 1)
+emission_energy_multiplier = 0.02
 emission_texture = ExtResource("1")
