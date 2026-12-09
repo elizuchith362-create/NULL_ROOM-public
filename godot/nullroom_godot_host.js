@@ -23,6 +23,44 @@
   let launchError = '';
   let readyTimeout = 0;
   let e2eState = null;
+  let startupStage = '等待创建 3D iframe';
+  let startupElapsedMs = 0;
+
+  function readStartupDiagnostics() {
+    const details = ['阶段=' + startupStage + (startupElapsedMs > 0 ? ' (' + (startupElapsedMs / 1000).toFixed(1) + 's)' : '')];
+    if (!worldFrame) return details.join('；');
+    try {
+      const child = worldFrame.contentWindow;
+      const doc = worldFrame.contentDocument;
+      if (!child || !doc) return details.join('；') + '；iframe 文档不可读';
+      details.push('iframe=' + doc.readyState + (worldFrameLoaded ? '/load' : '/未触发 load'));
+      const notice = doc.getElementById('status-notice');
+      if (notice && notice.textContent.trim()) details.push('Godot 提示=' + notice.textContent.trim().replace(/\\s+/g, ' ').slice(0, 130));
+      const progress = child.__NULLROOM_GODOT_LOAD_PROGRESS;
+      if (progress && Number.isFinite(Number(progress.current))) {
+        const current = Math.max(0, Number(progress.current));
+        const total = Math.max(0, Number(progress.total || 0));
+        const expected = Math.max(0, Number(progress.expected || 0));
+        const comparison = total > 0 ? total : expected;
+        details.push('Web 下载=' + (current / 1048576).toFixed(1) + ' MiB' + (comparison > 0 ? '/' + (comparison / 1048576).toFixed(1) + ' MiB' : ''));
+      } else details.push('Web 下载进度尚未报告');
+      const resources = child.performance.getEntriesByType('resource');
+      const describe = suffix => {
+        const entry = resources.filter(item => item.name.endsWith(suffix)).slice(-1)[0];
+        return entry ? Math.round((entry.transferSize || entry.decodedBodySize || 0) / 1048576) + ' MiB/' + (entry.duration / 1000).toFixed(1) + 's' : '暂无完成记录';
+      };
+      details.push('PCK=' + describe('.pck'));
+      details.push('WASM=' + describe('.wasm'));
+    } catch (error) { details.push('诊断读取失败=' + String(error).slice(0, 90)); }
+    return details.join('；').slice(0, 460);
+  }
+
+  function publishWorldProgress() {
+    const loadProgress = worldFrame && worldFrame.contentWindow ? worldFrame.contentWindow.__NULLROOM_GODOT_LOAD_PROGRESS || null : null;
+    window.dispatchEvent(new CustomEvent('nullroom:godot-world-progress', {
+      detail: { stage: startupStage, elapsedMs: startupElapsedMs, loadProgress }
+    }));
+  }
 
   function reportWorldFailure(message) {
     worldError = String(message || 'Godot Web could not start').slice(0, 500);
@@ -42,11 +80,29 @@
   function inspectWorldStartup() {
     if (!worldFrame || worldReady || worldError) return;
     try {
-      const notice = worldFrame.contentWindow.document.getElementById('status-notice');
+      const child = worldFrame.contentWindow;
+      const doc = child.document;
+      const notice = doc.getElementById('status-notice');
       if (notice && notice.textContent.trim() && window.getComputedStyle(notice).display !== 'none') {
-        reportWorldFailure(notice.textContent.trim());
+        reportWorldFailure(notice.textContent.trim() + '；' + readStartupDiagnostics());
         return;
       }
+      const titleStatus = document.getElementById('titleLoading');
+      const progress = child.__NULLROOM_GODOT_LOAD_PROGRESS;
+      if (titleStatus && titleStatus.classList.contains('show')) {
+        if (progress && Number(progress.current) > 0) {
+          const current = Math.max(0, Number(progress.current));
+          const reportedTotal = Math.max(0, Number(progress.total || 0));
+          const expectedTotal = Math.max(0, Number(progress.expected || 0));
+          const comparisonTotal = reportedTotal > 0 ? reportedTotal : expectedTotal;
+          const percent = comparisonTotal > 0 ? Math.min(100, Math.round(current / comparisonTotal * 100)) : 0;
+          const totalText = comparisonTotal > 0 ? ' / ' + (comparisonTotal / 1048576).toFixed(1) + ' MiB' + (reportedTotal > 0 ? '' : '（估算）') : '';
+          titleStatus.textContent = '正在下载卧室资源：' + percent + '%（' + (current / 1048576).toFixed(1) + ' MiB' + totalText + '）';
+        } else if (startupStage !== '等待创建 3D iframe') {
+          titleStatus.textContent = '正在初始化卧室：' + startupStage;
+        }
+      }
+      publishWorldProgress();
     } catch (error) {
       // Cross-origin access is not expected for the same-origin Pages deployment.
     }
@@ -92,6 +148,7 @@
     worldFrame.addEventListener('load', () => {
       worldFrameLoaded = true;
       if (worldFrame.contentWindow) {
+        if (startupStage === '等待创建 3D iframe') startupStage = 'Godot 网页已载入，等待资源下载';
         worldFrame.contentWindow.postMessage({
           type: 'nullroom-host-ready', version: 1
         }, window.location.origin);
@@ -109,7 +166,7 @@
     stage.appendChild(worldFrame);
     readyTimeout = window.setTimeout(() => {
       if (!worldReady && !worldError) {
-        reportWorldFailure('3D 房间启动超时，请检查 WebAssembly / WebGL 支持或网络连接。');
+        reportWorldFailure('3D 房间启动超时（240 秒）。' + readStartupDiagnostics());
       }
     }, CONFIG.startupTimeoutMs);
     return worldFrame;
@@ -187,7 +244,16 @@
     }
     if (data.type !== 'nullroom-godot') return;
 
+    if (data.action === 'startup-stage') {
+      startupStage = String(data.detail || 'Godot 正在初始化').slice(0, 120);
+      startupElapsedMs = Number(data.elapsed_ms || startupElapsedMs);
+      publishWorldProgress();
+      return;
+    }
     if (data.action === 'world-ready') {
+      startupStage = '3D 世界已就绪';
+      startupElapsedMs = Number(data.elapsed_ms || startupElapsedMs);
+      publishWorldProgress();
       worldReady = true;
       worldError = '';
       if (readyTimeout) {
@@ -225,6 +291,10 @@
       visible: worldVisible,
       worldError,
       launchError,
+      startupStage,
+      startupElapsedMs,
+      startupDiagnostics: readStartupDiagnostics(),
+      loadProgress: worldFrame && worldFrame.contentWindow ? worldFrame.contentWindow.__NULLROOM_GODOT_LOAD_PROGRESS || null : null,
       e2eState
     })
   });
