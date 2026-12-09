@@ -595,39 +595,46 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var forest_lower := window_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
 	var forest_middle := window_exterior.get_node_or_null("ForestPineCanopyMiddle") as MultiMeshInstance3D
 	var forest_upper := window_exterior.get_node_or_null("ForestPineCanopyUpper") as MultiMeshInstance3D
-	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 620:
-		_fail("Dense forest edge must contain at least 620 individually placed 3D tree trunks")
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 900:
+		_fail("Dense forest edge must contain at least 900 individually placed 3D tree trunks")
 		return
 	var near_tree_count := 0
+	var central_tree_count := 0
 	for tree_index in range(forest_trunks.multimesh.instance_count):
-		if forest_trunks.multimesh.get_instance_transform(tree_index).origin.z <= 15.5:
+		var tree_position := forest_trunks.multimesh.get_instance_transform(tree_index).origin
+		if tree_position.z <= 15.5:
 			near_tree_count += 1
-	if near_tree_count < 240:
-		_fail("The forest front edge is still too far from the roadside; at least 240 trunks must sit in the near tree band")
+		if absf(tree_position.x) <= 12.0 and tree_position.z <= 26.0:
+			central_tree_count += 1
+	if near_tree_count < 320:
+		_fail("The forest front edge is too sparse; at least 320 trunks must sit in the near tree band")
+		return
+	if central_tree_count < 480:
+		_fail("The actual window sightline is still sparse; at least 480 trees must occupy the central near/mid view")
 		return
 	if forest_lower == null or forest_middle == null or forest_upper == null:
 		_fail("Layered low-poly pine canopy geometry is incomplete")
 		return
 	for canopy in [forest_lower, forest_middle, forest_upper]:
-		if canopy.multimesh == null or canopy.multimesh.instance_count < 460:
-			_fail("Pine canopy layers must each contain at least 460 3D instances")
+		if canopy.multimesh == null or canopy.multimesh.instance_count < 650:
+			_fail("Pine canopy layers must each contain at least 650 3D instances")
 			return
 	var window_understory := window_exterior.get_node_or_null("ForestWindowUnderstory") as MultiMeshInstance3D
-	if window_understory == null or window_understory.multimesh == null or window_understory.multimesh.instance_count < 350:
+	if window_understory == null or window_understory.multimesh == null or window_understory.multimesh.instance_count < 700:
 		_fail("Window-height understory must fill the lower forest sightline instead of leaving a black empty window")
 		return
 	var forest_underbrush := window_exterior.get_node_or_null("ForestUnderbrush") as MultiMeshInstance3D
-	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 600:
+	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 950:
 		_fail("Forest understory is too sparse to read as continuous woodland")
 		return
 	var forest_oak_lower := window_exterior.get_node_or_null("ForestOakCanopyLower") as MultiMeshInstance3D
 	var forest_oak_upper := window_exterior.get_node_or_null("ForestOakCanopyUpper") as MultiMeshInstance3D
-	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 600 or forest_oak_upper.multimesh.instance_count < 600:
+	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 850 or forest_oak_upper.multimesh.instance_count < 850:
 		_fail("Mixed broadleaf tree crowns are missing from the forest")
 		return
 	var grass_deep := window_exterior.get_node_or_null("ForestGrassTuftsDeep") as MultiMeshInstance3D
 	var grass_fresh := window_exterior.get_node_or_null("ForestGrassTuftsFresh") as MultiMeshInstance3D
-	if grass_deep == null or grass_fresh == null or grass_deep.multimesh == null or grass_fresh.multimesh == null or grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count < 6800:
+	if grass_deep == null or grass_fresh == null or grass_deep.multimesh == null or grass_fresh.multimesh == null or grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count < 15000:
 		_fail("Dense 3D grass tufts are missing from the forest floor")
 		return
 	var bus_roof := window_exterior.get_node_or_null("BusStopShelterRoof") as MeshInstance3D

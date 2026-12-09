@@ -405,24 +405,29 @@ func _build_forest(ground_y: float) -> void:
 
 	var tree_count := 0
 	var tree_attempts := 0
-	while tree_count < 640 and tree_attempts < 6400:
+	# Concentrate most trunks in the actual window sightline while retaining
+	# a peripheral fringe so the woodland extends naturally beyond the frame.
+	while tree_count < 920 and tree_attempts < 11040:
 		tree_attempts += 1
 		var tree_x := rng.randf_range(-27.5, 27.5)
+		if rng.randf() < 0.80:
+			tree_x = rng.randf_range(-11.5, 11.5)
 		var tree_z := 0.0
-		if tree_count < 250:
-			# Foreground trunks now begin just beyond the roadside verge.
-			tree_z = rng.randf_range(7.8, 15.4)
-		elif tree_count < 480:
-			tree_z = rng.randf_range(14.0, 29.0)
+		if tree_count < 360:
+			# Foreground trunks stay just beyond the far sidewalk.
+			tree_z = rng.randf_range(7.75, 14.2)
+		elif tree_count < 700:
+			# Pull the middle tree wall about 3.5 m closer to the window.
+			tree_z = rng.randf_range(10.5, 25.5)
 		else:
-			tree_z = rng.randf_range(26.0, 45.0)
+			tree_z = rng.randf_range(22.5, 41.5)
 
 		# Keep the shelter, bench and stop sign legible; the rest of the verge
 		# is allowed to feel overgrown instead of leaving a wide empty strip.
 		if absf(tree_x - shelter_x) < 4.2 and absf(tree_z - shelter_z) < 3.3:
 			continue
 
-		var is_near_tree := tree_count < 250
+		var is_near_tree := tree_count < 360
 		var tree_height := rng.randf_range(5.0, 6.8) if is_near_tree else rng.randf_range(6.1, 9.4)
 		var trunk_height := tree_height * rng.randf_range(0.34, 0.42)
 		trunk_transforms.append(_scaled_transform(
@@ -492,13 +497,15 @@ func _build_forest(ground_y: float) -> void:
 	shrub_mesh.rings = 4
 	var shrub_count := 0
 	var shrub_attempts := 0
-	while shrub_count < 620 and shrub_attempts < 6200:
+	while shrub_count < 1000 and shrub_attempts < 12000:
 		shrub_attempts += 1
 		var shrub_x := rng.randf_range(-27.2, 27.2)
-		var shrub_z := rng.randf_range(7.6, 45.5)
+		if rng.randf() < 0.80:
+			shrub_x = rng.randf_range(-11.5, 11.5)
+		var shrub_z := rng.randf_range(7.4, 42.0)
 		if absf(shrub_x - shelter_x) < 3.8 and absf(shrub_z - shelter_z) < 3.1:
 			continue
-		var shrub_size := rng.randf_range(0.34, 0.86)
+		var shrub_size := rng.randf_range(0.36, 0.98)
 		shrub_transforms.append(_scaled_transform(
 			Vector3(shrub_x, ground_y + shrub_size * 0.23, shrub_z),
 			Vector3(shrub_size * 1.25, shrub_size * 0.72, shrub_size)
@@ -516,36 +523,40 @@ func _build_forest(ground_y: float) -> void:
 	var understory_transforms: Array[Transform3D] = []
 	var understory_count := 0
 	var understory_attempts := 0
-	while understory_count < 360 and understory_attempts < 3600:
+	while understory_count < 720 and understory_attempts < 9000:
 		understory_attempts += 1
-		var understory_x := rng.randf_range(-24.0, 24.0)
-		var understory_z := rng.randf_range(7.9, 20.0)
+		var understory_x := rng.randf_range(-22.0, 22.0)
+		if rng.randf() < 0.82:
+			understory_x = rng.randf_range(-11.0, 11.0)
+		var understory_z := rng.randf_range(7.5, 22.5)
 		if absf(understory_x - shelter_x) < 4.2 and absf(understory_z - shelter_z) < 3.3:
 			continue
-		var understory_size := rng.randf_range(0.80, 1.38)
+		var understory_size := rng.randf_range(0.85, 1.48)
 		understory_transforms.append(_scaled_transform(
 			Vector3(understory_x, ground_y + understory_size * 0.64, understory_z),
 			Vector3(understory_size * 1.35, understory_size * 1.10, understory_size * 1.15)
 		))
 		understory_count += 1
 	_add_multimesh("ForestWindowUnderstory", understory_mesh, understory_transforms, _pine_light_material)
-	if understory_count < 350:
-		push_error("Window-height forest understory placement was incomplete (%d / 360)." % understory_count)
+	if understory_count < 700:
+		push_error("Window-height forest understory placement was incomplete (%d / 720)." % understory_count)
 
 	# Thousands of crossed-blade tufts provide a continuous grassy forest floor.
 	# MultiMesh keeps this dense ground cover to two draw calls on mobile.
 	var grass_mesh := _make_grass_tuft_mesh()
 	var grass_dark: Array[Transform3D] = []
 	var grass_light: Array[Transform3D] = []
-	for index in range(7200):
+	for index in range(16000):
 		var grass_x := rng.randf_range(-27.0, 27.0)
-		var grass_z := rng.randf_range(7.35, 46.0)
+		if rng.randf() < 0.80:
+			grass_x = rng.randf_range(-21.0, 21.0)
+		var grass_z := rng.randf_range(7.25, 42.5)
 		if absf(grass_x - ROAD_CENTER_X) < 14.45 and absf(grass_z - ROAD_CENTER_Z) < 4.0:
 			continue
 		if absf(grass_x - shelter_x) < 2.15 and absf(grass_z - shelter_z) < 1.7:
 			continue
-		var width_scale := rng.randf_range(0.82, 1.48)
-		var height_scale := rng.randf_range(0.85, 1.72)
+		var width_scale := rng.randf_range(0.88, 1.58)
+		var height_scale := rng.randf_range(0.92, 1.82)
 		var yaw := rng.randf_range(0.0, TAU)
 		var grass_basis := Basis(Vector3.UP, yaw).scaled(Vector3(width_scale, height_scale, width_scale))
 		var grass_transform := Transform3D(grass_basis, Vector3(grass_x, ground_y + 0.012, grass_z))

@@ -860,13 +860,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 					desk_mesh.surface_set_material(desk_mesh.get_surface_count() - 1, desk_surface_material)
 
 			if not chair_indices.is_empty():
-				var chair_arrays := _transform_split_surface_arrays(
-					source_arrays,
-					mesh_to_root,
-					Basis.IDENTITY,
-					Vector3.ZERO,
-					Vector3.UP * chair_ground_offset
-				)
+				# Preserve the uploaded chair geometry exactly. The isolated chair is
+				# grounded by moving its visual root, not by rewriting vertex buffers.
+				var chair_arrays := source_arrays.duplicate(true)
 				chair_arrays[Mesh.ARRAY_INDEX] = chair_indices
 				chair_mesh.add_surface_from_arrays(primitive_type, chair_arrays)
 				var chair_surface_material := source_mesh.surface_get_material(surface_index)
@@ -892,7 +888,7 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 		return false
 
 	imported_root.add_child(chair_visual_root)
-	chair_visual_root.position = Vector3.ZERO
+	chair_visual_root.position = Vector3(0.0, chair_ground_offset, 0.0)
 	imported_root.set_meta("chair_region_ground_offset", chair_ground_offset)
 	imported_root.set_meta("chair_region_source_min_y", chair_region_min_y)
 	imported_root.set_meta("chair_region_min_source", chair_region_min)
