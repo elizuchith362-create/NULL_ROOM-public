@@ -603,3 +603,45 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
 
   expect(pageErrors).toEqual([]);
 });
+
+
+test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', async ({ page }) => {
+  test.setTimeout(180000);
+  const pageErrors = [];
+  page.on('pageerror', error => pageErrors.push(error.message));
+
+  await page.addInitScript(() => {
+    localStorage.setItem('nullroom_save_v1', JSON.stringify({
+      save_exists: true,
+      opening_story_seen: true
+    }));
+  });
+
+  // This is the public link previously sent for manual testing. The exported
+  // Godot page should route a top-level visit through the integrated shell.
+  await page.goto('http://127.0.0.1:4173/godot/?build=direct-link-startup');
+  await expect(page).toHaveURL(/\/index\.html\?build=direct-link-startup$/);
+  await expect(page.locator('#continueBtn')).toBeEnabled();
+  await page.locator('#continueBtn').click();
+
+  await expect.poll(() => page.evaluate(() => {
+    const host = window.NULLROOM_GODOT_HOST;
+    return host?.ready === true &&
+      getComputedStyle(document.querySelector('#titleScreen')).display === 'none';
+  }), {
+    timeout: 120000,
+    intervals: [500, 1000, 2000],
+    message: '从正式 /godot/ 入口跳转后，3D 卧室没有发出 world-ready 或标题页没有退出'
+  }).toBe(true);
+
+  const worldFrame = page.locator('#godotWorldFrame');
+  await expect(worldFrame).toBeAttached();
+  await expect.poll(() => worldFrame.evaluate(frame =>
+    frame.contentWindow.location.pathname.endsWith('/godot/index.html')
+  ), {
+    timeout: 10000,
+    message: '标题页没有加载正确的 Godot 卧室导出'
+  }).toBe(true);
+
+  expect(pageErrors).toEqual([]);
+});
