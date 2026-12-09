@@ -51,9 +51,11 @@ def validate_export() -> None:
         )
 
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    config_match = re.search(r"const GODOT_CONFIG = (\{.*?\});", html)
-    assert config_match is not None, "Godot Web export is missing GODOT_CONFIG"
-    config = json.loads(config_match.group(1))
+    config_marker = "const GODOT_CONFIG = "
+    config_start = html.find(config_marker)
+    config_end = html.find(";", config_start + len(config_marker)) if config_start >= 0 else -1
+    assert config_start >= 0 and config_end > config_start, "Godot Web export is missing GODOT_CONFIG"
+    config = json.loads(html[config_start + len(config_marker):config_end])
     asset_base = config.get("executable", "")
     assert re.fullmatch(r"null-room-[a-f0-9]{12}", asset_base), (
         f"Godot Web assets are not build-versioned: {asset_base!r}"
