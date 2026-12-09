@@ -357,12 +357,39 @@ jobs:
         if: steps.build_mode.outputs.build == 'false'
         run: |
           set -euo pipefail
-          for file in index.html index.js index.wasm index.pck; do
-            test -s "build/godot/$file" || {
-              echo "::error::Cached export is missing $file."
-              exit 1
-            }
-          done
+          python3 - <<'PY'
+          import json
+          from pathlib import Path
+
+          export = Path("build/godot")
+          html = export / "index.html"
+          if not html.is_file() or html.stat().st_size == 0:
+              raise SystemExit("::error::Cached Godot Web export is missing index.html")
+
+          manifest_path = export / "null-room-build.json"
+          if manifest_path.is_file():
+              manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+              required = [
+                  manifest.get("javascript", ""),
+                  manifest.get("webassembly", ""),
+                  manifest.get("main_pack", ""),
+              ]
+              if any(not name for name in required):
+                  raise SystemExit("::error::Cached versioned export manifest is incomplete")
+          else:
+              # Support legacy unversioned exports that predate immutable asset names.
+              required = ["index.js", "index.wasm", "index.pck"]
+
+          for filename in required:
+              asset = export / filename
+              if not asset.is_file() or asset.stat().st_size == 0:
+                  raise SystemExit(f"::error::Cached Godot Web export is missing {filename}")
+
+          source = html.read_text(encoding="utf-8")
+          if not any(name in source for name in [required[0], "index.js"]):
+              raise SystemExit("::error::Cached Godot HTML does not reference its JavaScript runtime")
+          print("Cached Godot Web export verified: " + ", ".join(required))
+          PY
 
       - name: Run full browser gameplay regression
         if: steps.scope.outputs.full_browser == 'true'
