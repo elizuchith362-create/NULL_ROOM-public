@@ -609,8 +609,17 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
 test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', async ({ page }) => {
   test.setTimeout(180000);
   const pageErrors = [];
+  const consoleErrors = [];
+  const failedRequests = [];
   const failedEngineAssets = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('console', message => {
+    if (message.type() === 'error') consoleErrors.push(message.text());
+  });
+  page.on('requestfailed', request => failedRequests.push({
+    url: request.url(),
+    error: request.failure()?.errorText || 'unknown'
+  }));
   page.on('response', response => {
     if (/null-room-[a-f0-9]+\\.(?:js|wasm|pck)|index\\.(?:js|wasm|pck)/.test(response.url()) && response.status() >= 400) {
       failedEngineAssets.push({ url: response.url(), status: response.status() });
@@ -631,15 +640,44 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
   await expect(page.locator('#continueBtn')).toBeEnabled();
   await page.locator('#continueBtn').click();
 
-  await expect.poll(() => page.evaluate(() => {
-    const host = window.NULLROOM_GODOT_HOST;
-    return host?.ready === true &&
-      getComputedStyle(document.querySelector('#titleScreen')).display === 'none';
-  }), {
-    timeout: 120000,
-    intervals: [500, 1000, 2000],
-    message: '从正式 /godot/ 入口跳转后，3D 卧室没有发出 world-ready 或标题页没有退出'
-  }).toBe(true);
+  try {
+    await expect.poll(() => page.evaluate(() => {
+      const host = window.NULLROOM_GODOT_HOST;
+      return host?.ready === true &&
+        getComputedStyle(document.querySelector('#titleScreen')).display === 'none';
+    }), {
+      timeout: 120000,
+      intervals: [500, 1000, 2000],
+      message: '从正式 /godot/ 入口跳转后，3D 卧室没有发出 world-ready 或标题页没有退出'
+    }).toBe(true);
+  } catch (error) {
+    const startupDiagnostics = await page.evaluate(() => {
+      const frame = document.getElementById('godotWorldFrame');
+      let engineDocument = null;
+      try { engineDocument = frame?.contentDocument || null; } catch (ignored) {}
+      const notice = engineDocument?.getElementById('status-notice');
+      const status = engineDocument?.getElementById('status');
+      return {
+        host: window.NULLROOM_GODOT_HOST?.getStatus?.() || null,
+        titleLoading: document.getElementById('titleLoading')?.textContent || '',
+        titleDisplay: getComputedStyle(document.getElementById('titleScreen')).display,
+        worldFrame: frame ? {
+          src: frame.src,
+          display: getComputedStyle(frame).display,
+          visibility: getComputedStyle(frame).visibility,
+          readyState: engineDocument?.readyState || null,
+          statusDisplay: status ? getComputedStyle(status).display : null,
+          statusVisibility: status ? getComputedStyle(status).visibility : null,
+          statusNotice: notice?.textContent || ''
+        } : null
+      };
+    });
+    throw new Error(
+      error.message + '\\nStartup diagnostics: ' + JSON.stringify({
+        startupDiagnostics, pageErrors, consoleErrors, failedRequests, failedEngineAssets
+      })
+    );
+  }
 
   const worldFrame = page.locator('#godotWorldFrame');
   await expect(worldFrame).toBeAttached();
