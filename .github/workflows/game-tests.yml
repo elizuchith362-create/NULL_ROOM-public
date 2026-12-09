@@ -330,9 +330,23 @@ jobs:
           wait "$core_pid" || status=1
           wait "$bedroom_pid" || status=1
           wait "$mobile_pid" || status=1
+          mkdir -p build
+          summary_file="build/godot-smoke-summary.txt"
+          : > "$summary_file"
           for log_file in /tmp/null-room-core.log /tmp/null-room-bedroom.log /tmp/null-room-mobile_font.log; do
-            [ ! -f "$log_file" ] || { echo "===== $log_file ====="; cat "$log_file"; }
+            [ -f "$log_file" ] || continue
+            {
+              echo "===== $log_file ====="
+              if [ "$status" -eq 0 ]; then
+                grep -E "PASS .*smoke|MultiMesh|Forest|Chair visual" "$log_file" | tail -n 80 || true
+              else
+                grep -niE "ERROR:|FAIL|failed|Assertion|MultiMesh|Forest|Chair visual|push_error" "$log_file" | tail -n 100 || true
+              fi
+              echo "--- final log lines ---"
+              tail -n 12 "$log_file"
+            } | tee -a "$summary_file"
           done
+          echo "Godot smoke summary written to $summary_file"
           exit "$status"
 
       - name: Install Godot Web export templates
@@ -400,5 +414,6 @@ jobs:
             playwright-report/
             test-results/
             build/godot-export.log
+            build/godot-smoke-summary.txt
           if-no-files-found: ignore
           retention-days: 14
