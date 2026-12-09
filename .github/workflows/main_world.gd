@@ -20,7 +20,7 @@ const LAMP_GLOW_ON_ENERGY: float = 0.32
 const PLAYER_CHARACTER_MODEL_PATH: String = "res://assets/characters/Meshy_AI_Cloudgazer_Walk.glb"
 # The GLB's measured source height is 1.898 m; fit it to the existing 1.70 m capsule.
 const PLAYER_CHARACTER_MODEL_SCALE: float = 0.895
-const PLAYER_CAMERA_THIRD_PERSON_POSITION := Vector3(0.0, 0.55, 1.65)
+const PLAYER_CAMERA_FIRST_PERSON_POSITION := Vector3(0.0, 0.55, 0.0)
 const PLAYER_CAMERA_SEATED_POSITION := Vector3(0.0, 0.50, 0.35)
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
@@ -144,7 +144,7 @@ var computer_seated_pitch := 0.0
 var pre_computer_seat_position := Vector3.ZERO
 var pre_computer_seat_rotation := Vector3.ZERO
 var pre_computer_seat_head_position := Vector3.ZERO
-var pre_computer_seat_camera_position := PLAYER_CAMERA_THIRD_PERSON_POSITION
+var pre_computer_seat_camera_position := PLAYER_CAMERA_FIRST_PERSON_POSITION
 var pre_computer_seat_pitch := 0.0
 var computer_seated_camera_position := PLAYER_CAMERA_SEATED_POSITION
 var computer_chair: Node3D
@@ -4219,6 +4219,8 @@ func _setup_player_character_model() -> void:
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# The full-body rig remains animated in the world, but the first-person camera must not render inside it.
+		mesh_instance.layers = 2
 		mesh_count += 1
 	var skeletons := character.find_children("*", "Skeleton3D", true, false)
 	if skeletons.is_empty():
@@ -4295,12 +4297,12 @@ func _ready() -> void:
 	_report_startup_stage("开始构建卧室场景")
 	_report_startup_stage("加载主角模型与走路动画")
 	_setup_player_character_model()
+	# Keep the camera at eye level in first-person mode whether or not the GLB is present.
+	view_camera.position = PLAYER_CAMERA_FIRST_PERSON_POSITION
 	if player_character_root != null:
-		# Activate the over-the-shoulder camera only when the uploaded GLB exists.
-		# Without the binary asset the original first-person fallback remains intact.
-		player.global_position.z = 0.55
-		pitch = deg_to_rad(-13.0)
-		view_camera.position = PLAYER_CAMERA_THIRD_PERSON_POSITION
+		# Render the room (layer 1), not the animated full-body avatar (layer 2).
+		# The rig still moves and casts shadows; it simply cannot obstruct the first-person view.
+		view_camera.cull_mask = 1
 	_report_startup_stage("加载床和床头柜模型")
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()

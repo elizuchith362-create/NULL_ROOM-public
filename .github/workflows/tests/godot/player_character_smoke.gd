@@ -65,8 +65,19 @@ func _run() -> void:
 	if absf(absf(character.rotation.y) - PI) > 0.01:
 		_fail("Cloudgazer model is not facing the same forward direction as the player controller")
 		return
-	if camera.position.z < 1.4:
-		_fail("Third-person follow camera is too close to the player model")
+	if absf(camera.position.z) > 0.02 or absf(camera.position.y - 0.55) > 0.02:
+		_fail("First-person camera must remain at eye level, centered inside the player capsule")
+		return
+	if (camera.cull_mask & 2) != 0:
+		_fail("First-person camera must not render the full-body player model layer")
+		return
+	for mesh_node in meshes:
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.layers != 2:
+			_fail("Cloudgazer body meshes must stay on their isolated avatar render layer")
+			return
+	if absf(player.global_position.z - 2.0) > 0.1:
+		_fail("Loading the avatar must not shift the original player spawn point for a third-person camera")
 		return
 
 	world.call("_set_player_locomotion_animation", true)
@@ -78,7 +89,7 @@ func _run() -> void:
 		_fail("Stopping movement did not return the character to its neutral pose")
 		return
 
-	print("Player character smoke passed: Cloudgazer GLB, 19-bone skeleton, Walk loop, forward alignment, fitted capsule and walk/stop transitions.")
+	print("Player character smoke passed: Cloudgazer GLB, 19-bone skeleton, Walk loop, first-person eye camera, isolated avatar render layer, unchanged spawn, fitted capsule and walk/stop transitions.")
 	world.queue_free()
 	await process_frame
 	quit(0)
