@@ -1,10 +1,18 @@
 name: Build and Deploy NULL ROOM Web
 
 on:
-  # Publish directly from main; gameplay validation is performed manually.
+  # The main branch is the only source for the public game site.
   push:
     branches:
       - main
+  # The 3D branch has its own publishing job but the repository has one Pages
+  # root. Re-publish main after a successful 3D workflow so the public site
+  # returns to the main snapshot without changing the 3D working branch.
+  workflow_run:
+    workflows:
+      - NULL ROOM 3D Regression Tests
+    types:
+      - completed
 
 permissions:
   actions: read
@@ -18,7 +26,13 @@ concurrency:
 
 jobs:
   deploy:
-    if: github.ref == 'refs/heads/main'
+    if: >-
+      ${{
+        (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
+        (github.event_name == 'workflow_run' &&
+          github.event.workflow_run.head_branch == 'release/3d-latest' &&
+          github.event.workflow_run.conclusion == 'success')
+      }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
     environment:
@@ -29,7 +43,7 @@ jobs:
       - name: Checkout main snapshot
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.sha }}
+          ref: ${{ github.event_name == 'workflow_run' && 'refs/heads/main' || github.sha }}
           fetch-depth: 1
 
       - name: Verify preinstalled build tools
