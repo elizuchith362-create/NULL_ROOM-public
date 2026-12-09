@@ -41,6 +41,13 @@ function send(res, status, message) {
 }
 
 function resolveRequestPath(pathname) {
+  // GitHub Pages resolves directory URLs to index.html automatically.
+  // Mirror that behavior locally so top-level /godot/ visits can execute
+  // the export's title-shell redirect exactly as they do after deployment.
+  if (pathname === '/godot' || pathname === '/godot/') {
+    return path.resolve(GODOT_EXPORT_ROOT, 'index.html');
+  }
+
   // The parent room loads its bridge script from the repository, while
   // generated Godot engine files must come from the fresh CI export.
   if (pathname === '/godot/nullroom_godot_host.js') {
