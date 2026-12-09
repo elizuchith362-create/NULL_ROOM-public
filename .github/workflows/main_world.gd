@@ -4835,7 +4835,7 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	var owning_body: Node = null
 	if target.is_in_group("computer_interaction"):
 		var desk_assembly := get_node_or_null("BedroomFurniture/Desk")
-		var chair_assembly := get_node_or_null("BedroomFurniture/DeskChair")
+		var chair_assembly := get_node_or_null("BedroomFurniture/ComputerChairMotionRoot")
 		if desk_assembly != null:
 			_append_collision_rids_recursive(desk_assembly, exclusions)
 		if chair_assembly != null:
@@ -5606,7 +5606,7 @@ func _sit_at_computer_chair() -> void:
 		computer_requested.emit()
 		return
 
-	computer_chair = get_node_or_null("BedroomFurniture/DeskChair") as Node3D
+	computer_chair = get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
 	var seat := computer_chair.get_node_or_null("Seat") as MeshInstance3D if computer_chair != null else null
 	if computer_chair == null or seat == null or seat.mesh == null:
 		# Keep the computer usable if a future scene variant omits the chair.
