@@ -132,11 +132,9 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
     message: 'Touching the raised glass did not invoke its separate window interaction'
   }).toBe(true);
 
-  await sendWorldCommand('aim-curtain');
-  await expect.poll(async () => (await readState())?.look_target, {
-    timeout: 10000,
-    message: 'The rolled-up curtain interaction target is not reachable'
-  }).toBe('CurtainInteraction');
+  // Keep the camera aimed at the glass and tap the roller at its projected
+  // screen location. This reproduces the real interaction instead of first
+  // moving the centre reticle directly onto the top edge of the blind.
   const beforeLower = await readState();
   await tapWorldTarget('curtain_interaction_screen_position');
   await expect.poll(async () => {
