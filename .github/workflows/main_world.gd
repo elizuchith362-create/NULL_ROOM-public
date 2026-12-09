@@ -2479,7 +2479,7 @@ func _setup_imported_window_visual() -> void:
 		var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
 		room_side_window_shape.size.z = 0.72
 		window_area_shape_node.shape = room_side_window_shape
-	var area_depth_world := 0.72 * absf(window_area.global_transform.basis.get_scale().z)
+	var area_depth_world := room_side_window_shape.size.z * absf(window_area_shape_node.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
 	# Put the complete aim target just inside the room instead of on the wall plane.
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.06
