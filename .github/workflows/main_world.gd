@@ -2707,7 +2707,74 @@ func _setup_legacy_computer_screen() -> void:
 	desk.add_child(computer_screen_light)
 
 
+func _setup_mobile_computer_screen_overlay(imported_set: Node3D) -> bool:
+	# The mobile/Web path uses a single pre-fitted CRT cap. The current uploaded
+	# computer GLB contains 497,250 triangles, but the full-screen cap already
+	# covers the curved glass. Scanning every source triangle at runtime added
+	# no visible benefit and could stall startup on phones.
+	var cap_min_x := -0.17
+	var cap_max_x := 0.455
+	var cap_min_y := 0.194
+	var cap_max_y := 0.543
+	# Measured from the uploaded 2026-12-06 GLB's front-facing CRT triangles,
+	# including the same 3 mm clearance used by the desktop extraction path.
+	var cap_z := -0.11168717
+	var cap_vertices := PackedVector3Array([
+		Vector3(cap_min_x, cap_min_y, cap_z),
+		Vector3(cap_max_x, cap_min_y, cap_z),
+		Vector3(cap_min_x, cap_max_y, cap_z),
+		Vector3(cap_max_x, cap_min_y, cap_z),
+		Vector3(cap_max_x, cap_max_y, cap_z),
+		Vector3(cap_min_x, cap_max_y, cap_z)
+	])
+	var cap_uvs := PackedVector2Array([
+		Vector2(0.0, 1.0), Vector2(1.0, 1.0), Vector2(0.0, 0.0),
+		Vector2(1.0, 1.0), Vector2(1.0, 0.0), Vector2(0.0, 0.0)
+	])
+	var overlay_arrays: Array = []
+	overlay_arrays.resize(Mesh.ARRAY_MAX)
+	overlay_arrays[Mesh.ARRAY_VERTEX] = cap_vertices
+	overlay_arrays[Mesh.ARRAY_NORMAL] = PackedVector3Array([
+		Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, 1.0),
+		Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, 1.0), Vector3(0.0, 0.0, 1.0)
+	])
+	overlay_arrays[Mesh.ARRAY_TEX_UV] = cap_uvs
+	var overlay_mesh := ArrayMesh.new()
+	overlay_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, overlay_arrays)
+	if overlay_mesh.get_surface_count() == 0:
+		push_error("Mobile CRT cap mesh could not be created.")
+		return false
+	var crt_shader := Shader.new()
+	crt_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled;
+
+uniform float crt_power : hint_range(0.0, 1.0) = 0.0;
+
+void fragment() {
+	float scanline = 0.975 + 0.025 * sin(UV.y * 480.0);
+	vec3 off_color = vec3(0.003, 0.007, 0.010);
+	vec3 live_color = vec3(0.08, 0.28, 0.52) * scanline;
+	ALBEDO = mix(off_color, live_color, crt_power);
+	EMISSION = vec3(0.05, 0.20, 0.42) * crt_power;
+}
+"""
+	computer_screen_shader_material = ShaderMaterial.new()
+	computer_screen_shader_material.shader = crt_shader
+	computer_screen_shader_material.set_shader_parameter("crt_power", 0.0)
+	var screen_overlay := MeshInstance3D.new()
+	screen_overlay.name = "ImportedCRTGlassOverlay"
+	screen_overlay.mesh = overlay_mesh
+	screen_overlay.material_override = computer_screen_shader_material
+	screen_overlay.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	imported_set.add_child(screen_overlay)
+	print("Mobile CRT fast path: created fitted screen cap without scanning 497,250 source triangles.")
+	return true
+
+
 func _setup_imported_computer_screen_surface(imported_set: Node3D, use_new_model_profile: bool = false) -> bool:
+	if _should_use_mobile_asset_budget() and use_new_model_profile:
+		return _setup_mobile_computer_screen_overlay(imported_set)
 	# Extract the actual CRT glass triangles from the imported high-poly computer mesh.
 	# The mesh is densely tessellated, so use a small degeneracy threshold rather than
 	# discarding valid sub-millimeter triangles from the screen surface.
