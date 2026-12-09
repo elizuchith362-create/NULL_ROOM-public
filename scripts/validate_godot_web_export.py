@@ -90,6 +90,22 @@ def validate_export() -> None:
     assert audio_position_worklet_path.is_file() and audio_position_worklet_path.stat().st_size > 0, (
         "Versioned Godot audio position worklet module is missing"
     )
+    runtime_file_sizes = manifest.get("file_sizes", {})
+    runtime_paths = (
+        js_path,
+        wasm_path,
+        pck_path,
+        audio_worklet_path,
+        audio_position_worklet_path,
+    )
+    for runtime_path in runtime_paths:
+        expected_size = runtime_file_sizes.get(runtime_path.name)
+        assert isinstance(expected_size, int) and expected_size > 0, (
+            f"Build manifest is missing the exact size for {runtime_path.name}"
+        )
+        assert runtime_path.stat().st_size == expected_size, (
+            f"Runtime asset size differs from the build manifest: {runtime_path.name}"
+        )
     assert f'<script src="{asset_base}.js"></script>' in html, "Godot HTML does not load its versioned JS runtime"
     assert f'"{asset_base}.wasm"' in html and f'"{asset_base}.pck"' in html, "Godot config does not reference its versioned engine assets"
     assert "NULL_ROOM: route direct Godot launches through the title shell" in html, (
