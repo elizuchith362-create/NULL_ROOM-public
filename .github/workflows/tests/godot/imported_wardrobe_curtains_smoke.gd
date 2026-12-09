@@ -817,8 +817,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Roller blind must use a cylinder and a continuous pleated ArrayMesh cloth surface")
 		return
 	var curtain_surface := blind.mesh as ArrayMesh
-	if curtain_surface.get_surface_count() != 1 or curtain_surface.get_aabb().size.z < 0.035:
-		_fail("Curtain mesh has no real alternating depth folds; a flat panel is not acceptable")
+	if curtain_surface.get_surface_count() != 1 or curtain_surface.get_aabb().size.z < 0.055:
+		_fail("Curtain mesh has no clearly readable alternating cloth folds")
 		return
 	var blind_lowered_position := blind.position
 	var blind_lowered_scale := blind.scale
@@ -827,6 +827,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Imported curtain is missing its physical cloth collider")
 		return
 	var blind_collision_full_height := (blind_collision.shape as BoxShape3D).size.y
+	var blind_body := blind_collision.get_parent() as CollisionObject3D
+	if blind_body == null or blind_body.collision_layer != 0 or blind_body.collision_mask != 0:
+		_fail("Curtain cloth must not remain a solid collision wall in front of the window")
+		return
+	if window_area.collision_layer != 2 or not window_area.monitoring or not window_area.monitorable or not window_area.input_ray_pickable:
+		_fail("Window interaction Area is not enabled on the dedicated ray-pick layer")
+		return
 	world.call("_toggle_window_blind")
 	var raising_tween := world.get("window_blind_tween") as Tween
 	if not bool(world.get("window_blind_is_raised")) or raising_tween == null:
@@ -849,6 +856,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	)
 	if not bool(world.call("_has_clear_interaction_line", raised_probe_origin, raised_probe_end, window_area)):
 		_fail("Raised curtain collider still blocks the window interaction line")
+		return
+	if not window_area.monitoring or not window_area.monitorable or not window_area.input_ray_pickable or window_area.collision_layer != 2:
+		_fail("Window interaction Area was disabled after the curtain was raised")
 		return
 	world.call("_toggle_window_blind")
 	var lowering_tween := world.get("window_blind_tween") as Tween
@@ -1157,13 +1167,15 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		or not blind_pbr.normal_enabled
 		or blind_pbr.normal_texture == null
 		or blind_pbr.roughness_texture == null
-		or blind_pbr.uv1_scale.x < 2.5
-		or blind_pbr.normal_scale < 0.5
-		or blind_pbr.albedo_color.r < 0.20
-		or blind_pbr.albedo_color.g < 0.18
-		or blind_pbr.albedo_color.b < 0.15
+		or blind_pbr.uv1_scale.x < 2.0
+		or blind_pbr.normal_scale < 0.65
+		or blind_pbr.albedo_color.r < 0.70
+		or blind_pbr.albedo_color.g < 0.68
+		or blind_pbr.albedo_color.b < 0.62
+		or not blind_pbr.emission_enabled
+		or blind_pbr.emission_energy_multiplier < 0.20
 	):
-		_fail("Visible roller blind must use clearly visible warm-linen Fabric030 PBR maps, not a near-black tint")
+		_fail("Visible roller blind must use bright cool-linen Fabric030 PBR with readable emission and folds")
 		return
 	var live_window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	if live_window_glass == null or not (live_window_glass.material_override is StandardMaterial3D):
@@ -1222,6 +1234,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if fallback_collider == null or not (fallback_collider.shape is BoxShape3D):
 		_fail("Fallback curtain is missing its moving physical collider")
 		return
+	var fallback_body := fallback_collider.get_parent() as CollisionObject3D
+	if fallback_body == null or fallback_body.collision_layer != 0 or fallback_body.collision_mask != 0:
+		_fail("Fallback curtain must not block player movement or the window interaction")
+		return
 	if fallback_cloth == null or not fallback_cloth.visible:
 		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
 		return
@@ -1232,11 +1248,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if fallback_fabric.albedo_texture == null or fallback_fabric.albedo_texture.resource_path != "res://Fabric030_1K-JPG_Color.jpg" or fallback_fabric.normal_texture == null or fallback_fabric.roughness_texture == null:
 		_fail("Failure-safe curtain is missing its actual fabric colour/normal/roughness textures")
 		return
-	if fallback_fabric.albedo_color.r < 0.20 or fallback_fabric.albedo_color.g < 0.18 or fallback_fabric.albedo_color.b < 0.15:
-		_fail("Failure-safe curtain fabric tint is too dark to show the PBR texture")
+	if fallback_fabric.albedo_color.r < 0.70 or fallback_fabric.albedo_color.g < 0.68 or fallback_fabric.albedo_color.b < 0.62 or not fallback_fabric.emission_enabled:
+		_fail("Failure-safe curtain must use the same clearly visible light-linen material")
 		return
-	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.035:
-		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface")
+	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.055:
+		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface with visible fold depth")
 		return
 	var fallback_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var fallback_wall_inner_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
