@@ -396,9 +396,12 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if fitted_desk_region_scale < 1.17 or fitted_desk_collision_size.x < 3.15 or fitted_desk_collision_size.z < 1.18:
 		_fail("Desk collision footprint was not expanded with the slightly larger imported desktop")
 		return
-	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
-	if seat_marker != null and seat_marker.visible:
-		_fail("Legacy chair seat marker must remain hidden beside the imported cushion")
+	var seat_marker := chair.get_node_or_null("Seat") as Marker3D
+	if seat_marker == null or not bool(seat_marker.get_meta("non_visual_seat_anchor", false)):
+		_fail("Legacy chair cushion mesh must be replaced by a non-rendering seat-height marker")
+		return
+	if not _mesh_instances(chair).is_empty():
+		_fail("Original static chair mesh parts must be removed entirely; only the imported animated chair may render")
 		return
 	if not _legacy_meshes_hidden(desk, desk_model, "Desk") or not _legacy_meshes_hidden(chair, desk_model, "Chair"):
 		_fail("One or more legacy desk/chair meshes remain visible")
