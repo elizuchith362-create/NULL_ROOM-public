@@ -4117,7 +4117,6 @@ func _register_interaction_groups() -> void:
 		"ClockInteraction": "clock_interaction",
 		"BookshelfInteraction": "bookshelf_interaction",
 		"CurtainInteraction": "curtain_interaction",
-		"CurtainInteraction": "curtain_interaction",
 		"WindowInteraction": "window_interaction",
 		"NightstandInteraction": "nightstand_interaction",
 		"DeskInteraction": "desk_interaction",
