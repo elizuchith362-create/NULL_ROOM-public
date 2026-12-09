@@ -621,6 +621,14 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
   const consoleErrors = [];
   const failedRequests = [];
   const failedEngineAssets = [];
+  const loadedEngineAssets = [];
+  const isWorldIframeRequest = request => {
+    try {
+      return request.frame().parentFrame() !== null;
+    } catch {
+      return false;
+    }
+  };
   page.on('pageerror', error => {
     pageErrors.push(error.message || String(error));
   });
@@ -636,13 +644,22 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
     }
   };
   page.on('requestfailed', request => {
+    // The initial top-level /godot/ visit is intentionally redirected to the
+    // title shell. Chromium cancels speculative requests from that abandoned
+    // document; only the embedded world iframe is relevant to room startup.
+    if (!isWorldIframeRequest(request)) return;
     const entry = { url: request.url(), error: request.failure()?.errorText || 'unknown' };
     failedRequests.push(entry);
     if (isGodotRuntimeAsset(entry.url)) failedEngineAssets.push(entry);
   });
   page.on('response', response => {
-    if (isGodotRuntimeAsset(response.url()) && response.status() >= 400) {
+    let isWorldFrame = false;
+    try { isWorldFrame = response.request().frame().parentFrame() !== null; } catch {}
+    if (!isWorldFrame || !isGodotRuntimeAsset(response.url())) return;
+    if (response.status() >= 400) {
       failedEngineAssets.push({ url: response.url(), status: response.status() });
+    } else {
+      loadedEngineAssets.push({ url: response.url(), status: response.status() });
     }
   });
 
@@ -710,4 +727,8 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
 
   expect(pageErrors, 'Godot startup must not emit browser errors, including AudioWorklet failures').toEqual([]);
   expect(failedEngineAssets, 'Godot JS, WASM, PCK and both audio worklet assets must load').toEqual([]);
+  expect(loadedEngineAssets.some(asset => asset.url.includes('.audio.worklet.js') && asset.status === 200),
+    'Godot AudioWorklet module must load from the embedded world iframe').toBe(true);
+  expect(loadedEngineAssets.some(asset => asset.url.includes('.audio.position.worklet.js') && asset.status === 200),
+    'Godot audio position worklet must load from the embedded world iframe').toBe(true);
 });
