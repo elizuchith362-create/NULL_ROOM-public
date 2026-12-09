@@ -624,7 +624,11 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		var tree_position := forest_trunks.multimesh.get_instance_transform(tree_index).origin
 		closest_tree_z = minf(closest_tree_z, tree_position.z)
 		if tree_position.z < far_sidewalk_outer_edge_z + 0.20:
-			_fail("Forest trunks must stay beyond the far sidewalk instead of intersecting the walkway")
+			_fail("Forest trunk clearance failed: tree=(%s) far_sidewalk_outer_edge=%s required_min=%s" % [
+				str(tree_position),
+				str(far_sidewalk_outer_edge_z),
+				str(far_sidewalk_outer_edge_z + 0.20)
+			])
 			return
 		if tree_position.z <= 14.0:
 			near_tree_count += 1
