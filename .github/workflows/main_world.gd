@@ -908,26 +908,37 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).visible = false
 
-	# The chair is normally tucked under the desktop. Pull its collision body and
-	# its newly separated merged-GLB visual together only when the player sits.
+	# Use one motion root for both the chair body/colliders and the isolated
+	# chair-only GLB visual. They retain their relative transforms and move as a
+	# single rigid assembly, eliminating independent-tween drift and twitching.
 	computer_chair = chair
 	computer_chair_visual = imported_set.get_node_or_null("AnimatedChairVisualRoot") as Node3D
-	computer_chair_pulled_position = chair.position
-	computer_chair_visual_pulled_position = computer_chair_visual.position if computer_chair_visual != null else Vector3.ZERO
+	if computer_chair_visual == null:
+		push_error("Desk/chair split did not create its animated chair-only visual root.")
+		return
+	var furniture_root := get_node_or_null("BedroomFurniture") as Node3D
+	if furniture_root == null:
+		push_error("BedroomFurniture root is missing; cannot create the chair motion assembly.")
+		return
+	computer_chair_motion_root = Node3D.new()
+	computer_chair_motion_root.name = "ComputerChairMotionRoot"
+	furniture_root.add_child(computer_chair_motion_root)
+	computer_chair_motion_root.global_transform = Transform3D.IDENTITY
+	chair.reparent(computer_chair_motion_root, true)
+	computer_chair_visual.reparent(computer_chair_motion_root, true)
+
 	var desk_outward := desk.global_transform.basis.z.normalized()
 	if desk_outward.length_squared() < 0.001:
 		desk_outward = Vector3.BACK
 	var stow_world_delta := -desk_outward * COMPUTER_CHAIR_STOW_DISTANCE
-	var chair_parent_basis := (chair.get_parent() as Node3D).global_transform.basis
-	computer_chair_stowed_position = computer_chair_pulled_position + chair_parent_basis.inverse() * stow_world_delta
-	computer_chair_visual_stowed_position = computer_chair_visual_pulled_position
-	if computer_chair_visual != null:
-		computer_chair_visual_stowed_position += imported_set.global_transform.basis.inverse() * stow_world_delta
-		chair.position = computer_chair_stowed_position
-		computer_chair_visual.position = computer_chair_visual_stowed_position
+	computer_chair_pulled_position = computer_chair_motion_root.global_position
+	computer_chair_stowed_position = computer_chair_pulled_position + stow_world_delta
+	computer_chair_visual_pulled_position = computer_chair_visual.position
+	computer_chair_visual_stowed_position = computer_chair_visual.position
+	computer_chair_motion_root.global_position = computer_chair_stowed_position
 	computer_chair_is_pulled = false
 	computer_chair_motion_active = false
-	print("Desk chair animation ready: stowed=%s pulled=%s visual_split_triangles=%d" % [
+	print("Desk chair rigid motion root ready: stowed=%s pulled=%s visual_split_triangles=%d" % [
 		str(computer_chair_stowed_position),
 		str(computer_chair_pulled_position),
 		int(imported_set.get_meta("chair_region_triangle_count", 0))
@@ -4246,7 +4257,9 @@ func _computer_chair_is_stowed() -> bool:
 		return false
 	if computer_chair_motion_active or computer_chair_is_pulled:
 		return false
-	if computer_chair.position.distance_to(computer_chair_stowed_position) > 0.02:
+	if computer_chair_motion_root == null or not is_instance_valid(computer_chair_motion_root):
+		return false
+	if computer_chair_motion_root.global_position.distance_to(computer_chair_stowed_position) > 0.02:
 		return false
 	if computer_chair_visual != null and is_instance_valid(computer_chair_visual):
 		if computer_chair_visual.position.distance_to(computer_chair_visual_stowed_position) > 0.02:
@@ -4358,7 +4371,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"chair_ground_correction_source": computer_chair_ground_correction_source,
 		"chair_visual_lowest_world_y": _get_computer_chair_visual_lowest_world_y(),
 		"chair_visual_floor_clearance": _get_computer_chair_visual_lowest_world_y() - BEDROOM_FLOOR_TOP_Y,
-		"chair_body_position": [computer_chair.position.x, computer_chair.position.y, computer_chair.position.z] if computer_chair != null and is_instance_valid(computer_chair) else [],
+		"chair_body_position": [computer_chair.global_position.x, computer_chair.global_position.y, computer_chair.global_position.z] if computer_chair != null and is_instance_valid(computer_chair) else [],
+		"chair_motion_root_position": [computer_chair_motion_root.global_position.x, computer_chair_motion_root.global_position.y, computer_chair_motion_root.global_position.z] if computer_chair_motion_root != null and is_instance_valid(computer_chair_motion_root) else [],
 		"computer_screen_on": computer_screen_is_on,
 		"computer_model_loaded": get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") != null and (get_node("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D).visible,
 		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,
@@ -5600,30 +5614,19 @@ func _sit_at_computer_chair() -> void:
 	pre_computer_seat_head_position = head.position
 	pre_computer_seat_pitch = pitch
 
-	# First pull the chair out from under the desk. Only after both its visual
-	# mesh and collision body reach the extended pose do we move the player/camera.
-	if not computer_chair_is_pulled and (
-		computer_chair.position.distance_to(computer_chair_pulled_position) > 0.01 or
-		(computer_chair_visual != null and computer_chair_visual.position.distance_to(computer_chair_visual_pulled_position) > 0.01)
-	):
+	# Pull one shared transform: the chair body, four collision legs and the
+	# split imported mesh cannot drift apart because they have separate parents.
+	if computer_chair_motion_root != null and is_instance_valid(computer_chair_motion_root) and not computer_chair_is_pulled:
 		_set_computer_seat_phase("pulling_chair")
 		computer_chair_motion_active = true
-		computer_transition_tween = create_tween().set_parallel(true)
-		var pull_tween := computer_transition_tween
-		pull_tween.tween_property(
-			computer_chair,
-			"position",
+		computer_transition_tween = create_tween()
+		computer_transition_tween.tween_property(
+			computer_chair_motion_root,
+			"global_position",
 			computer_chair_pulled_position,
 			COMPUTER_CHAIR_PULL_SECONDS
 		).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		if computer_chair_visual != null:
-			pull_tween.tween_property(
-				computer_chair_visual,
-				"position",
-				computer_chair_visual_pulled_position,
-				COMPUTER_CHAIR_PULL_SECONDS
-			).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
-		pull_tween.finished.connect(func():
+		computer_transition_tween.finished.connect(func():
 			if not computer_transition_active:
 				return
 			computer_chair_is_pulled = true
@@ -5723,21 +5726,19 @@ func _animate_computer_chair_back_under_desk() -> void:
 		return
 
 	computer_chair_motion_active = true
-	computer_transition_tween = create_tween().set_parallel(true)
+	if computer_chair_motion_root == null or not is_instance_valid(computer_chair_motion_root):
+		computer_chair_motion_active = false
+		computer_transition_active = false
+		_set_computer_seat_phase("idle")
+		return
+	computer_transition_tween = create_tween()
 	var return_tween := computer_transition_tween
 	return_tween.tween_property(
-		computer_chair,
-		"position",
+		computer_chair_motion_root,
+		"global_position",
 		computer_chair_stowed_position,
 		COMPUTER_CHAIR_RETURN_SECONDS
 	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
-	if computer_chair_visual != null and is_instance_valid(computer_chair_visual):
-		return_tween.tween_property(
-			computer_chair_visual,
-			"position",
-			computer_chair_visual_stowed_position,
-			COMPUTER_CHAIR_RETURN_SECONDS
-		).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
 	return_tween.finished.connect(func():
 		computer_chair_is_pulled = false
 		computer_chair_motion_active = false
@@ -5750,10 +5751,8 @@ func _animate_computer_chair_back_under_desk() -> void:
 
 
 func _restore_computer_chair_pulled_pose() -> void:
-	if computer_chair != null and is_instance_valid(computer_chair):
-		computer_chair.position = computer_chair_pulled_position
-	if computer_chair_visual != null and is_instance_valid(computer_chair_visual):
-		computer_chair_visual.position = computer_chair_visual_pulled_position
+	if computer_chair_motion_root != null and is_instance_valid(computer_chair_motion_root):
+		computer_chair_motion_root.global_position = computer_chair_pulled_position
 	computer_chair_is_pulled = true
 	computer_chair_motion_active = false
 	_set_computer_seat_phase("seated")
