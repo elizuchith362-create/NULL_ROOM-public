@@ -6144,7 +6144,12 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	var owning_body: Node = null
 	if target.is_in_group("computer_interaction"):
 		var desk_assembly := get_node_or_null("BedroomFurniture/Desk")
-		var chair_assembly := get_node_or_null("BedroomFurniture/DeskChair")
+		# The animated chair is reparented into ComputerChairMotionRoot during
+		# setup. Resolve that live assembly first; fall back to the scene's original
+		# path only while the setup has not completed.
+		var chair_assembly := get_node_or_null("BedroomFurniture/ComputerChairMotionRoot")
+		if chair_assembly == null:
+			chair_assembly = get_node_or_null("BedroomFurniture/DeskChair")
 		if desk_assembly != null:
 			_append_collision_rids_recursive(desk_assembly, exclusions)
 		if chair_assembly != null:
