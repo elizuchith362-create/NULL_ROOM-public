@@ -587,7 +587,7 @@ material_override = SubResource("WallMaterial")
 shape = SubResource("LeftWallSillShape")
 
 [node name="LeftWallHeader" type="StaticBody3D" parent="Room"]
-position = Vector3(-5.875, 2.545, -1.0)
+position = Vector3(-5.875, 2.525, -1.0)
 [node name="Mesh" type="MeshInstance3D" parent="Room/LeftWallHeader"]
 mesh = SubResource("LeftWallHeaderMesh")
 material_override = SubResource("WallMaterial")
