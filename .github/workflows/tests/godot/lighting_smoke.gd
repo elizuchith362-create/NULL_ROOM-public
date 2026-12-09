@@ -99,20 +99,14 @@ func _run_lighting_smoke_test() -> void:
 	var script_source := FileAccess.get_file_as_string("res://main_world.gd")
 	if not script_source.contains("computer_screen_light.shadow_enabled = false"):
 		_fail("Computer screen light must be configured without shadows")
-	for required_lamp_behavior in [
-		"func _disable_bedside_lamp_shadow_after_fade() -> void:",
-		"if bedside_lamp_is_on or not is_instance_valid(bedside_lamp_light):",
-		"if bedside_lamp_light.light_energy <= 0.001:",
-		"bedside_lamp_light.shadow_enabled = true",
-		"bedside_lamp_light.shadow_enabled = false",
-		"lamp_tween.tween_callback(_disable_bedside_lamp_shadow_after_fade)",
-		"lamp_tween.parallel().tween_property(imported_lamp_material, \"emission_energy_multiplier\", target_glow, 0.22)"
-	]:
-		if not script_source.contains(required_lamp_behavior):
-			_fail("Bedside lamp shadow lifecycle is missing: " + required_lamp_behavior)
-			return
+	if script_source.contains("bedside_lamp_light.shadow_enabled"):
+		_fail("Runtime script must not add or toggle a dynamic bedside-lamp shadow caster.")
+		return
 	if script_source.contains("lamp_shade_material"):
 		_fail("Lamp switch still animates the retired hidden shade material.")
+		return
+	if not script_source.contains("lamp_tween.parallel().tween_property(imported_lamp_material, \"emission_energy_multiplier\", target_glow, 0.22)"):
+		_fail("Bedside lamp bulb must fade with the lamp switch.")
 		return
 
 	print("PASS: Filmic bedroom lighting, warm lamp on/off shadow lifecycle, cool window fill and mobile shadow budget")
