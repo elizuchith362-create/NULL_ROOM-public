@@ -140,6 +140,15 @@ func _bounds_center(bounds: AABB) -> Vector3:
 	return bounds.position + bounds.size * 0.5
 
 
+func _multimesh_buffer_origin(buffer: PackedFloat32Array, instance_index: int) -> Vector3:
+	var offset := instance_index * 12
+	return Vector3(
+		buffer[offset + 9],
+		buffer[offset + 10],
+		buffer[offset + 11]
+	)
+
+
 func _check_horizontal_footprint(label: String, model_root: Node3D, collision: CollisionShape3D) -> bool:
 	var visual_bounds := _subtree_world_bounds(model_root)
 	var collision_bounds := _collision_world_bounds(collision)
@@ -617,11 +626,18 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var far_sidewalk_mesh := far_sidewalk.mesh as BoxMesh
 	var far_sidewalk_outer_edge_z := far_sidewalk.position.z + far_sidewalk_mesh.size.z * 0.5
+	var tree_buffer: PackedFloat32Array = forest_trunks.multimesh.get_buffer()
+	if tree_buffer.size() != forest_trunks.multimesh.instance_count * 12:
+		_fail("Forest trunk transform buffer is incomplete: %d floats for %d instances" % [
+			tree_buffer.size(),
+			forest_trunks.multimesh.instance_count
+		])
+		return
 	var near_tree_count := 0
 	var central_tree_count := 0
 	var closest_tree_z := INF
 	for tree_index in range(forest_trunks.multimesh.instance_count):
-		var tree_position := forest_trunks.multimesh.get_instance_transform(tree_index).origin
+		var tree_position := _multimesh_buffer_origin(tree_buffer, tree_index)
 		closest_tree_z = minf(closest_tree_z, tree_position.z)
 		if tree_position.z < far_sidewalk_outer_edge_z + 0.20:
 			_fail("Forest trunk clearance failed: tree=(%s) far_sidewalk_outer_edge=%s required_min=%s" % [
@@ -657,8 +673,13 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var closest_canopy_front_z := INF
 	for canopy in [near_canopy_pine, near_canopy_oak]:
+		var canopy_buffer: PackedFloat32Array = canopy.multimesh.get_buffer()
+		if canopy_buffer.size() != canopy.multimesh.instance_count * 12:
+			_fail("Near canopy transform buffer is incomplete: " + str(canopy.name))
+			return
 		for canopy_index in range(canopy.multimesh.instance_count):
-			closest_canopy_front_z = minf(closest_canopy_front_z, canopy.multimesh.get_instance_transform(canopy_index).origin.z)
+			var canopy_position := _multimesh_buffer_origin(canopy_buffer, canopy_index)
+			closest_canopy_front_z = minf(closest_canopy_front_z, canopy_position.z)
 	if closest_canopy_front_z > 5.45:
 		_fail("The near-side canopy layer does not extend far enough toward the window")
 		return
@@ -682,8 +703,13 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var closest_grass_z := INF
 	for grass_layer in [grass_deep, grass_fresh]:
+		var grass_buffer: PackedFloat32Array = grass_layer.multimesh.get_buffer()
+		if grass_buffer.size() != grass_layer.multimesh.instance_count * 12:
+			_fail("Grass transform buffer is incomplete: " + str(grass_layer.name))
+			return
 		for grass_index in range(grass_layer.multimesh.instance_count):
-			closest_grass_z = minf(closest_grass_z, grass_layer.multimesh.get_instance_transform(grass_index).origin.z)
+			var grass_position := _multimesh_buffer_origin(grass_buffer, grass_index)
+			closest_grass_z = minf(closest_grass_z, grass_position.z)
 	if closest_grass_z < far_sidewalk_outer_edge_z or closest_grass_z > far_sidewalk_outer_edge_z + 0.65:
 		_fail("Grass must begin immediately beyond the far sidewalk without spilling onto the walkway")
 		return
