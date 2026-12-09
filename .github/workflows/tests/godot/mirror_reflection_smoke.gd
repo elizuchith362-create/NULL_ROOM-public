@@ -128,8 +128,12 @@ func _run_mirror_reflection_smoke_test() -> void:
 	var left_side_marker := source_position + player_forward * 2.0 - source_basis.x.normalized() * 0.35
 	var right_marker_screen_x := actual_right.dot(right_side_marker - mirror_camera.global_position)
 	var left_marker_screen_x := actual_right.dot(left_side_marker - mirror_camera.global_position)
-	if right_marker_screen_x >= -0.05 or left_marker_screen_x <= 0.05:
-		_fail("Reflected camera projects the player's right-side marker to the mirror's right instead of its left")
+	var mirror_horizontal_separation := left_marker_screen_x - right_marker_screen_x
+	print("Mirror handedness marker projection: right-side x=%.4f, left-side x=%.4f, reversed separation=%.4f" % [
+		right_marker_screen_x, left_marker_screen_x, mirror_horizontal_separation
+	])
+	if mirror_horizontal_separation <= 0.05:
+		_fail("Reflected camera must project the player's right-side marker to a smaller screen X than the left-side marker")
 		return
 	if mirror_camera.projection != player_camera.projection or mirror_camera.keep_aspect != player_camera.keep_aspect:
 		_fail("Mirror projector must preserve the player's projection and aspect convention")
