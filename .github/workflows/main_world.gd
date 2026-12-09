@@ -4219,8 +4219,10 @@ func _setup_player_character_model() -> void:
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
-		# The full-body rig remains animated in the world, but the first-person camera must not render inside it.
-		mesh_instance.layers = 2
+		# Keep the avatar on layer 3 (mask 4): layer 2 stays reserved for reflective surfaces.
+		# The first-person camera remains on room layer 1, while planar mirror cameras can
+		# include the avatar layer without sampling their own mirror pane.
+		mesh_instance.layers = 4
 		mesh_count += 1
 	var skeletons := character.find_children("*", "Skeleton3D", true, false)
 	if skeletons.is_empty():
