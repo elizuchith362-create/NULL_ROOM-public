@@ -312,7 +312,7 @@ jobs:
           }
           run_group core crt_screen_smoke mirror_reflection_smoke imported_furniture_smoke audio_footstep_smoke mobile_multitouch_smoke &
           core_pid=$!
-          run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke &
+          run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke window_interaction_touch_smoke &
           bedroom_pid=$!
           run_group mobile_font cjk_font_smoke mobile_interaction_priority_smoke &
           mobile_pid=$!
