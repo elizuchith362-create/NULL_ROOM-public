@@ -999,15 +999,18 @@ func _setup_mirror_player_reflection_proxy() -> void:
 
 	var clothing := StandardMaterial3D.new()
 	clothing.resource_name = "MirrorReflection_PlayerClothing"
-	clothing.albedo_color = Color(0.105, 0.115, 0.13, 1.0)
+	clothing.albedo_color = Color(0.30, 0.33, 0.36, 1.0)
 	clothing.roughness = 0.94
+	clothing.emission_enabled = true
+	clothing.emission = Color(0.045, 0.052, 0.060, 1.0)
+	clothing.emission_energy_multiplier = 0.65
 	var trousers := StandardMaterial3D.new()
 	trousers.resource_name = "MirrorReflection_PlayerTrousers"
-	trousers.albedo_color = Color(0.055, 0.062, 0.073, 1.0)
+	trousers.albedo_color = Color(0.105, 0.115, 0.13, 1.0)
 	trousers.roughness = 0.98
 	var skin := StandardMaterial3D.new()
 	skin.resource_name = "MirrorReflection_PlayerSkin"
-	skin.albedo_color = Color(0.48, 0.37, 0.30, 1.0)
+	skin.albedo_color = Color(0.62, 0.48, 0.39, 1.0)
 	skin.roughness = 0.96
 	var hair := StandardMaterial3D.new()
 	hair.resource_name = "MirrorReflection_PlayerHair"
@@ -1330,14 +1333,54 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	# Reflection reverses handedness. Keep Godot's camera basis right-handed by
 	# explicitly reversing its horizontal axis: a point on the player's right
 	# must appear on the mirror's left, as it does in a physical mirror.
-	var reflected_right := -_mirror_reflect_vector(source_basis.x, plane_normal).normalized()
-	if reflected_right.length_squared() < 0.99 or reflected_up_from_plane.length_squared() < 0.99:
+	var reflected_right_reference := -_mirror_reflect_vector(source_basis.x, plane_normal).normalized()
+	if reflected_right_reference.length_squared() < 0.99 or reflected_up_from_plane.length_squared() < 0.99:
 		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
+
+	# Preserve the exact reflected gaze while the player's own body is already
+	# framed. At strongly oblique angles, the reflected gaze can miss the avatar
+	# and show only the opposite side of the room. Keep the virtual eye and lens,
+	# but re-aim the reflection at the live player when that happens.
+	var self_framing_active := false
+	if mirror_player_reflection_proxy != null and is_instance_valid(mirror_player_reflection_proxy):
+		var self_focus_point := mirror_player_reflection_proxy.global_position + Vector3.UP * 0.12
+		var self_direction := self_focus_point - reflected_position
+		if self_direction.length_squared() > 0.0001:
+			self_direction = self_direction.normalized()
+			if reflected_forward.dot(self_direction) < cos(deg_to_rad(30.0)):
+				reflected_forward = self_direction
+				self_framing_active = true
+
+	# Project the mirrored right axis onto the corrected view plane to keep
+	# left/right reversal stable when the mirror needs to reframe the player.
+	var reflected_right := reflected_right_reference
+	if self_framing_active:
+		reflected_right = reflected_right_reference - reflected_forward * reflected_right_reference.dot(reflected_forward)
+		if reflected_right.length_squared() < 0.0001:
+			var fallback_up := reflected_up_from_plane - reflected_forward * reflected_up_from_plane.dot(reflected_forward)
+			if fallback_up.length_squared() < 0.0001:
+				fallback_up = Vector3.UP - reflected_forward * Vector3.UP.dot(reflected_forward)
+			reflected_right = reflected_forward.cross(fallback_up)
+	if reflected_right.length_squared() < 0.99:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
+	reflected_right = reflected_right.normalized()
 	var reflected_up := reflected_right.cross(reflected_forward).normalized()
-	if reflected_up.dot(reflected_up_from_plane) < 0.999:
+	if reflected_up.length_squared() < 0.99:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
+	if self_framing_active:
+		if reflected_up.dot(reflected_up_from_plane) < 0.0:
+			reflected_right = -reflected_right
+			reflected_up = -reflected_up
+	elif reflected_up.dot(reflected_up_from_plane) < 0.999:
 		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
@@ -1345,6 +1388,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var reflected_basis := Basis(reflected_right, reflected_up, -reflected_forward).orthonormalized()
 	var reflected_transform := Transform3D(reflected_basis, reflected_position)
 	mirror_reflection_camera.global_transform = reflected_transform
+	mirror_reflection_camera.set_meta("mirror_self_framing_active", self_framing_active)
 
 	# Keep the player's lens unchanged at every distance. Recomputing FOV from
 	# the mirror's apparent size creates an artificial zoom as the player walks
@@ -2411,6 +2455,11 @@ func _setup_imported_window_visual() -> void:
 		push_error("Optimized independent window frame requires the preserved glass and night-view layers.")
 		return
 
+	# Remove any legacy grey backing panes that may have survived an older scene instance.
+	var legacy_backing := get_node_or_null("TwoTallGreyWindowPanes")
+	if legacy_backing != null:
+		legacy_backing.queue_free()
+
 	_apply_window_glass_material(window_glass)
 
 	# The uploaded window GLB is one opaque primitive without independent
@@ -2535,6 +2584,17 @@ func _setup_imported_window_visual() -> void:
 		if sky_world_width > 0.001 and sky_world_height > 0.001:
 			night_view.scale.x *= opening_width * 1.02 / sky_world_width
 			night_view.scale.y *= opening_height * 1.02 / sky_world_height
+
+	# DistantNightView/Sky is an opaque rectangular backplate, not glass. The
+	# room environment already provides a near-black exterior, so remove every
+	# backdrop mesh instead of leaving a solid slab behind the transparent pane.
+	night_view.visible = false
+	night_view.set_meta("window_backdrop_geometry_removed", true)
+	for backdrop_node in night_view.find_children("*", "MeshInstance3D", true, false):
+		var backdrop_mesh := backdrop_node as MeshInstance3D
+		if backdrop_mesh != null:
+			backdrop_mesh.visible = false
+			backdrop_mesh.queue_free()
 
 	# Fit the imported frame to the opening, but position its depth envelope on
 	# the room side of the wall instead of burying it at the wall centre.

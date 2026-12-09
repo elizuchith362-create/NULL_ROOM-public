@@ -788,6 +788,22 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not bool(curtains_model.get_meta("uses_clear_window_frame_rails", false)):
 		_fail("Window frame is not assembled from separate wooden rails around the open glass aperture")
 		return
+	if night_view.visible or not bool(night_view.get_meta("window_backdrop_geometry_removed", false)):
+		_fail("Opaque DistantNightView backplate is still visible behind the clear window glass")
+		return
+	for backdrop_node in night_view.find_children("*", "MeshInstance3D", true, false):
+		var backdrop_mesh := backdrop_node as MeshInstance3D
+		if backdrop_mesh != null and backdrop_mesh.visible:
+			_fail("Opaque window-backdrop mesh is still visible: " + backdrop_mesh.name)
+			return
+	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
+		_fail("Legacy grey window pane geometry is still present")
+		return
+	for legacy_window_mesh_node in window_root.find_children("*", "MeshInstance3D", true, false):
+		var legacy_window_mesh := legacy_window_mesh_node as MeshInstance3D
+		if legacy_window_mesh != null and legacy_window_mesh != window_glass and legacy_window_mesh.visible:
+			_fail("An old opaque window mesh is still visible beside the transparent pane: " + legacy_window_mesh.name)
+			return
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
 	var blind := roller_root.get_node_or_null("DroppedBlindCloth") as MeshInstance3D if roller_root != null else null

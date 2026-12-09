@@ -212,6 +212,23 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Mirror virtual eye did not track player translation toward the glass")
 		return
 
+	# At a strongly oblique viewing angle, verify that the mirror keeps the
+	# player's own body in view instead of showing only the room behind them.
+	player_camera.rotation.y += deg_to_rad(42.0)
+	await process_frame
+	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
+		_fail("Mirror self-framing stopped updating at an oblique viewing angle")
+		return
+	var self_focus_point := player_proxy.global_position + Vector3.UP * 0.12
+	var direction_to_self := (self_focus_point - mirror_camera.global_position).normalized()
+	var self_framed_forward := (-mirror_camera.global_basis.z).normalized()
+	if not bool(mirror_camera.get_meta("mirror_self_framing_active", false)):
+		_fail("Mirror did not activate player self-framing when the reflected gaze missed the avatar")
+		return
+	if self_framed_forward.dot(direction_to_self) < 0.999:
+		_fail("Oblique mirror view is not aimed at the player's live body reflection")
+		return
+
 	# Actual rendered pixels are validated in the browser/WebGL Playwright test;
 	# the headless Dummy renderer cannot read GPU viewport textures.
 
