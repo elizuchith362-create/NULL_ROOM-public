@@ -17,6 +17,10 @@ var startup_started_msec: int = 0
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 var mirror_reflection_surface: MeshInstance3D
+var player_character_root: Node3D
+var player_character_animation_player: AnimationPlayer
+var player_character_walk_animation_name: String = "Walk"
+var player_character_is_walking: bool = false
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
 var mirror_reflection_material: ShaderMaterial
@@ -34,6 +38,8 @@ const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1024
 
 const LAMP_ON_ENERGY: float = 5.2
 const LAMP_GLOW_ON_ENERGY: float = 0.32
+const PLAYER_CHARACTER_MODEL_PATH: String = "res://assets/characters/Meshy_AI_Cloudgazer_Walk.glb"
+const PLAYER_CHARACTER_MODEL_SCALE: float = 0.895
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
 const BOOK_STACK_MAX_TRIANGLES: int = 110000
@@ -4145,6 +4151,8 @@ func _get_interaction_target_range(target: Node) -> float:
 func _ready() -> void:
 	startup_started_msec = Time.get_ticks_msec()
 	_report_startup_stage("开始构建卧室场景")
+	_report_startup_stage("加载玩家角色与动作")
+	_setup_player_character_model()
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
 	_setup_imported_bedside_lamp_visual()
@@ -4297,21 +4305,25 @@ func _physics_process(delta: float) -> void:
 		_stop_footstep_clip()
 		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
+		_set_player_locomotion_animation(false)
 		_clear_physics_interaction_target()
 		return
 	if player_is_seated_at_computer:
 		_stop_footstep_clip()
 		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
+		_set_player_locomotion_animation(false)
 		if not _is_modal_open():
 			var seated_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") + touch_move
 			if seated_input.length() > 0.12:
 				_stand_from_computer_chair()
+		_set_player_locomotion_animation(false)
 		_clear_physics_interaction_target()
 		return
 	if _is_modal_open():
 		_stop_footstep_clip()
 		footstep_timer = 0.0
+		_set_player_locomotion_animation(false)
 		player.velocity.x = 0.0
 		player.velocity.z = 0.0
 		if not player.is_on_floor():
@@ -4333,8 +4345,114 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y = -0.1
 	player.move_and_slide()
+	_update_player_locomotion_animation()
 	_update_footstep_audio(delta)
 	_refresh_look_target_from_physics(delta)
+
+
+func _setup_player_character_model() -> void:
+	if player_character_root != null and is_instance_valid(player_character_root):
+		return
+	if not ResourceLoader.exists(PLAYER_CHARACTER_MODEL_PATH):
+		push_warning("Player character GLB is not in the project yet: " + PLAYER_CHARACTER_MODEL_PATH)
+		return
+	var packed_character := load(PLAYER_CHARACTER_MODEL_PATH) as PackedScene
+	if packed_character == null:
+		push_error("Player character GLB could not be imported as a PackedScene: " + PLAYER_CHARACTER_MODEL_PATH)
+		return
+	var character := packed_character.instantiate() as Node3D
+	if character == null:
+		push_error("Player character GLB has no Node3D scene root.")
+		return
+	character.name = "CloudgazerCharacter"
+	character.position = Vector3.ZERO
+	# GLB front faces +Z; the game controller and camera move toward -Z.
+	character.rotation.y = PI
+	character.scale = Vector3.ONE * PLAYER_CHARACTER_MODEL_SCALE
+	character.set_meta("is_player_character_visual", true)
+	player.add_child(character)
+	player_character_root = character
+
+	var mesh_count := 0
+	for mesh_node in character.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		# Keep the avatar on layer 3 (mask 4): layer 2 stays reserved for reflective surfaces.
+		# The first-person camera remains on room layer 1, while planar mirror cameras can
+		# include the avatar layer without sampling their own mirror pane.
+		mesh_instance.layers = 4
+		mesh_count += 1
+	var skeletons := character.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		push_warning("Cloudgazer character loaded without a Skeleton3D; the model will remain visible but cannot animate.")
+	var animation_players := character.find_children("*", "AnimationPlayer", true, false)
+	for candidate in animation_players:
+		var candidate_player := candidate as AnimationPlayer
+		if candidate_player == null:
+			continue
+		var animation_names := candidate_player.get_animation_list()
+		if animation_names.has("Walk"):
+			player_character_animation_player = candidate_player
+			break
+		if player_character_animation_player == null and not animation_names.is_empty():
+			player_character_animation_player = candidate_player
+	if player_character_animation_player != null:
+		var available_animations := player_character_animation_player.get_animation_list()
+		if available_animations.has("Walk"):
+			player_character_walk_animation_name = "Walk"
+		else:
+			for animation_name in available_animations:
+				if animation_name != "RESET":
+					player_character_walk_animation_name = str(animation_name)
+					break
+		var walk_animation := player_character_animation_player.get_animation(player_character_walk_animation_name)
+		if walk_animation != null:
+			walk_animation.loop_mode = Animation.LOOP_LINEAR
+		player_character_animation_player.speed_scale = 1.0
+		player_character_animation_player.stop()
+	else:
+		push_warning("Cloudgazer character loaded, but no AnimationPlayer/Walk clip was found.")
+	if mesh_count == 0:
+		push_error("Cloudgazer character scene contains no MeshInstance3D visuals.")
+		return
+	print("Player character loaded: meshes=%d skeletons=%d walk_clip=%s scale=%.3f." % [
+		mesh_count,
+		skeletons.size(),
+		player_character_walk_animation_name if player_character_animation_player != null else "missing",
+		PLAYER_CHARACTER_MODEL_SCALE
+	])
+
+
+func _set_player_locomotion_animation(should_walk: bool) -> void:
+	if player_character_animation_player == null or not is_instance_valid(player_character_animation_player):
+		return
+	var wants_walk := (
+		should_walk
+		and not player_is_seated_at_computer
+		and not computer_transition_active
+		and not _is_modal_open()
+	)
+	if wants_walk:
+		if (
+			not player_character_animation_player.is_playing()
+			or player_character_animation_player.current_animation != player_character_walk_animation_name
+		):
+			player_character_animation_player.play(player_character_walk_animation_name, 0.12)
+		player_character_is_walking = true
+	else:
+		if player_character_animation_player.is_playing():
+			player_character_animation_player.stop()
+		player_character_is_walking = false
+
+
+func _update_player_locomotion_animation() -> void:
+	if player_character_animation_player == null:
+		return
+	var real_velocity := player.get_real_velocity()
+	var horizontal_speed := Vector2(real_velocity.x, real_velocity.z).length()
+	_set_player_locomotion_animation(horizontal_speed > 0.12)
 
 
 func _clear_physics_interaction_target() -> void:
