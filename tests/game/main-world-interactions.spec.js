@@ -601,6 +601,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     message: 'Player did not finish standing up after returning from DARK RUINS'
   }).toBe(true);
 
+  expect(failedEngineAssets, 'Godot Web runtime assets must load successfully').toEqual([]);
   expect(pageErrors).toEqual([]);
 });
 
@@ -608,7 +609,13 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
 test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', async ({ page }) => {
   test.setTimeout(180000);
   const pageErrors = [];
+  const failedEngineAssets = [];
   page.on('pageerror', error => pageErrors.push(error.message));
+  page.on('response', response => {
+    if (/null-room-[a-f0-9]+\\.(?:js|wasm|pck)|index\\.(?:js|wasm|pck)/.test(response.url()) && response.status() >= 400) {
+      failedEngineAssets.push({ url: response.url(), status: response.status() });
+    }
+  });
 
   await page.addInitScript(() => {
     localStorage.setItem('nullroom_save_v1', JSON.stringify({
