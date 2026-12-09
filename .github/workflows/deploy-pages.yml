@@ -51,22 +51,45 @@ jobs:
           ref: ${{ github.event_name == 'workflow_run' && 'refs/heads/main' || github.sha }}
           fetch-depth: 1
 
+      - name: Resolve latest successful 3D release for main-site updates
+        if: github.event_name == 'push'
+        id: latest_3d
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          run_id="$(gh run list --workflow "NULL ROOM 3D Regression Tests" --branch release/3d-latest --status success --limit 1 --json databaseId --jq '.[0].databaseId // ""')"
+          if [ -z "$run_id" ]; then
+            echo "available=false" >> "$GITHUB_OUTPUT"
+            echo "No successful 3D release artifact exists yet; publishing the main site only."
+            exit 0
+          fi
+          head_sha="$(gh run view "$run_id" --json headSha --jq '.headSha')"
+          if [ -z "$head_sha" ]; then
+            echo "::error::Could not resolve the tested 3D release commit for run $run_id."
+            exit 1
+          fi
+          echo "available=true" >> "$GITHUB_OUTPUT"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+          echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
+          echo "Reusing validated 3D export from run $run_id at $head_sha."
+
       - name: Checkout verified 3D latest source snapshot
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success'
+        if: (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'push' && steps.latest_3d.outputs.available == 'true')
         uses: actions/checkout@v4
         with:
-          ref: ${{ github.event.workflow_run.head_sha }}
+          ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || steps.latest_3d.outputs.head_sha }}
           path: build/3d-source
           fetch-depth: 1
 
       - name: Download validated 3D Godot Web export
-        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success'
+        if: (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'push' && steps.latest_3d.outputs.available == 'true')
         uses: actions/download-artifact@v4
         with:
           name: null-room-validated-web-build
           github-token: ${{ github.token }}
           repository: ${{ github.repository }}
-          run-id: ${{ github.event.workflow_run.id }}
+          run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || steps.latest_3d.outputs.run_id }}
           path: build/3d-godot
 
       - name: Verify preinstalled build tools
@@ -195,7 +218,7 @@ jobs:
           # Keep the existing main/2D homepage at /. Publish the tested 3D
           # release as an independent /3d/ entry only after its own workflow
           # completed successfully; its Godot export comes from that exact run.
-          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; then
+          if { [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; } || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${{ steps.latest_3d.outputs.available }}" = "true" ]; }; then
             for file in index.html null-room-build.json; do
               test -s "build/3d-godot/$file" || {
                 echo "::error::Validated 3D export is missing $file."
