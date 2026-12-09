@@ -144,6 +144,18 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return state?.window_blind_exists === true && state?.window_blind_raised === true &&
       state.window_blind_scale_y <= 0.08;
   }), { timeout: 10000, message: 'Curtain did not finish raising' }).toBe(true);
+  await sendWorldCommand('aim-window');
+  await expect.poll(() => worldFrame.evaluate(frame =>
+    frame.contentWindow.__NULLROOM_E2E_STATE?.look_target
+  ), { timeout: 10000, message: 'The window interaction stopped being reachable after the curtain was raised' }).toBe('WindowInteraction');
+  await expect.poll(() => worldFrame.evaluate(frame => {
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.window_blind_pbr_maps_loaded === true &&
+      Array.isArray(state.window_blind_material_tint) &&
+      state.window_blind_material_tint[0] > 0.20 &&
+      state.window_blind_material_tint[1] > 0.18 &&
+      state.window_blind_material_tint[2] > 0.15;
+  }), { timeout: 10000, message: 'Live curtain material did not use the visible Fabric030 PBR tint' }).toBe(true);
   await sendWorldCommand('interact');
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
