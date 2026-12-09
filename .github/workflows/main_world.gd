@@ -2475,10 +2475,12 @@ func _setup_imported_window_visual() -> void:
 
 	# The ray target begins at the room-side wall face and extends inward.
 	var window_area_shape_node := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if window_area_shape_node != null and window_area_shape_node.shape is BoxShape3D:
-		var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
-		room_side_window_shape.size.z = 0.72
-		window_area_shape_node.shape = room_side_window_shape
+	if window_area_shape_node == null or not (window_area_shape_node.shape is BoxShape3D):
+		push_error("WindowInteraction requires a BoxShape3D ray-pick volume.")
+		return
+	var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
+	room_side_window_shape.size.z = 0.72
+	window_area_shape_node.shape = room_side_window_shape
 	var area_depth_world: float = (window_area_shape_node.shape as BoxShape3D).size.z * absf(window_area_shape_node.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
 	# Put the complete aim target just inside the room instead of on the wall plane.
