@@ -55,7 +55,7 @@ jobs:
         if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success'
         uses: actions/checkout@v4
         with:
-          ref: refs/heads/release/3d-latest
+          ref: ${{ github.event.workflow_run.head_sha }}
           path: build/3d-source
           fetch-depth: 1
 
