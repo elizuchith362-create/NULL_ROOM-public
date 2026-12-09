@@ -4890,7 +4890,9 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 
 
 func _resolve_mobile_world_tap(screen_position: Vector2) -> void:
-	await get_tree().physics_frame
+	# process_frame fires after the physics step, so the query sees synchronized
+	# Area3D transforms without depending on CharacterBody movement to wake them.
+	await get_tree().process_frame
 	if not is_inside_tree() or _is_modal_open() or clock_event_active:
 		return
 	var direct_target := _get_screen_interaction_target(screen_position)
