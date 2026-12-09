@@ -4046,7 +4046,7 @@ func _fit_furniture_interaction_bounds() -> void:
 	_fit_interaction_area_to_visuals(
 		"BedroomFurniture/LampInteraction",
 		["BedroomFurniture/ImportedBedsideLampModel"],
-		Vector3(0.08, 0.06, 0.08), 2.35
+		Vector3(0.08, 0.06, 0.08), 2.8
 	)
 
 
