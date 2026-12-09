@@ -53,6 +53,9 @@ function resolveRequestPath(pathname) {
   if (pathname === '/godot/nullroom_godot_host.js') {
     return path.resolve(PROJECT_ROOT, './godot/nullroom_godot_host.js');
   }
+  if (pathname === '/godot/furniture-editor.js') {
+    return path.resolve(PROJECT_ROOT, './godot/furniture-editor.js');
+  }
   if (pathname.startsWith('/godot/')) {
     return path.resolve(GODOT_EXPORT_ROOT, '.' + pathname.slice('/godot'.length));
   }
@@ -79,7 +82,7 @@ const server = http.createServer((req, res) => {
 
   const filePath = resolveRequestPath(pathname);
   const allowed =
-    (pathname === '/godot/nullroom_godot_host.js' && isWithin(PROJECT_ROOT, filePath)) ||
+    ((pathname === '/godot/nullroom_godot_host.js' || pathname === '/godot/furniture-editor.js') && isWithin(PROJECT_ROOT, filePath)) ||
     (pathname.startsWith('/godot/') && isWithin(GODOT_EXPORT_ROOT, filePath)) ||
     (!pathname.startsWith('/godot/') && isWithin(PROJECT_ROOT, filePath));
   if (!allowed) {
