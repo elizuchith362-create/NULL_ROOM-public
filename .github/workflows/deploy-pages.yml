@@ -122,9 +122,35 @@ jobs:
       - name: Verify exported Web payload
         run: |
           set -euo pipefail
-          for file in index.html index.js index.wasm index.pck; do
-            test -s "build/godot/$file" || { echo "::error::Export is missing $file"; exit 1; }
-          done
+          python3 - <<'PY'
+          import json
+          import re
+          from pathlib import Path
+
+          export = Path("build/godot")
+          html_path = export / "index.html"
+          if not html_path.is_file() or html_path.stat().st_size == 0:
+              raise SystemExit("::error::Export is missing index.html")
+
+          html = html_path.read_text(encoding="utf-8")
+          match = re.search(r"const GODOT_CONFIG = (\\{.*?\\});", html)
+          if match is None:
+              raise SystemExit("::error::Godot Web export is missing GODOT_CONFIG")
+          config = json.loads(match.group(1))
+          executable = config.get("executable", "")
+          if not re.fullmatch(r"null-room-[a-f0-9]{12}", executable):
+              raise SystemExit(f"::error::Godot Web assets are not versioned: {executable!r}")
+
+          main_pack = config.get("mainPack") or f"{executable}.pck"
+          required = [f"{executable}.js", f"{executable}.wasm", main_pack]
+          for filename in required:
+              asset = export / filename
+              if not asset.is_file() or asset.stat().st_size == 0:
+                  raise SystemExit(f"::error::Export is missing versioned asset {filename}")
+          if f'<script src="{executable}.js"></script>' not in html:
+              raise SystemExit("::error::Godot HTML does not load its versioned JS runtime")
+          print("Versioned Godot Web payload verified: " + ", ".join(required))
+          PY
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5
