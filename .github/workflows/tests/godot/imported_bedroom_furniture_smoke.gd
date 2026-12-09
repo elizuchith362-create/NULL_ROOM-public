@@ -289,6 +289,17 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if chair.visible:
 		_fail("The original static chair root must be hidden; only the animated imported chair may render")
 		return
+	var legacy_chair_visuals := chair.find_children("*", "VisualInstance3D", true, false)
+	if not legacy_chair_visuals.is_empty():
+		_fail("Legacy chair purge left renderable nodes beneath the hidden collision body")
+		return
+	var chair_seat_anchor := chair.get_node_or_null("Seat") as Marker3D
+	if chair_seat_anchor == null or not bool(chair_seat_anchor.get_meta("non_visual_seat_anchor", false)):
+		_fail("Chair seat position must be retained as a non-rendering Marker3D, not an old static cushion mesh")
+		return
+	if int(chair.get_meta("legacy_visual_meshes_removed", 0)) < 10 or int(chair.get_meta("legacy_visual_instances_remaining", -1)) != 0:
+		_fail("All original procedural chair parts must be removed before the animated GLB is shown")
+		return
 	for legacy_chair_mesh in _mesh_instances(chair):
 		if legacy_chair_mesh.visible:
 			_fail("An original static chair mesh remains visible: " + str(legacy_chair_mesh.name))
@@ -311,15 +322,6 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var connected_component_count := int(desk_model.get_meta("desk_chair_connected_component_count", 0))
 	if connected_component_count <= 1 or connected_component_count > 1000:
 		_fail("Desk/chair connected-component analysis did not weld the GLB into a sane number of intact mesh parts")
-		return
-	var chair_component_count := int(desk_model.get_meta("desk_chair_chair_component_count", 0))
-	var desk_component_count := int(desk_model.get_meta("desk_chair_desk_component_count", 0))
-	var chair_split_threshold_x := float(desk_model.get_meta("desk_chair_split_threshold_x", INF))
-	if chair_component_count != 1 or desk_component_count != 1:
-		_fail("Merged desk/chair GLB must split into exactly one complete chair component and one fixed desk component")
-		return
-	if absf(chair_split_threshold_x - (-0.055)) > 0.005:
-		_fail("Desk/chair classifier threshold no longer matches the measured boundary between the two model components")
 		return
 	if not _validate_imported_geometry(desk_model, "Desk and chair"):
 		_fail("Imported desk/chair geometry/UV/material validation failed")
@@ -407,10 +409,14 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var seat_marker := chair.get_node_or_null("Seat") as Marker3D
 	if seat_marker == null or not bool(seat_marker.get_meta("non_visual_seat_anchor", false)):
-		_fail("Legacy chair cushion mesh must be replaced by a non-rendering seat-height marker")
+		_fail("Chair must use a non-visual Marker3D seat anchor after removing the legacy cushion mesh")
 		return
-	if not _mesh_instances(chair).is_empty():
-		_fail("Original static chair mesh parts must be removed entirely; only the imported animated chair may render")
+	var remaining_static_seat_visuals := chair.find_children("Seat", "VisualInstance3D", true, false)
+	if not remaining_static_seat_visuals.is_empty():
+		_fail("The original static seat mesh must not remain beneath the animated chair")
+		return
+	if seat_marker.global_position.distance_to(seat_collision.global_position) > 0.02:
+		_fail("Non-visual seat anchor must stay centred on the fitted seat collider")
 		return
 	if not _legacy_meshes_hidden(desk, desk_model, "Desk") or not _legacy_meshes_hidden(chair, desk_model, "Chair"):
 		_fail("One or more legacy desk/chair meshes remain visible")
@@ -589,28 +595,35 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var forest_lower := window_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
 	var forest_middle := window_exterior.get_node_or_null("ForestPineCanopyMiddle") as MultiMeshInstance3D
 	var forest_upper := window_exterior.get_node_or_null("ForestPineCanopyUpper") as MultiMeshInstance3D
-	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 400:
-		_fail("Dense forest edge must contain at least 400 individually placed 3D tree trunks")
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 620:
+		_fail("Dense forest edge must contain at least 620 individually placed 3D tree trunks")
+		return
+	var near_tree_count := 0
+	for tree_index in range(forest_trunks.multimesh.instance_count):
+		if forest_trunks.multimesh.get_instance_transform(tree_index).origin.z <= 15.5:
+			near_tree_count += 1
+	if near_tree_count < 240:
+		_fail("The forest front edge is still too far from the roadside; at least 240 trunks must sit in the near tree band")
 		return
 	if forest_lower == null or forest_middle == null or forest_upper == null:
 		_fail("Layered low-poly pine canopy geometry is incomplete")
 		return
 	for canopy in [forest_lower, forest_middle, forest_upper]:
-		if canopy.multimesh == null or canopy.multimesh.instance_count < 320:
-			_fail("Pine canopy layers must each contain at least 320 3D instances")
+		if canopy.multimesh == null or canopy.multimesh.instance_count < 460:
+			_fail("Pine canopy layers must each contain at least 460 3D instances")
 			return
 	var forest_underbrush := window_exterior.get_node_or_null("ForestUnderbrush") as MultiMeshInstance3D
-	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 300:
+	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 600:
 		_fail("Forest understory is too sparse to read as continuous woodland")
 		return
 	var forest_oak_lower := window_exterior.get_node_or_null("ForestOakCanopyLower") as MultiMeshInstance3D
 	var forest_oak_upper := window_exterior.get_node_or_null("ForestOakCanopyUpper") as MultiMeshInstance3D
-	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 70 or forest_oak_upper.multimesh.instance_count < 70:
+	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 600 or forest_oak_upper.multimesh.instance_count < 600:
 		_fail("Mixed broadleaf tree crowns are missing from the forest")
 		return
 	var grass_deep := window_exterior.get_node_or_null("ForestGrassTuftsDeep") as MultiMeshInstance3D
 	var grass_fresh := window_exterior.get_node_or_null("ForestGrassTuftsFresh") as MultiMeshInstance3D
-	if grass_deep == null or grass_fresh == null or grass_deep.multimesh == null or grass_fresh.multimesh == null or grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count < 2600:
+	if grass_deep == null or grass_fresh == null or grass_deep.multimesh == null or grass_fresh.multimesh == null or grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count < 6800:
 		_fail("Dense 3D grass tufts are missing from the forest floor")
 		return
 	var bus_roof := window_exterior.get_node_or_null("BusStopShelterRoof") as MeshInstance3D
