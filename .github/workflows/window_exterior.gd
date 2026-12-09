@@ -6,7 +6,7 @@ const ROAD_WIDTH: float = 5.8
 const ROAD_DEPTH: float = 34.0
 const ROAD_START: float = 0.8
 const ROAD_CENTER_X: float = -7.5
-const ROAD_CENTER_Z: float = 6.8
+const ROAD_CENTER_Z: float = 3.5
 const TREE_SEED: int = 20261209
 
 
@@ -286,8 +286,8 @@ func _build_terrain_and_road(ground_y: float) -> void:
 	# of the view at a clear distance from the house.
 	_add_box(
 		"ForestGround",
-		Vector3(54.0, 0.22, 42.0),
-		Vector3(0.0, ground_y - 0.14, 19.0),
+		Vector3(56.0, 0.22, 48.0),
+		Vector3(0.0, ground_y - 0.14, 21.0),
 		_grass_material
 	)
 
@@ -362,138 +362,127 @@ func _build_sidewalks(ground_y: float) -> void:
 
 
 func _build_forest(ground_y: float) -> void:
-	# Three staggered tree bands make the roadside read as continuous woodland:
-	# close edge trees, a dense middle stand, and an overlapping distant canopy.
-	# The road and both pavements remain clear; all tree geometry is instanced.
+	# Dense layered woodland with mixed pine and broadleaf silhouettes.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
-
+	var shelter_x := -10.8
+	var shelter_z := ROAD_CENTER_Z + ROAD_WIDTH * 0.5 + 1.55
 	var trunk_transforms: Array[Transform3D] = []
 	var lower_canopy_transforms: Array[Transform3D] = []
 	var middle_canopy_transforms: Array[Transform3D] = []
 	var upper_canopy_transforms: Array[Transform3D] = []
-	for index in range(200):
-		var x := 0.0
-		var z := 0.0
-		if index < 44:
-			# Close woodland frames the view on both sides without covering the road.
-			if index % 2 == 0:
-				x = -rng.randf_range(22.8, 26.9)
-			else:
-				x = rng.randf_range(9.2, 25.8)
-			z = rng.randf_range(0.8, 18.0)
-		elif index < 128:
-			# The middle band starts beyond the far pavement and overlaps the first row.
-			x = rng.randf_range(-26.0, 26.0)
-			z = rng.randf_range(13.5, 30.0)
-		else:
-			# A packed rear line closes gaps in the horizon instead of isolated silhouettes.
-			x = rng.randf_range(-27.0, 27.0)
-			z = rng.randf_range(27.0, 41.5)
-
-		var tree_height := rng.randf_range(4.9, 8.3)
-		var trunk_height := tree_height * rng.randf_range(0.34, 0.43)
-		trunk_transforms.append(_scaled_transform(
-			Vector3(x, ground_y + trunk_height * 0.5, z),
-			Vector3(1.0, trunk_height, 1.0)
-		))
-		lower_canopy_transforms.append(_scaled_transform(
-			Vector3(x, ground_y + trunk_height + tree_height * 0.18, z),
-			Vector3(tree_height * 0.68, tree_height * 0.43, tree_height * 0.68)
-		))
-		middle_canopy_transforms.append(_scaled_transform(
-			Vector3(x, ground_y + trunk_height + tree_height * 0.45, z),
-			Vector3(tree_height * 0.53, tree_height * 0.39, tree_height * 0.53)
-		))
-		upper_canopy_transforms.append(_scaled_transform(
-			Vector3(x, ground_y + trunk_height + tree_height * 0.68, z),
-			Vector3(tree_height * 0.35, tree_height * 0.34, tree_height * 0.35)
-		))
-
+	var oak_lower_transforms: Array[Transform3D] = []
+	var oak_upper_transforms: Array[Transform3D] = []
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.055
-	trunk_mesh.bottom_radius = 0.095
+	trunk_mesh.bottom_radius = 0.105
 	trunk_mesh.height = 1.0
-	trunk_mesh.radial_segments = 7
-	# Godot 4.7 has no ConeMesh class; tapered cylinders keep the low-poly
-	# conifer silhouette while remaining inexpensive on the mobile renderer.
+	trunk_mesh.radial_segments = 8
 	var pine_mesh := CylinderMesh.new()
 	pine_mesh.top_radius = 0.018
 	pine_mesh.bottom_radius = 0.5
 	pine_mesh.height = 1.0
-	pine_mesh.radial_segments = 7
+	pine_mesh.radial_segments = 8
+	var oak_mesh := SphereMesh.new()
+	oak_mesh.radius = 0.5
+	oak_mesh.height = 1.0
+	oak_mesh.radial_segments = 8
+	oak_mesh.rings = 4
+
+	var tree_count := 0
+	var tree_attempts := 0
+	while tree_count < 440 and tree_attempts < 4400:
+		tree_attempts += 1
+		var tree_x := rng.randf_range(-27.2, 27.2)
+		var tree_z := 0.0
+		if tree_count < 150:
+			tree_z = rng.randf_range(9.2, 18.0)
+		elif tree_count < 330:
+			tree_z = rng.randf_range(17.0, 31.0)
+		else:
+			tree_z = rng.randf_range(29.5, 43.0)
+		if absf(tree_x - shelter_x) < 2.35 and absf(tree_z - shelter_z) < 3.0:
+			continue
+		var tree_height := rng.randf_range(5.3, 8.9)
+		var trunk_height := tree_height * rng.randf_range(0.36, 0.44)
+		trunk_transforms.append(_scaled_transform(
+			Vector3(tree_x, ground_y + trunk_height * 0.5, tree_z),
+			Vector3(1.0, trunk_height, 1.0)
+		))
+		if tree_count % 5 == 0:
+			oak_lower_transforms.append(_scaled_transform(
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.38, tree_z),
+				Vector3(tree_height * 0.58, tree_height * 0.40, tree_height * 0.58)
+			))
+			oak_upper_transforms.append(_scaled_transform(
+				Vector3(tree_x + rng.randf_range(-0.12, 0.12), ground_y + trunk_height + tree_height * 0.63, tree_z),
+				Vector3(tree_height * 0.46, tree_height * 0.34, tree_height * 0.46)
+			))
+		else:
+			lower_canopy_transforms.append(_scaled_transform(
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.18, tree_z),
+				Vector3(tree_height * 0.70, tree_height * 0.44, tree_height * 0.70)
+			))
+			middle_canopy_transforms.append(_scaled_transform(
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.46, tree_z),
+				Vector3(tree_height * 0.55, tree_height * 0.40, tree_height * 0.55)
+			))
+			upper_canopy_transforms.append(_scaled_transform(
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.70, tree_z),
+				Vector3(tree_height * 0.37, tree_height * 0.34, tree_height * 0.37)
+			))
+		tree_count += 1
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
 	_add_multimesh("ForestPineCanopyLower", pine_mesh, lower_canopy_transforms, _pine_material)
 	_add_multimesh("ForestPineCanopyMiddle", pine_mesh, middle_canopy_transforms, _pine_light_material)
 	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
+	_add_multimesh("ForestOakCanopyLower", oak_mesh, oak_lower_transforms, _oak_material)
+	_add_multimesh("ForestOakCanopyUpper", oak_mesh, oak_upper_transforms, _pine_light_material)
+	if tree_count < 400:
+		push_error("Forest placement failed to create the required dense tree line (%d / 440)." % tree_count)
 
-	# Layered undergrowth fills the gaps between trunks so the horizon is not
-	# just a row of floating tree crowns.
 	var shrub_transforms: Array[Transform3D] = []
 	var shrub_mesh := SphereMesh.new()
 	shrub_mesh.radius = 0.5
 	shrub_mesh.height = 0.62
-	shrub_mesh.radial_segments = 7
-	shrub_mesh.rings = 3
-	for index in range(112):
-		var shrub_x := 0.0
-		var shrub_z := 0.0
-		if index < 32:
-			shrub_x = -rng.randf_range(22.8, 26.6) if index % 2 == 0 else rng.randf_range(9.2, 25.5)
-			shrub_z = rng.randf_range(0.8, 17.5)
-		elif index < 80:
-			shrub_x = rng.randf_range(-26.0, 26.0)
-			shrub_z = rng.randf_range(11.5, 27.0)
-		else:
-			shrub_x = rng.randf_range(-26.0, 26.0)
-			shrub_z = rng.randf_range(24.0, 40.5)
-		var size := rng.randf_range(0.34, 0.88)
-		shrub_transforms.append(_scaled_transform(
-			Vector3(shrub_x, ground_y + size * 0.36, shrub_z),
-			Vector3(size * 1.25, size * 0.72, size)
-		))
-	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
-
-	# Real low-poly grass clumps: each tuft contains five crossed blades. A single
-	# MultiMesh per colour keeps hundreds of tufts to two draw calls, with no
-	# per-blade nodes and no expensive shadow casting.
-	var grass_tuft_mesh := _make_grass_tuft_mesh()
-	var grass_dark_transforms: Array[Transform3D] = []
-	var grass_light_transforms: Array[Transform3D] = []
-	for index in range(960):
-		var grass_x := rng.randf_range(-26.4, 26.4)
-		var grass_z := rng.randf_range(-1.5, 40.8)
-		var road_corridor := (
-			absf(grass_x - ROAD_CENTER_X) < 14.45
-			and absf(grass_z - ROAD_CENTER_Z) < 3.95
-		)
-		if road_corridor:
+	shrub_mesh.radial_segments = 8
+	shrub_mesh.rings = 4
+	var shrub_count := 0
+	var shrub_attempts := 0
+	while shrub_count < 360 and shrub_attempts < 3600:
+		shrub_attempts += 1
+		var shrub_x := rng.randf_range(-27.0, 27.0)
+		var shrub_z := rng.randf_range(8.6, 42.5)
+		if absf(shrub_x - shelter_x) < 2.3 and absf(shrub_z - shelter_z) < 2.8:
 			continue
-		# Leave the bus shelter floor clear rather than growing grass through its bench.
-		if absf(grass_x + 10.8) < 1.95 and grass_z > 1.0 and grass_z < 3.35:
+		var shrub_size := rng.randf_range(0.34, 0.92)
+		shrub_transforms.append(_scaled_transform(
+			Vector3(shrub_x, ground_y + shrub_size * 0.23, shrub_z),
+			Vector3(shrub_size * 1.25, shrub_size * 0.72, shrub_size)
+		))
+		shrub_count += 1
+	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
+	var grass_mesh := _make_grass_tuft_mesh()
+	var grass_dark: Array[Transform3D] = []
+	var grass_light: Array[Transform3D] = []
+	for index in range(3600):
+		var grass_x := rng.randf_range(-27.0, 27.0)
+		var grass_z := rng.randf_range(7.8, 43.5)
+		if absf(grass_x - ROAD_CENTER_X) < 14.45 and absf(grass_z - ROAD_CENTER_Z) < 4.0:
+			continue
+		if absf(grass_x - shelter_x) < 2.15 and absf(grass_z - shelter_z) < 1.7:
 			continue
 		var width_scale := rng.randf_range(0.72, 1.38)
 		var height_scale := rng.randf_range(0.72, 1.58)
 		var yaw := rng.randf_range(0.0, TAU)
-		var grass_basis := Basis(Vector3.UP, yaw).scaled(
-			Vector3(width_scale, height_scale, width_scale)
-		)
-		var grass_transform := Transform3D(
-			grass_basis,
-			Vector3(grass_x, ground_y + 0.012, grass_z)
-		)
+		var grass_basis := Basis(Vector3.UP, yaw).scaled(Vector3(width_scale, height_scale, width_scale))
+		var grass_transform := Transform3D(grass_basis, Vector3(grass_x, ground_y + 0.012, grass_z))
 		if index % 4 == 0:
-			grass_light_transforms.append(grass_transform)
+			grass_light.append(grass_transform)
 		else:
-			grass_dark_transforms.append(grass_transform)
-
-	_add_multimesh("ForestGrassTuftsDeep", grass_tuft_mesh, grass_dark_transforms, _grass_blade_material)
-	_add_multimesh("ForestGrassTuftsFresh", grass_tuft_mesh, grass_light_transforms, _grass_blade_accent_material)
-
-
-
-
-# Detached-house generator deliberately removed: this location is a wooded roadside edge.
+			grass_dark.append(grass_transform)
+	_add_multimesh("ForestGrassTuftsDeep", grass_mesh, grass_dark, _grass_blade_material)
+	_add_multimesh("ForestGrassTuftsFresh", grass_mesh, grass_light, _grass_blade_accent_material)
 
 
 func _build_street_furniture(ground_y: float) -> void:
@@ -547,7 +536,7 @@ func _build_street_furniture(ground_y: float) -> void:
 	# Small roadside bus shelter on the near shoulder, on the right side of the
 	# view. It is a real 3D shelter with glass panels, bench and route sign.
 	var shelter_x := -10.8
-	var shelter_z := road_center_z - ROAD_WIDTH * 0.5 - 1.55
+	var shelter_z := road_center_z + ROAD_WIDTH * 0.5 + 1.55
 	var shelter_glass := _make_material(Color(0.42, 0.58, 0.63, 0.20), 0.22, 0.12)
 	shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	shelter_glass.cull_mode = BaseMaterial3D.CULL_DISABLED

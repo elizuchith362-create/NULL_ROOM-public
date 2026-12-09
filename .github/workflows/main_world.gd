@@ -623,6 +623,8 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var chair_vertex_count := 0
 	var desk_vertex_count := 0
 	var chair_region_min_y := INF
+	var chair_region_min := Vector3(INF, INF, INF)
+	var chair_region_max := Vector3(-INF, -INF, -INF)
 	var desk_region_min := Vector2(INF, INF)
 	var desk_region_max := Vector2(-INF, -INF)
 	var connected_component_count := 0
@@ -760,6 +762,12 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				for corner in range(3):
 					var root_vertex := mesh_to_root * vertices[source_indices[triangle_start + corner]]
 					if is_chair_component:
+						chair_region_min.x = minf(chair_region_min.x, root_vertex.x)
+						chair_region_min.y = minf(chair_region_min.y, root_vertex.y)
+						chair_region_min.z = minf(chair_region_min.z, root_vertex.z)
+						chair_region_max.x = maxf(chair_region_max.x, root_vertex.x)
+						chair_region_max.y = maxf(chair_region_max.y, root_vertex.y)
+						chair_region_max.z = maxf(chair_region_max.z, root_vertex.z)
 						chair_region_min_y = minf(chair_region_min_y, root_vertex.y)
 						chair_vertex_count += 1
 					else:
@@ -881,6 +889,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	chair_visual_root.position = Vector3.ZERO
 	imported_root.set_meta("chair_region_ground_offset", chair_ground_offset)
 	imported_root.set_meta("chair_region_source_min_y", chair_region_min_y)
+	imported_root.set_meta("chair_region_min_source", chair_region_min)
+	imported_root.set_meta("chair_region_max_source", chair_region_max)
+	imported_root.set_meta("chair_region_center_source", (chair_region_min + chair_region_max) * 0.5)
 	imported_root.set_meta("chair_region_affected_vertices", chair_vertex_count)
 	imported_root.set_meta("desk_region_horizontal_scale", DESK_REGION_HORIZONTAL_SCALE)
 	imported_root.set_meta("desk_region_center_source", desk_region_center)
@@ -1047,6 +1058,18 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	if computer_chair_visual == null:
 		push_error("Desk/chair split did not create its animated chair-only visual root.")
 		return
+	# The combined GLB is centred around both objects. Align the isolated chair
+	# geometry to the actual collision-body anchor before both share one motion rig.
+	var chair_region_center_source: Vector3 = imported_set.get_meta("chair_region_center_source", Vector3.ZERO)
+	var chair_region_center_world := imported_set.to_global(chair_region_center_source)
+	var chair_visual_alignment := Vector3(
+		chair.global_position.x - chair_region_center_world.x,
+		0.0,
+		chair.global_position.z - chair_region_center_world.z
+	)
+	computer_chair_visual.global_position += chair_visual_alignment
+	imported_set.set_meta("chair_visual_horizontal_alignment", chair_visual_alignment)
+	print("Chair visual aligned to collision body: horizontal correction=%s" % str(chair_visual_alignment))
 	var furniture_root := get_node_or_null("BedroomFurniture") as Node3D
 	if furniture_root == null:
 		push_error("BedroomFurniture root is missing; cannot create the chair motion assembly.")

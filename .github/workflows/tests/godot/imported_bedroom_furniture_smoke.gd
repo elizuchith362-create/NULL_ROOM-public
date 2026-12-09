@@ -277,6 +277,15 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if animated_chair_visual == null or chair.get_parent() != chair_motion_root or animated_chair_visual.get_parent() != chair_motion_root:
 		_fail("Chair collision body and isolated mesh must share one rigid motion root")
 		return
+	var chair_region_center_source: Vector3 = desk_model.get_meta("chair_region_center_source", Vector3.ZERO)
+	var chair_visual_center_world := animated_chair_visual.to_global(chair_region_center_source)
+	var chair_visual_horizontal_error := Vector2(
+		chair_visual_center_world.x - chair.global_position.x,
+		chair_visual_center_world.z - chair.global_position.z
+	).length()
+	if chair_visual_horizontal_error > 0.025:
+		_fail("Isolated chair visual centre is not aligned with its collision body: %s m" % str(chair_visual_horizontal_error))
+		return
 	if chair.visible:
 		_fail("The original static chair root must be hidden; only the animated imported chair may render")
 		return
@@ -570,8 +579,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var road_mesh := road_surface.mesh as BoxMesh
 	var road_near_edge_z := road_surface.position.z - road_mesh.size.z * 0.5
-	if road_surface.position.x > -3.0 or absf(road_near_edge_z - 3.9) > 0.25:
-		_fail("Road must remain on the viewer's right side with its near edge about 4 metres from the house")
+	if road_surface.position.x > -3.0 or absf(road_surface.position.z - 3.5) > 0.25 or absf(road_near_edge_z - 0.6) > 0.25:
+		_fail("Road centreline must be about 3.5 metres beyond the window, with its near edge about 0.6 metres away")
 		return
 	if window_exterior.find_children("SuburbanHomeBody_*", "MeshInstance3D", true, false).size() != 0:
 		_fail("Dense detached houses must not appear in this forest-edge view")
@@ -580,28 +589,29 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var forest_lower := window_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
 	var forest_middle := window_exterior.get_node_or_null("ForestPineCanopyMiddle") as MultiMeshInstance3D
 	var forest_upper := window_exterior.get_node_or_null("ForestPineCanopyUpper") as MultiMeshInstance3D
-	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 160:
-		_fail("Forest edge must contain enough individually placed 3D tree trunks")
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 400:
+		_fail("Dense forest edge must contain at least 400 individually placed 3D tree trunks")
 		return
 	if forest_lower == null or forest_middle == null or forest_upper == null:
 		_fail("Layered low-poly pine canopy geometry is incomplete")
 		return
 	for canopy in [forest_lower, forest_middle, forest_upper]:
-		if canopy.multimesh == null or canopy.multimesh.instance_count < 120:
-			_fail("A forest pine canopy layer has too few 3D instances")
+		if canopy.multimesh == null or canopy.multimesh.instance_count < 320:
+			_fail("Pine canopy layers must each contain at least 320 3D instances")
 			return
 	var forest_underbrush := window_exterior.get_node_or_null("ForestUnderbrush") as MultiMeshInstance3D
-	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 100:
-		_fail("Forest understory is too sparse around the expanded conifer tree line")
+	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 300:
+		_fail("Forest understory is too sparse to read as continuous woodland")
 		return
 	var forest_oak_lower := window_exterior.get_node_or_null("ForestOakCanopyLower") as MultiMeshInstance3D
 	var forest_oak_upper := window_exterior.get_node_or_null("ForestOakCanopyUpper") as MultiMeshInstance3D
-	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 30 or forest_oak_upper.multimesh.instance_count < 30:
+	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 70 or forest_oak_upper.multimesh.instance_count < 70:
 		_fail("Mixed broadleaf tree crowns are missing from the forest")
 		return
-	var grass_blades := window_exterior.get_node_or_null("ForestGrassBlades") as MultiMeshInstance3D
-	if grass_blades == null or grass_blades.multimesh == null or grass_blades.multimesh.instance_count < 700:
-		_fail("Visible 3D grass blades are missing from the forest floor")
+	var grass_deep := window_exterior.get_node_or_null("ForestGrassTuftsDeep") as MultiMeshInstance3D
+	var grass_fresh := window_exterior.get_node_or_null("ForestGrassTuftsFresh") as MultiMeshInstance3D
+	if grass_deep == null or grass_fresh == null or grass_deep.multimesh == null or grass_fresh.multimesh == null or grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count < 2600:
+		_fail("Dense 3D grass tufts are missing from the forest floor")
 		return
 	var bus_roof := window_exterior.get_node_or_null("BusStopShelterRoof") as MeshInstance3D
 	var bus_glass := window_exterior.get_node_or_null("BusStopShelterBackGlass") as MeshInstance3D
@@ -610,7 +620,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if bus_roof == null or bus_glass == null or bus_bench == null or bus_sign == null:
 		_fail("Right-side roadside bus shelter is missing its roof, glass, bench or stop sign")
 		return
-	if bus_roof.position.x > -5.0 or bus_sign.position.x > -5.0:
+	if bus_roof.position.x > -5.0 or bus_sign.position.x > -5.0 or bus_roof.position.z <= road_surface.position.z + road_mesh.size.z * 0.5:
 		_fail("Bus shelter and stop sign must be placed on the viewer's right side")
 		return
 	var lamps := window_exterior.find_children("ForestRoadStreetLampPole_*", "MeshInstance3D", true, false)
@@ -631,7 +641,7 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if exterior_bounds.size.x < 20.0 or exterior_bounds.size.z < 20.0:
 		_fail("Forest and road scene does not extend far enough beyond the window")
 		return
-	print("Forest-edge window smoke passed: closer right-side road, dense mixed woodland, visible grass, roadside bus shelter, street lamps, moon and no detached-house rows.")
+	print("Forest-edge window smoke passed: close road, dense mixed woodland, grass, bus shelter, street lamps, moon and no detached houses.")
 
 	# Audio playback and source slicing are covered once by imported_furniture_smoke and audio_footstep_smoke.
 
