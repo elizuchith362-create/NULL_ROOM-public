@@ -184,6 +184,15 @@ def version_engine_assets() -> None:
     else:
         raise RuntimeError("Could not rewrite the Godot Web index.js script reference")
 
+    # Recompute offsets after renaming the script: the script tag precedes
+    # GODOT_CONFIG in Godot's HTML template, so the earlier replacement shifts it.
+    config_start = html.find(config_marker)
+    if config_start < 0:
+        raise RuntimeError("Godot Web export lost GODOT_CONFIG while renaming the JS runtime")
+    config_start += len(config_marker)
+    config_end = html.find(";", config_start)
+    if config_end < 0:
+        raise RuntimeError("Godot Web export has an unterminated GODOT_CONFIG after JS renaming")
     html = html[:config_start] + json.dumps(config, separators=(",", ":")) + html[config_end:]
     build_meta = f'<meta name="nullroom-build" content="{build_id.lower()}">'
     if '<meta name="nullroom-build"' in html:
