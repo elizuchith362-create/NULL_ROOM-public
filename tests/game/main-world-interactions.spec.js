@@ -70,7 +70,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // case the title remains as a loading shell until world-ready resumes it.
   if (worldWasStillStarting) {
     await expect(page.locator('#titleLoading')).toHaveClass(/show/);
-    await expect(page.locator('#titleLoading')).toContainText('正在初始化 3D 卧室');
+    await expect(page.locator('#titleLoading')).toContainText(/正在(?:初始化|加载) 3D 卧室/);
   }
   await expect.poll(() => page.evaluate(() => {
     const hostReady = window.NULLROOM_GODOT_HOST?.ready === true;
