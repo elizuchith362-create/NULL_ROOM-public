@@ -906,13 +906,22 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		fitted_seat_shape.size.y = 0.13
 		seat_collision.shape = fitted_seat_shape
 
-	# Hide only legacy visible meshes. StaticBody3D collision shapes and Areas stay active.
-	for child in desk.get_children():
-		if child is MeshInstance3D:
-			(child as MeshInstance3D).visible = false
+	# The original chair is a complete static visual assembly. Hide its root,
+	# not just selected mesh children: its physics body/colliders remain active,
+	# while the isolated imported chair visual below is the only visible chair.
+	chair.visible = false
+	for chair_visual in chair.find_children("*", "MeshInstance3D", true, false):
+		(chair_visual as MeshInstance3D).visible = false
 	for child in chair.get_children():
 		if child is MeshInstance3D:
 			(child as MeshInstance3D).visible = false
+
+	# Replace the legacy desk furniture meshes. Preserve the nested computer
+	# monitor, keyboard and all interaction/physics nodes.
+	for desk_visual_name in ["Top", "LegFrontLeft", "LegFrontRight", "LegBackLeft", "LegBackRight", "DeskDrawerLeft", "DeskDrawerRight", "DrawerHandleLeft", "DrawerHandleRight", "DeskDrawerEscutcheonLeft", "DeskDrawerEscutcheonRight"]:
+		var desk_visual := desk.get_node_or_null(desk_visual_name) as MeshInstance3D
+		if desk_visual != null:
+			desk_visual.visible = false
 
 	# Use one motion root for both the chair body/colliders and the isolated
 	# chair-only GLB visual. They retain their relative transforms and move as a
