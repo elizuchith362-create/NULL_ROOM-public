@@ -4483,6 +4483,9 @@ func _process_e2e_commands() -> void:
 		"aim-window":
 			if not _e2e_aim_at_target("BedroomFurniture/WindowInteraction", Vector3.RIGHT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WindowInteraction target is missing';", true)
+		"aim-bed":
+			if not _e2e_aim_at_target("BedroomFurniture/BedInteraction", Vector3.RIGHT):
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'BedInteraction target is missing';", true)
 		"aim-wardrobe":
 			if not _e2e_aim_at_target("BedroomFurniture/WardrobeInteraction", Vector3.LEFT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WardrobeInteraction target is missing';", true)
@@ -4491,6 +4494,15 @@ func _process_e2e_commands() -> void:
 		_:
 			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';", true)
 	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + "; window.__NULLROOM_E2E_COMMAND_TOKEN_RESULT = " + JSON.stringify(command_token) + ";", true)
+	var command_error := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR || ''", true))
+	var command_ack := {
+		"type": "nullroom-e2e-command-ack",
+		"version": 1,
+		"token": command_token,
+		"command": command,
+		"error": command_error
+	}
+	JavaScriptBridge.eval("if (window.parent && window.parent !== window) window.parent.postMessage(" + JSON.stringify(command_ack) + ", window.location.origin);", true)
 
 
 func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> bool:
