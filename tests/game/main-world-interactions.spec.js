@@ -728,7 +728,9 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
   // Some headless Chromium builds do not instantiate AudioWorklet during
   // startup. Probe both exact runtime URLs from inside the world iframe so
   // the test still verifies that Godot's versioned paths resolve correctly.
-  const workletProbe = await worldFrame.evaluate(async frame => {
+  const worldFrameContext = await worldFrame.contentFrame();
+  expect(worldFrameContext, 'Godot bedroom iframe must expose a browser context').not.toBeNull();
+  const workletProbe = await worldFrameContext.evaluate(async () => {
     const manifestResponse = await fetch('null-room-build.json', { cache: 'no-store' });
     if (!manifestResponse.ok) {
       return { manifestStatus: manifestResponse.status, assets: [] };
