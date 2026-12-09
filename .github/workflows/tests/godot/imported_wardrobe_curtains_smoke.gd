@@ -1176,7 +1176,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		or blind_pbr.albedo_color.g < 0.68
 		or blind_pbr.albedo_color.b < 0.62
 		or not blind_pbr.emission_enabled
-		or blind_pbr.emission_energy_multiplier < 0.20
+		or blind_pbr.emission_texture == null
+		or blind_pbr.emission_texture != blind_pbr.albedo_texture
+		or blind_pbr.emission_energy_multiplier < 0.65
 	):
 		_fail("Visible roller blind must use bright cool-linen Fabric030 PBR with readable emission and folds")
 		return
@@ -1251,8 +1253,16 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if fallback_fabric.albedo_texture == null or fallback_fabric.albedo_texture.resource_path != "res://Fabric030_1K-JPG_Color.jpg" or fallback_fabric.normal_texture == null or fallback_fabric.roughness_texture == null:
 		_fail("Failure-safe curtain is missing its actual fabric colour/normal/roughness textures")
 		return
-	if fallback_fabric.albedo_color.r < 0.70 or fallback_fabric.albedo_color.g < 0.68 or fallback_fabric.albedo_color.b < 0.62 or not fallback_fabric.emission_enabled:
-		_fail("Failure-safe curtain must use the same clearly visible light-linen material")
+	if (
+		fallback_fabric.albedo_color.r < 0.70
+		or fallback_fabric.albedo_color.g < 0.68
+		or fallback_fabric.albedo_color.b < 0.62
+		or not fallback_fabric.emission_enabled
+		or fallback_fabric.emission_texture == null
+		or fallback_fabric.emission_texture != fallback_fabric.albedo_texture
+		or fallback_fabric.emission_energy_multiplier < 0.65
+	):
+		_fail("Failure-safe curtain must use the same visibly textured, emissive light-linen material")
 		return
 	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.055:
 		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface with visible fold depth")
