@@ -51,18 +51,16 @@ def validate_export() -> None:
         )
 
     html = (ROOT / "index.html").read_text(encoding="utf-8")
-    config_marker = "const GODOT_CONFIG = "
-    config_start = html.find(config_marker)
-    config_end = html.find(";", config_start + len(config_marker)) if config_start >= 0 else -1
-    assert config_start >= 0 and config_end > config_start, "Godot Web export is missing GODOT_CONFIG"
-    config = json.loads(html[config_start + len(config_marker):config_end])
-    asset_base = config.get("executable", "")
+    manifest_path = ROOT / "null-room-build.json"
+    assert manifest_path.is_file(), "Versioned Godot Web build manifest is missing"
+    manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+    asset_base = manifest.get("executable", "")
     assert re.fullmatch(r"null-room-[a-f0-9]{12}", asset_base), (
         f"Godot Web assets are not build-versioned: {asset_base!r}"
     )
-    pck_name = config.get("mainPack") or f"{asset_base}.pck"
-    js_path = ROOT / f"{asset_base}.js"
-    wasm_path = ROOT / f"{asset_base}.wasm"
+    pck_name = manifest.get("main_pack", f"{asset_base}.pck")
+    js_path = ROOT / manifest.get("javascript", f"{asset_base}.js")
+    wasm_path = ROOT / manifest.get("webassembly", f"{asset_base}.wasm")
     pck_path = ROOT / pck_name
     assert js_path.is_file() and js_path.stat().st_size > 0, "Versioned Godot engine JS is missing"
     assert wasm_path.is_file() and wasm_path.stat().st_size > 0, "Versioned Godot WASM is missing"
