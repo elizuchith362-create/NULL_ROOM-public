@@ -68,13 +68,13 @@ func _run() -> void:
 	if absf(camera.position.z) > 0.02 or absf(camera.position.y - 0.55) > 0.02:
 		_fail("First-person camera must remain at eye level, centered inside the player capsule")
 		return
-	if (camera.cull_mask & 2) != 0:
-		_fail("First-person camera must not render the full-body player model layer")
+	if (camera.cull_mask & 4) != 0:
+		_fail("First-person camera must not render the isolated avatar layer")
 		return
 	for mesh_node in meshes:
 		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.layers != 2:
-			_fail("Cloudgazer body meshes must stay on their isolated avatar render layer")
+		if mesh_instance == null or mesh_instance.layers != 4:
+			_fail("Cloudgazer body meshes must stay on isolated render layer 3, separate from mirror glass layer 2")
 			return
 	if absf(player.global_position.z - 2.0) > 0.1:
 		_fail("Loading the avatar must not shift the original player spawn point for a third-person camera")
