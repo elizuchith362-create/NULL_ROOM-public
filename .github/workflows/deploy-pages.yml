@@ -219,7 +219,7 @@ jobs:
           # release as an independent /3d/ entry only after its own workflow
           # completed successfully; its Godot export comes from that exact run.
           if { [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; } || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${{ steps.latest_3d.outputs.available }}" = "true" ]; }; then
-            for file in index.html null-room-build.json; do
+            for file in index.html index.js index.wasm index.pck; do
               test -s "build/3d-godot/$file" || {
                 echo "::error::Validated 3D export is missing $file."
                 exit 1
@@ -285,15 +285,8 @@ jobs:
           done
 
           if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; then
-            for path in "/3d/" "/3d/godot/index.html" "/3d/godot/null-room-build.json"; do
+            for path in "/3d/" "/3d/godot/index.html" "/3d/godot/index.js" "/3d/godot/index.wasm" "/3d/godot/index.pck"; do
               echo "Checking validated 3D route: ${BASE_URL}${path}"
               curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}${path}" -o /dev/null
-            done
-            manifest="$(curl --fail --location --silent --show-error "${BASE_URL}/3d/godot/null-room-build.json")"
-            javascript="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["javascript"])' <<< "$manifest")"
-            webassembly="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["webassembly"])' <<< "$manifest")"
-            pack="$(python3 -c 'import json,sys; print(json.load(sys.stdin)["main_pack"])' <<< "$manifest")"
-            for file in "$javascript" "$webassembly" "$pack"; do
-              curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}/3d/godot/$file" -o /dev/null
             done
           fi
