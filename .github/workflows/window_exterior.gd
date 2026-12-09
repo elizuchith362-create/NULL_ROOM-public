@@ -328,8 +328,10 @@ func _build_forest(ground_y: float) -> void:
 		var z := 0.0
 		if index < 12:
 			# Foreground tree clusters sit at the far left and right edges.
-			var side := -1.0 if index % 2 == 0 else 1.0
-			x = side * rng.randf_range(9.0, 17.0)
+			if index % 2 == 0:
+				x = -rng.randf_range(10.0, 18.0)
+			else:
+				x = rng.randf_range(20.0, 26.0)
 			z = rng.randf_range(4.0, 13.5)
 		elif index < 26:
 			# The rear tree line forms the forest horizon behind the road.
@@ -395,180 +397,8 @@ func _build_forest(ground_y: float) -> void:
 
 
 
-func _build_residential_houses(ground_y: float) -> void:
-	# Four small detached homes, each assembled from actual 3D wall, roof,
-	# window, door, porch, fence and driveway meshes. Textured noise materials
-	# keep the silhouettes readable without turning the scene into flat cards.
-	var house_sides := [-1.0, 1.0, -1.0, 1.0]
-	var house_depths := [8.5, 16.8, 25.4, 31.6]
-	var house_offsets := [7.7, 7.9, 8.4, 7.5]
-	var house_widths := [4.15, 4.35, 3.95, 4.05]
-	var house_depth_sizes := [4.55, 4.30, 4.65, 4.20]
+# Detached-house generator deliberately removed: this location is a wooded roadside edge.
 
-	for index in range(house_sides.size()):
-		var side: float = house_sides[index]
-		var house_depth: float = house_depths[index]
-		var house_x: float = side * house_offsets[index]
-		var house_width: float = house_widths[index]
-		var house_depth_size: float = house_depth_sizes[index]
-		var body_height := 2.35
-		var wall_material: Material = _house_wall_material if index % 2 == 0 else _house_wall_alt_material
-		var roof_material: Material = _roof_material if index % 2 == 0 else _roof_alt_material
-
-		_add_box(
-			"SuburbanHomeBody_%02d" % index,
-			Vector3(house_width, body_height, house_depth_size),
-			Vector3(house_x, ground_y + body_height * 0.5, house_depth),
-			wall_material
-		)
-
-		# Contrasting corner boards and fascia give each home a readable profile.
-		for corner_sign in [-1.0, 1.0]:
-			_add_box(
-				"SuburbanHomeCorner_%02d_%d" % [index, int(corner_sign)],
-				Vector3(0.09, body_height + 0.03, 0.09),
-				Vector3(house_x + corner_sign * (house_width * 0.5 - 0.05), ground_y + body_height * 0.5, house_depth - house_depth_size * 0.5 + 0.045),
-				_house_trim_material
-			)
-			_add_box(
-				"SuburbanHomeCornerBack_%02d_%d" % [index, int(corner_sign)],
-				Vector3(0.09, body_height + 0.03, 0.09),
-				Vector3(house_x + corner_sign * (house_width * 0.5 - 0.05), ground_y + body_height * 0.5, house_depth + house_depth_size * 0.5 - 0.045),
-				_house_trim_material
-			)
-
-		var roof_span := house_width * 0.61
-		var roof_center_y := ground_y + body_height + 0.43
-		var roof_left := _add_box(
-			"SuburbanHomeRoofA_%02d" % index,
-			Vector3(roof_span, 0.17, house_depth_size + 0.48),
-			Vector3(house_x - house_width * 0.305, roof_center_y, house_depth),
-			roof_material
-		)
-		roof_left.rotation.z = 0.39
-		var roof_right := _add_box(
-			"SuburbanHomeRoofB_%02d" % index,
-			Vector3(roof_span, 0.17, house_depth_size + 0.48),
-			Vector3(house_x + house_width * 0.305, roof_center_y, house_depth),
-			roof_material
-		)
-		roof_right.rotation.z = -0.39
-		_add_box(
-			"SuburbanHomeRidge_%02d" % index,
-			Vector3(0.14, 0.13, house_depth_size + 0.56),
-			Vector3(house_x, ground_y + body_height + 0.91, house_depth),
-			_house_trim_material
-		)
-
-		var facade_x := house_x - side * (house_width * 0.5 + 0.025)
-		var window_x := facade_x - side * 0.075
-		for window_index in range(2):
-			var window_z := house_depth + (float(window_index) - 0.5) * 2.05
-			_add_box(
-				"SuburbanHomeWindowFrame_%02d_%d" % [index, window_index],
-				Vector3(0.105, 0.78, 0.82),
-				Vector3(window_x, ground_y + 1.53, window_z),
-				_window_frame_material
-			)
-			_add_box(
-				"SuburbanHomeWindowGlass_%02d_%d" % [index, window_index],
-				Vector3(0.035, 0.61, 0.65),
-				Vector3(window_x - side * 0.065, ground_y + 1.53, window_z),
-				_window_glow_material if (index + window_index) % 3 != 0 else _window_glass_material
-			)
-			_add_box(
-				"SuburbanHomeWindowSill_%02d_%d" % [index, window_index],
-				Vector3(0.14, 0.07, 0.91),
-				Vector3(window_x - side * 0.04, ground_y + 1.12, window_z),
-				_house_trim_material
-			)
-
-		var door_z := house_depth + (0.25 if index % 2 == 0 else -0.25)
-		_add_box(
-			"SuburbanHomeDoor_%02d" % index,
-			Vector3(0.11, 1.75, 0.76),
-			Vector3(window_x, ground_y + 0.91, door_z),
-			_house_door_material
-		)
-		_add_box(
-			"SuburbanHomeDoorGlass_%02d" % index,
-			Vector3(0.035, 0.46, 0.36),
-			Vector3(window_x - side * 0.07, ground_y + 1.25, door_z),
-			_window_glass_material
-		)
-		_add_box(
-			"SuburbanHomePorchAwning_%02d" % index,
-			Vector3(0.62, 0.09, 1.42),
-			Vector3(facade_x - side * 0.30, ground_y + 2.02, door_z),
-			roof_material
-		)
-		_add_box(
-			"SuburbanHomePorchStep_%02d" % index,
-			Vector3(0.34, 0.13, 1.03),
-			Vector3(facade_x - side * 0.23, ground_y + 0.07, door_z),
-			_sidewalk_material
-		)
-		_add_box(
-			"SuburbanHomePorchLight_%02d" % index,
-			Vector3(0.085, 0.16, 0.085),
-			Vector3(facade_x - side * 0.11, ground_y + 2.08, door_z - 0.62),
-			_lamp_glow_material
-		)
-
-		# Driveways run from the footpath to the front door, perpendicular to the road.
-		_add_box(
-			"SuburbanDriveway_%02d" % index,
-			Vector3(2.85, 0.045, 1.34),
-			Vector3(side * 4.62, ground_y + 0.014, door_z),
-			_sidewalk_material
-		)
-
-
-		var fence_x := side * 4.15
-		# Leave a real gate opening aligned with the driveway; the fence must not
-		# visually block the path from the footpath to the house.
-		var gate_gap := 1.55
-		var fence_segment_length := (house_depth_size - gate_gap) * 0.5
-		for segment_index in range(2):
-			var segment_side := -1.0 if segment_index == 0 else 1.0
-			var segment_center_z := house_depth + segment_side * (gate_gap * 0.5 + fence_segment_length * 0.5)
-			_add_box(
-				"FrontYardFenceRailLow_%02d_%d" % [index, segment_index],
-				Vector3(0.10, 0.09, fence_segment_length),
-				Vector3(fence_x, ground_y + 0.27, segment_center_z),
-				_fence_material
-			)
-			_add_box(
-				"FrontYardFenceRailHigh_%02d_%d" % [index, segment_index],
-				Vector3(0.10, 0.09, fence_segment_length),
-				Vector3(fence_x, ground_y + 0.62, segment_center_z),
-				_fence_material
-			)
-			for picket_index in range(4):
-				var picket_z := segment_center_z - fence_segment_length * 0.5 + 0.12 + float(picket_index) * (fence_segment_length - 0.24) / 3.0
-				_add_box(
-					"FrontYardFencePicket_%02d_%d_%d" % [index, segment_index, picket_index],
-					Vector3(0.075, 0.70, 0.075),
-					Vector3(fence_x, ground_y + 0.40, picket_z),
-					_fence_material
-				)
-		var mailbox_post := CylinderMesh.new()
-		mailbox_post.top_radius = 0.035
-		mailbox_post.bottom_radius = 0.045
-		mailbox_post.height = 0.72
-		mailbox_post.radial_segments = 7
-		_add_mesh(
-			"SuburbanMailboxPost_%02d" % index,
-			mailbox_post,
-			Vector3(side * 3.75, ground_y + 0.36, door_z + 1.45),
-			_bark_material
-		)
-		_add_box(
-			"SuburbanMailbox_%02d" % index,
-			Vector3(0.32, 0.22, 0.24),
-			Vector3(side * 3.75, ground_y + 0.78, door_z + 1.45),
-			_mailbox_material
-		)
 
 func _build_street_furniture(ground_y: float) -> void:
 	var road_center_x := 7.5
@@ -773,7 +603,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	mist_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mist_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_add_box(
-		"LowResidentialNightHaze",
+		"DistantForestNightMist",
 		Vector3(28.0, 0.46, 0.025),
 		Vector3(0.0, ground_y + 0.82, 19.5),
 		mist_material
