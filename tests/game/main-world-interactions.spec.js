@@ -627,12 +627,14 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
   page.on('console', message => {
     if (message.type() === 'error') consoleErrors.push(message.text());
   });
-  page.on('requestfailed', request => failedRequests.push({
-    url: request.url(),
-    error: request.failure()?.errorText || 'unknown'
-  }));
-  const isGodotRuntimeAsset = url =>
-    /null-room-[a-f0-9]+\\.(?:js|wasm|pck|audio\\.worklet\\.js|audio\\.position\\.worklet\\.js)|index\\.(?:js|wasm|pck|audio\\.worklet\\.js|audio\\.position\\.worklet\\.js)/.test(url);
+  const isGodotRuntimeAsset = url => {
+    try {
+      const filename = new URL(url).pathname.split('/').pop() || '';
+      return /^(?:null-room-[a-f0-9]+|index)(?:\.audio(?:\.position)?\.worklet)?\.(?:js|wasm|pck)$/.test(filename);
+    } catch {
+      return false;
+    }
+  };
   page.on('requestfailed', request => {
     const entry = { url: request.url(), error: request.failure()?.errorText || 'unknown' };
     failedRequests.push(entry);
