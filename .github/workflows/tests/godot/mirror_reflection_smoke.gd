@@ -86,6 +86,9 @@ func _run_mirror_reflection_smoke_test() -> void:
 		return
 	player_camera.look_at(mirror_surface.global_position, Vector3.UP)
 	await process_frame
+	if not bool(world.call("_is_mirror_reflection_surface_in_view")):
+		_fail("Visible mirror surface was rejected by the expanded frustum check")
+		return
 	var source_position := player_camera.global_position
 	var plane_point: Vector3 = world.call("_get_mirror_reflection_plane_point")
 	var plane_normal: Vector3 = world.call("_get_mirror_reflection_plane_normal")
@@ -213,14 +216,20 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if mirror_camera.global_basis.y.normalized().dot(expected_oblique_up) < 0.999:
 		_fail("Oblique mirror view does not preserve the physical reflected camera up axis")
 		return
-	if mirror_viewport.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
-		_fail("Visible mirror viewport is not refreshing every rendered frame")
+	if mirror_viewport.render_target_update_mode != SubViewport.UPDATE_ONCE:
+		_fail("Visible mirror viewport did not arm a one-shot live render")
+		return
+	if int(world.get("mirror_reflection_render_pending_frames")) <= 0:
+		_fail("Visible mirror viewport did not retain the pending render request")
+		return
+	if int(world.get("mirror_reflection_updates_requested")) <= 0:
+		_fail("Visible mirror viewport did not record a render request")
 		return
 
 	# Actual rendered pixels are validated in the browser/WebGL Playwright test;
 	# the headless Dummy renderer cannot read GPU viewport textures.
 
-	print("PASS: projective mirror mapping, live viewport texture, reflected camera pose, stable lens and fixed-eye rotation")
+	print("PASS: projective mirror mapping, live viewport texture, exact reflected camera pose, 45/60 Hz one-shot refresh and stable lens")
 	quit(0)
 
 func _fail(message: String) -> void:
