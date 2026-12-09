@@ -1364,7 +1364,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 			if fallback_up.length_squared() < 0.0001:
 				fallback_up = Vector3.UP - reflected_forward * Vector3.UP.dot(reflected_forward)
 			reflected_right = reflected_forward.cross(fallback_up)
-	if reflected_right.length_squared() < 0.99:
+	if reflected_right.length_squared() < 0.0001:
 		mirror_reflection_update_accumulator = 0.0
 		mirror_reflection_render_pending_frames = 0
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
