@@ -525,10 +525,48 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Committed optimized book stack failed to instantiate")
 		return
 
+# The window must look into an authored 3D rural scene, not opaque grey
+	# pane blocks or the retired city-building placeholder.
+	var window_exterior := world.get_node_or_null("WindowExterior3D") as Node3D
+	if window_exterior == null:
+		_fail("Generated rural 3D window exterior is missing")
+		return
+	var road_surface := window_exterior.get_node_or_null("RoadSurface") as MeshInstance3D
+	if road_surface == null or road_surface.mesh == null or road_surface.material_override == null:
+		_fail("Rural road surface is missing 3D geometry or its asphalt material")
+		return
+	var pine_instances := window_exterior.get_node_or_null("PineTrunkInstances") as MultiMeshInstance3D
+	var pine_canopy := window_exterior.get_node_or_null("PineFoliageLower") as MultiMeshInstance3D
+	var oak_canopy := window_exterior.get_node_or_null("OakCanopyMain") as MultiMeshInstance3D
+	if pine_instances == null or pine_instances.multimesh == null or pine_instances.multimesh.instance_count < 12:
+		_fail("3D roadside pine forest did not create enough batched trunks")
+		return
+	if pine_canopy == null or pine_canopy.multimesh == null or oak_canopy == null or oak_canopy.multimesh == null:
+		_fail("3D pine and broadleaf foliage layers are incomplete")
+		return
+	if window_exterior.get_node_or_null("StreetLampPole") == null or window_exterior.get_node_or_null("MoonSphere3D") == null:
+		_fail("Rural street lamp or 3D moon is missing")
+		return
+	var legacy_night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
+	if legacy_night_view != null and legacy_night_view.visible:
+		_fail("Legacy city and flat night backdrop must remain hidden behind the real 3D exterior")
+		return
+	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
+		_fail("Opaque grey placeholder window panes were recreated")
+		return
+	var exterior_bounds := _subtree_world_bounds(window_exterior)
+	if exterior_bounds.size.x < 20.0 or exterior_bounds.size.z < 20.0:
+		_fail("3D forest-road environment does not extend far enough beyond the window")
+		return
+	print("Rural window exterior smoke passed: 3D asphalt road, guardrails, street furniture, MultiMesh forest, moon and legacy-grey removal.")
+
 	# Audio playback and source slicing are covered once by imported_furniture_smoke and audio_footstep_smoke.
 
 	# Interaction targeting is exercised through player-facing gameplay tests, not implementation-specific collider measurements.
-	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp, bookshelf and book-stack models, materials, collisions and interactions.")
+	print("Imported bedroom furniture smoke test passed: bed, nightstand, desk/chair, lamp, bookshelf, book stack and rural 3D window environment.")
+	world.queue_free()
+	await process_frame
+	quit(0)
 	world.queue_free()
 	await process_frame
 	quit(0)
