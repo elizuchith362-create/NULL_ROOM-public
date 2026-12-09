@@ -259,6 +259,8 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	lamp_up.position = lamp_release_position
 	lamp_up.pressed = false
 	_world.call("_input", lamp_up)
+	# Mobile tap resolution intentionally runs after the next physics frame.
+	await physics_frame
 	var lamp_tap_delta := int(_world.get("mobile_world_tap_count")) - lamp_taps_before
 	var lamp_attempt_delta := int(_world.get("mobile_world_tap_attempt_count")) - lamp_attempts_before
 	var lamp_interaction_delta := int(_world.get("interaction_attempt_count")) - lamp_interactions_before
@@ -286,6 +288,27 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 				player.global_position.distance_to(stationary_position)
 			]
 		)
+		return
+
+	# The on-screen action button must execute the target that generated its
+	# visible prompt, not perform a second centre-ray query on touch release.
+	# Rotate away in the same frame to reproduce the input/prompt race.
+	var interaction_button := _world.get_node_or_null("InteractionUI/InteractionButton") as Button
+	if interaction_button == null:
+		_fail("Mobile interaction button is missing")
+		return
+	_world.set("cached_look_target", lamp_target)
+	var yaw_before_button_tap := player.rotation.y
+	player.rotation.y += PI * 0.5
+	player.force_update_transform()
+	camera.force_update_transform()
+	var lamp_state_before_button := bool(_world.get("bedside_lamp_is_on"))
+	interaction_button.emit_signal("pressed")
+	player.rotation.y = yaw_before_button_tap
+	player.force_update_transform()
+	camera.force_update_transform()
+	if bool(_world.get("bedside_lamp_is_on")) == lamp_state_before_button:
+		_fail("Interaction button did not execute the target currently shown by its prompt")
 		return
 
 	var curtain_target_path := "BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction"
@@ -320,6 +343,7 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	curtain_up.position = curtain_release_position
 	curtain_up.pressed = false
 	_world.call("_input", curtain_up)
+	await physics_frame
 	if (
 		player.global_position.distance_to(stationary_position) > 0.001
 		or int(_world.get("mobile_world_tap_count")) != curtain_taps_before + 1
