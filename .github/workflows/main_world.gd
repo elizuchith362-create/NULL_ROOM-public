@@ -53,6 +53,7 @@ const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 const BEDROOM_FLOOR_TOP_Y: float = 0.15
 const DESK_CHAIR_REGION_MAX_SOURCE_X: float = -0.08
 const DESK_CHAIR_COMPONENT_X_TOLERANCE: float = 0.025
+const DESK_CHAIR_POSITION_WELD_SCALE: float = 100000.0
 const DESK_REGION_HORIZONTAL_SCALE: float = 1.18
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/vintage_computer_set_20261206.glb"
 # New upload bounds: X[-0.4062, 0.5416], Y[0, 0.5415], Z[-0.2752, 0.3224].
@@ -647,8 +648,6 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var desk_region_min := Vector2(INF, INF)
 	var desk_region_max := Vector2(-INF, -INF)
 	var connected_component_count := 0
-	const POSITION_WELD_SCALE: float = 100000.0
-	const COMPONENT_X_TOLERANCE: float = 0.025
 
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
@@ -692,9 +691,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 			for vertex_index in range(vertices.size()):
 				var vertex_position := vertices[vertex_index]
 				var position_key := Vector3i(
-					roundi(vertex_position.x * POSITION_WELD_SCALE),
-					roundi(vertex_position.y * POSITION_WELD_SCALE),
-					roundi(vertex_position.z * POSITION_WELD_SCALE)
+					roundi(vertex_position.x * DESK_CHAIR_POSITION_WELD_SCALE),
+					roundi(vertex_position.y * DESK_CHAIR_POSITION_WELD_SCALE),
+					roundi(vertex_position.z * DESK_CHAIR_POSITION_WELD_SCALE)
 				)
 				if coincident_vertex_by_position.has(position_key):
 					_union_desk_chair_component_vertices(
@@ -743,7 +742,7 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				var component_root := int(component_key)
 				var component_center_x := float(component_x_sums[component_root]) / float(component_triangle_counts[component_root])
 				component_is_chair[component_root] = component_center_x <= (
-					DESK_CHAIR_REGION_MAX_SOURCE_X + COMPONENT_X_TOLERANCE
+					DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE
 				)
 			connected_component_count += component_is_chair.size()
 
@@ -819,12 +818,13 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 			var chair_indices := PackedInt32Array()
 			for triangle_index in range(triangle_count):
 				var triangle_start := triangle_index * 3
-				var destination := chair_indices if triangle_is_chair[triangle_index] == 1 else desk_indices
-				for corner in range(3):
-					destination.append(source_indices[triangle_start + corner])
 				if triangle_is_chair[triangle_index] == 1:
+					for corner in range(3):
+						chair_indices.append(source_indices[triangle_start + corner])
 					chair_triangle_count += 1
 				else:
+					for corner in range(3):
+						desk_indices.append(source_indices[triangle_start + corner])
 					desk_triangle_count += 1
 
 			if not desk_indices.is_empty():
@@ -888,7 +888,7 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	imported_root.set_meta("desk_chair_component_aware", true)
 	imported_root.set_meta("desk_chair_connected_component_count", connected_component_count)
 	imported_root.set_meta("desk_chair_position_weld_tolerance", 0.00001)
-	imported_root.set_meta("desk_chair_component_x_tolerance", COMPONENT_X_TOLERANCE)
+	imported_root.set_meta("desk_chair_component_x_tolerance", DESK_CHAIR_COMPONENT_X_TOLERANCE)
 	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d, chair_ground_offset=%.4f" % [
 		chair_triangle_count,
 		desk_triangle_count,
