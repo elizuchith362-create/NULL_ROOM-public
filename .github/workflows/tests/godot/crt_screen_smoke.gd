@@ -15,6 +15,9 @@ func _run_crt_screen_smoke_test() -> void:
 	if world == null:
 		_fail("Main world scene root is not a Node3D")
 		return
+	# Exercise the exact mobile/Web CRT path in headless CI instead of only
+	# validating the desktop triangle-extraction fallback.
+	world.set("force_mobile_asset_budget_for_tests", true)
 	get_root().add_child(world)
 	await process_frame
 
