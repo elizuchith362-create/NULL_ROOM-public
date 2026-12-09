@@ -323,10 +323,13 @@ func _add_multimesh(
 func _build_terrain_and_road(ground_y: float) -> void:
 	# Keep a broad forest floor, then place the country road to the right side
 	# of the view at a clear distance from the house.
+	# Local +Z points away from the bedroom (world -X). Keep the full
+	# forest floor outside the wall: with a 54 m depth its near edge must
+	# remain at least 0.5 m beyond the exterior root, not cross back into the room.
 	_add_box(
 		"ForestGround",
 		Vector3(58.0, 0.22, 54.0),
-		Vector3(0.0, ground_y - 0.14, 23.0),
+		Vector3(0.0, ground_y - 0.14, 27.5),
 		_grass_material
 	)
 
@@ -413,8 +416,6 @@ func _build_forest(ground_y: float) -> void:
 	var upper_canopy_transforms: Array[Transform3D] = []
 	var oak_lower_transforms: Array[Transform3D] = []
 	var oak_upper_transforms: Array[Transform3D] = []
-	var near_pine_overhang_transforms: Array[Transform3D] = []
-	var near_oak_overhang_transforms: Array[Transform3D] = []
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.055
@@ -501,17 +502,6 @@ func _build_forest(ground_y: float) -> void:
 					oak_upper_center + lobe_offset * 0.52,
 					Vector3(tree_height * 0.35, tree_height * 0.28, tree_height * 0.35)
 				))
-			if is_near_tree:
-				# Keep the close branch fringe on both sides of the window sightline; the centre corridor remains open.
-				var oak_overhang_center := Vector3(
-					tree_x,
-					ground_y + trunk_height + tree_height * 0.28,
-					tree_z - 2.4
-				)
-				near_oak_overhang_transforms.append(_scaled_transform(
-					oak_overhang_center,
-					Vector3(tree_height * 0.54, tree_height * 0.36, tree_height * 0.58)
-				))
 		else:
 			var crown_width_factor := rng.randf_range(0.49, 0.58) if is_near_tree else rng.randf_range(0.60, 0.76)
 			var crown_width := tree_height * crown_width_factor
@@ -527,17 +517,6 @@ func _build_forest(ground_y: float) -> void:
 				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.68, tree_z),
 				Vector3(crown_width * 0.58, tree_height * 0.33, crown_width * 0.58)
 			))
-			if is_near_tree:
-				# A close foreground crown layer frames the window edges while leaving a clear central view.
-				var pine_overhang_center := Vector3(
-					tree_x,
-					ground_y + trunk_height + tree_height * 0.24,
-					tree_z - 2.4
-				)
-				near_pine_overhang_transforms.append(_scaled_transform(
-					pine_overhang_center,
-					Vector3(crown_width * 0.78, tree_height * 0.34, crown_width * 0.82)
-				))
 		tree_count += 1
 
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
@@ -546,8 +525,6 @@ func _build_forest(ground_y: float) -> void:
 	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
 	_add_multimesh("ForestOakCanopyLower", oak_mesh, oak_lower_transforms, _oak_material)
 	_add_multimesh("ForestOakCanopyUpper", oak_mesh, oak_upper_transforms, _pine_light_material)
-	_add_multimesh("ForestNearCanopyOverhangPine", pine_mesh, near_pine_overhang_transforms, _pine_light_material)
-	_add_multimesh("ForestNearCanopyOverhangOak", oak_mesh, near_oak_overhang_transforms, _oak_material)
 	if tree_count < 1000:
 		push_error("Forest placement failed to create the required dense tree line (%d / 1,100)." % tree_count)
 
