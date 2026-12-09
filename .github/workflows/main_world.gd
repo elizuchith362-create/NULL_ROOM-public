@@ -2450,7 +2450,7 @@ func _setup_imported_window_visual() -> void:
 	window_area.monitoring = true
 	window_area.monitorable = true
 	window_area.input_ray_pickable = true
-	var area_depth_world := 1.0 * absf(window_area.global_transform.basis.get_scale().z)
+	var area_depth_world := room_side_window_shape.size.z * absf(window_area_shape_node.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
 	# Keep a large room-side interaction volume in front of the curtain plane.
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.08
