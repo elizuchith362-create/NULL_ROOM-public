@@ -5493,6 +5493,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	if window_area != null and is_instance_valid(window_area) and view_camera.is_position_in_frustum(window_area.global_position):
 		var window_screen := view_camera.unproject_position(window_area.global_position)
 		window_screen_position = [window_screen.x, window_screen.y]
+	var imported_desk_chair_set := get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet") as Node3D
+	var chair_seat_anchor: Node = computer_chair.get_node_or_null("Seat") if computer_chair != null and is_instance_valid(computer_chair) else null
 	var state := {
 		"mirror_reflection_camera_active": mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) and mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera) and mirror_reflection_viewport.get_camera_3d() == mirror_reflection_camera,
 		"mirror_reflection_render_mode": mirror_reflection_viewport.render_target_update_mode if mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) else -1,
@@ -5592,6 +5594,27 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_interaction_enabled": window_area != null and window_area.monitoring and window_area.monitorable,
 		"player_seated": player_is_seated_at_computer,
 		"computer_transition_active": computer_transition_active,
+		"chair_stowed": _computer_chair_is_stowed(),
+		"chair_pulled": computer_chair_is_pulled,
+		"chair_motion_active": computer_chair_motion_active,
+		"chair_phase": computer_seat_phase,
+		"chair_phase_history": computer_seat_phase_history,
+		"chair_visual_split_ready": computer_chair_visual != null and is_instance_valid(computer_chair_visual),
+		"chair_seat_anchor_is_marker": chair_seat_anchor is Marker3D,
+		"chair_seat_anchor_non_visual": chair_seat_anchor != null and bool(chair_seat_anchor.get_meta("non_visual_seat_anchor", false)),
+		"chair_split_threshold_x": float(imported_desk_chair_set.get_meta("desk_chair_split_threshold_x", 0.0)) if imported_desk_chair_set != null else 0.0,
+		"chair_split_chair_components": int(imported_desk_chair_set.get_meta("desk_chair_chair_component_count", 0)) if imported_desk_chair_set != null else 0,
+		"chair_split_desk_components": int(imported_desk_chair_set.get_meta("desk_chair_desk_component_count", 0)) if imported_desk_chair_set != null else 0,
+		"chair_split_chair_triangles": int(imported_desk_chair_set.get_meta("chair_region_triangle_count", 0)) if imported_desk_chair_set != null else 0,
+		"chair_split_desk_triangles": int(imported_desk_chair_set.get_meta("desk_region_triangle_count", 0)) if imported_desk_chair_set != null else 0,
+		"chair_legacy_visual_meshes_remaining": _get_remaining_legacy_chair_visual_count(),
+		"chair_legacy_visual_meshes_removed": int(computer_chair.get_meta("legacy_visual_meshes_removed", 0)) if computer_chair != null and is_instance_valid(computer_chair) else 0,
+		"chair_ground_correction_source": computer_chair_ground_correction_source,
+		"chair_visual_lowest_world_y": _get_computer_chair_visual_lowest_world_y(),
+		"chair_visual_floor_clearance": _get_computer_chair_visual_lowest_world_y() - BEDROOM_FLOOR_TOP_Y,
+		"chair_body_position": [computer_chair.global_position.x, computer_chair.global_position.y, computer_chair.global_position.z] if computer_chair != null and is_instance_valid(computer_chair) else [],
+		"chair_motion_root_position": [computer_chair_motion_root.global_position.x, computer_chair_motion_root.global_position.y, computer_chair_motion_root.global_position.z] if computer_chair_motion_root != null and is_instance_valid(computer_chair_motion_root) else [],
+		"chair_visual_root_position": [computer_chair_visual.global_position.x, computer_chair_visual.global_position.y, computer_chair_visual.global_position.z] if computer_chair_visual != null and is_instance_valid(computer_chair_visual) else [],
 		"computer_screen_on": computer_screen_is_on,
 		"computer_model_loaded": get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") != null and (get_node("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D).visible,
 		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,

@@ -509,8 +509,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       !frame.contentWindow.__NULLROOM_E2E_COMMAND_ERROR;
   }), { timeout: 10000, message: 'Godot did not consume the open-computer command' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
-    return frame.contentWindow.__NULLROOM_E2E_STATE?.player_seated === true;
-  }), { timeout: 15000 }).toBe(true);
+    const state = frame.contentWindow.__NULLROOM_E2E_STATE;
+    return state?.player_seated === true && state?.chair_pulled === true &&
+      state?.chair_motion_active === false && state?.chair_phase === 'seated' &&
+      state?.chair_seat_anchor_is_marker === true && state?.chair_seat_anchor_non_visual === true;
+  }), { timeout: 20000, message: 'The chair did not pull out and settle beneath the seated player' }).toBe(true);
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.computer_panel_visible === true && state?.computer_launch_available === true &&
@@ -605,6 +608,15 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     timeout: 15000,
     intervals: [250, 500, 1000],
     message: 'Player did not finish standing up after returning from DARK RUINS'
+  }).toBe(true);
+  await expect.poll(async () => {
+    const snapshot = await readGodotState();
+    return snapshot.state?.chair_stowed === true && snapshot.state?.chair_pulled === false &&
+      snapshot.state?.chair_motion_active === false && snapshot.state?.chair_phase === 'idle';
+  }, {
+    timeout: 15000,
+    intervals: [250, 500, 1000],
+    message: 'The empty computer chair did not slide back under the desk'
   }).toBe(true);
 
   expect(failedEngineAssets, 'Godot Web runtime assets must load successfully').toEqual([]);
