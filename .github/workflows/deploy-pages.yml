@@ -189,6 +189,7 @@ jobs:
             --exclude='playwright-report/' \
             ./ site/
           mkdir -p site/godot
+          rm -f site/godot/index.js site/godot/index.wasm site/godot/index.pck
           cp -a build/godot/. site/godot/
 
           # Keep the existing main/2D homepage at /. Publish the tested 3D
@@ -211,6 +212,7 @@ jobs:
               --exclude='test-results/' \
               --exclude='playwright-report/' \
               build/3d-source/ site/3d/
+            rm -f site/3d/godot/index.js site/3d/godot/index.wasm site/3d/godot/index.pck
             cp -a build/3d-godot/. site/3d/godot/
             echo "Included validated 3D release under /3d/."
           fi
