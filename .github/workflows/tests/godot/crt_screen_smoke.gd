@@ -397,9 +397,30 @@ func _run_crt_screen_smoke_test() -> void:
 	if stand_tween == null:
 		_fail("Standing transition tween was not created")
 		return
-	await stand_tween.finished
-	if bool(world.get("player_is_seated_at_computer")) or bool(world.get("computer_transition_active")):
-		_fail("Shutdown button did not complete the standing transition")
+	# Standing is also two-stage: first move the player off the seat, then
+	# slide the chair assembly back under the desk. Wait for the final idle pose.
+	var standing_watchdog := create_timer(3.0)
+	while (
+		bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or bool(world.get("computer_chair_is_pulled"))
+		or bool(world.get("computer_chair_motion_active"))
+	) and standing_watchdog.time_left > 0.0:
+		await process_frame
+	if (
+		bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or bool(world.get("computer_chair_is_pulled"))
+		or bool(world.get("computer_chair_motion_active"))
+		or str(world.get("computer_seat_phase")) != "idle"
+	):
+		_fail("Shutdown did not finish stand-up + chair return: seated=%s active=%s chair_pulled=%s chair_motion=%s phase=%s" % [
+			str(world.get("player_is_seated_at_computer")),
+			str(world.get("computer_transition_active")),
+			str(world.get("computer_chair_is_pulled")),
+			str(world.get("computer_chair_motion_active")),
+			str(world.get("computer_seat_phase"))
+		])
 		return
 
 	print("Computer desktop smoke test passed: Win95/98 shell, Start menu, page navigation, library, settings toggle, guarded launch and stand-up.")
