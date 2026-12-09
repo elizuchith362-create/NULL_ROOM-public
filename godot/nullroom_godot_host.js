@@ -257,6 +257,8 @@
 
     if (data.type === 'nullroom-e2e-state' && E2E_MODE) {
       e2eState = data.detail || null;
+      // Forward the iframe telemetry to page-level browser regression listeners.
+      window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: e2eState }));
       // Expose only the small set of state transitions needed by the browser
       // regression through the URL. Playwright can read page.url() without
       // evaluating JavaScript on a renderer that is busy resuming WebGL.

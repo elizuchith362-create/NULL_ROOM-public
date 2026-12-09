@@ -4699,6 +4699,10 @@ func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 		interaction_button.disabled = not should_show
 	if not should_show:
 		return
+	# A subtitle hides the fallback prompt when no touch interaction button exists.
+	# Do not create a Tween with zero tweeners in that state.
+	if not show_prompt_text and interaction_button == null:
+		return
 	if show_prompt_text:
 		prompt_label.modulate.a = 0.0
 		prompt_label.scale = Vector2(0.96, 0.96)
