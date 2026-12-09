@@ -487,18 +487,19 @@ roughness = 0.45
 background_mode = 1
 background_color = Color(0.018, 0.016, 0.014, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.28, 0.31, 0.39, 1)
-ambient_light_energy = 0.22
+ambient_light_color = Color(0.30, 0.34, 0.43, 1)
+ambient_light_energy = 0.19
 tonemap_mode = 2
 adjustment_enabled = true
 adjustment_brightness = 1.00
-adjustment_contrast = 0.99
-adjustment_saturation = 0.89
+adjustment_contrast = 1.01
+adjustment_saturation = 0.88
+# Restrained glow: keep highlights on the lamp and monitor without washing out the room.
 glow_enabled = true
-glow_bloom = 0.025
-glow_hdr_threshold = 0.82
-glow_hdr_scale = 1.2
-glow_intensity = 0.85
+glow_bloom = 0.035
+glow_hdr_threshold = 1.05
+glow_hdr_scale = 1.0
+glow_intensity = 0.52
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.085, 0.105, 0.16, 1)
@@ -1578,6 +1579,18 @@ shadow_bias = 0.045
 shadow_normal_bias = 0.85
 shadow_opacity = 0.82
 omni_shadow_mode = 0
+
+# Cool, low-energy exterior fill entering through the existing side window.
+# It has no shadows so the bedside lamp remains the only shadow caster.
+[node name="WindowMoonFillLight" type="SpotLight3D" parent="."]
+position = Vector3(-5.05, 1.68, -0.80)
+rotation_degrees = Vector3(0, -90, 0)
+light_color = Color(0.48, 0.63, 0.92, 1)
+light_energy = 0.48
+spot_range = 5.8
+spot_angle = 58.0
+spot_angle_attenuation = 1.35
+shadow_enabled = false
 
 [node name="LampInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
