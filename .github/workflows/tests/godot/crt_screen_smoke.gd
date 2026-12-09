@@ -206,14 +206,19 @@ func _run_crt_screen_smoke_test() -> void:
 	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
 	var computer_target := world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
 	var player_after_joystick := world.get_node("Player") as CharacterBody3D
+	var head_for_touch_test := world.get_node("Player/Head") as Node3D
 	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
-	if chair == null or computer_target == null or player_after_joystick == null or camera_for_touch_test == null:
+	if chair == null or computer_target == null or player_after_joystick == null or head_for_touch_test == null or camera_for_touch_test == null:
 		_fail("Desk chair, player, camera or computer interaction Area3D is missing")
 		return
 	player_after_joystick.global_position = Vector3(chair.global_position.x, 1.0, chair.global_position.z + 1.35)
 	player_after_joystick.velocity = Vector3.ZERO
 
 	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
+	player_after_joystick.force_update_transform()
+	head_for_touch_test.force_update_transform()
+	camera_for_touch_test.force_update_transform()
+	await physics_frame
 	await physics_frame
 	if not computer_target.is_in_group("computer_interaction") or not bool(world.call("_is_interaction_target", computer_target)):
 		_fail("Computer interaction Area3D was not registered in the runtime interaction group: " + str(computer_target.get_groups()))
@@ -236,17 +241,20 @@ func _run_crt_screen_smoke_test() -> void:
 		if area == null or not area.is_in_group(required_interaction_groups[area_name]):
 			_fail("Interaction Area3D %s is missing its runtime group" % area_name)
 			return
-	var resolved_target := world.call("_get_look_target") as Node3D
+	var resolved_target := world.get("cached_look_target") as Node3D
 	if resolved_target != computer_target:
 		_fail("Center reticle could not resolve the computer interaction target from the chair approach lane")
 		return
-	world.call("_process", 0.016)
+	await process_frame
 	await process_frame
 	var mobile_interaction_button := world.get_node_or_null("InteractionUI/InteractionButton") as Button
 	if mobile_interaction_button == null or not mobile_interaction_button.visible or mobile_interaction_button.disabled:
 		_fail("A valid computer target did not reveal the mobile interaction button")
 		return
 	mobile_interaction_button.pressed.emit()
+	# The contextual button queues interaction for the next synchronized physics tick.
+	await physics_frame
+	await physics_frame
 	var pull_tween := world.get("computer_transition_tween") as Tween
 	if pull_tween == null:
 		_fail("Chair pull-out transition tween was not created")

@@ -46,10 +46,12 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 
 	_world.set("mobile_controls_active", true)
 	var player := _world.get_node_or_null("Player") as CharacterBody3D
+	var head := _world.get_node_or_null("Player/Head") as Node3D
 	var camera := _world.get_node_or_null("Player/Head/Camera3D") as Camera3D
+	var original_camera_local_position := camera.position if camera != null else Vector3(0.0, 0.5, 0.35)
 	var desk := _world.get_node_or_null("BedroomFurniture/DeskInteraction") as Area3D
 	var computer := _world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
-	if player == null or camera == null or desk == null or computer == null:
+	if player == null or head == null or camera == null or desk == null or computer == null:
 		_fail("Player, camera, desk target or computer target is missing")
 		return
 
@@ -165,6 +167,20 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	if selected_target != computer:
 		_fail("A direct centre-ray aim at the computer did not select the computer")
 		return
+
+	# Earlier centre-ray priority checks repositioned Camera3D directly in world
+	# space. Restore the real eye offset before stationary reticle interactions;
+	# otherwise aim-distance checks use a detached camera and reject valid targets.
+	camera.position = original_camera_local_position
+	camera.rotation = Vector3.ZERO
+	head.rotation = Vector3.ZERO
+	player.rotation = Vector3.ZERO
+	player.velocity = Vector3.ZERO
+	player.force_update_transform()
+	head.force_update_transform()
+	camera.force_update_transform()
+	await physics_frame
+	await physics_frame
 
 	# Stationary reticle selection must survive an intentionally poisoned cache.
 	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
