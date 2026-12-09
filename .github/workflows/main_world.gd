@@ -4263,7 +4263,11 @@ func _refresh_look_target_from_physics(delta: float) -> void:
 		or cached_look_target == null
 		or not is_instance_valid(cached_look_target)
 		or not cached_look_target.is_inside_tree()
+		or interaction_request_pending
 	):
+		# A button/key press always requests a fresh physics-space reticle query.
+		# Never execute a stale cached target just because the refresh interval
+		# has not elapsed yet.
 		view_camera.force_update_transform()
 		cached_look_target = _get_look_target()
 		look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
@@ -4980,17 +4984,15 @@ func _rotate_view(delta: Vector2) -> void:
 	look_target_refresh_timer = 0.0
 
 func _interact() -> void:
-	# Button/key input and reticle selection share one synchronized physics
-	# target. Snapshot the visible target now; the next physics tick executes it.
+	# The interaction control is an action on the current reticle target, not
+	# on whichever object happened to be cached during an earlier frame.
+	# Queue the request and force a fresh ray/occlusion/range check in
+	# _refresh_look_target_from_physics() on the next physics tick.
 	if _is_modal_open() or clock_event_active:
 		return
 	interaction_request_pending = true
-	pending_interaction_target = cached_look_target if (
-		cached_look_target != null
-		and is_instance_valid(cached_look_target)
-		and cached_look_target.is_inside_tree()
-		and _is_interaction_target(cached_look_target)
-	) else null
+	pending_interaction_target = null
+	look_target_refresh_timer = 0.0
 
 
 func _interact_with_target(target: Node) -> void:
