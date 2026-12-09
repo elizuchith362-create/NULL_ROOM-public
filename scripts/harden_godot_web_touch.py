@@ -2,6 +2,10 @@
 """Harden Godot Web touch input and resume its real AudioContext on trusted gestures."""
 
 from pathlib import Path
+import hashlib
+import json
+import os
+import re
 
 HTML_PATH = Path("build/godot/index.html")
 JS_PATH = Path("build/godot/index.js")
@@ -124,6 +128,83 @@ def expose_godot_audio_context() -> None:
     print("Godot Web audio hardened: the actual engine AudioContext resumes on trusted touch/click/key input.")
 
 
+
+
+def version_engine_assets() -> None:
+    """Give every exported engine payload an immutable URL to defeat stale WebView caches."""
+    build_dir = Path("build/godot")
+    pck_path = build_dir / "index.pck"
+    if not pck_path.is_file() or pck_path.stat().st_size == 0:
+        raise FileNotFoundError(f"Godot Web PCK is missing: {pck_path}")
+
+    build_id = os.environ.get("GITHUB_SHA", "").strip()[:12]
+    if not build_id:
+        build_id = hashlib.sha256(pck_path.read_bytes()).hexdigest()[:12]
+    if not re.fullmatch(r"[a-fA-F0-9]{7,40}", build_id):
+        raise RuntimeError(f"Invalid Godot web build id: {build_id!r}")
+
+    asset_base = f"null-room-{build_id.lower()}"
+    html = HTML_PATH.read_text(encoding="utf-8")
+    config_marker = "const GODOT_CONFIG = "
+    config_start = html.find(config_marker)
+    if config_start < 0:
+        raise RuntimeError("Godot Web export is missing GODOT_CONFIG")
+    config_start += len(config_marker)
+    config_end = html.find(";", config_start)
+    if config_end < 0:
+        raise RuntimeError("Godot Web export has an unterminated GODOT_CONFIG")
+    config = json.loads(html[config_start:config_end])
+
+    sizes = config.get("fileSizes", {})
+    for extension in (".js", ".wasm", ".pck"):
+        source = build_dir / f"index{extension}"
+        target = build_dir / f"{asset_base}{extension}"
+        if not source.is_file() or source.stat().st_size == 0:
+            raise FileNotFoundError(f"Godot Web export is missing {source.name}")
+        if target.exists():
+            target.unlink()
+        source.rename(target)
+
+    config["executable"] = asset_base
+    config["mainPack"] = f"{asset_base}.pck"
+    config["fileSizes"] = {
+        f"{asset_base}.wasm": int(sizes.get("index.wasm", (build_dir / f"{asset_base}.wasm").stat().st_size)),
+        f"{asset_base}.pck": int(sizes.get("index.pck", (build_dir / f"{asset_base}.pck").stat().st_size)),
+    }
+    html = html.replace('<script src="index.js"></script>', f'<script src="{asset_base}.js"></script>', 1)
+    html = html[:config_start] + json.dumps(config, separators=(",", ":")) + html[config_end:]
+    build_meta = f'<meta name="nullroom-build" content="{build_id.lower()}">'
+    if '<meta name="nullroom-build"' in html:
+        html = re.sub(r'<meta name="nullroom-build" content="[^"]*">', build_meta, html, count=1)
+    elif "</head>" in html:
+        html = html.replace("</head>", build_meta + "\\n</head>", 1)
+    else:
+        raise RuntimeError("Godot Web export has no closing head tag for build metadata")
+    HTML_PATH.write_text(html, encoding="utf-8")
+
+    # The outer room shell also receives a build marker and versioned host script URL.
+    root_html_path = Path("index.html")
+    if root_html_path.is_file():
+        root_html = root_html_path.read_text(encoding="utf-8")
+        if '<meta name="nullroom-build"' in root_html:
+            root_html = re.sub(r'<meta name="nullroom-build" content="[^"]*">', build_meta, root_html, count=1)
+        elif "</head>" in root_html:
+            root_html = root_html.replace("</head>", build_meta + "\\n</head>", 1)
+        host_script = f'<script src="godot/nullroom_godot_host.js?v={build_id.lower()}"></script>'
+        root_html, count = re.subn(
+            r'<script src="godot/nullroom_godot_host\\.js(?:\\?[^"]*)?"></script>',
+            host_script,
+            root_html,
+            count=1,
+        )
+        if count != 1:
+            raise RuntimeError("Could not version the outer room's Godot host bridge script")
+        root_html_path.write_text(root_html, encoding="utf-8")
+
+    print(f"Godot Web assets versioned: {asset_base}.js / .wasm / .pck")
+
+
 if __name__ == "__main__":
     harden_canvas()
     expose_godot_audio_context()
+    version_engine_assets()
