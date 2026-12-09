@@ -487,18 +487,22 @@ roughness = 0.45
 background_mode = 1
 background_color = Color(0.018, 0.016, 0.014, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.30, 0.29, 0.27, 1)
-ambient_light_energy = 0.24
+ambient_light_color = Color(0.28, 0.31, 0.39, 1)
+ambient_light_energy = 0.22
 tonemap_mode = 2
 adjustment_enabled = true
 adjustment_brightness = 1.00
-adjustment_contrast = 0.97
-adjustment_saturation = 0.86
-glow_enabled = false
+adjustment_contrast = 0.99
+adjustment_saturation = 0.89
+glow_enabled = true
+glow_bloom = 0.025
+glow_hdr_threshold = 0.82
+glow_hdr_scale = 1.2
+glow_intensity = 0.85
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.105, 0.092, 0.082, 1)
-fog_density = 0.09
+fog_light_color = Color(0.085, 0.105, 0.16, 1)
+fog_density = 0.075
 fog_depth_begin = 8.5
 fog_depth_end = 17.0
 fog_depth_curve = 1.25
@@ -744,6 +748,16 @@ material_override = SubResource("DarkWood")
 position = Vector3(0, 0, 0.055)
 mesh = SubResource("WindowMesh")
 material_override = SubResource("WindowGlass")
+
+[node name="WindowMoonlightFill" type="OmniLight3D" parent="BedroomFurniture/Window"]
+# The window is rotated 90 degrees around Y; local +Z points into the bedroom.
+position = Vector3(0, 0.0, 0.75)
+light_color = Color(0.50, 0.64, 0.90, 1)
+light_energy = 0.78
+omni_range = 5.5
+omni_attenuation = 1.35
+light_specular = 0.18
+shadow_enabled = false
 
 [node name="Bookshelf" type="StaticBody3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
@@ -1558,10 +1572,11 @@ light_color = Color(1, 0.72, 0.52, 1)
 light_energy = 5.2
 omni_range = 6.0
 omni_attenuation = 0.88
-shadow_enabled = false
+# This is the only shadow-casting light in the bedroom. Dual paraboloid is the faster omni mode.
+shadow_enabled = true
 shadow_bias = 0.045
-shadow_normal_bias = 1.0
-shadow_opacity = 0.88
+shadow_normal_bias = 0.85
+shadow_opacity = 0.82
 omni_shadow_mode = 0
 
 [node name="LampInteraction" type="Area3D" parent="BedroomFurniture"]
