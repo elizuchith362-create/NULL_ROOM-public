@@ -1350,7 +1350,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 		var self_direction := self_focus_point - reflected_position
 		if self_direction.length_squared() > 0.0001:
 			self_direction = self_direction.normalized()
-			if reflected_forward.dot(self_direction) < cos(deg_to_rad(30.0)):
+			if reflected_forward.dot(self_direction) < cos(deg_to_rad(39.0)):
 				reflected_forward = self_direction
 				self_framing_active = true
 
