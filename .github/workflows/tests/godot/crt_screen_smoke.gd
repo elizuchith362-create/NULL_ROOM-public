@@ -211,6 +211,11 @@ func _run_crt_screen_smoke_test() -> void:
 	player_after_joystick.velocity = Vector3.ZERO
 
 	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
+	var head_for_touch_test := world.get_node("Player/Head") as Node3D
+	player_after_joystick.force_update_transform()
+	head_for_touch_test.force_update_transform()
+	camera_for_touch_test.force_update_transform()
+	await physics_frame
 	await physics_frame
 	if not computer_target.is_in_group("computer_interaction") or not bool(world.call("_is_interaction_target", computer_target)):
 		_fail("Computer interaction Area3D was not registered in the runtime interaction group: " + str(computer_target.get_groups()))
@@ -233,17 +238,20 @@ func _run_crt_screen_smoke_test() -> void:
 		if area == null or not area.is_in_group(required_interaction_groups[area_name]):
 			_fail("Interaction Area3D %s is missing its runtime group" % area_name)
 			return
-	var resolved_target := world.call("_get_look_target") as Node3D
+	var resolved_target := world.get("cached_look_target") as Node3D
 	if resolved_target != computer_target:
-		_fail("Center reticle could not resolve the computer interaction target from the chair approach lane")
+		_fail("Physics-synchronized center reticle could not resolve the computer interaction target from the chair approach lane")
 		return
-	world.call("_process", 0.016)
+	await process_frame
 	await process_frame
 	var mobile_interaction_button := world.get_node_or_null("InteractionUI/InteractionButton") as Button
 	if mobile_interaction_button == null or not mobile_interaction_button.visible or mobile_interaction_button.disabled:
 		_fail("A valid computer target did not reveal the mobile interaction button")
 		return
 	mobile_interaction_button.pressed.emit()
+	# Button input queues the selected target for the following physics tick.
+	await physics_frame
+	await physics_frame
 	var seat_tween := world.get("computer_transition_tween") as Tween
 	if seat_tween == null:
 		_fail("Seating transition tween was not created")
