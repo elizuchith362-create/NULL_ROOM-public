@@ -14,6 +14,16 @@ signal computer_requested
 @onready var door_hinge: Node3D = $BedroomFurniture/RearDoor/Hinge
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 @onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
+
+const PLAYER_CHARACTER_MODEL_PATH: String = "res://assets/characters/Meshy_AI_Cloudgazer_Walk.glb"
+const PLAYER_CHARACTER_MODEL_SCALE: float = 0.895
+const PLAYER_CAMERA_FIRST_PERSON_POSITION := Vector3(0.0, 0.55, 0.0)
+const WINDOW_EXTERIOR_GENERATOR = preload("res://window_exterior.gd")
+var player_character_root: Node3D
+var player_character_animation_player: AnimationPlayer
+var player_character_walk_animation_name: String = "Walk"
+var player_character_is_walking: bool = false
+var startup_started_at_msec: int = 0
 var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
@@ -4060,6 +4070,155 @@ func _get_interaction_target_range(target: Node) -> float:
 
 
 func _ready() -> void:
+
+func _setup_window_exterior_3d() -> void:
+	var rear_wall_collision := get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
+	var front_wall_collision := get_node_or_null("Room/LeftWallFront/Collision") as CollisionShape3D
+	var sill_collision := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
+	var header_collision := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
+	if rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
+		push_error("3D window exterior could not measure the four wall aperture supports.")
+		return
+	var rear_shape := rear_wall_collision.shape as BoxShape3D
+	var front_shape := front_wall_collision.shape as BoxShape3D
+	var sill_shape := sill_collision.shape as BoxShape3D
+	var header_shape := header_collision.shape as BoxShape3D
+	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
+		push_error("3D window exterior requires BoxShape3D aperture supports.")
+		return
+	var rear_scale := rear_wall_collision.global_transform.basis.get_scale()
+	var front_scale := front_wall_collision.global_transform.basis.get_scale()
+	var sill_scale := sill_collision.global_transform.basis.get_scale()
+	var header_scale := header_collision.global_transform.basis.get_scale()
+	var wall_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_scale.z) * 0.5
+	var wall_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_scale.z) * 0.5
+	var sill_near_z := sill_collision.global_position.z - sill_shape.size.z * absf(sill_scale.z) * 0.5
+	var sill_far_z := sill_collision.global_position.z + sill_shape.size.z * absf(sill_scale.z) * 0.5
+	var header_near_z := header_collision.global_position.z - header_shape.size.z * absf(header_scale.z) * 0.5
+	var header_far_z := header_collision.global_position.z + header_shape.size.z * absf(header_scale.z) * 0.5
+	var opening_near_z := maxf(sill_near_z, header_near_z)
+	var opening_far_z := minf(sill_far_z, header_far_z)
+	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_scale.y) * 0.5
+	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_scale.y) * 0.5
+	var opening_width := opening_far_z - opening_near_z
+	var opening_height := opening_top_y - opening_bottom_y
+	var edge_mismatch := maxf(absf(opening_near_z - wall_near_z), absf(opening_far_z - wall_far_z))
+	if opening_width <= 0.25 or opening_height <= 0.25 or edge_mismatch > 0.02:
+		push_error("3D window exterior rejected an invalid wall opening (edge mismatch %.3f m)." % edge_mismatch)
+		return
+	var opening_center_world := Vector3(rear_wall_collision.global_position.x, (opening_bottom_y + opening_top_y) * 0.5, (opening_near_z + opening_far_z) * 0.5)
+	var wall_thickness_world := rear_shape.size.x * absf(rear_scale.x)
+	var outside_wall_face_x := rear_wall_collision.global_position.x - wall_thickness_world * 0.5
+	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
+	if window_root != null:
+		var legacy_night_view := window_root.get_node_or_null("DistantNightView") as Node3D
+		if legacy_night_view != null:
+			legacy_night_view.visible = false
+	var previous_exterior := get_node_or_null("WindowExterior3D")
+	if previous_exterior != null:
+		previous_exterior.queue_free()
+	var exterior_root := WINDOW_EXTERIOR_GENERATOR.new() as Node3D
+	if exterior_root == null:
+		push_error("Could not instantiate the 3D suburban window exterior generator.")
+		return
+	exterior_root.name = "WindowExterior3D"
+	add_child(exterior_root)
+	exterior_root.call("configure", opening_width, opening_height, opening_center_world, outside_wall_face_x, 0.15)
+
+func _setup_player_character_model() -> void:
+	if player_character_root != null and is_instance_valid(player_character_root):
+		return
+	if not ResourceLoader.exists(PLAYER_CHARACTER_MODEL_PATH):
+		push_warning("Player character GLB is not in the project: " + PLAYER_CHARACTER_MODEL_PATH)
+		return
+	var packed_character := load(PLAYER_CHARACTER_MODEL_PATH) as PackedScene
+	if packed_character == null:
+		push_error("Player character GLB could not be imported as a PackedScene.")
+		return
+	var character := packed_character.instantiate() as Node3D
+	if character == null:
+		push_error("Player character GLB has no Node3D root.")
+		return
+	character.name = "CloudgazerCharacter"
+	character.position = Vector3.ZERO
+	character.rotation.y = PI
+	character.scale = Vector3.ONE * PLAYER_CHARACTER_MODEL_SCALE
+	character.set_meta("is_player_character_visual", true)
+	player.add_child(character)
+	player_character_root = character
+	var mesh_count := 0
+	for mesh_node in character.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mesh_instance.layers = 4
+		mesh_count += 1
+	var animation_players := character.find_children("*", "AnimationPlayer", true, false)
+	for candidate in animation_players:
+		var candidate_player := candidate as AnimationPlayer
+		if candidate_player == null:
+			continue
+		var animation_names := candidate_player.get_animation_list()
+		if animation_names.has("Walk"):
+			player_character_animation_player = candidate_player
+			break
+		if player_character_animation_player == null and not animation_names.is_empty():
+			player_character_animation_player = candidate_player
+	if player_character_animation_player != null:
+		var available := player_character_animation_player.get_animation_list()
+		if available.has("Walk"):
+			player_character_walk_animation_name = "Walk"
+		else:
+			for animation_name in available:
+				if animation_name != "RESET":
+					player_character_walk_animation_name = str(animation_name)
+					break
+		var walk_animation := player_character_animation_player.get_animation(player_character_walk_animation_name)
+		if walk_animation != null:
+			walk_animation.loop_mode = Animation.LOOP_LINEAR
+		player_character_animation_player.stop()
+	if mesh_count == 0:
+		push_error("Cloudgazer model contains no visible mesh.")
+		player_character_root.queue_free()
+		player_character_root = null
+
+func _set_player_locomotion_animation(should_walk: bool) -> void:
+	if player_character_animation_player == null or not is_instance_valid(player_character_animation_player):
+		return
+	var wants_walk := should_walk and not player_is_seated_at_computer and not computer_transition_active and not _is_modal_open()
+	if wants_walk:
+		if not player_character_animation_player.is_playing() or player_character_animation_player.current_animation != player_character_walk_animation_name:
+			player_character_animation_player.play(player_character_walk_animation_name, 0.12)
+		player_character_is_walking = true
+	else:
+		if player_character_animation_player.is_playing():
+			player_character_animation_player.stop()
+		player_character_is_walking = false
+
+func _update_player_locomotion_animation() -> void:
+	if player_character_animation_player == null:
+		return
+	var real_velocity := player.get_real_velocity()
+	var horizontal_speed := Vector2(real_velocity.x, real_velocity.z).length()
+	_set_player_locomotion_animation(horizontal_speed > 0.12)
+
+func _report_startup_stage(stage_name: String) -> void:
+	if startup_started_at_msec <= 0:
+		startup_started_at_msec = Time.get_ticks_msec()
+	var elapsed_ms := Time.get_ticks_msec() - startup_started_at_msec
+	print("[NULL ROOM STARTUP] %s (%d ms)" % [stage_name, elapsed_ms])
+	if OS.has_feature("web"):
+		var payload := JSON.stringify({"type":"nullroom-godot","action":"startup-stage","detail":stage_name,"elapsed_ms":elapsed_ms,"version":1})
+		JavaScriptBridge.eval("window.parent.postMessage(" + payload + ", window.location.origin);", true)
+
+
+	_report_startup_stage("开始构建卧室场景")
+	_report_startup_stage("加载主角模型与走路动画")
+	_setup_player_character_model()
+	view_camera.position = PLAYER_CAMERA_FIRST_PERSON_POSITION
+	if player_character_root != null:
+		view_camera.cull_mask = 1
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
 	_setup_imported_bedside_lamp_visual()
@@ -4070,16 +4229,20 @@ func _ready() -> void:
 	_setup_wall_clock_visual()
 	_setup_imported_wardrobe_visual()
 	_setup_imported_window_visual()
+	_report_startup_stage("生成窗外夜间街道与森林")
+	_setup_window_exterior_3d()
 	if window_blind_mesh == null:
 		_setup_fallback_window_blind()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
 	_setup_live_mirror_reflection()
+	_report_startup_stage("初始化镜面反射")
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
 	_fit_furniture_interaction_bounds()
 	_register_interaction_groups()
 	_set_computer_screen_power(false, false)
+	_report_startup_stage("完成房间交互与移动端控制")
 	head.rotation.x = pitch
 	safe_spawn_position = player.global_position
 	_ensure_input_actions()
@@ -4243,6 +4406,7 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = -0.1
 	player.move_and_slide()
 	_update_footstep_audio(delta)
+	_update_player_locomotion_animation()
 	_refresh_look_target_from_physics(delta)
 
 
@@ -4301,6 +4465,7 @@ func _process(delta: float) -> void:
 		target = null
 	if e2e_telemetry_enabled:
 		e2e_telemetry_elapsed += delta
+	_update_player_locomotion_animation()
 		if e2e_telemetry_elapsed >= 0.15:
 			e2e_telemetry_elapsed = 0.0
 			_emit_e2e_telemetry(target, modal_open)
