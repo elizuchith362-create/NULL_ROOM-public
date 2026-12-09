@@ -7081,6 +7081,237 @@ func _build_computer_theme() -> Theme:
 	return theme
 
 
+class W98Bevel extends StyleBox:
+	const RAISED := 0
+	const SUNKEN := 1
+	const PRESSED := 2
+	const FLAT := 3
+	const GROOVE := 4
+	const FOCUS := 5
+	const TITLE := 6
+	const TASKBAR := 7
+
+	var kind: int = 0
+	var face: Color = Color(0.753, 0.753, 0.753, 1.0)
+	var title_from: Color = Color(0.0, 0.0, 0.502, 1.0)
+	var title_to: Color = Color(0.063, 0.518, 0.816, 1.0)
+
+	func _fill(ci: RID, r: Rect2, c: Color) -> void:
+		if r.size.x > 0.0 and r.size.y > 0.0:
+			RenderingServer.canvas_item_add_rect(ci, r, c)
+
+	func _edges(ci: RID, r: Rect2, top_left: Color, bottom_right: Color) -> void:
+		var x := r.position.x
+		var y := r.position.y
+		var w := r.size.x
+		var h := r.size.y
+		_fill(ci, Rect2(x, y, w, 1.0), top_left)
+		_fill(ci, Rect2(x, y, 1.0, h), top_left)
+		_fill(ci, Rect2(x, y + h - 1.0, w, 1.0), bottom_right)
+		_fill(ci, Rect2(x + w - 1.0, y, 1.0, h), bottom_right)
+
+	func _draw(to_canvas_item: RID, rect: Rect2) -> void:
+		var white := Color(1.0, 1.0, 1.0, 1.0)
+		var light := Color(0.875, 0.875, 0.875, 1.0)
+		var shadow := Color(0.502, 0.502, 0.502, 1.0)
+		var black := Color(0.0, 0.0, 0.0, 1.0)
+		match kind:
+			RAISED:
+				_fill(to_canvas_item, rect, face)
+				_edges(to_canvas_item, rect, white, black)
+				_edges(to_canvas_item, rect.grow(-1.0), light, shadow)
+			PRESSED:
+				_fill(to_canvas_item, rect, face)
+				_edges(to_canvas_item, rect, black, black)
+				_edges(to_canvas_item, rect.grow(-1.0), shadow, shadow)
+			SUNKEN:
+				_fill(to_canvas_item, rect, face)
+				_edges(to_canvas_item, rect, shadow, white)
+				_edges(to_canvas_item, rect.grow(-1.0), black, light)
+			GROOVE:
+				_edges(to_canvas_item, rect, shadow, white)
+				_edges(to_canvas_item, rect.grow(-1.0), white, shadow)
+			FOCUS:
+				var inner := rect.grow(-4.0)
+				var step := 0.0
+				while step < inner.size.x:
+					_fill(to_canvas_item, Rect2(inner.position.x + step, inner.position.y, 1.0, 1.0), black)
+					_fill(to_canvas_item, Rect2(inner.position.x + step, inner.position.y + inner.size.y - 1.0, 1.0, 1.0), black)
+					step += 2.0
+				step = 0.0
+				while step < inner.size.y:
+					_fill(to_canvas_item, Rect2(inner.position.x, inner.position.y + step, 1.0, 1.0), black)
+					_fill(to_canvas_item, Rect2(inner.position.x + inner.size.x - 1.0, inner.position.y + step, 1.0, 1.0), black)
+					step += 2.0
+			TITLE:
+				var strips := 24
+				for i in range(strips):
+					var t := float(i) / float(strips - 1)
+					var x0 := rect.position.x + floorf(rect.size.x * float(i) / float(strips))
+					var x1 := rect.position.x + floorf(rect.size.x * float(i + 1) / float(strips))
+					_fill(to_canvas_item, Rect2(x0, rect.position.y, x1 - x0, rect.size.y), title_from.lerp(title_to, t))
+			TASKBAR:
+				_fill(to_canvas_item, rect, face)
+				_fill(to_canvas_item, Rect2(rect.position.x, rect.position.y, rect.size.x, 1.0), light)
+				_fill(to_canvas_item, Rect2(rect.position.x, rect.position.y + 1.0, rect.size.x, 1.0), white)
+			_:
+				_fill(to_canvas_item, rect, face)
+
+
+class W98Icon extends Control:
+	var kind: String = "folder"
+
+	func _init(icon_kind: String = "folder", px: float = 32.0) -> void:
+		kind = icon_kind
+		custom_minimum_size = Vector2(px, px)
+		mouse_filter = Control.MOUSE_FILTER_IGNORE
+
+	func _r(x: float, y: float, w: float, h: float, c: Color) -> void:
+		var u := custom_minimum_size.x / 32.0
+		draw_rect(Rect2(x * u, y * u, w * u, h * u), c)
+
+	func _monitor(screen: Color) -> void:
+		var silver := Color(0.753, 0.753, 0.753, 1.0)
+		var dark := Color(0.35, 0.35, 0.35, 1.0)
+		_r(3.0, 3.0, 26.0, 19.0, Color.BLACK)
+		_r(4.0, 4.0, 24.0, 17.0, silver)
+		_r(4.0, 4.0, 24.0, 1.0, Color.WHITE)
+		_r(6.0, 6.0, 20.0, 12.0, Color.BLACK)
+		_r(7.0, 7.0, 18.0, 10.0, screen)
+		_r(12.0, 22.0, 8.0, 3.0, dark)
+		_r(7.0, 25.0, 18.0, 4.0, Color.BLACK)
+		_r(8.0, 26.0, 16.0, 2.0, silver)
+
+	func _draw() -> void:
+		var u := custom_minimum_size.x / 32.0
+		match kind:
+			"folder":
+				_r(2.0, 5.0, 13.0, 5.0, Color.BLACK)
+				_r(3.0, 6.0, 11.0, 4.0, Color(1.0, 0.86, 0.35, 1.0))
+				_r(2.0, 9.0, 28.0, 20.0, Color.BLACK)
+				_r(3.0, 10.0, 26.0, 18.0, Color(1.0, 0.86, 0.35, 1.0))
+				_r(3.0, 10.0, 26.0, 1.0, Color(1.0, 1.0, 0.75, 1.0))
+				_r(3.0, 27.0, 26.0, 1.0, Color(0.62, 0.5, 0.1, 1.0))
+			"game":
+				var amber := Color(0.88, 0.70, 0.42, 1.0)
+				_r(3.0, 4.0, 26.0, 24.0, Color.BLACK)
+				_r(4.0, 5.0, 24.0, 22.0, Color(0.10, 0.0, 0.18, 1.0))
+				_r(7.0, 9.0, 18.0, 4.0, amber)
+				_r(8.0, 12.0, 5.0, 14.0, amber)
+				_r(19.0, 12.0, 5.0, 14.0, amber)
+				_r(14.0, 18.0, 4.0, 8.0, Color(0.03, 0.0, 0.06, 1.0))
+				_r(15.0, 20.0, 2.0, 2.0, Color(0.9, 0.2, 0.2, 1.0))
+			"settings":
+				_r(3.0, 5.0, 26.0, 22.0, Color.BLACK)
+				_r(4.0, 6.0, 24.0, 20.0, Color(0.753, 0.753, 0.753, 1.0))
+				_r(4.0, 6.0, 24.0, 5.0, Color(0.0, 0.0, 0.502, 1.0))
+				for i in range(3):
+					var x := 9.0 + float(i) * 7.0
+					_r(x, 13.0, 2.0, 11.0, Color(0.502, 0.502, 0.502, 1.0))
+					_r(x - 3.0, 15.0 + float(i) * 3.0, 8.0, 4.0, Color.BLACK)
+					_r(x - 2.0, 16.0 + float(i) * 3.0, 6.0, 2.0, Color.WHITE)
+			"computer":
+				_monitor(Color(0.0, 0.502, 0.502, 1.0))
+			"power":
+				_monitor(Color.BLACK)
+				draw_arc(Vector2(16.0, 12.0) * u, 4.0 * u, deg_to_rad(-55.0), deg_to_rad(235.0), 16, Color(1.0, 0.35, 0.3, 1.0), maxf(1.0, 1.5 * u))
+				draw_line(Vector2(16.0, 6.5) * u, Vector2(16.0, 12.0) * u, Color(1.0, 0.35, 0.3, 1.0), maxf(1.0, 1.5 * u))
+			"flag":
+				_r(2.0, 3.0, 13.0, 12.0, Color(0.92, 0.10, 0.10, 1.0))
+				_r(17.0, 3.0, 13.0, 12.0, Color(0.10, 0.65, 0.10, 1.0))
+				_r(2.0, 17.0, 13.0, 12.0, Color(0.10, 0.20, 0.92, 1.0))
+				_r(17.0, 17.0, 13.0, 12.0, Color(0.95, 0.85, 0.10, 1.0))
+			_:
+				_r(4.0, 4.0, 24.0, 24.0, Color(0.502, 0.502, 0.502, 1.0))
+
+
+func _get_computer_font() -> Font:
+	if computer_font != null:
+		return computer_font
+	# Old-style UI face: prefer classic Windows / CJK bitmap-like system fonts,
+	# render without anti-aliasing, and fall back to the project CJK font on
+	# platforms (Web, Android) that do not ship those system fonts.
+	var system_font := SystemFont.new()
+	system_font.font_names = PackedStringArray([
+		"MS Sans Serif", "Microsoft Sans Serif", "Tahoma", "MS UI Gothic",
+		"SimSun", "NSimSun", "宋体", "新宋体"
+	])
+	system_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
+	system_font.hinting = TextServer.HINTING_NORMAL
+	system_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
+	system_font.allow_system_fallback = true
+	var fallback_fonts: Array[Font] = [_get_cjk_ui_font()]
+	system_font.fallbacks = fallback_fonts
+	computer_font = system_font
+	return computer_font
+
+
+func _w98_style(kind: int, face: Color, margin_left: float, margin_v: float, margin_right: float = -1.0) -> StyleBox:
+	var style := W98Bevel.new()
+	style.kind = kind
+	style.face = face
+	style.set_content_margin(SIDE_LEFT, margin_left)
+	style.set_content_margin(SIDE_RIGHT, margin_left if margin_right < 0.0 else margin_right)
+	style.set_content_margin(SIDE_TOP, margin_v)
+	style.set_content_margin(SIDE_BOTTOM, margin_v)
+	return style
+
+
+func _build_computer_theme() -> Theme:
+	var theme := Theme.new()
+	theme.default_font = _get_computer_font()
+	theme.default_font_size = 13
+	theme.set_color("font_color", "Label", COMPUTER_UI_TEXT)
+	theme.set_color("font_color", "Button", COMPUTER_UI_TEXT)
+	for bar_type in ["VScrollBar", "HScrollBar"]:
+		theme.set_stylebox("scroll", bar_type, _w98_style(W98Bevel.SUNKEN, Color(0.875, 0.875, 0.875, 1.0), 2.0, 2.0))
+		theme.set_stylebox("scroll_focus", bar_type, _w98_style(W98Bevel.SUNKEN, Color(0.875, 0.875, 0.875, 1.0), 2.0, 2.0))
+		theme.set_stylebox("grabber", bar_type, _w98_style(W98Bevel.RAISED, COMPUTER_UI_BAR, 6.0, 6.0))
+		theme.set_stylebox("grabber_highlight", bar_type, _w98_style(W98Bevel.RAISED, COMPUTER_UI_BAR, 6.0, 6.0))
+		theme.set_stylebox("grabber_pressed", bar_type, _w98_style(W98Bevel.PRESSED, COMPUTER_UI_BAR, 6.0, 6.0))
+	return theme
+
+func _get_computer_chair_visual_lowest_world_y() -> float:
+	if computer_chair_visual == null or not is_instance_valid(computer_chair_visual):
+		return 0.0
+	var mesh_nodes: Array[Node] = []
+	if computer_chair_visual is MeshInstance3D:
+		mesh_nodes.append(computer_chair_visual)
+	mesh_nodes.append_array(computer_chair_visual.find_children("*", "MeshInstance3D", true, false))
+	var lowest_world_y := INF
+	for node in mesh_nodes:
+		var mesh_instance := node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		var bounds := mesh_instance.get_aabb()
+		for corner_index in range(8):
+			lowest_world_y = minf(lowest_world_y, mesh_instance.to_global(bounds.get_endpoint(corner_index)).y)
+	return lowest_world_y if is_finite(lowest_world_y) else 0.0
+
+func _get_remaining_legacy_chair_visual_count() -> int:
+	if computer_chair == null or not is_instance_valid(computer_chair):
+		return -1
+	var retained_seat_marker := computer_chair.get_node_or_null("Seat")
+	var remaining_count := 0
+	for visual_node in computer_chair.find_children("*", "VisualInstance3D", true, false):
+		if visual_node != retained_seat_marker:
+			remaining_count += 1
+	return remaining_count
+
+func _computer_chair_is_stowed() -> bool:
+	if computer_chair == null or not is_instance_valid(computer_chair):
+		return false
+	if computer_chair_motion_active or computer_chair_is_pulled:
+		return false
+	if computer_chair_motion_root == null or not is_instance_valid(computer_chair_motion_root):
+		return false
+	if computer_chair_motion_root.global_position.distance_to(computer_chair_stowed_position) > 0.02:
+		return false
+	if computer_chair_visual != null and is_instance_valid(computer_chair_visual):
+		if computer_chair_visual.position.distance_to(computer_chair_visual_stowed_position) > 0.02:
+			return false
+	return true
+
 func _open_computer_terminal() -> void:
 	_hide_interaction_text()
 	if computer_panel != null and is_instance_valid(computer_panel):
