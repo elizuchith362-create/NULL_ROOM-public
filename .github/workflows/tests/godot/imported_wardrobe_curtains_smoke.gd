@@ -1006,26 +1006,27 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var window_area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	var window_area_box := window_area_collision.shape as BoxShape3D if window_area_collision != null else null
 	if window_area_box == null:
-		_fail("Window interaction hitbox is missing its fitted BoxShape3D")
+		_fail("Window glass hitbox is missing its fitted BoxShape3D")
 		return
 	var window_area_scale := window_area_collision.global_transform.basis.get_scale()
+	var window_hitbox_world_width := window_area_box.size.x * absf(window_area_scale.x)
+	var window_hitbox_world_height := window_area_box.size.y * absf(window_area_scale.y)
 	if (
-		not is_equal_approx(window_area_box.size.x * absf(window_area_scale.x), measured_opening_width)
-		or not is_equal_approx(window_area_box.size.y * absf(window_area_scale.y), measured_opening_height)
+		absf(window_hitbox_world_width - measured_opening_width * 0.92) > 0.02
+		or absf(window_hitbox_world_height - measured_opening_height * 0.92) > 0.02
 	):
-		_fail("Window interaction hitbox does not match the fitted wall aperture")
+		_fail("Shallow window glass hitbox must cover 92% of the fitted aperture without extending over the curtain")
 		return
 	var area_depth_world := window_area_box.size.z * absf(window_area_scale.z)
-	if area_depth_world < 0.70:
-		_fail("Window interaction volume is not deep enough in world space to remain reachable in front of the raised curtain")
+	if area_depth_world < 0.12 or area_depth_world > 0.16:
+		_fail("Window glass hitbox is not shallow enough to leave the curtain interaction unobstructed")
 		return
-	if window_area.collision_layer != 2 or window_area.collision_mask != 0 or not window_area.monitoring or not window_area.monitorable or not window_area.input_ray_pickable:
-		_fail("Window interaction volume lost its dedicated ray-pick configuration")
+	if window_area.collision_layer != 2 or window_area.collision_mask != 0 or window_area.monitoring or window_area.monitorable or not window_area.input_ray_pickable:
+		_fail("Window glass target must keep its dedicated ray-pick area disabled while the curtain is lowered")
 		return
-	var expected_area_center := expected_center
-	expected_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.08
-	if window_area == null or not window_area.global_position.is_equal_approx(expected_area_center):
-		_fail("Window interaction target is not aligned just inside the window frame")
+	var expected_area_center := window_glass.global_position + Vector3(0.055, 0.0, 0.0)
+	if window_area == null or window_area.global_position.distance_to(expected_area_center) > 0.002:
+		_fail("Window glass target is not aligned to the actual pane")
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	var frame_parts := _mesh_instances(curtains_model)
