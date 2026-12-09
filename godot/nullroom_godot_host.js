@@ -23,6 +23,8 @@
   let launchError = '';
   let readyTimeout = 0;
   let e2eState = null;
+  let startupStage = '等待创建 3D iframe';
+  let startupElapsedMs = 0;
 
   function reportWorldFailure(message) {
     worldError = String(message || 'Godot Web could not start').slice(0, 500);
@@ -42,10 +44,21 @@
   function inspectWorldStartup() {
     if (!worldFrame || worldReady || worldError) return;
     try {
-      const notice = worldFrame.contentWindow.document.getElementById('status-notice');
+      const childDocument = worldFrame.contentWindow.document;
+      const notice = childDocument.getElementById('status-notice');
       if (notice && notice.textContent.trim() && window.getComputedStyle(notice).display !== 'none') {
         reportWorldFailure(notice.textContent.trim());
         return;
+      }
+      const titleStatus = document.getElementById('titleLoading');
+      if (titleStatus && titleStatus.classList.contains('show')) {
+        const progress = childDocument.getElementById('status-progress');
+        if (progress && Number(progress.max) > 0) {
+          const percent = Math.max(0, Math.min(100, Math.round(Number(progress.value || 0) / Number(progress.max) * 100)));
+          titleStatus.textContent = '正在加载 3D 卧室资源：' + percent + '%';
+        } else if (startupStage) {
+          titleStatus.textContent = '正在初始化 3D 卧室：' + startupStage;
+        }
       }
     } catch (error) {
       // Cross-origin access is not expected for the same-origin Pages deployment.
@@ -187,7 +200,14 @@
     }
     if (data.type !== 'nullroom-godot') return;
 
+    if (data.action === 'startup-stage') {
+      startupStage = String(data.detail || 'Godot 正在初始化').slice(0, 120);
+      startupElapsedMs = Number(data.elapsed_ms || startupElapsedMs);
+      return;
+    }
     if (data.action === 'world-ready') {
+      startupStage = '3D 世界已就绪';
+      startupElapsedMs = Number(data.elapsed_ms || startupElapsedMs);
       worldReady = true;
       worldError = '';
       if (readyTimeout) {
@@ -225,6 +245,17 @@
       visible: worldVisible,
       worldError,
       launchError,
+      startupStage,
+      startupElapsedMs,
+      startupDiagnostics: {
+        stage: startupStage,
+        elapsedMs: startupElapsedMs,
+        frameCreated: !!worldFrame,
+        frameLoaded: worldFrameLoaded,
+        ready: worldReady && !worldError,
+        visible: worldVisible
+      },
+      loadProgress: worldFrame?.contentWindow?.__NULLROOM_GODOT_LOAD_PROGRESS || null,
       e2eState
     })
   });
