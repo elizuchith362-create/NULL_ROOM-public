@@ -296,6 +296,12 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if visible_chair_mesh_count <= 0 or int(desk_model.get_meta("chair_region_triangle_count", 0)) <= 0:
 		_fail("Animated chair visual has no isolated chair-only triangle geometry")
 		return
+	if not bool(desk_model.get_meta("desk_chair_component_aware", false)):
+		_fail("Desk/chair geometry was not split by complete welded mesh components")
+		return
+	if int(desk_model.get_meta("desk_chair_connected_component_count", 0)) <= 1:
+		_fail("Desk/chair connected-component analysis did not discover distinct mesh parts")
+		return
 	if not _validate_imported_geometry(desk_model, "Desk and chair"):
 		_fail("Imported desk/chair geometry/UV/material validation failed")
 		return
@@ -549,8 +555,10 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if road_surface == null or not (road_surface.mesh is BoxMesh) or road_surface.material_override == null:
 		_fail("Forest road is missing its real 3D asphalt surface")
 		return
-	if road_surface.position.x > -3.0 or road_surface.position.z < 10.0:
-		_fail("Road must sit on the viewer's right side at a visible distance beyond the window")
+	var road_mesh := road_surface.mesh as BoxMesh
+	var road_near_edge_z := road_surface.position.z - road_mesh.size.z * 0.5
+	if road_surface.position.x > -3.0 or absf(road_near_edge_z - 7.3) > 0.25:
+		_fail("Road must remain on the viewer's right side with its near edge about 7 metres from the house")
 		return
 	if window_exterior.find_children("SuburbanHomeBody_*", "MeshInstance3D", true, false).size() != 0:
 		_fail("Dense detached houses must not appear in this forest-edge view")
@@ -559,16 +567,20 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var forest_lower := window_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
 	var forest_middle := window_exterior.get_node_or_null("ForestPineCanopyMiddle") as MultiMeshInstance3D
 	var forest_upper := window_exterior.get_node_or_null("ForestPineCanopyUpper") as MultiMeshInstance3D
-	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 26:
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 70:
 		_fail("Forest edge must contain enough individually placed 3D tree trunks")
 		return
 	if forest_lower == null or forest_middle == null or forest_upper == null:
 		_fail("Layered low-poly pine canopy geometry is incomplete")
 		return
 	for canopy in [forest_lower, forest_middle, forest_upper]:
-		if canopy.multimesh == null or canopy.multimesh.instance_count < 26:
+		if canopy.multimesh == null or canopy.multimesh.instance_count < 70:
 			_fail("A forest pine canopy layer has too few 3D instances")
 			return
+	var forest_underbrush := window_exterior.get_node_or_null("ForestUnderbrush") as MultiMeshInstance3D
+	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 45:
+		_fail("Forest understory is too sparse around the expanded conifer tree line")
+		return
 	var bus_roof := window_exterior.get_node_or_null("BusStopShelterRoof") as MeshInstance3D
 	var bus_glass := window_exterior.get_node_or_null("BusStopShelterBackGlass") as MeshInstance3D
 	var bus_bench := window_exterior.get_node_or_null("BusStopBenchSeat") as MeshInstance3D
