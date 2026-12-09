@@ -388,6 +388,18 @@ jobs:
             }
           done
 
+      # Upload a visual-review build once Godot import, smoke checks and Web export
+      # have passed. This artifact is used only at /3d-preview/ if later browser
+      # regressions fail; it never replaces the validated /3d/ production route.
+      - name: Upload smoke-tested 3D preview build
+        if: success() && github.ref == 'refs/heads/release/3d-latest'
+        uses: actions/upload-artifact@v4
+        with:
+          name: null-room-3d-preview-web-build
+          path: build/godot/
+          if-no-files-found: error
+          retention-days: 14
+
       - name: Run full browser gameplay regression
         if: steps.scope.outputs.full_browser == 'true'
         run: timeout --signal=TERM --kill-after=30s 15m npm test
