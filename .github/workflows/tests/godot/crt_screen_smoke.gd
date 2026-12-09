@@ -231,6 +231,7 @@ func _run_crt_screen_smoke_test() -> void:
 		"ClockInteraction": "clock_interaction",
 		"BookshelfInteraction": "bookshelf_interaction",
 		"WindowInteraction": "window_interaction",
+		"CurtainInteraction": "curtain_interaction",
 		"NightstandInteraction": "nightstand_interaction",
 		"DeskInteraction": "desk_interaction",
 		"BedInteraction": "bed_interaction",
