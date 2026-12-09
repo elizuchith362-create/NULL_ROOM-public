@@ -132,7 +132,9 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		var blocker_position := Vector3.ZERO
 		var exclusions: Array[RID] = [player.get_rid()]
 		var desk_assembly := _world.get_node_or_null("BedroomFurniture/Desk")
-		var chair_assembly := _world.get_node_or_null("BedroomFurniture/DeskChair")
+		var chair_assembly := _world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot")
+		if chair_assembly == null:
+			chair_assembly = _world.get_node_or_null("BedroomFurniture/DeskChair")
 		if desk_assembly != null:
 			_world.call("_append_collision_rids_recursive", desk_assembly, exclusions)
 		if chair_assembly != null:
