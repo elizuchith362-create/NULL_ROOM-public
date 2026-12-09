@@ -389,7 +389,7 @@ jobs:
           name: null-room-validated-web-build
           path: build/godot/
           if-no-files-found: error
-          retention-days: 5
+          retention-days: 14
 
       - name: Upload test and export reports
         if: always()
