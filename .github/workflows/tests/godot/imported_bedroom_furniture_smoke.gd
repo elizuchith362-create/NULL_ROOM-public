@@ -375,8 +375,21 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if not is_finite(chair_ground_offset) or not is_finite(chair_source_min_y) or chair_region_vertices <= 0:
 		_fail("Rigid chair grounding metadata or source geometry is missing")
 		return
-	if absf(chair_ground_offset + chair_source_min_y) > 0.001:
-		_fail("Rigid chair ground correction no longer offsets its measured source-space lowest point")
+	var chair_scale_compensation: Vector3 = chair_visual.get_meta("source_axis_scale_compensation", Vector3.ZERO)
+	if chair_scale_compensation.length_squared() < 0.01 or absf(chair_ground_offset + chair_source_min_y * chair_scale_compensation.y) > 0.001:
+		_fail("Rigid chair ground correction does not include the independent chair scale compensation")
+		return
+	var chair_visual_world_scale := chair_visual.global_transform.basis.get_scale()
+	var chair_scale_uniformity_error := maxf(
+		absf(chair_visual_world_scale.x - chair_visual_world_scale.y),
+		maxf(
+			absf(chair_visual_world_scale.y - chair_visual_world_scale.z),
+			absf(chair_visual_world_scale.z - chair_visual_world_scale.x)
+		)
+	)
+	var chair_average_world_scale := (chair_visual_world_scale.x + chair_visual_world_scale.y + chair_visual_world_scale.z) / 3.0
+	if chair_scale_uniformity_error > 0.035 or absf(chair_average_world_scale - 1.55) > 0.04:
+		_fail("Animated chair must preserve an isotropic 1.55 world-space scale instead of inheriting the stretched desktop scale")
 		return
 	var chair_visual_lowest_world_y := float(world.call("_get_computer_chair_visual_lowest_world_y"))
 	var chair_visual_floor_clearance := chair_visual_lowest_world_y - 0.15
