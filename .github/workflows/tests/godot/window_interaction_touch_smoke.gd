@@ -55,7 +55,10 @@ func _tap_target(target: Node3D) -> bool:
 	_world.call("_input", _touch(point, false, _touch_index))
 	await process_frame
 	await physics_frame
-	return int(_world.get("mobile_world_tap_count")) == before + 1
+	return (
+		int(_world.get("mobile_world_tap_count")) == before + 1
+		and str(_world.get("mobile_world_tap_last_target_name")) == str(target.name)
+	)
 
 
 func _run_window_interaction_touch_smoke_test() -> void:
@@ -71,6 +74,19 @@ func _run_window_interaction_touch_smoke_test() -> void:
 	await process_frame
 	await physics_frame
 	await physics_frame
+	var header_mesh := _world.get_node_or_null("Room/LeftWallHeader/Mesh") as MeshInstance3D
+	var ceiling_mesh := _world.get_node_or_null("Room/Ceiling") as MeshInstance3D
+	var header_box := header_mesh.mesh as BoxMesh if header_mesh != null else null
+	var ceiling_box := ceiling_mesh.mesh as BoxMesh if ceiling_mesh != null else null
+	if header_box == null or ceiling_box == null:
+		_fail("Ceiling/header overlap fixture is missing its BoxMesh geometry")
+		return
+	var header_bottom_y := header_mesh.global_position.y - header_box.size.y * header_mesh.global_transform.basis.y.length() * 0.5
+	var ceiling_bottom_y := ceiling_mesh.global_position.y - ceiling_box.size.y * ceiling_mesh.global_transform.basis.y.length() * 0.5
+	if absf((ceiling_bottom_y - header_bottom_y) - 0.02) > 0.003:
+		_fail("Window header and ceiling undersides are still coplanar or too close; expected a 2 cm clearance")
+		return
+
 	_world.set("mobile_controls_active", true)
 	_world.call("_build_mobile_controls")
 	await process_frame
@@ -99,8 +115,16 @@ func _run_window_interaction_touch_smoke_test() -> void:
 	if int(_world.get("window_blind_toggle_count")) != toggles_before_raise + 1:
 		_fail("Curtain touch did not toggle exactly once")
 		return
-	if not glass.monitoring or not glass.monitorable or curtain.scale.y >= 0.2:
-		_fail("Raised state did not switch interaction ownership from cloth to glass")
+	var raised_curtain_area_shape := curtain.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var raised_curtain_box := raised_curtain_area_shape.shape as BoxShape3D if raised_curtain_area_shape != null else null
+	var raised_curtain_world_height := raised_curtain_box.size.y * raised_curtain_area_shape.global_transform.basis.y.length() if raised_curtain_box != null else 0.0
+	if (
+		not glass.monitoring
+		or not glass.monitorable
+		or curtain.scale.y < 0.98
+		or absf(raised_curtain_world_height - 0.30) > 0.02
+	):
+		_fail("Raised state must expose glass below a stable 30 cm roller hotspot")
 		return
 
 	var glass_target := await _aim_at("BedroomFurniture/WindowInteraction")
@@ -133,8 +157,17 @@ func _run_window_interaction_touch_smoke_test() -> void:
 		_fail("Touching the rolled-up curtain did not start lowering")
 		return
 	await lower_tween.finished
-	if glass.monitoring or glass.monitorable or not curtain.monitoring:
-		_fail("Lowered state did not restore cloth interaction and disable glass interaction")
+	var lowered_curtain_shape := curtain.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var lowered_curtain_box := lowered_curtain_shape.shape as BoxShape3D if lowered_curtain_shape != null else null
+	var original_curtain_hitbox_height := float(curtain.get_meta("full_cloth_hitbox_height", 0.0))
+	if (
+		glass.monitoring
+		or glass.monitorable
+		or not curtain.monitoring
+		or lowered_curtain_box == null
+		or absf(lowered_curtain_box.size.y - original_curtain_hitbox_height) > 0.01
+	):
+		_fail("Lowered state did not restore full cloth interaction and disable glass interaction")
 		return
 
 	print("Window interaction touch smoke passed: projected screen taps raise/lower cloth and interact with glass separately.")
