@@ -499,9 +499,10 @@ adjustment_saturation = 0.88
 # Restrained glow: keep highlights on the lamp and monitor without washing out the room.
 glow_enabled = true
 glow_bloom = 0.035
-glow_hdr_threshold = 1.05
+# Mobile needs a sub-1.0 threshold; restrained bloom keeps highlights localized.
+glow_hdr_threshold = 0.90
 glow_hdr_scale = 1.0
-glow_intensity = 0.52
+glow_intensity = 1.10
 fog_enabled = true
 fog_mode = 1
 fog_light_color = Color(0.085, 0.105, 0.16, 1)
