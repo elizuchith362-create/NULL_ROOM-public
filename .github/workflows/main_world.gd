@@ -4893,9 +4893,9 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 			mobile_touch_roles[event.index] = "look"
 			look_last_position = event.position
 		else:
-			# The space outside the joystick is also a valid direct-tap surface.
-			# Drags on the right still belong to the camera; left-side taps do not.
-			mobile_touch_roles[event.index] = "tap"
+			# Non-joystick touches are neutral until they become a camera-look drag.
+			# A stationary screen tap never activates a world object.
+			mobile_touch_roles[event.index] = "idle"
 		return
 	# World-space finger taps are intentionally not interactions anymore.
 	# Fingers outside the joystick only steer the camera; scene actions require
@@ -4969,9 +4969,8 @@ func _rotate_view(delta: Vector2) -> void:
 	pitch = clamp(pitch - delta.y, deg_to_rad(-80), deg_to_rad(80))
 	head.rotation.x = pitch
 	# Touch look can rotate the camera without translating the CharacterBody.
-	# Propagate those transforms immediately and invalidate the cached target,
-	# so a stationary tap always queries the current view rather than the last
-	# frame before the finger stopped.
+	# Propagate those transforms immediately and invalidate the physics-phase
+	# target cache so the next physics tick samples the new reticle direction.
 	player.force_update_transform()
 	head.force_update_transform()
 	view_camera.force_update_transform()
