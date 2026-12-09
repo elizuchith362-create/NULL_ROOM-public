@@ -131,6 +131,22 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return state?.chair_stowed === true && state?.chair_visual_split_ready === true;
   }, { timeout: 15000, message: 'Chair must be split from the desktop and tucked under it at idle' }).toBe(true);
   const idleChairState = await readWorldState();
+  const vectorDistance = (left, right) => {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length < 3 || right.length < 3) return Infinity;
+    return Math.hypot(left[0] - right[0], left[1] - right[1], left[2] - right[2]);
+  };
+  const relativeToChairMotionRoot = (state, key) => {
+    const root = state?.chair_motion_root_position;
+    const child = state?.[key];
+    if (!Array.isArray(root) || !Array.isArray(child) || root.length < 3 || child.length < 3) return [Infinity, Infinity, Infinity];
+    return [child[0] - root[0], child[1] - root[1], child[2] - root[2]];
+  };
+  expect(idleChairState?.chair_motion_root_position).toHaveLength(3);
+  expect(idleChairState?.chair_body_position).toHaveLength(3);
+  expect(idleChairState?.chair_visual_root_position).toHaveLength(3);
+  const idleBodyOffset = relativeToChairMotionRoot(idleChairState, 'chair_body_position');
+  const idleVisualOffset = relativeToChairMotionRoot(idleChairState, 'chair_visual_root_position');
+  expect(vectorDistance(idleBodyOffset, [0, 0, 0])).toBeLessThan(0.02);
   expect(Number.isFinite(idleChairState?.chair_visual_lowest_world_y)).toBe(true);
   expect(idleChairState?.chair_visual_floor_clearance).toBeGreaterThanOrEqual(-0.025);
   expect(idleChairState?.chair_visual_floor_clearance).toBeLessThanOrEqual(0.06);
@@ -216,6 +232,9 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   expect(seatedChairState?.chair_pulled).toBe(true);
   expect(seatedChairState?.chair_stowed).toBe(false);
   expect(seatedChairState?.chair_visual_split_ready).toBe(true);
+  expect(vectorDistance(seatedChairState?.chair_motion_root_position, idleChairState?.chair_motion_root_position)).toBeGreaterThan(0.30);
+  expect(vectorDistance(relativeToChairMotionRoot(seatedChairState, 'chair_body_position'), idleBodyOffset)).toBeLessThan(0.02);
+  expect(vectorDistance(relativeToChairMotionRoot(seatedChairState, 'chair_visual_root_position'), idleVisualOffset)).toBeLessThan(0.02);
   const pullingPhaseIndex = seatedChairState?.chair_phase_history?.indexOf('pulling_chair') ?? -1;
   const sittingPhaseIndex = seatedChairState?.chair_phase_history?.indexOf('sitting') ?? -1;
   const seatedPhaseIndex = seatedChairState?.chair_phase_history?.indexOf('seated') ?? -1;
@@ -310,6 +329,9 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   expect(stowingPhaseIndex).toBeGreaterThan(standingPhaseIndex);
   expect(idlePhaseIndex).toBeGreaterThan(stowingPhaseIndex);
   expect(completedChairState?.chair_stowed).toBe(true);
+  expect(vectorDistance(completedChairState?.chair_motion_root_position, idleChairState?.chair_motion_root_position)).toBeLessThan(0.02);
+  expect(vectorDistance(relativeToChairMotionRoot(completedChairState, 'chair_body_position'), idleBodyOffset)).toBeLessThan(0.02);
+  expect(vectorDistance(relativeToChairMotionRoot(completedChairState, 'chair_visual_root_position'), idleVisualOffset)).toBeLessThan(0.02);
 
   expect(pageErrors).toEqual([]);
 });
