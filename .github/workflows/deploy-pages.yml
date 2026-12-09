@@ -5,9 +5,9 @@ on:
   push:
     branches:
       - main
-  # The 3D branch has its own publishing job but the repository has one Pages
-  # root. Re-publish main after a successful 3D workflow so the public site
-  # returns to the main snapshot without changing the 3D working branch.
+  # Successful 3D regressions publish to /3d/. If only the later full
+  # browser suite fails, a smoke-tested visual preview is published to
+  # /3d-preview/ so the owner can inspect it without replacing the validated route.
   workflow_run:
     workflows:
       - NULL ROOM 3D Regression Tests
@@ -26,7 +26,7 @@ concurrency:
   # Non-publishing workflow_run events from main tests must not occupy the
   # Pages lock or cancel a queued main push. Actual main pushes and successful
   # 3D-release restores still share one serialized publisher.
-  group: ${{ github.event_name == 'workflow_run' && (github.event.workflow_run.head_branch != 'release/3d-latest' || github.event.workflow_run.conclusion != 'success') && 'null-room-pages-noop' || 'null-room-pages-publisher-recovery' }}
+  group: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'release/3d-latest' && 'null-room-pages-noop' || 'null-room-pages-publisher-recovery' }}
   # Prefer the newest main snapshot; stale publishers must not block a repaired mobile build.
   cancel-in-progress: true
 
@@ -37,7 +37,8 @@ jobs:
         (github.event_name == 'push' && github.ref == 'refs/heads/main') ||
         (github.event_name == 'workflow_run' &&
           github.event.workflow_run.head_branch == 'release/3d-latest' &&
-          github.event.workflow_run.conclusion == 'success')
+          (github.event.workflow_run.conclusion == 'success' ||
+           github.event.workflow_run.conclusion == 'failure'))
       }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
@@ -75,8 +76,8 @@ jobs:
           echo "head_sha=$head_sha" >> "$GITHUB_OUTPUT"
           echo "Reusing validated 3D export from run $run_id at $head_sha."
 
-      - name: Checkout verified 3D latest source snapshot
-        if: (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'success') || (github.event_name == 'push' && steps.latest_3d.outputs.available == 'true')
+      - name: Checkout 3D latest source snapshot
+        if: (github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && (github.event.workflow_run.conclusion == 'success' || github.event.workflow_run.conclusion == 'failure')) || (github.event_name == 'push' && steps.latest_3d.outputs.available == 'true')
         uses: actions/checkout@v4
         with:
           ref: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_sha || steps.latest_3d.outputs.head_sha }}
@@ -92,6 +93,16 @@ jobs:
           repository: ${{ github.repository }}
           run-id: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.id || steps.latest_3d.outputs.run_id }}
           path: build/3d-godot
+
+      - name: Download smoke-tested 3D preview Web export
+        if: github.event_name == 'workflow_run' && github.event.workflow_run.head_branch == 'release/3d-latest' && github.event.workflow_run.conclusion == 'failure'
+        uses: actions/download-artifact@v4
+        with:
+          name: null-room-3d-preview-web-build
+          github-token: ${{ github.token }}
+          repository: ${{ github.repository }}
+          run-id: ${{ github.event.workflow_run.id }}
+          path: build/3d-preview-godot
 
       - name: Verify preinstalled build tools
         run: |
@@ -260,6 +271,30 @@ jobs:
             echo "Included validated 3D release under /3d/."
           fi
 
+          # A failed full-browser run may still have a smoke-tested export.
+          # Keep it isolated from /3d/ and expose it only as /3d-preview/.
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "failure" ]; then
+            for file in index.html index.js index.wasm index.pck; do
+              test -s "build/3d-preview-godot/$file" || {
+                echo "::error::Smoke-tested preview export is missing $file."
+                exit 1
+              }
+            done
+            mkdir -p site/3d-preview site/3d-preview/godot
+            rsync -a \
+              --exclude='.git/' \
+              --exclude='.github/' \
+              --exclude='node_modules/' \
+              --exclude='build/' \
+              --exclude='site/' \
+              --exclude='test-results/' \
+              --exclude='playwright-report/' \
+              build/3d-source/ site/3d-preview/
+            rm -f site/3d-preview/godot/index.js site/3d-preview/godot/index.wasm site/3d-preview/godot/index.pck
+            cp -a build/3d-preview-godot/. site/3d-preview/godot/
+            echo "Included smoke-tested 3D preview under /3d-preview/; browser regression did not pass."
+          fi
+
           touch site/.nojekyll
           echo "Pages payload size: $(du -sh site | cut -f1)"
 
@@ -335,6 +370,13 @@ jobs:
                   raise SystemExit(f"Godot runtime asset could not be downloaded: {filename}; got {result.stdout!r}")
               print(f"Verified {filename}: HTTP {parts[0]}, {parts[1]} bytes received")
           PY
+
+          if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "failure" ]; then
+            for path in "/3d-preview/" "/3d-preview/godot/index.html" "/3d-preview/godot/index.js" "/3d-preview/godot/index.wasm" "/3d-preview/godot/index.pck"; do
+              echo "Checking smoke-tested preview route: ${BASE_URL}${path}"
+              curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}${path}" -o /dev/null
+            done
+          fi
 
           if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; then
             for path in "/3d/" "/3d/godot/index.html" "/3d/godot/index.js" "/3d/godot/index.wasm" "/3d/godot/index.pck"; do
