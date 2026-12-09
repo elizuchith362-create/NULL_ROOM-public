@@ -2538,19 +2538,20 @@ func _setup_imported_window_visual() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.045, 0.041, 0.038, 1.0),
-		Vector3(4.0, 3.0, 1.0),
-		0.98,
-		0.42,
+		Color(0.34, 0.31, 0.27, 1.0),
+		Vector3(3.0, 2.0, 1.0),
+		0.92,
+		0.58,
 		true
 	)
 	blind.material_override = blind_material
 	blind.set_meta("uses_fabric030_pbr", true)
 	blind.visible = true
-	print("Roller blind PBR: albedo=%s normal=%s roughness=%s" % [
+	print("Roller blind PBR: albedo=%s normal=%s roughness=%s tint=%s" % [
 		str(blind_material.albedo_texture != null),
 		str(blind_material.normal_texture != null),
-		str(blind_material.roughness_texture != null)
+		str(blind_material.roughness_texture != null),
+		str(blind_material.albedo_color)
 	])
 	blind.position = Vector3.ZERO
 	roller_root.add_child(blind)
@@ -2577,10 +2578,10 @@ func _setup_imported_window_visual() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.035, 0.032, 0.030, 1.0),
-		Vector3(4.0, 1.0, 1.0),
-		0.98,
-		0.45,
+		Color(0.27, 0.24, 0.21, 1.0),
+		Vector3(3.0, 1.0, 1.0),
+		0.94,
+		0.52,
 		true
 	)
 	var curtain_hem := MeshInstance3D.new()
@@ -4405,6 +4406,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			var fixed_screen_point := view_camera.unproject_position(fixed_world_point)
 			mirror_fixed_point_screen = [fixed_screen_point.x, fixed_screen_point.y]
 	var mirror_material := mirror_reflection_surface.material_override as ShaderMaterial if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else null
+	var blind_material := window_blind_mesh.material_override as StandardMaterial3D if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else null
 	var state := {
 		"mirror_reflection_camera_active": mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) and mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera) and mirror_reflection_viewport.get_camera_3d() == mirror_reflection_camera,
 		"mirror_reflection_render_mode": mirror_reflection_viewport.render_target_update_mode if mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) else -1,
@@ -4469,6 +4471,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_blind_raised": window_blind_is_raised,
 		"window_blind_exists": window_blind_mesh != null and is_instance_valid(window_blind_mesh),
 		"window_blind_scale_y": window_blind_mesh.scale.y if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else 0.0,
+		"window_blind_material_tint": [blind_material.albedo_color.r, blind_material.albedo_color.g, blind_material.albedo_color.b] if blind_material != null else [],
+		"window_blind_pbr_maps_loaded": blind_material != null and blind_material.albedo_texture != null and blind_material.normal_texture != null and blind_material.roughness_texture != null,
 		"player_seated": player_is_seated_at_computer,
 		"computer_transition_active": computer_transition_active,
 		"computer_screen_on": computer_screen_is_on,
@@ -4949,9 +4953,9 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	elif target.is_in_group("nightstand_interaction") or target.is_in_group("lamp_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/BedsideTableCollision")
 	elif target.is_in_group("window_interaction"):
-		# The window aim volume sits just inside the wall opening. Ignore only
-		# the four wall solids that frame that opening; otherwise a tiny overlap
-		# at the plaster edge can veto the valid centre-ray hit.
+		# The window aim volume sits just inside the wall opening. Ignore the
+		# four wall solids that frame the aperture and the curtain cloth collider:
+		# the cloth is a visual/physical curtain, not an occluder for its own control.
 		for wall_path in [
 			"Room/LeftWall",
 			"Room/LeftWallFront",
@@ -4961,6 +4965,13 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 			var aperture_wall := get_node_or_null(wall_path) as CollisionObject3D
 			if aperture_wall != null:
 				exclusions.append(aperture_wall.get_rid())
+		for curtain_body_path in [
+			"BedroomFurniture/Curtains/NewRollerBlind/AnimatedCurtainCollision",
+			"FallbackAnimatedCurtain/FallbackCurtainCollision"
+		]:
+			var curtain_body := get_node_or_null(curtain_body_path) as CollisionObject3D
+			if curtain_body != null:
+				exclusions.append(curtain_body.get_rid())
 	if owning_body != null:
 		# Imported furniture roots are often plain Node3D containers; recurse
 		# uniformly so both root and nested collision bodies are excluded.
@@ -5490,15 +5501,15 @@ func _setup_fallback_window_blind() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.045, 0.041, 0.038, 1.0),
-		Vector3(4.0, 3.0, 1.0),
-		0.98,
-		0.42,
+		Color(0.34, 0.31, 0.27, 1.0),
+		Vector3(3.0, 2.0, 1.0),
+		0.92,
+		0.58,
 		true
 	)
 	var pleat_material := StandardMaterial3D.new()
-	pleat_material.albedo_color = Color(0.035, 0.032, 0.030, 1.0)
-	pleat_material.roughness = 1.0
+	pleat_material.albedo_color = Color(0.27, 0.24, 0.21, 1.0)
+	pleat_material.roughness = 0.96
 
 	var roller := MeshInstance3D.new()
 	roller.name = "CurtainRoller"
