@@ -110,10 +110,11 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		_fail("CRT/tabletop clearance failure: actual_desk_top=%.4f actual_crt_glass_bottom=%.4f clearance=%.4f desk_top_bounds=%s crt_glass_bounds=%s" % [desk_top_y, crt_bottom_y, clearance, str(desk_top_world_bounds), str(crt_glass_world_bounds)])
 		return
 
-	# Aim at a clear tabletop point away from the monitor. From this approach
-	# angle the legacy horizontal-only assist still considers the computer
-	# eligible, but the actual centre ray must select the desk surface.
-	var tabletop_point := desk.global_transform * Vector3(-desk_shape.size.x * 0.35, 0.0, 0.0)
+	# Aim at the clear right-hand side of the tabletop, away from both the
+	# monitor and the bedside lamp/nightstand assembly. This keeps the computer
+	# inside the 3D assist cone and tests the desk-vs-computer priority without
+	# relying on an intentionally occluded line from the bedside side.
+	var tabletop_point := desk.global_transform * Vector3(desk_shape.size.x * 0.35, 0.0, 0.0)
 	var desk_origin := tabletop_point + Vector3(0.0, 1.10, 2.40)
 	_aim_camera_at(camera, desk_origin, tabletop_point)
 	await physics_frame
@@ -122,7 +123,38 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	var direction := -camera.global_transform.basis.z
 	var assisted_target := _world.call("_get_mobile_computer_target", camera.global_position, direction) as Node3D
 	if assisted_target != computer:
-		_fail("Regression setup did not reproduce the overlapping mobile computer-assist candidate")
+		var computer_offset := computer.global_position - camera.global_position
+		var computer_distance := computer_offset.length()
+		var computer_aim_dot := direction.normalized().dot(computer_offset.normalized()) if computer_distance > 0.001 else -1.0
+		var target_range := float(_world.call("_get_interaction_target_range", computer))
+		var clear_line := bool(_world.call("_has_clear_interaction_line", camera.global_position, computer.global_position, computer))
+		var blocker_name := "none"
+		var blocker_position := Vector3.ZERO
+		var exclusions: Array[RID] = [player.get_rid()]
+		var desk_assembly := _world.get_node_or_null("BedroomFurniture/Desk")
+		var chair_assembly := _world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot")
+		if chair_assembly == null:
+			chair_assembly = _world.get_node_or_null("BedroomFurniture/DeskChair")
+		if desk_assembly != null:
+			_world.call("_append_collision_rids_recursive", desk_assembly, exclusions)
+		if chair_assembly != null:
+			_world.call("_append_collision_rids_recursive", chair_assembly, exclusions)
+		var blocker_query := PhysicsRayQueryParameters3D.create(camera.global_position, computer.global_position)
+		blocker_query.collide_with_areas = false
+		blocker_query.collide_with_bodies = true
+		blocker_query.collision_mask = 1
+		blocker_query.exclude = exclusions
+		var blocker_hit := _world.get_world_3d().direct_space_state.intersect_ray(blocker_query)
+		if not blocker_hit.is_empty():
+			var blocker := blocker_hit.get("collider") as Node
+			blocker_name = blocker.get_path() if blocker != null else str(blocker_hit.get("collider"))
+			blocker_position = blocker_hit.get("position", Vector3.ZERO)
+		_fail("Mobile computer assist setup failed: distance=%.3f max=%.3f dot=%.3f line_clear=%s monitoring=%s modal=%s seated=%s blocker=%s blocker_position=%s origin=%s target=%s tabletop=%s" % [
+			computer_distance, minf(target_range, 3.6), computer_aim_dot, str(clear_line),
+			str(computer.monitoring), str(_world.call("_is_modal_open")),
+			str(_world.get("player_is_seated_at_computer")), blocker_name,
+			str(blocker_position), str(camera.global_position), str(computer.global_position), str(tabletop_point)
+		])
 		return
 
 	# Looking above the monitor at the same horizontal heading must not

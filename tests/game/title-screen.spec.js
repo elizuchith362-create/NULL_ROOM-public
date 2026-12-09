@@ -179,6 +179,12 @@ test('new game starts the 3D world on demand behind the opening sequence', async
     { timeout: 90000, message: 'The embedded 3D world did not finish its real Godot startup after New Game' }
   ).toBe(true);
 
+  const startupStatus = await page.evaluate(() => window.NULLROOM_GODOT_HOST?.getStatus());
+  expect(startupStatus?.startupStage).toBe('3D 世界已就绪');
+  expect(Number(startupStatus?.startupElapsedMs || 0)).toBeGreaterThan(0);
+  expect(Number(startupStatus?.loadProgress?.current || 0)).toBeGreaterThan(0);
+  expect(Number(startupStatus?.loadProgress?.expected || 0)).toBeGreaterThan(0);
+
   await expect(page.locator('#titleScreen')).toBeHidden();
   await expect(page.locator('#dialogueOverlay')).toBeVisible();
   await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');

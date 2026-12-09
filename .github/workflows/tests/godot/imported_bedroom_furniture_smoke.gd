@@ -263,12 +263,63 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var desk := world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
 	var desk_model := world.get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet") as Node3D
 	var desk_collision := world.get_node_or_null("BedroomFurniture/Desk/CollisionShape3D") as CollisionShape3D
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
-	if desk == null or desk_model == null or desk_collision == null or desk_collision.shape == null or desk_collision.disabled or chair == null:
-		_fail("Imported desk/chair model or original desk/chair physics nodes are missing or disabled")
+	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as StaticBody3D
+	var chair_motion_root := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot") as Node3D
+	if desk == null or desk_model == null or desk_collision == null or desk_collision.shape == null or desk_collision.disabled or chair == null or chair_motion_root == null:
+		_fail("Imported desk/chair model or unified chair motion assembly is missing or disabled")
 		return
 	if desk_model.get_parent() != desk:
-		_fail("Combined desk/chair model is not attached beneath the original desk node")
+		_fail("Desk-only imported GLB is not attached beneath the original desk node")
+		return
+	var animated_chair_visual := chair_motion_root.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if animated_chair_visual == null or chair.get_parent() != chair_motion_root or animated_chair_visual.get_parent() != chair_motion_root:
+		_fail("Chair collision body and isolated mesh must share one rigid motion root")
+		return
+	var chair_region_center_source: Vector3 = desk_model.get_meta("chair_region_center_source", Vector3.ZERO)
+	var chair_visual_center_world := animated_chair_visual.to_global(chair_region_center_source)
+	var chair_visual_horizontal_error := Vector2(
+		chair_visual_center_world.x - chair.global_position.x,
+		chair_visual_center_world.z - chair.global_position.z
+	).length()
+	if chair_visual_horizontal_error > 0.025:
+		_fail("Isolated chair visual centre is not aligned with its collision body: %s m" % str(chair_visual_horizontal_error))
+		return
+	if chair.visible:
+		_fail("The original static chair root must be hidden; only the animated imported chair may render")
+		return
+	var legacy_chair_visuals := chair.find_children("*", "VisualInstance3D", true, false)
+	if not legacy_chair_visuals.is_empty():
+		_fail("Legacy chair purge left renderable nodes beneath the hidden collision body")
+		return
+	var chair_seat_anchor := chair.get_node_or_null("Seat") as Marker3D
+	if chair_seat_anchor == null or not bool(chair_seat_anchor.get_meta("non_visual_seat_anchor", false)):
+		_fail("Chair seat position must be retained as a non-rendering Marker3D, not an old static cushion mesh")
+		return
+	if int(chair.get_meta("legacy_visual_meshes_removed", 0)) < 10 or int(chair.get_meta("legacy_visual_instances_remaining", -1)) != 0:
+		_fail("All original procedural chair parts must be removed before the animated GLB is shown")
+		return
+	for legacy_chair_mesh in _mesh_instances(chair):
+		if legacy_chair_mesh.visible:
+			_fail("An original static chair mesh remains visible: " + str(legacy_chair_mesh.name))
+			return
+	if desk_model.get_node_or_null("AnimatedChairVisualRoot") != null:
+		_fail("A second static chair visual remains attached to the fixed desk model")
+		return
+	var animated_chair_meshes := animated_chair_visual.find_children("*", "MeshInstance3D", true, false)
+	var visible_chair_mesh_count := 0
+	for chair_mesh_node in animated_chair_meshes:
+		var chair_mesh_instance := chair_mesh_node as MeshInstance3D
+		if chair_mesh_instance != null and chair_mesh_instance.mesh != null and chair_mesh_instance.mesh.get_surface_count() > 0:
+			visible_chair_mesh_count += 1
+	if visible_chair_mesh_count <= 0 or int(desk_model.get_meta("chair_region_triangle_count", 0)) <= 0:
+		_fail("Animated chair visual has no isolated chair-only triangle geometry")
+		return
+	if not bool(desk_model.get_meta("desk_chair_component_aware", false)):
+		_fail("Desk/chair geometry was not split by complete welded mesh components")
+		return
+	var connected_component_count := int(desk_model.get_meta("desk_chair_connected_component_count", 0))
+	if connected_component_count <= 1 or connected_component_count > 1000:
+		_fail("Desk/chair connected-component analysis did not weld the GLB into a sane number of intact mesh parts")
 		return
 	if not _validate_imported_geometry(desk_model, "Desk and chair"):
 		_fail("Imported desk/chair geometry/UV/material validation failed")
@@ -285,36 +336,98 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if chair_collision == null or chair_collision.shape == null or chair_collision.disabled:
 			_fail("Original chair collision is missing or disabled: " + collision_path)
 			return
+	# The seat may be lifted to clear the desktop, but all four caster/leg
+	# colliders must still reach the walkable floor instead of floating.
+	for leg_path in ["LegFrontLeftCollision", "LegFrontRightCollision", "LegRearLeftCollision", "LegRearRightCollision"]:
+		var leg_collision := chair.get_node_or_null(leg_path) as CollisionShape3D
+		var leg_bounds := _collision_world_bounds(leg_collision)
+		if leg_bounds == AABB() or absf(leg_bounds.position.y - 0.15) > 0.025:
+			_fail("Chair leg collider does not reach the floor: " + leg_path)
+			return
+	var chair_visual := chair_motion_root.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if chair_visual == null or chair_visual.get_parent() != chair_motion_root:
+		_fail("Chair-only visual must remain attached to the shared motion root")
+		return
+	if not _validate_imported_geometry(chair_visual, "Animated chair only"):
+		_fail("Isolated chair mesh geometry/UV/material validation failed")
+		return
+	var stowed_body_position: Vector3 = world.get("computer_chair_stowed_position")
+	var pulled_body_position: Vector3 = world.get("computer_chair_pulled_position")
+	if chair_motion_root.global_position.distance_to(stowed_body_position) > 0.002 or chair_motion_root.global_position.distance_to(pulled_body_position) < 0.25:
+		_fail("Chair must start tucked beneath the desktop with a separate shared-root pull-out pose")
+		return
+	var stowed_visual_position: Vector3 = world.get("computer_chair_visual_stowed_position")
+	if chair_visual.position.distance_to(stowed_visual_position) > 0.002:
+		_fail("Animated chair mesh must stay rigidly aligned beneath the shared motion root")
+		return
 	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
 	if seat_collision == null or seat_collision.shape == null or seat_collision.disabled:
 		_fail("Chair seat collision is missing or disabled")
 		return
-	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
-	if seat_marker != null and seat_marker.visible:
-		_fail("Legacy chair seat marker must remain hidden beside the imported cushion")
+	# The imported chair is grounded as one rigid shape. Confirm the source-space
+	# correction matches its measured lowest point, then measure its transformed
+	# world-space clearance against the actual walkable floor.
+	var chair_ground_offset := float(desk_model.get_meta("chair_region_ground_offset", INF))
+	var chair_source_min_y := float(desk_model.get_meta("chair_region_source_min_y", INF))
+	var chair_region_vertices := int(desk_model.get_meta("chair_region_affected_vertices", 0))
+	if not is_finite(chair_ground_offset) or not is_finite(chair_source_min_y) or chair_region_vertices <= 0:
+		_fail("Rigid chair grounding metadata or source geometry is missing")
 		return
-
-	# The combined imported desk/chair assembly was enlarged. Verify the live
-	# desktop, chair sit target/colliders, and computer all received the same fit.
-	if (
-		absf(desk_model.scale.x - 2.67) > 0.002
-		or absf(desk_model.scale.y - 1.62) > 0.002
-		or absf(desk_model.scale.z - 2.75) > 0.002
-	):
-		_fail("Imported desk/chair assembly did not receive the enlarged room-scale proportions")
+	var chair_scale_compensation: Vector3 = chair_visual.get_meta("source_axis_scale_compensation", Vector3.ZERO)
+	if chair_scale_compensation.length_squared() < 0.01 or absf(chair_ground_offset + chair_source_min_y * chair_scale_compensation.y) > 0.001:
+		_fail("Rigid chair ground correction does not include the independent chair scale compensation")
 		return
-	if seat_marker == null or absf(seat_marker.position.y - 0.6111) > 0.003 or absf(seat_marker.scale.y - 1.1172) > 0.003:
-		_fail("Chair sit-pose marker was not raised and scaled with the taller imported chair")
+	var chair_visual_world_scale := chair_visual.global_transform.basis.get_scale()
+	var chair_scale_uniformity_error := maxf(
+		absf(chair_visual_world_scale.x - chair_visual_world_scale.y),
+		maxf(
+			absf(chair_visual_world_scale.y - chair_visual_world_scale.z),
+			absf(chair_visual_world_scale.z - chair_visual_world_scale.x)
+		)
+	)
+	var chair_average_world_scale := (chair_visual_world_scale.x + chair_visual_world_scale.y + chair_visual_world_scale.z) / 3.0
+	if chair_scale_uniformity_error > 0.035 or absf(chair_average_world_scale - 1.55) > 0.04:
+		_fail("Animated chair must preserve an isotropic 1.55 world-space scale instead of inheriting the stretched desktop scale")
 		return
-	var fitted_seat_shape := seat_collision.shape as BoxShape3D
-	if (
-		fitted_seat_shape == null
-		or absf(seat_collision.position.y - 0.6111) > 0.003
-		or fitted_seat_shape.size.x < 1.05
-		or fitted_seat_shape.size.y < 0.14
-		or fitted_seat_shape.size.z < 0.98
-	):
-		_fail("Chair seat collision no longer matches the enlarged seat and sit target")
+	var chair_visual_lowest_world_y := float(world.call("_get_computer_chair_visual_lowest_world_y"))
+	var chair_visual_floor_clearance := chair_visual_lowest_world_y - 0.15
+	if chair_visual_floor_clearance < -0.025 or chair_visual_floor_clearance > 0.06:
+		_fail("Rigid chair visual does not meet the floor without sinking or floating: clearance=%s" % str(chair_visual_floor_clearance))
+		return
+	var chair_parent := chair.get_parent() as Node3D
+	var chair_parent_scale_y := chair_parent.global_transform.basis.get_scale().y if chair_parent != null else 1.0
+	var expected_chair_world_lift := chair_ground_offset * desk_model.scale.y * desk.global_transform.basis.get_scale().y
+	var expected_chair_body_y := 0.15 + expected_chair_world_lift / maxf(absf(chair_parent_scale_y), 0.001)
+	if absf(chair.global_position.y - expected_chair_body_y) > 0.002:
+		_fail("Rigid chair visual grounding offset was not synchronized with the seat and leg collision bodies")
+		return
+	var chair_stowed_position: Vector3 = world.get("computer_chair_stowed_position")
+	var chair_pulled_position: Vector3 = world.get("computer_chair_pulled_position")
+	var chair_stowed_visual_position: Vector3 = world.get("computer_chair_visual_stowed_position")
+	if chair_motion_root.global_position.distance_to(chair_stowed_position) > 0.01 or chair_pulled_position.distance_to(chair_stowed_position) < 0.30:
+		_fail("Chair motion root must start tucked under the desk and have a clear pull-out travel distance")
+		return
+	if animated_chair_visual.position.distance_to(chair_stowed_visual_position) > 0.01:
+		_fail("Chair-only GLB mesh must remain fixed relative to its shared motion root")
+		return
+	if not is_equal_approx(seat_collision.position.y, 0.547):
+		_fail("Chair seat collider is no longer aligned with the raised imported cushion")
+		return
+	var fitted_desk_collision_size := (desk_collision.shape as BoxShape3D).size
+	var fitted_desk_region_scale := float(desk_model.get_meta("desk_region_horizontal_scale", 0.0))
+	if fitted_desk_region_scale < 1.17 or fitted_desk_collision_size.x < 3.15 or fitted_desk_collision_size.z < 1.18:
+		_fail("Desk collision footprint was not expanded with the slightly larger imported desktop")
+		return
+	var seat_marker := chair.get_node_or_null("Seat") as Marker3D
+	if seat_marker == null or not bool(seat_marker.get_meta("non_visual_seat_anchor", false)):
+		_fail("Chair must use a non-visual Marker3D seat anchor after removing the legacy cushion mesh")
+		return
+	var remaining_static_seat_visuals := chair.find_children("Seat", "VisualInstance3D", true, false)
+	if not remaining_static_seat_visuals.is_empty():
+		_fail("The original static seat mesh must not remain beneath the animated chair")
+		return
+	if seat_marker.global_position.distance_to(seat_collision.global_position) > 0.02:
+		_fail("Non-visual seat anchor must stay centred on the fitted seat collider")
 		return
 	if not _legacy_meshes_hidden(desk, desk_model, "Desk") or not _legacy_meshes_hidden(chair, desk_model, "Chair"):
 		_fail("One or more legacy desk/chair meshes remain visible")

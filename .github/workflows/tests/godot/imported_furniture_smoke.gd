@@ -243,7 +243,9 @@ func _run_imported_furniture_smoke_test() -> void:
 	# Mobile/Web deliberately keep the lighter procedural fallback until a
 	# genuinely reduced GLB is supplied.
 	var desk := world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
+	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as StaticBody3D
+	if chair == null:
+		chair = world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
 	if desk == null or chair == null:
 		_fail("Original desk/chair physics bodies are missing")
 		return
@@ -294,9 +296,18 @@ func _run_imported_furniture_smoke_test() -> void:
 	var desk_collision := desk.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	var chair_seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
 	var chair_back_collision := chair.get_node_or_null("BackCollision") as CollisionShape3D
-	var chair_seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
-	if desk_collision == null or desk_collision.shape == null or chair_seat_collision == null or chair_seat_collision.shape == null or chair_back_collision == null or chair_back_collision.shape == null or chair_seat_marker == null:
-		_fail("Imported desk/chair visual replacement removed original collision or seating nodes")
+	var chair_seat_marker := chair.get_node_or_null("Seat") as Marker3D
+	if (
+		desk_collision == null
+		or desk_collision.shape == null
+		or chair_seat_collision == null
+		or chair_seat_collision.shape == null
+		or chair_back_collision == null
+		or chair_back_collision.shape == null
+		or chair_seat_marker == null
+		or not bool(chair_seat_marker.get_meta("non_visual_seat_anchor", false))
+	):
+		_fail("Imported desk/chair replacement must retain both collision bodies and the non-rendering Marker3D seat anchor")
 		return
 	for legacy_node in [desk, chair]:
 		for child in legacy_node.get_children():

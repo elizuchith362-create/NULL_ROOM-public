@@ -232,7 +232,7 @@ height = 1.7
 [sub_resource type="BoxShape3D" id="BedCollisionShape"]
 size = Vector3(2.55, 0.94, 3.55)
 [sub_resource type="BoxShape3D" id="DeskCollisionShape"]
-size = Vector3(2.805, 1.0, 1.045)
+size = Vector3(3.20, 1.0, 1.20)
 [sub_resource type="BoxShape3D" id="WardrobeCollisionShape"]
 size = Vector3(1.38, 2.7, 0.60)
 [sub_resource type="BoxShape3D" id="ShelfCollisionShape"]
@@ -489,18 +489,24 @@ roughness = 0.45
 background_mode = 1
 background_color = Color(0.018, 0.016, 0.014, 1)
 ambient_light_source = 2
-ambient_light_color = Color(0.30, 0.29, 0.27, 1)
-ambient_light_energy = 0.24
+ambient_light_color = Color(0.30, 0.34, 0.43, 1)
+ambient_light_energy = 0.19
 tonemap_mode = 2
 adjustment_enabled = true
 adjustment_brightness = 1.00
-adjustment_contrast = 0.97
-adjustment_saturation = 0.86
-glow_enabled = false
+adjustment_contrast = 1.01
+adjustment_saturation = 0.88
+# Restrained glow: keep highlights on the lamp and monitor without washing out the room.
+glow_enabled = true
+glow_bloom = 0.035
+# Mobile needs a sub-1.0 threshold; restrained bloom keeps highlights localized.
+glow_hdr_threshold = 0.90
+glow_hdr_scale = 1.0
+glow_intensity = 1.10
 fog_enabled = true
 fog_mode = 1
-fog_light_color = Color(0.105, 0.092, 0.082, 1)
-fog_density = 0.09
+fog_light_color = Color(0.085, 0.105, 0.16, 1)
+fog_density = 0.075
 fog_depth_begin = 8.5
 fog_depth_end = 17.0
 fog_depth_curve = 1.25
@@ -683,7 +689,7 @@ material_override = SubResource("DuvetStitchMaterial")
 
 [node name="Desk" type="StaticBody3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-0.6875, 0, -3.3125)
+position = Vector3(-0.6875, 0.15, -3.3125)
 [node name="CollisionShape3D" type="CollisionShape3D" parent="BedroomFurniture/Desk"]
 position = Vector3(0, 0.5, 0)
 shape = SubResource("DeskCollisionShape")
@@ -977,7 +983,7 @@ shape = SubResource("NightstandUseShape")
 
 [node name="DeskInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-0.6875, 0.5, -3.20)
+position = Vector3(-0.6875, 0.65, -3.20)
 collision_layer = 2
 collision_mask = 0
 input_ray_pickable = true
@@ -1107,7 +1113,7 @@ material_override = SubResource("WarmBrass")
 
 [node name="DeskChair" type="StaticBody3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)
-position = Vector3(-0.8175, 0, -2.25)
+position = Vector3(-0.8175, 0.15, -2.25)
 [node name="SeatCollision" type="CollisionShape3D" parent="BedroomFurniture/DeskChair"]
 position = Vector3(0, 0.62, 0)
 shape = SubResource("ChairSeatCollisionShape")
@@ -1560,11 +1566,24 @@ light_color = Color(1, 0.72, 0.52, 1)
 light_energy = 5.2
 omni_range = 6.0
 omni_attenuation = 0.88
-shadow_enabled = false
+# This is the only shadow-casting light in the bedroom. Dual paraboloid is the faster omni mode.
+shadow_enabled = true
 shadow_bias = 0.045
-shadow_normal_bias = 1.0
-shadow_opacity = 0.88
+shadow_normal_bias = 0.85
+shadow_opacity = 0.82
 omni_shadow_mode = 0
+
+# Cool, low-energy exterior fill entering through the existing side window.
+# It has no shadows so the bedside lamp remains the only shadow caster.
+[node name="WindowMoonFillLight" type="SpotLight3D" parent="."]
+position = Vector3(-5.05, 1.68, -0.80)
+rotation_degrees = Vector3(0, -90, 0)
+light_color = Color(0.48, 0.63, 0.92, 1)
+light_energy = 0.48
+spot_range = 5.8
+spot_angle = 58.0
+spot_angle_attenuation = 1.35
+shadow_enabled = false
 
 [node name="LampInteraction" type="Area3D" parent="BedroomFurniture"]
 scale = Vector3(0.85, 0.85, 0.85)

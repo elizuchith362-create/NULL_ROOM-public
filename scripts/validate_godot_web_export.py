@@ -44,7 +44,9 @@ REQUIRED_MOBILE_MODELS = (
     "optimized_wall_clock.glb",
     "rear_door.glb",
     "vintage_computer_set_20261206.glb",
+    "Meshy_AI_Cloudgazer_Walk.glb",
 )
+REQUIRED_MOBILE_SCRIPTS = ("window_exterior.gd",)
 MAX_WEB_PCK_BYTES = 170 * 1024 * 1024
 
 REQUIRED_ROOM_AUDIO_MP3 = (
@@ -202,6 +204,15 @@ def validate_export() -> None:
     assert not missing_models, (
         "Mobile/Web PCK is missing required bedroom models: "
         f"{missing_models}"
+    )
+
+    missing_scripts = [
+        asset for asset in REQUIRED_MOBILE_SCRIPTS
+        if not any(asset in name for name in paths)
+    ]
+    assert not missing_scripts, (
+        "Mobile/Web PCK is missing required bedroom scripts: "
+        f"{missing_scripts}"
     )
 
     missing_audio = [

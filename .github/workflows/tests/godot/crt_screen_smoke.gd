@@ -200,12 +200,12 @@ func _run_crt_screen_smoke_test() -> void:
 
 	# Test the actual raycast/button path from in front of the desk chair.
 	# The smoke test must not bypass _get_look_target() or call the seat function directly.
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as Node3D
+	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
 	var computer_target := world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
 	var player_after_joystick := world.get_node("Player") as CharacterBody3D
 	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
 	if chair == null or computer_target == null or player_after_joystick == null or camera_for_touch_test == null:
-		_fail("Desk chair, player, camera or computer interaction Area3D is missing")
+		_fail("Reparented desk chair, player, camera or computer interaction Area3D is missing")
 		return
 	player_after_joystick.global_position = Vector3(chair.global_position.x, 1.0, chair.global_position.z + 1.35)
 	player_after_joystick.velocity = Vector3.ZERO
@@ -250,15 +250,29 @@ func _run_crt_screen_smoke_test() -> void:
 		return
 	mobile_interaction_button.pressed.emit()
 	# Button input queues the selected target for the following physics tick.
+	# Seating is a two-stage transition: first pull the rigid chair assembly out,
+	# then animate the player/camera onto its seat anchor. Await the final state,
+	# not the first chair-motion Tween stored in computer_transition_tween.
 	await physics_frame
 	await physics_frame
-	var seat_tween := world.get("computer_transition_tween") as Tween
-	if seat_tween == null:
-		_fail("Seating transition tween was not created")
-		return
-	await seat_tween.finished
-	if not bool(world.get("player_is_seated_at_computer")):
-		_fail("Tapping the contextual mobile button did not complete the seated transition")
+	var seating_watchdog := create_timer(3.0)
+	while (
+		not bool(world.get("player_is_seated_at_computer"))
+		and seating_watchdog.time_left > 0.0
+	):
+		await process_frame
+	if (
+		not bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or not bool(world.get("computer_chair_is_pulled"))
+		or str(world.get("computer_seat_phase")) != "seated"
+	):
+		_fail("Mobile button did not finish the complete chair-pull + player-seating sequence: seated=%s active=%s chair_pulled=%s phase=%s" % [
+			str(world.get("player_is_seated_at_computer")),
+			str(world.get("computer_transition_active")),
+			str(world.get("computer_chair_is_pulled")),
+			str(world.get("computer_seat_phase"))
+		])
 		return
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
 	if terminal == null or not terminal.visible:
@@ -383,9 +397,30 @@ func _run_crt_screen_smoke_test() -> void:
 	if stand_tween == null:
 		_fail("Standing transition tween was not created")
 		return
-	await stand_tween.finished
-	if bool(world.get("player_is_seated_at_computer")) or bool(world.get("computer_transition_active")):
-		_fail("Shutdown button did not complete the standing transition")
+	# Standing is also two-stage: first move the player off the seat, then
+	# slide the chair assembly back under the desk. Wait for the final idle pose.
+	var standing_watchdog := create_timer(3.0)
+	while (
+		bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or bool(world.get("computer_chair_is_pulled"))
+		or bool(world.get("computer_chair_motion_active"))
+	) and standing_watchdog.time_left > 0.0:
+		await process_frame
+	if (
+		bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or bool(world.get("computer_chair_is_pulled"))
+		or bool(world.get("computer_chair_motion_active"))
+		or str(world.get("computer_seat_phase")) != "idle"
+	):
+		_fail("Shutdown did not finish stand-up + chair return: seated=%s active=%s chair_pulled=%s chair_motion=%s phase=%s" % [
+			str(world.get("player_is_seated_at_computer")),
+			str(world.get("computer_transition_active")),
+			str(world.get("computer_chair_is_pulled")),
+			str(world.get("computer_chair_motion_active")),
+			str(world.get("computer_seat_phase"))
+		])
 		return
 
 	print("Computer desktop smoke test passed: Win95/98 shell, Start menu, page navigation, library, settings toggle, guarded launch and stand-up.")
