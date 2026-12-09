@@ -237,21 +237,17 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		_fail("A world-space screen tap still activated the bedside lamp")
 		return
 
-	# The button must execute the reticle-selected lamp even if the camera turns
-	# away before the next physics tick consumes the request.
+	# Deliberately poison the cache and keep its normal refresh timer alive.
+	# Pressing the interaction button must re-raycast the current reticle target,
+	# rather than executing a stale object or depending on player movement.
 	var lamp_state_before_button := bool(_world.get("bedside_lamp_is_on"))
-	var yaw_before_button := player.rotation.y
+	_world.set("cached_look_target", nightstand)
+	_world.set("look_target_refresh_timer", 10.0)
 	interaction_button.emit_signal("pressed")
-	player.rotation.y += PI * 0.5
-	player.force_update_transform()
-	camera.force_update_transform()
 	# physics_frame is emitted before node _physics_process callbacks.
-	# Await the following tick so the queued request is actually consumed.
+	# Await the following tick so the fresh target is queried and consumed.
 	await physics_frame
 	await physics_frame
-	player.rotation.y = yaw_before_button
-	player.force_update_transform()
-	camera.force_update_transform()
 	if (
 		bool(_world.get("bedside_lamp_is_on")) == lamp_state_before_button
 		or str(_world.get("interaction_last_target_name")) != "LampInteraction"
@@ -293,6 +289,10 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		return
 
 	var curtain_toggles_before := int(_world.get("window_blind_toggle_count"))
+	# Repeat with the lamp deliberately left in the cache to verify that the
+	# keyboard/action path also refreshes the curtain target while stationary.
+	_world.set("cached_look_target", lamp_target)
+	_world.set("look_target_refresh_timer", 10.0)
 	_world.call("_interact")
 	await physics_frame
 	await physics_frame
