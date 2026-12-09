@@ -785,9 +785,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			window_glass != null, night_view != null, window_area != null
 		])
 		return
-	var two_pane_backing := world.get_node_or_null("TwoTallGreyWindowPanes") as Node3D
-	if two_pane_backing == null or two_pane_backing.get_child_count() != 2:
-		_fail("Window backing must contain exactly two tall rectangular panes")
+	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
+		_fail("Solid grey backing panes must be removed so the glass and night view remain unobstructed")
 		return
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
@@ -1121,16 +1120,19 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		or blind_pbr.normal_texture == null
 		or blind_pbr.roughness_texture == null
 		or blind_pbr.uv1_scale.x < 3.0
+		or blind_pbr.albedo_color.r > 0.08
+		or blind_pbr.albedo_color.g > 0.08
+		or blind_pbr.albedo_color.b > 0.08
 	):
-		_fail("Visible roller blind does not have the expected Fabric030 albedo/normal/roughness texture set")
+		_fail("Visible roller blind must use Fabric030 PBR maps with a near-black tint")
 		return
 	var live_window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	if live_window_glass == null or not (live_window_glass.material_override is StandardMaterial3D):
 		_fail("Window glass is missing its dedicated tinted glazing material")
 		return
 	var live_glass_material := live_window_glass.material_override as StandardMaterial3D
-	if not bool(live_window_glass.get_meta("uses_tinted_window_glass", false)) or live_glass_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or live_glass_material.albedo_color.a > 0.28 or live_glass_material.albedo_color.a < 0.18:
-		_fail("Window glass must use the visible cool tint while remaining translucent so the night view is visible")
+	if not bool(live_window_glass.get_meta("uses_tinted_window_glass", false)) or live_glass_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or live_glass_material.albedo_color.a > 0.06:
+		_fail("Window glass must remain optically clear so the night scenery is not blocked")
 		return
 	var imported_frame := curtains.get_node_or_null("OptimizedWindowFrameModel") as Node3D
 	var has_wood_pbr := false
@@ -1154,16 +1156,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not has_wood_pbr:
 		_fail("Imported window frame has no visible Wood036 PBR material assignment")
 		return
-	var tinted_panes := world.get_node_or_null("TwoTallGreyWindowPanes") as Node3D
-	if tinted_panes == null or tinted_panes.get_child_count() != 2:
-		_fail("Window assembly is missing its pair of translucent tinted panes")
+	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
+		_fail("Unexpected grey window geometry still blocks the clear glass and night view")
 		return
-	for pane_node in tinted_panes.get_children():
-		var pane_mesh := pane_node as MeshInstance3D
-		var pane_material := pane_mesh.material_override as StandardMaterial3D if pane_mesh != null else null
-		if pane_material == null or pane_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or not bool(pane_mesh.get_meta("uses_tinted_window_pane", false)):
-			_fail("One of the tall window panes is missing its tinted transparent glazing material")
-			return
 
 	# Simulate the uploaded-frame failure path. The backup curtain must not
 	# inherit the old, wall-buried furniture coordinates for glass or interaction.

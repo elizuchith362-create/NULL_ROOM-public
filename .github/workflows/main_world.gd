@@ -2197,11 +2197,13 @@ func _apply_window_glass_material(glass: MeshInstance3D) -> void:
 		return
 	var glass_material := StandardMaterial3D.new()
 	glass_material.resource_name = "NULL_ROOM_CoolWindowGlass"
-	glass_material.albedo_color = Color(0.54, 0.69, 0.82, 0.22)
+	# Keep the pane optically clear; the night scenery, not a grey backing surface,
+	# provides the visible image through the opening.
+	glass_material.albedo_color = Color(0.88, 0.94, 1.0, 0.035)
 	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	glass_material.metallic = 0.0
-	glass_material.metallic_specular = 0.88
-	glass_material.roughness = 0.10
+	glass_material.metallic_specular = 0.24
+	glass_material.roughness = 0.055
 	glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	glass_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
 	glass.material_override = glass_material
@@ -2361,34 +2363,6 @@ func _setup_imported_window_visual() -> void:
 	var glass_center_world := opening_center_world
 	glass_center_world.x = wall_inner_face_x - glass_offset_world
 	window_root.global_position = glass_center_world
-
-	# Two tall rectangular grey panes, left and right. The uploaded frame owns
-	# the centre mullion; do not divide the opening into four square quadrants.
-	var backing_root := Node3D.new()
-	backing_root.name = "TwoTallGreyWindowPanes"
-	add_child(backing_root)
-	var backing_material := StandardMaterial3D.new()
-	backing_material.albedo_color = Color(0.10, 0.16, 0.24, 0.22)
-	backing_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	backing_material.roughness = 0.22
-	backing_material.metallic = 0.0
-	backing_material.metallic_specular = 0.58
-	backing_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	backing_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	var backing_mesh := BoxMesh.new()
-	backing_mesh.size = Vector3(0.028, opening_height * 0.96, opening_width * 0.485)
-	for z_sign in [-1.0, 1.0]:
-		var pane := MeshInstance3D.new()
-		pane.name = "GreyTallPane_Left" if z_sign < 0.0 else "GreyTallPane_Right"
-		pane.mesh = backing_mesh
-		pane.material_override = backing_material
-		pane.set_meta("uses_tinted_window_pane", true)
-		backing_root.add_child(pane)
-		pane.global_position = Vector3(
-			wall_inner_face_x - wall_thickness_world * 0.28,
-			opening_center_world.y,
-			opening_center_world.z + z_sign * opening_width * 0.25
-		)
 
 	# The legacy frame mesh is larger than its glass insert. Scaling only the
 	# parent to the outer frame left a visible plaster gap around the pane.
@@ -2555,7 +2529,7 @@ func _setup_imported_window_visual() -> void:
 	roller_mesh.height = maxf(opening_width * 0.92, 0.3) / curtains_width_scale
 	roller.mesh = roller_mesh
 	var roller_material := StandardMaterial3D.new()
-	roller_material.albedo_color = Color(0.32, 0.25, 0.19)
+	roller_material.albedo_color = Color(0.035, 0.032, 0.030)
 	roller_material.roughness = 0.82
 	roller.material_override = roller_material
 	roller.rotation.z = PI * 0.5
@@ -2578,10 +2552,10 @@ func _setup_imported_window_visual() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.82, 0.76, 0.66, 1.0),
+		Color(0.045, 0.041, 0.038, 1.0),
 		Vector3(4.0, 3.0, 1.0),
-		0.96,
-		0.62,
+		0.98,
+		0.42,
 		true
 	)
 	blind.material_override = blind_material
@@ -2617,7 +2591,7 @@ func _setup_imported_window_visual() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.54, 0.48, 0.40, 1.0),
+		Color(0.035, 0.032, 0.030, 1.0),
 		Vector3(4.0, 1.0, 1.0),
 		0.98,
 		0.45,
@@ -5505,14 +5479,14 @@ func _setup_fallback_window_blind() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.82, 0.76, 0.66, 1.0),
+		Color(0.045, 0.041, 0.038, 1.0),
 		Vector3(4.0, 3.0, 1.0),
-		0.96,
-		0.62,
+		0.98,
+		0.42,
 		true
 	)
 	var pleat_material := StandardMaterial3D.new()
-	pleat_material.albedo_color = Color(0.39, 0.35, 0.30, 1.0)
+	pleat_material.albedo_color = Color(0.035, 0.032, 0.030, 1.0)
 	pleat_material.roughness = 1.0
 
 	var roller := MeshInstance3D.new()
