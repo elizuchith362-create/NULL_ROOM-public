@@ -972,8 +972,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Room ceiling mesh is missing; cannot verify the window header junction")
 		return
 	var ceiling_bounds := _global_root_mesh_bounds(ceiling)
-	if not is_equal_approx(opening_top_y, ceiling_bounds.position.y):
-		_fail("Window opening top does not meet the ceiling underside: opening=%.3f m, ceiling=%.3f m" % [
+	var header_ceiling_clearance := ceiling_bounds.position.y - opening_top_y
+	if absf(header_ceiling_clearance - 0.02) > 0.003:
+		_fail("Window header must sit 2 cm below the ceiling underside to avoid coplanar z-fighting: opening=%.3f m, ceiling=%.3f m" % [
 			opening_top_y,
 			ceiling_bounds.position.y
 		])
