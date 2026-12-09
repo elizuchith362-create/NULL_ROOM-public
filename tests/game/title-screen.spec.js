@@ -82,18 +82,37 @@ test('keyboard Enter activates a focused title button exactly once', async ({ pa
   expect(await page.evaluate(() => window.__settingsActivationCount)).toBe(1);
 });
 
-test('direct Godot export URL routes players through the real title shell', async ({ page }) => {
+test('direct Godot export URL routes players through the real title shell and starts on demand', async ({ page }) => {
+  await page.addInitScript(() => {
+    localStorage.setItem('nullroom_save_v1', JSON.stringify({
+      save_exists: true,
+      opening_story_seen: true
+    }));
+  });
+
   await page.goto('http://127.0.0.1:4173/godot/index.html?entry-test=1', {
     waitUntil: 'domcontentloaded'
   });
 
   await expect(page).toHaveURL('http://127.0.0.1:4173/index.html?entry-test=1');
   await expect(page.locator('#titleScreen')).toBeVisible();
-  await expect(page.locator('#godotWorldFrame')).toHaveCount(1);
   expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(true);
+  // Godot intentionally starts only after a title-menu action, not behind
+  // the idle title screen.
+  await expect(page.locator('#godotWorldFrame')).toHaveCount(0);
+
+  await page.locator('#continueBtn').click();
+  const worldFrame = page.locator('#godotWorldFrame');
+  await expect(worldFrame).toBeAttached();
+  await expect(worldFrame).toHaveCSS('display', 'block');
+  await expect.poll(
+    () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.ready === true),
+    { timeout: 90000, message: 'Direct Godot URL did not start the embedded 3D bedroom after Continue' }
+  ).toBe(true);
+  await expect(page.locator('#titleScreen')).toBeHidden();
 });
 
-test('new game reveals the actual 3D world behind the opening sequence', async ({ page }) => {
+test('new game starts the 3D world on demand behind the opening sequence', async ({ page }) => {
   test.setTimeout(120000);
   await page.goto('http://127.0.0.1:4173/index.html?e2e=1', {
     waitUntil: 'domcontentloaded'
@@ -101,17 +120,21 @@ test('new game reveals the actual 3D world behind the opening sequence', async (
 
   await expect(page.locator('#titleScreen')).toBeVisible();
   await expect(page.locator('#newGameBtn')).toBeEnabled();
-  await expect(page.locator('#godotWorldFrame')).toHaveCSS('display', 'block');
-  await expect.poll(
-    () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.ready === true),
-    { timeout: 90000, message: 'The embedded 3D world did not finish its real Godot startup' }
-  ).toBe(true);
+  await expect(page.locator('#godotWorldFrame')).toHaveCount(0);
 
   await page.locator('#newGameBtn').click();
+  const worldFrame = page.locator('#godotWorldFrame');
+  await expect(worldFrame).toBeAttached();
+  await expect(worldFrame).toHaveCSS('display', 'block');
+  await expect.poll(
+    () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.ready === true),
+    { timeout: 90000, message: 'The embedded 3D world did not finish its real Godot startup after New Game' }
+  ).toBe(true);
+
   await expect(page.locator('#titleScreen')).toBeHidden();
   await expect(page.locator('#dialogueOverlay')).toBeVisible();
   await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');
-  await expect(page.locator('#godotWorldFrame')).toBeVisible();
+  await expect(worldFrame).toBeVisible();
   await expect.poll(
     () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.getStatus().visible === true)
   ).toBe(true);
