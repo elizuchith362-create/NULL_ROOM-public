@@ -329,7 +329,7 @@ func _build_forest(ground_y: float) -> void:
 		if index < 12:
 			# Foreground tree clusters sit at the far left and right edges.
 			if index % 2 == 0:
-				x = -rng.randf_range(14.0, 18.0)
+				x = -rng.randf_range(18.0, 23.0)
 			else:
 				x = rng.randf_range(20.0, 26.0)
 			z = rng.randf_range(4.0, 13.5)
