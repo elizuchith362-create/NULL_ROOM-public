@@ -1067,6 +1067,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var road := forest_exterior.get_node_or_null("RoadSurface") as MeshInstance3D
 	if road == null or not (road.mesh is BoxMesh) or road.position.x > -3.0 or road.position.z < 10.0:
 		_fail("A real asphalt road must sit to the right at a distance beyond the window")
+	var road_center_x := road.position.x
+	for path in ["ForestRoadSidewalkNear", "ForestRoadSidewalkFar"]:
+		var sidewalk := forest_exterior.get_node_or_null(path) as MeshInstance3D
+		if sidewalk == null or absf(sidewalk.position.x - road_center_x) > 0.01:
+			_fail("Roadside sidewalks must line up with the asphalt road")
+			return
 		return
 	var forest_trunks := forest_exterior.get_node_or_null("ForestTreeTrunks") as MultiMeshInstance3D
 	var forest_canopies := forest_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
