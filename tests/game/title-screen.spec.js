@@ -47,6 +47,19 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
 });
 
 
+
+test('title screen remains visible when the optional Google Fonts CDN is unavailable', async ({ page }) => {
+  await page.route('https://fonts.googleapis.com/**', route => route.abort());
+  await page.route('https://fonts.gstatic.com/**', route => route.abort());
+  await page.goto('http://127.0.0.1:4173/index.html?title-font-fallback-test=1', {
+    waitUntil: 'domcontentloaded'
+  });
+  await expect(page.locator('#titleScreen')).toBeVisible();
+  await expect(page.locator('#titleBrand')).toBeVisible();
+  await expect(page.locator('#newGameBtn')).toBeVisible();
+});
+
+
 test('portrait mobile can see and operate the title menu without a blocking rotate overlay', async ({ page }) => {
   await page.setViewportSize({ width: 390, height: 844 });
   await page.goto('http://127.0.0.1:4173/index.html?title-portrait-test=1');
