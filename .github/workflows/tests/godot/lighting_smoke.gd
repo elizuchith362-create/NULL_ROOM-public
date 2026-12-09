@@ -109,6 +109,24 @@ func _run_lighting_smoke_test() -> void:
 			_fail("Window fill serialized configuration is missing: " + required_setting)
 			return
 
+	# The latest 3D source also restores a second, non-shadowing cool fill beneath
+	# the real window after generated moon-prop cleanup. Verify it survives _ready.
+	var window_root := world.get_node_or_null("BedroomFurniture/Window") as Node3D
+	var window_omni_fill := window_root.get_node_or_null("WindowMoonlightFill") as OmniLight3D if window_root != null else null
+	if window_omni_fill == null:
+		_fail("Cinematic window omni fill was removed during moon-prop cleanup")
+		return
+	if (
+		window_omni_fill.shadow_enabled
+		or not is_equal_approx(window_omni_fill.light_energy, 0.78)
+		or not is_equal_approx(window_omni_fill.omni_range, 5.5)
+	):
+		_fail("Window omni fill must keep its restrained non-shadowing mobile-safe profile")
+		return
+	if not FileAccess.get_file_as_string("res://main_world.gd").contains("_ensure_cinematic_window_fill_lights()"):
+		_fail("Bedroom startup must restore window fill lights after generated prop cleanup")
+		return
+
 	var static_shadow_lights := _serialized_shadow_light_count(scene_source)
 	if static_shadow_lights != 1:
 		_fail("The bedroom must keep exactly one serialized shadow-casting light for mobile performance")
