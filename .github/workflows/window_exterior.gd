@@ -366,12 +366,13 @@ func _build_forest(ground_y: float) -> void:
 	trunk_mesh.bottom_radius = 0.095
 	trunk_mesh.height = 1.0
 	trunk_mesh.radial_segments = 7
-	var pine_mesh := ConeMesh.new()
+	# Godot 4.7 has no ConeMesh class; a tapered CylinderMesh gives
+	# the same low-poly conifer silhouette and is supported by the mobile renderer.
+	var pine_mesh := CylinderMesh.new()
 	pine_mesh.top_radius = 0.018
 	pine_mesh.bottom_radius = 0.5
 	pine_mesh.height = 1.0
 	pine_mesh.radial_segments = 7
-	pine_mesh.rings = 1
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
 	_add_multimesh("ForestPineCanopyLower", pine_mesh, lower_canopy_transforms, _pine_material)
 	_add_multimesh("ForestPineCanopyMiddle", pine_mesh, middle_canopy_transforms, _pine_light_material)
