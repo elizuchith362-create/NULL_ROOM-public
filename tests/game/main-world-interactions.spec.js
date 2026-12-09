@@ -193,7 +193,9 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return state?.mirror_reflection_camera_active === true &&
       state?.mirror_surface_uses_viewport_texture === true &&
       state?.mirror_surface_uses_projective_mapping === true &&
-      state?.mirror_reflection_render_mode === 4 &&
+      state?.mirror_reflection_render_pending === true &&
+      Number.isFinite(state?.mirror_reflection_updates_requested) &&
+      state.mirror_reflection_updates_requested > 0 &&
       Array.isArray(state.mirror_screen_corners) &&
       state.mirror_screen_corners.length >= 4 &&
       Array.isArray(state.mirror_fixed_point_screen) &&
