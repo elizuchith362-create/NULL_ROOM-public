@@ -160,14 +160,6 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
       x: canvasBox.x + 0.76 * canvasBox.width,
       y: canvasBox.y + 0.72 * canvasBox.height
     };
-    const buttonRect = aimedState.interaction_button_rect;
-    const godotViewport = aimedState.interaction_viewport_size;
-    expect(buttonRect, 'Godot did not report the visible interaction-button rectangle').toHaveLength(4);
-    expect(godotViewport, 'Godot did not report its interaction viewport dimensions').toHaveLength(2);
-    const interactionButton = {
-      x: canvasBox.x + ((buttonRect[0] + buttonRect[2] * 0.5) / godotViewport[0]) * canvasBox.width,
-      y: canvasBox.y + ((buttonRect[1] + buttonRect[3] * 0.5) / godotViewport[1]) * canvasBox.height
-    };
 
     const cdp = await context.newCDPSession(page);
     const dispatchTouch = (type, points) => cdp.send('Input.dispatchTouchEvent', {
@@ -258,6 +250,18 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     }).toBe(true);
     const aimedState = await latestState(page);
     expect(aimedState?.interaction_button_visible).toBe(true);
+
+    // The contextual interaction button only exists after the camera is aimed
+    // at a usable target. Resolve its rectangle from this fresh telemetry
+    // snapshot, not from an uninitialised variable before the bed-aim step.
+    const buttonRect = aimedState.interaction_button_rect;
+    const godotViewport = aimedState.interaction_viewport_size;
+    expect(buttonRect, 'Godot did not report the visible interaction-button rectangle').toHaveLength(4);
+    expect(godotViewport, 'Godot did not report its interaction viewport dimensions').toHaveLength(2);
+    const interactionButton = {
+      x: canvasBox.x + ((buttonRect[0] + buttonRect[2] * 0.5) / godotViewport[0]) * canvasBox.width,
+      y: canvasBox.y + ((buttonRect[1] + buttonRect[3] * 0.5) / godotViewport[1]) * canvasBox.height
+    };
     const bedAimDistance = Math.hypot(
       aimedState.bed_target_position.x - aimedState.camera_position.x,
       aimedState.bed_target_position.y - aimedState.camera_position.y,
