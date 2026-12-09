@@ -241,25 +241,36 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	var lamp_attempts_before := int(_world.get("mobile_world_tap_attempt_count"))
 	var lamp_interactions_before := int(_world.get("interaction_attempt_count"))
 	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
+	var lamp_camera_position_before := camera.global_position
+	var lamp_camera_rotation_before := camera.global_rotation
+	var lamp_release_position := lamp_screen_position + Vector2(9.0, 6.0)
 	var lamp_down := InputEventScreenTouch.new()
 	lamp_down.index = 0
 	lamp_down.position = lamp_screen_position
 	lamp_down.pressed = true
 	_world.call("_input", lamp_down)
 	var lamp_role_after_press := str((_world.get("mobile_touch_roles") as Dictionary).get(0, ""))
+	var lamp_drag := InputEventScreenDrag.new()
+	lamp_drag.index = 0
+	lamp_drag.position = lamp_release_position
+	_world.call("_input", lamp_drag)
 	var lamp_up := InputEventScreenTouch.new()
 	lamp_up.index = 0
-	lamp_up.position = lamp_screen_position
+	lamp_up.position = lamp_release_position
 	lamp_up.pressed = false
 	_world.call("_input", lamp_up)
 	var lamp_tap_delta := int(_world.get("mobile_world_tap_count")) - lamp_taps_before
 	var lamp_attempt_delta := int(_world.get("mobile_world_tap_attempt_count")) - lamp_attempts_before
 	var lamp_interaction_delta := int(_world.get("interaction_attempt_count")) - lamp_interactions_before
+	var lamp_recorded_position: Vector2 = _world.get("mobile_world_tap_last_screen_position")
 	if (
 		player.global_position.distance_to(stationary_position) > 0.001
 		or lamp_tap_delta != 1
 		or bool(_world.get("bedside_lamp_is_on")) == lamp_state_before
 		or str(_world.get("mobile_world_tap_last_target_name")) != "LampInteraction"
+		or camera.global_position.distance_to(lamp_camera_position_before) > 0.0001
+		or camera.global_rotation.distance_to(lamp_camera_rotation_before) > 0.0001
+		or lamp_recorded_position.distance_to(lamp_release_position) > 0.1
 	):
 		_fail(
 			"Bedside lamp stationary tap failed: role=%s attempt_delta=%d tap_delta=%d interaction_delta=%d last_target=%s button_taps=%d touch_roles=%s modal=%s player_delta=%.4f"
@@ -292,14 +303,21 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		return
 	var curtain_taps_before := int(_world.get("mobile_world_tap_count"))
 	var curtain_toggles_before := int(_world.get("window_blind_toggle_count"))
+	var curtain_camera_position_before := camera.global_position
+	var curtain_camera_rotation_before := camera.global_rotation
+	var curtain_release_position := curtain_screen_position + Vector2(-8.0, 5.0)
 	var curtain_down := InputEventScreenTouch.new()
 	curtain_down.index = 1
 	curtain_down.position = curtain_screen_position
 	curtain_down.pressed = true
 	_world.call("_input", curtain_down)
+	var curtain_drag := InputEventScreenDrag.new()
+	curtain_drag.index = 1
+	curtain_drag.position = curtain_release_position
+	_world.call("_input", curtain_drag)
 	var curtain_up := InputEventScreenTouch.new()
 	curtain_up.index = 1
-	curtain_up.position = curtain_screen_position
+	curtain_up.position = curtain_release_position
 	curtain_up.pressed = false
 	_world.call("_input", curtain_up)
 	if (
@@ -308,11 +326,14 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		or int(_world.get("window_blind_toggle_count")) != curtain_toggles_before + 1
 		or not bool(_world.get("window_blind_is_raised"))
 		or str(_world.get("mobile_world_tap_last_target_name")) != "CurtainInteraction"
+		or camera.global_position.distance_to(curtain_camera_position_before) > 0.0001
+		or camera.global_rotation.distance_to(curtain_camera_rotation_before) > 0.0001
+		or Vector2(_world.get("mobile_world_tap_last_screen_position")).distance_to(curtain_release_position) > 0.1
 	):
 		_fail("Curtain did not respond to a stationary touchscreen tap")
 		return
 
-	print("Mobile interaction priority smoke test passed: centre-ray priority and stationary lamp/curtain taps.")
+	print("Mobile interaction priority smoke test passed: centre-ray priority and stationary jitter-tolerant lamp/curtain taps.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
