@@ -2,6 +2,8 @@ extends Node3D
 
 signal computer_requested
 
+var startup_started_msec: int = 0
+
 @export var interaction_distance: float = 3.8
 @export var door_open_angle: float = -92.0
 @export var walk_speed: float = 3.2
@@ -4059,21 +4061,27 @@ func _get_interaction_target_range(target: Node) -> float:
 	return interaction_distance
 
 
+
 func _ready() -> void:
+	startup_started_msec = Time.get_ticks_msec()
+	_report_startup_stage("开始构建卧室场景")
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
 	_setup_imported_bedside_lamp_visual()
 	_setup_imported_bookshelf_visual()
 	_setup_imported_bookshelf_book_stack()
+	_report_startup_stage("加载桌椅与电脑模型")
 	_setup_imported_desk_chair_set_visual()
 	_setup_imported_rear_door_visual()
 	_setup_wall_clock_visual()
 	_setup_imported_wardrobe_visual()
+	_report_startup_stage("加载窗户与窗帘")
 	_setup_imported_window_visual()
 	if window_blind_mesh == null:
 		_setup_fallback_window_blind()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
+	_report_startup_stage("初始化镜面反射与电脑屏幕")
 	_setup_live_mirror_reflection()
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
@@ -4093,6 +4101,7 @@ func _ready() -> void:
 	interaction_aim_query.exclude = [player.get_rid()]
 	mobile_controls_active = _should_build_mobile_controls()
 	_build_hud()
+	_report_startup_stage("初始化声音与移动端控制")
 	_init_room_audio()
 	if mobile_controls_active:
 		_build_mobile_controls()
@@ -7463,9 +7472,19 @@ func _set_touch_move(direction: Vector2, pressed: bool) -> void:
 	touch_move = touch_move.limit_length()
 
 
+func _report_startup_stage(stage: String) -> void:
+	if not OS.has_feature("web"):
+		return
+	var elapsed_ms := Time.get_ticks_msec() - startup_started_msec
+	var escaped_stage := stage.replace("\\", "\\\\").replace("'", "\\'")
+	var script := "window.parent.postMessage({type:'nullroom-godot', action:'startup-stage', detail:'%s', elapsed_ms:%d, version:1}, '*');" % [escaped_stage, elapsed_ms]
+	JavaScriptBridge.eval(script)
+
+
 func _notify_web_host(action: String) -> void:
 	if OS.has_feature("web"):
-		var script := "window.parent.postMessage({type:'nullroom-godot', action:'%s', version:1}, '*');" % action
+		var elapsed_ms := Time.get_ticks_msec() - startup_started_msec
+		var script := "window.parent.postMessage({type:'nullroom-godot', action:'%s', elapsed_ms:%d, version:1}, '*');" % [action, elapsed_ms]
 		JavaScriptBridge.eval(script)
 
 
