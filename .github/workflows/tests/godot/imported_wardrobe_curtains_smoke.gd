@@ -831,8 +831,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if blind_body == null or blind_body.collision_layer != 0 or blind_body.collision_mask != 0:
 		_fail("Curtain cloth must not remain a solid collision wall in front of the window")
 		return
-	if window_area.collision_layer != 2 or not window_area.monitoring or not window_area.monitorable or not window_area.input_ray_pickable:
-		_fail("Window interaction Area is not enabled on the dedicated ray-pick layer")
+	var curtain_area := roller_root.get_node_or_null("CurtainInteraction") as Area3D
+	if curtain_area == null or not curtain_area.is_in_group("curtain_interaction") or not curtain_area.monitoring or not curtain_area.monitorable or not curtain_area.input_ray_pickable or curtain_area.collision_layer != 2:
+		_fail("Live cloth does not have its own active, ray-pickable CurtainInteraction Area")
+		return
+	if window_area.collision_layer != 2 or not window_area.input_ray_pickable or window_area.monitoring or window_area.monitorable:
+		_fail("Window glass must have a shallow ray-pick Area that remains disabled while the curtain is lowered")
 		return
 	world.call("_toggle_window_blind")
 	var raising_tween := world.get("window_blind_tween") as Tween
@@ -858,7 +862,22 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Raised curtain collider still blocks the window interaction line")
 		return
 	if not window_area.monitoring or not window_area.monitorable or not window_area.input_ray_pickable or window_area.collision_layer != 2:
-		_fail("Window interaction Area was disabled after the curtain was raised")
+		_fail("Window glass Area was not enabled after the curtain finished raising")
+		return
+	if curtain_area.scale.y >= 0.2 or curtain_area.position.distance_to(world.get("window_blind_raised_position")) > 0.01:
+		_fail("CurtainInteraction hitbox did not roll up with the fabric")
+		return
+	if not bool(world.call("_e2e_aim_at_target", "BedroomFurniture/WindowInteraction", Vector3.RIGHT)):
+		_fail("Could not aim at the separate glass interaction Area after raising the curtain")
+		return
+	await physics_frame
+	await physics_frame
+	if world.call("_get_look_target") != window_area:
+		_fail("Raised window did not become the actual centre-ray interaction target")
+		return
+	world.call("_interact_with_target", window_area)
+	if int(world.get("window_interaction_count")) != 1 or not str(world.get("subtitle_body").text).contains("玻璃") or not bool(world.get("window_blind_is_raised")):
+		_fail("Interacting with the raised glass did not show the window response while keeping the curtain raised")
 		return
 	world.call("_toggle_window_blind")
 	var lowering_tween := world.get("window_blind_tween") as Tween
@@ -871,6 +890,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	if absf((blind_collision.shape as BoxShape3D).size.y - blind_collision_full_height) > 0.01 or blind_collision.position.distance_to(blind_lowered_position) > 0.01:
 		_fail("Lowered curtain collider did not restore its full dimensions")
+		return
+	if window_area.monitoring or window_area.monitorable:
+		_fail("Window glass target remained enabled after the curtain was lowered")
 		return
 	var moon := night_view.get_node_or_null("Moon") as MeshInstance3D
 	if moon != null and moon.visible:
@@ -1294,8 +1316,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Fallback glass remained buried behind the wall instead of sitting at the inner wall face")
 		return
 	var fallback_area := world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
-	if fallback_area == null or fallback_area.global_position.x <= fallback_wall_inner_x + 0.05:
-		_fail("Fallback window interaction volume was not moved to the room side of the wall")
+	var fallback_curtain_area := fallback_root.get_node_or_null("CurtainInteraction") as Area3D if fallback_root != null else null
+	if fallback_area == null or fallback_area.global_position.x <= fallback_wall_inner_x + 0.02:
+		_fail("Fallback glass interaction volume was not placed on the room side of the pane")
+		return
+	if fallback_curtain_area == null or not fallback_curtain_area.monitoring or fallback_area.monitoring:
+		_fail("Fallback curtain and glass interaction Areas are not separated while lowered")
 		return
 	world.call("_toggle_window_blind")
 	var fallback_raise_tween := world.get("window_blind_tween") as Tween
@@ -1318,6 +1344,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not bool(world.call("_has_clear_interaction_line", fallback_probe_origin, fallback_probe_end, fallback_area)):
 		_fail("Raised fallback curtain collider still blocks the window interaction line")
 		return
+	if not fallback_area.monitoring or not fallback_area.monitorable or fallback_curtain_area.scale.y >= 0.2:
+		_fail("Fallback glass target did not enable after raising or curtain hitbox did not shrink")
+		return
 	world.call("_toggle_window_blind")
 	var fallback_lower_tween := world.get("window_blind_tween") as Tween
 	if fallback_lower_tween == null:
@@ -1326,6 +1355,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	await fallback_lower_tween.finished
 	if fallback_cloth.position.length() > 0.01 or absf(fallback_cloth.scale.y - 1.0) > 0.01:
 		_fail("Failure-safe curtain did not return to its lowered state")
+		return
+	if fallback_area.monitoring or fallback_area.monitorable:
+		_fail("Fallback glass target remained enabled after the curtain was lowered")
 		return
 	print("Window/curtain smoke: imported frame and fallback glass/cloth/interaction paths passed.")
 	world.queue_free()

@@ -108,6 +108,11 @@ var wardrobe_imported_closed_model: Node3D
 var wardrobe_animated_interior: Node3D
 var window_blind_is_raised := false
 var window_blind_mesh: MeshInstance3D
+var curtain_interaction_area: Area3D
+var window_glass_interaction_area: Area3D
+var window_interaction_count: int = 0
+var mobile_world_tap_attempt_count: int = 0
+var mobile_world_tap_last_screen_position := Vector2.ZERO
 var window_blind_collision: CollisionShape3D
 var window_blind_collision_full_height: float = 0.0
 var window_blind_tween: Tween
@@ -2219,6 +2224,91 @@ func _make_window_pbr_material(
 	return pbr
 
 
+func _configure_window_glass_interaction_area(
+	area: Area3D,
+	glass: MeshInstance3D,
+	opening_width: float,
+	opening_height: float,
+	window_rotation: Vector3
+) -> void:
+	if area == null or glass == null:
+		push_error("Window glass interaction requires the WindowInteraction Area3D and Glass mesh.")
+		return
+	var collision := area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collision == null or not (collision.shape is BoxShape3D):
+		push_error("WindowInteraction requires a BoxShape3D ray-pick volume.")
+		return
+	# The old 1 m-deep box occupied the whole room-side space and swallowed rays
+	# before they could reach the glass. Keep this volume shallow and on the pane.
+	var global_scale := area.global_transform.basis.get_scale()
+	var glass_shape := (collision.shape as BoxShape3D).duplicate() as BoxShape3D
+	glass_shape.size = Vector3(
+		opening_width * 0.92 / maxf(absf(global_scale.x), 0.0001),
+		opening_height * 0.92 / maxf(absf(global_scale.y), 0.0001),
+		0.14 / maxf(absf(global_scale.z), 0.0001)
+	)
+	collision.shape = glass_shape
+	collision.position = Vector3.ZERO
+	collision.rotation = Vector3.ZERO
+	collision.scale = Vector3.ONE
+	area.scale = Vector3.ONE
+	area.global_rotation = window_rotation
+	area.global_position = glass.global_position + Vector3(0.055, 0.0, 0.0)
+	area.collision_layer = 2
+	area.collision_mask = 0
+	area.input_ray_pickable = true
+	area.monitoring = false
+	area.monitorable = false
+	area.add_to_group("window_interaction")
+	area.set_meta("max_interaction_distance", interaction_distance)
+	window_glass_interaction_area = area
+
+
+func _create_curtain_interaction_area(
+	parent: Node3D,
+	cloth: MeshInstance3D,
+	cloth_width: float,
+	cloth_height: float,
+	local_depth: float
+) -> Area3D:
+	if parent == null or cloth == null:
+		push_error("Curtain interaction requires a parent and cloth mesh.")
+		return null
+	var area := Area3D.new()
+	area.name = "CurtainInteraction"
+	area.collision_layer = 2
+	area.collision_mask = 0
+	area.monitoring = true
+	area.monitorable = true
+	area.input_ray_pickable = true
+	area.add_to_group("curtain_interaction")
+	area.set_meta("max_interaction_distance", interaction_distance)
+	var collision := CollisionShape3D.new()
+	collision.name = "CollisionShape3D"
+	var shape := BoxShape3D.new()
+	shape.size = Vector3(cloth_width * 0.94, cloth_height * 0.94, local_depth)
+	collision.shape = shape
+	area.add_child(collision)
+	parent.add_child(area)
+	area.position = cloth.position
+	area.scale = cloth.scale
+	return area
+
+
+func _sync_window_glass_interaction_availability() -> void:
+	if window_glass_interaction_area == null or not is_instance_valid(window_glass_interaction_area):
+		window_glass_interaction_area = get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	if window_glass_interaction_area == null:
+		return
+	var can_interact_with_glass := (
+		window_blind_is_raised
+		and window_blind_mesh != null
+		and is_instance_valid(window_blind_mesh)
+	)
+	window_glass_interaction_area.monitoring = can_interact_with_glass
+	window_glass_interaction_area.monitorable = can_interact_with_glass
+
+
 func _make_fabric086_curtain_material(tint: Color) -> StandardMaterial3D:
 	var material_path := "res://Fabric086_1K-JPG.tres"
 	var source_material := load(material_path) as StandardMaterial3D
@@ -2488,25 +2578,14 @@ func _setup_imported_window_visual() -> void:
 	curtains.global_position = fitted_window_center
 	curtains.global_rotation = window_root.global_rotation
 
-	# The ray target begins at the room-side wall face and extends inward.
-	var window_area_shape_node := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if window_area_shape_node == null or not (window_area_shape_node.shape is BoxShape3D):
-		push_error("WindowInteraction requires a BoxShape3D ray-pick volume.")
-		return
-	var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
-	room_side_window_shape.size.z = 1.0
-	window_area_shape_node.shape = room_side_window_shape
-	window_area.collision_layer = 2
-	window_area.collision_mask = 0
-	window_area.monitoring = true
-	window_area.monitorable = true
-	window_area.input_ray_pickable = true
-	var area_depth_world: float = room_side_window_shape.size.z * absf(window_area_shape_node.global_transform.basis.get_scale().z)
-	var window_area_center := opening_center_world
-	# Keep a large room-side interaction volume in front of the curtain plane.
-	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.08
-	window_area.global_position = window_area_center
-	window_area.global_rotation = window_root.global_rotation
+	# WindowInteraction belongs to the pane; the moving cloth gets a separate Area3D.
+	_configure_window_glass_interaction_area(
+		window_area,
+		window_glass,
+		opening_width,
+		opening_height,
+		window_root.global_rotation
+	)
 	var fitted_window_frame := Node3D.new()
 	fitted_window_frame.name = "OptimizedWindowFrameModel"
 	curtains.add_child(fitted_window_frame)
@@ -2604,6 +2683,13 @@ func _setup_imported_window_visual() -> void:
 	])
 	blind.position = Vector3.ZERO
 	roller_root.add_child(blind)
+	curtain_interaction_area = _create_curtain_interaction_area(
+		roller_root,
+		blind,
+		blind_width,
+		blind_height,
+		0.16 / curtains_depth_scale
+	)
 
 	# Physical curtain blocker follows the visible cloth instead of remaining
 	# as a full-height invisible wall after the blind is raised.
@@ -3908,9 +3994,9 @@ func _fit_furniture_interaction_bounds() -> void:
 	# Register the window's visual envelope with zero padding. The imported
 	# frame is already fitted to the measured wall aperture, so this keeps the
 	# interaction ray target exact while preserving the shared bounds diagnostics.
-	# WindowInteraction is positioned explicitly on the room side of the wall in
-	# _setup_imported_window_visual(). Do not refit it from the visual bounds:
-	# that helper recentres the ray volume at the wall centre and buries it again.
+	# WindowInteraction is the shallow glass target, positioned on the pane in
+	# _setup_imported_window_visual(). The moving curtain has its own Area3D;
+	# do not recenter either target from the broad window visual bounds.
 	_fit_nightstand_interaction_area()
 	# Desk/chair share one GLB. Keep the inspection target on the desktop only.
 	_apply_interaction_area_bounds(
@@ -4030,6 +4116,8 @@ func _register_interaction_groups() -> void:
 		"MirrorInteraction": "mirror_interaction",
 		"ClockInteraction": "clock_interaction",
 		"BookshelfInteraction": "bookshelf_interaction",
+		"CurtainInteraction": "curtain_interaction",
+		"CurtainInteraction": "curtain_interaction",
 		"WindowInteraction": "window_interaction",
 		"NightstandInteraction": "nightstand_interaction",
 		"DeskInteraction": "desk_interaction",
@@ -4170,8 +4258,10 @@ func _process(delta: float) -> void:
 		hint_text = "E / 查看时钟"
 	elif target.is_in_group("bookshelf_interaction"):
 		hint_text = "E / 检查书柜"
-	elif target.is_in_group("window_interaction"):
+	elif target.is_in_group("curtain_interaction"):
 		hint_text = "E / " + ("放下窗帘" if window_blind_is_raised else "拉起窗帘")
+	elif target.is_in_group("window_interaction"):
+		hint_text = "E / 查看窗户"
 	elif target.is_in_group("nightstand_interaction"):
 		hint_text = "E / 检查床头柜"
 	elif target.is_in_group("desk_interaction"):
@@ -4242,6 +4332,12 @@ func _process_e2e_commands() -> void:
 			_toggle_window_blind()
 		"toggle-wardrobe":
 			_toggle_wardrobe_interaction()
+		"aim-curtain":
+			var curtain_target_path := "BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction"
+			if get_node_or_null(curtain_target_path) == null:
+				curtain_target_path = "FallbackAnimatedCurtain/CurtainInteraction"
+			if not _e2e_aim_at_target(curtain_target_path, Vector3.RIGHT):
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'CurtainInteraction target is missing';", true)
 		"aim-window":
 			if not _e2e_aim_at_target("BedroomFurniture/WindowInteraction", Vector3.RIGHT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WindowInteraction target is missing';", true)
@@ -4452,7 +4548,15 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var mirror_material := mirror_reflection_surface.material_override as ShaderMaterial if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else null
 	var blind_material := window_blind_mesh.material_override as StandardMaterial3D if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else null
 	var blind_body := window_blind_collision.get_parent() as CollisionObject3D if window_blind_collision != null and is_instance_valid(window_blind_collision) else null
-	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	var window_area := window_glass_interaction_area if window_glass_interaction_area != null and is_instance_valid(window_glass_interaction_area) else get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	var curtain_screen_position: Array = []
+	if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and view_camera.is_position_in_frustum(curtain_interaction_area.global_position):
+		var curtain_screen := view_camera.unproject_position(curtain_interaction_area.global_position)
+		curtain_screen_position = [curtain_screen.x, curtain_screen.y]
+	var window_screen_position: Array = []
+	if window_area != null and is_instance_valid(window_area) and view_camera.is_position_in_frustum(window_area.global_position):
+		var window_screen := view_camera.unproject_position(window_area.global_position)
+		window_screen_position = [window_screen.x, window_screen.y]
 	var state := {
 		"mirror_reflection_camera_active": mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) and mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera) and mirror_reflection_viewport.get_camera_3d() == mirror_reflection_camera,
 		"mirror_reflection_render_mode": mirror_reflection_viewport.render_target_update_mode if mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) else -1,
@@ -4515,6 +4619,12 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"interaction_last_target_name": interaction_last_target_name,
 		"mobile_world_tap_count": mobile_world_tap_count,
 		"mobile_world_tap_last_target": mobile_world_tap_last_target_name,
+		"mobile_world_tap_attempt_count": mobile_world_tap_attempt_count,
+		"mobile_world_tap_last_screen_position": [mobile_world_tap_last_screen_position.x, mobile_world_tap_last_screen_position.y],
+		"window_interaction_count": window_interaction_count,
+		"curtain_interaction_screen_position": curtain_screen_position,
+		"window_interaction_screen_position": window_screen_position,
+		"curtain_interaction_ready": curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and curtain_interaction_area.monitoring and curtain_interaction_area.input_ray_pickable and curtain_interaction_area.collision_layer == 2,
 		"window_blind_toggle_count": window_blind_toggle_count,
 		"touch_move": [touch_move.x, touch_move.y],
 		"clock_checked_count": clock_checked_count,
@@ -4538,7 +4648,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_blind_emission_energy": blind_material.emission_energy_multiplier if blind_material != null else 0.0,
 		"window_blind_emission_texture_loaded": blind_material != null and blind_material.emission_texture != null and blind_material.emission_texture == blind_material.albedo_texture,
 		"window_blind_collision_layer": blind_body.collision_layer if blind_body != null else -1,
-		"window_interaction_ready": window_area != null and window_area.is_inside_tree() and window_area.monitoring and window_area.monitorable and window_area.input_ray_pickable and window_area.collision_layer == 2,
+		"window_interaction_ready": window_area != null and window_area.is_inside_tree() and window_area.input_ray_pickable and window_area.collision_layer == 2,
+		"window_interaction_enabled": window_area != null and window_area.monitoring and window_area.monitorable,
 		"player_seated": player_is_seated_at_computer,
 		"computer_transition_active": computer_transition_active,
 		"computer_screen_on": computer_screen_is_on,
@@ -4724,7 +4835,10 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 	)
 	_release_mobile_screen_touch(event.index)
 	if is_world_tap:
-		var direct_target := _get_screen_interaction_target(event.position)
+		mobile_world_tap_attempt_count += 1
+		mobile_world_tap_last_screen_position = start_position
+		mobile_world_tap_last_target_name = ""
+		var direct_target := _get_screen_interaction_target(start_position)
 		if direct_target != null:
 			mobile_world_tap_count += 1
 			mobile_world_tap_last_target_name = str(direct_target.name)
@@ -4835,8 +4949,11 @@ func _interact_with_target(target: Node) -> void:
 		_show_interaction_text("墙上时钟", clock_text)
 	elif target.is_in_group("bookshelf_interaction"):
 		_show_interaction_text("书柜", "书柜里排列着许多旧书。大部分书脊没有标题，只有最右侧的一本书微微向外凸出。")
-	elif target.is_in_group("window_interaction"):
+	elif target.is_in_group("curtain_interaction"):
 		_toggle_window_blind()
+	elif target.is_in_group("window_interaction"):
+		window_interaction_count += 1
+		_show_interaction_text("窗户", "窗玻璃冰冷而光滑。你能看见自己的轮廓，却看不清窗外更深处的东西。")
 	elif target.is_in_group("nightstand_interaction"):
 		_show_interaction_text("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
 	elif target.is_in_group("desk_interaction"):
@@ -5051,7 +5168,7 @@ func _find_interaction_target(collider: Object) -> Node3D:
 	return null
 
 func _is_interaction_target(node: Node) -> bool:
-	return node.is_in_group("computer_interaction") or node.is_in_group("door_interaction") or node.is_in_group("lamp_interaction") or node.is_in_group("wardrobe_interaction") or node.is_in_group("mirror_interaction") or node.is_in_group("clock_interaction") or node.is_in_group("bookshelf_interaction") or node.is_in_group("window_interaction") or node.is_in_group("nightstand_interaction") or node.is_in_group("desk_interaction") or node.is_in_group("bed_interaction")
+	return node.is_in_group("computer_interaction") or node.is_in_group("door_interaction") or node.is_in_group("lamp_interaction") or node.is_in_group("wardrobe_interaction") or node.is_in_group("mirror_interaction") or node.is_in_group("clock_interaction") or node.is_in_group("bookshelf_interaction") or node.is_in_group("curtain_interaction") or node.is_in_group("window_interaction") or node.is_in_group("nightstand_interaction") or node.is_in_group("desk_interaction") or node.is_in_group("bed_interaction")
 
 
 func _append_collision_rids_recursive(node: Node, exclusions: Array[RID]) -> void:
@@ -5093,9 +5210,9 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 		owning_body = get_node_or_null("BedroomFurniture/Bookshelf")
 	elif target.is_in_group("nightstand_interaction") or target.is_in_group("lamp_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/BedsideTableCollision")
-	elif target.is_in_group("window_interaction"):
-		# The window aim volume sits just inside the wall opening. Ignore the
-		# four wall solids that frame the aperture and the curtain cloth collider:
+	elif target.is_in_group("window_interaction") or target.is_in_group("curtain_interaction"):
+		# Glass and moving cloth share the aperture. Ignore its wall supports
+		# and the curtain body while retaining unrelated geometry blockers:
 		# the cloth is a visual/physical curtain, not an occluder for its own control.
 		for wall_path in [
 			"Room/LeftWall",
@@ -5704,36 +5821,22 @@ func _setup_fallback_window_blind() -> void:
 			if old_mesh != null:
 				old_mesh.visible = false
 
-	# Put the interaction volume in front of the wall as well. The legacy area
-	# used the old furniture-space X coordinate and could be buried behind plaster.
+	# Fallback mode uses the same two independent interaction targets.
 	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
-	if window_area != null:
-		var area_collision := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
-		var area_parent := window_area.get_parent() as Node3D
-		var area_parent_scale := area_parent.global_transform.basis.get_scale() if area_parent != null else Vector3.ONE
-		if area_collision != null and area_collision.shape is BoxShape3D:
-			var fitted_area_shape := (area_collision.shape as BoxShape3D).duplicate() as BoxShape3D
-			fitted_area_shape.size = Vector3(
-				opening_width / maxf(absf(area_parent_scale.z), 0.0001),
-				opening_height / maxf(absf(area_parent_scale.y), 0.0001),
-				1.0 / maxf(absf(area_parent_scale.x), 0.0001)
-			)
-			area_collision.shape = fitted_area_shape
-			area_collision.position = Vector3.ZERO
-			area_collision.rotation = Vector3.ZERO
-			area_collision.scale = Vector3.ONE
-		window_area.scale = Vector3.ONE
-		window_area.collision_layer = 2
-		window_area.collision_mask = 0
-		window_area.monitoring = true
-		window_area.monitorable = true
-		window_area.input_ray_pickable = true
-		window_area.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
-		window_area.global_position = Vector3(
-			wall_inner_face_x + 0.50 + 0.08,
-			opening_center_y,
-			opening_center_z
-		)
+	_configure_window_glass_interaction_area(
+		window_area,
+		window_glass,
+		opening_width,
+		opening_height,
+		Vector3(0.0, PI * 0.5, 0.0)
+	)
+	curtain_interaction_area = _create_curtain_interaction_area(
+		curtain_root,
+		cloth,
+		cloth_width,
+		cloth_height,
+		0.16
+	)
 
 	window_blind_mesh = cloth
 	window_blind_lowered_position = Vector3.ZERO
@@ -5753,6 +5856,11 @@ func _toggle_window_blind() -> void:
 		return
 	window_blind_toggle_count += 1
 	window_blind_is_raised = not window_blind_is_raised
+	# The glass must not overlap the fabric while the cloth moves. It becomes
+	# ray-pickable only after the cloth has fully reached its raised position.
+	if window_glass_interaction_area != null and is_instance_valid(window_glass_interaction_area):
+		window_glass_interaction_area.monitoring = false
+		window_glass_interaction_area.monitorable = false
 	if window_blind_tween != null and is_instance_valid(window_blind_tween):
 		window_blind_tween.kill()
 	window_blind_tween = create_tween()
@@ -5763,10 +5871,14 @@ func _toggle_window_blind() -> void:
 	var target_scale_y := 0.07 if window_blind_is_raised else 1.0
 	window_blind_tween.tween_property(window_blind_mesh, "position", target_position, 0.82)
 	window_blind_tween.tween_property(window_blind_mesh, "scale:y", target_scale_y, 0.82)
+	if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area):
+		window_blind_tween.tween_property(curtain_interaction_area, "position", target_position, 0.82)
+		window_blind_tween.tween_property(curtain_interaction_area, "scale:y", target_scale_y, 0.82)
 	if window_blind_collision != null and is_instance_valid(window_blind_collision) and window_blind_collision.shape is BoxShape3D:
 		var collider_box := window_blind_collision.shape as BoxShape3D
 		window_blind_tween.tween_property(collider_box, "size:y", window_blind_collision_full_height * target_scale_y, 0.82)
 		window_blind_tween.tween_property(window_blind_collision, "position:y", target_position.y, 0.82)
+	window_blind_tween.finished.connect(_sync_window_glass_interaction_availability, CONNECT_ONE_SHOT)
 	_show_interaction_text("窗帘", "你把窗帘拉了起来。" if window_blind_is_raised else "你把窗帘放了下来。")
 
 

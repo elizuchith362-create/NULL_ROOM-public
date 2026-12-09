@@ -150,6 +150,7 @@ jobs:
           set -euo pipefail
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/mirror_reflection_smoke.gd
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/imported_wardrobe_curtains_smoke.gd
+          godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/window_interaction_touch_smoke.gd
 
       - name: Export Godot Web build
         run: |

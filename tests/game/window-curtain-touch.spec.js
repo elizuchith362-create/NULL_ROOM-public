@@ -54,14 +54,16 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
   const readState = () => worldFrame.evaluate(frame =>
     frame.contentWindow.__NULLROOM_E2E_STATE
   );
-  const tapWorldAt = async (xRatio, yRatio) => {
+  const tapWorldTarget = async screenPositionKey => {
     const state = await readState();
+    const point = state?.[screenPositionKey];
+    expect(Array.isArray(point) && point.length === 2, `Godot did not project ${screenPositionKey} into the viewport`).toBe(true);
     const iframeBox = await worldFrame.boundingBox();
     expect(iframeBox, 'Godot iframe has no visible bounds').not.toBeNull();
     const [viewportWidth, viewportHeight] = state.interaction_viewport_size;
     await page.touchscreen.tap(
-      iframeBox.x + xRatio * iframeBox.width,
-      iframeBox.y + yRatio * iframeBox.height
+      iframeBox.x + point[0] * iframeBox.width / viewportWidth,
+      iframeBox.y + point[1] * iframeBox.height / viewportHeight
     );
   };
 
@@ -79,47 +81,76 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
     await page.touchscreen.tap(screenX, screenY);
   };
 
-  await sendWorldCommand('aim-window');
+  await sendWorldCommand('aim-curtain');
   await expect.poll(async () => (await readState())?.look_target, {
     timeout: 10000,
-    message: 'The window interaction target is not under the centre reticle'
-  }).toBe('WindowInteraction');
-  await expect.poll(async () => (await readState())?.interaction_button_visible, {
+    message: 'The lowered curtain interaction target is not under the centre reticle'
+  }).toBe('CurtainInteraction');
+  await expect.poll(async () => (await readState())?.curtain_interaction_ready, {
     timeout: 10000
   }).toBe(true);
 
-  const beforeDirectTap = await readState();
-  // The right half is the look zone. A short tap on the visible window/curtain
-  // should interact with the screen-space target; it must not be mistaken for
-  // a camera drag or require the bottom-right action button.
-  await tapWorldAt(0.59, 0.50);
+  const beforeRaise = await readState();
+  await tapWorldTarget('curtain_interaction_screen_position');
   await expect.poll(async () => {
     const state = await readState();
     return state?.window_blind_raised === true &&
       state.window_blind_scale_y <= 0.08 &&
-      state.mobile_world_tap_count === beforeDirectTap.mobile_world_tap_count + 1 &&
-      state.window_blind_toggle_count === beforeDirectTap.window_blind_toggle_count + 1 &&
-      state.mobile_world_tap_last_target === 'WindowInteraction' &&
-      state.interaction_last_target_name === 'WindowInteraction';
+      state.mobile_world_tap_count === beforeRaise.mobile_world_tap_count + 1 &&
+      state.mobile_world_tap_attempt_count === beforeRaise.mobile_world_tap_attempt_count + 1 &&
+      state.window_blind_toggle_count === beforeRaise.window_blind_toggle_count + 1 &&
+      state.mobile_world_tap_last_target === 'CurtainInteraction' &&
+      state.interaction_last_target_name === 'CurtainInteraction';
   }, {
     timeout: 15000,
     intervals: [100, 250, 500],
-    message: 'A direct touchscreen tap on the curtain did not raise it exactly once'
+    message: 'A real touchscreen tap on the curtain did not raise it exactly once'
   }).toBe(true);
 
+  await sendWorldCommand('aim-window');
+  await expect.poll(async () => (await readState())?.look_target, {
+    timeout: 10000,
+    message: 'The raised glass did not become the centre-ray interaction target'
+  }).toBe('WindowInteraction');
+  await expect.poll(async () => (await readState())?.window_interaction_enabled, {
+    timeout: 10000,
+    message: 'The glass interaction Area was not enabled after raising the curtain'
+  }).toBe(true);
+
+  const beforeGlassUse = await readState();
+  await tapWorldTarget('window_interaction_screen_position');
+  await expect.poll(async () => {
+    const state = await readState();
+    return state?.window_interaction_count === beforeGlassUse.window_interaction_count + 1 &&
+      state.window_blind_raised === true &&
+      state.window_blind_toggle_count === beforeGlassUse.window_blind_toggle_count &&
+      state.interaction_last_target_name === 'WindowInteraction' &&
+      state.interaction_text.includes('玻璃');
+  }, {
+    timeout: 15000,
+    intervals: [100, 250, 500],
+    message: 'Touching the raised glass did not invoke its separate window interaction'
+  }).toBe(true);
+
+  await sendWorldCommand('aim-curtain');
+  await expect.poll(async () => (await readState())?.look_target, {
+    timeout: 10000,
+    message: 'The rolled-up curtain interaction target is not reachable'
+  }).toBe('CurtainInteraction');
   const beforeLower = await readState();
-  await tapInteractionButton();
+  await tapWorldTarget('curtain_interaction_screen_position');
   await expect.poll(async () => {
     const state = await readState();
     return state?.window_blind_raised === false &&
       state.window_blind_scale_y >= 0.98 &&
-      state.interaction_button_touch_count === beforeLower.interaction_button_touch_count + 1 &&
-      state.window_blind_toggle_count === beforeLower.window_blind_toggle_count + 1;
+      state.mobile_world_tap_count === beforeLower.mobile_world_tap_count + 1 &&
+      state.window_blind_toggle_count === beforeLower.window_blind_toggle_count + 1 &&
+      state.mobile_world_tap_last_target === 'CurtainInteraction';
   }, {
     timeout: 15000,
     intervals: [100, 250, 500],
-    message: 'The contextual interaction button did not lower the curtain exactly once'
+    message: 'Touching the rolled-up curtain did not lower it exactly once'
   }).toBe(true);
 
-  expect(pageErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);  expect(pageErrors).toEqual([]);
 });
