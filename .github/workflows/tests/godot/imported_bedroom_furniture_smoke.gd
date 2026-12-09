@@ -571,6 +571,3 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	world.queue_free()
 	await process_frame
 	quit(0)
-	world.queue_free()
-	await process_frame
-	quit(0)
