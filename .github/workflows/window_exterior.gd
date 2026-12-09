@@ -5,6 +5,8 @@ extends Node3D
 const ROAD_WIDTH: float = 5.8
 const ROAD_DEPTH: float = 34.0
 const ROAD_START: float = 0.8
+const ROAD_CENTER_X: float = -7.5
+const ROAD_CENTER_Z: float = 17.0
 const TREE_SEED: int = 20261209
 
 
@@ -242,8 +244,8 @@ func _build_terrain_and_road(ground_y: float) -> void:
 		_grass_material
 	)
 
-	var road_center_x := -7.5
-	var road_center_z := 17.0
+	var road_center_x := ROAD_CENTER_X
+	var road_center_z := ROAD_CENTER_Z
 	_add_box(
 		"RoadSurface",
 		Vector3(28.0, 0.10, ROAD_WIDTH),
@@ -294,8 +296,8 @@ func _build_terrain_and_road(ground_y: float) -> void:
 
 func _build_sidewalks(ground_y: float) -> void:
 	# A narrow concrete path follows the road; the road stays separated from the house.
-	var road_center_x := 7.5
-	var road_center_z := 17.0
+	var road_center_x := ROAD_CENTER_X
+	var road_center_z := ROAD_CENTER_Z
 	for side in [-1.0, 1.0]:
 		var label := "Near" if side < 0.0 else "Far"
 		_add_box(
@@ -402,8 +404,8 @@ func _build_forest(ground_y: float) -> void:
 
 
 func _build_street_furniture(ground_y: float) -> void:
-	var road_center_x := 7.5
-	var road_center_z := 17.0
+	var road_center_x := ROAD_CENTER_X
+	var road_center_z := ROAD_CENTER_Z
 	var lamp_positions := [-1.5, -8.5, -17.0]
 	var pole_height := 5.0
 	var pole_mesh := CylinderMesh.new()
