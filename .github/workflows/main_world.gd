@@ -2026,8 +2026,8 @@ func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, 
 
 func _setup_window_exterior_3d() -> void:
 	# The old scene used opaque grey pane boxes and distant city blocks as a
-	# placeholder. Keep the authored window frame/glass, but put a real 3D rural
-	# roadside environment behind the measured wall aperture instead.
+	# placeholder. Keep the authored window frame/glass, but put a real 3D suburban
+	# residential streetscape behind the measured wall aperture instead.
 	var rear_wall_collision := get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
 	var front_wall_collision := get_node_or_null("Room/LeftWallFront/Collision") as CollisionShape3D
 	var sill_collision := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
@@ -2084,7 +2084,7 @@ func _setup_window_exterior_3d() -> void:
 		previous_exterior.queue_free()
 	var exterior_root := WINDOW_EXTERIOR_GENERATOR.new() as Node3D
 	if exterior_root == null:
-		push_error("Could not instantiate the 3D rural window exterior generator.")
+		push_error("Could not instantiate the 3D suburban window exterior generator.")
 		return
 	exterior_root.name = "WindowExterior3D"
 	add_child(exterior_root)
@@ -2096,7 +2096,7 @@ func _setup_window_exterior_3d() -> void:
 		outside_wall_face_x,
 		BEDROOM_FLOOR_TOP_Y
 	)
-	print("3D rural window exterior: aperture=%s x %s, outside wall face x=%s" % [
+	print("3D suburban window exterior: aperture=%s x %s, outside wall face x=%s" % [
 		opening_width,
 		opening_height,
 		outside_wall_face_x
