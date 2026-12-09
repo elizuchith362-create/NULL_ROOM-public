@@ -34,14 +34,14 @@ func _aim_at(path: String) -> Node3D:
 		return null
 	await physics_frame
 	await physics_frame
-	var selected := _world.call("_get_look_target") as Node3D
+	var selected := _world.get("cached_look_target") as Node3D
 	if selected != target:
-		_fail("Centre ray selected %s instead of %s" % [str(selected.name) if selected != null else "<none>", path])
+		_fail("Physics-synchronized centre reticle selected %s instead of %s" % [str(selected.name) if selected != null else "<none>", path])
 		return null
 	return target
 
 
-func _tap_target(target: Node3D) -> bool:
+func _screen_touch_is_inert(target: Node3D) -> bool:
 	var camera := _world.get_node_or_null("Player/Head/Camera3D") as Camera3D
 	if camera == null or target == null:
 		return false
@@ -50,14 +50,25 @@ func _tap_target(target: Node3D) -> bool:
 	if point.x < 0.0 or point.y < 0.0 or point.x > viewport_size.x or point.y > viewport_size.y:
 		return false
 	_touch_index += 1
-	var before := int(_world.get("mobile_world_tap_count"))
+	var attempts_before := int(_world.get("interaction_attempt_count"))
 	_world.call("_input", _touch(point, true, _touch_index))
 	_world.call("_input", _touch(point, false, _touch_index))
-	await process_frame
+	await physics_frame
+	await physics_frame
+	return int(_world.get("interaction_attempt_count")) == attempts_before
+
+
+func _interact_with_reticle_target(target: Node3D) -> bool:
+	if target == null or _world.get("cached_look_target") != target:
+		return false
+	var attempts_before := int(_world.get("interaction_attempt_count"))
+	_world.call("_interact")
+	# SceneTree.physics_frame is emitted before node _physics_process callbacks.
+	await physics_frame
 	await physics_frame
 	return (
-		int(_world.get("mobile_world_tap_count")) == before + 1
-		and str(_world.get("mobile_world_tap_last_target_name")) == str(target.name)
+		int(_world.get("interaction_attempt_count")) == attempts_before + 1
+		and str(_world.get("interaction_last_target_name")) == str(target.name)
 	)
 
 
@@ -104,8 +115,11 @@ func _run_window_interaction_touch_smoke_test() -> void:
 	if blind_target == null:
 		return
 	var toggles_before_raise := int(_world.get("window_blind_toggle_count"))
-	if not await _tap_target(blind_target):
-		_fail("A projected screen touch did not hit the lowered CurtainInteraction Area")
+	if not await _screen_touch_is_inert(blind_target):
+		_fail("A direct world-space touch unexpectedly triggered the lowered curtain")
+		return
+	if not await _interact_with_reticle_target(blind_target):
+		_fail("The stationary reticle-selected lowered curtain did not respond to the interaction action")
 		return
 	var raise_tween := _world.get("window_blind_tween") as Tween
 	if raise_tween == null or not bool(_world.get("window_blind_is_raised")):
@@ -132,8 +146,11 @@ func _run_window_interaction_touch_smoke_test() -> void:
 		return
 	var glass_uses_before := int(_world.get("window_interaction_count"))
 	var toggles_before_glass := int(_world.get("window_blind_toggle_count"))
-	if not await _tap_target(glass_target):
-		_fail("A projected screen touch could not hit the raised glass Area")
+	if not await _screen_touch_is_inert(glass_target):
+		_fail("A direct world-space touch unexpectedly triggered the raised glass")
+		return
+	if not await _interact_with_reticle_target(glass_target):
+		_fail("The stationary reticle-selected glass did not respond to the interaction action")
 		return
 	if int(_world.get("window_interaction_count")) != glass_uses_before + 1:
 		_fail("Raised glass touch did not invoke its own window action")
@@ -149,8 +166,11 @@ func _run_window_interaction_touch_smoke_test() -> void:
 	var raised_curtain := await _aim_at("BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction")
 	if raised_curtain == null:
 		return
-	if not await _tap_target(raised_curtain):
-		_fail("The rolled-up curtain could not be touched to lower it")
+	if not await _screen_touch_is_inert(raised_curtain):
+		_fail("A direct world-space touch unexpectedly triggered the raised curtain hotspot")
+		return
+	if not await _interact_with_reticle_target(raised_curtain):
+		_fail("The stationary reticle-selected raised curtain did not respond to the interaction action")
 		return
 	var lower_tween := _world.get("window_blind_tween") as Tween
 	if lower_tween == null or bool(_world.get("window_blind_is_raised")):
@@ -170,7 +190,7 @@ func _run_window_interaction_touch_smoke_test() -> void:
 		_fail("Lowered state did not restore full cloth interaction and disable glass interaction")
 		return
 
-	print("Window interaction touch smoke passed: projected screen taps raise/lower cloth and interact with glass separately.")
+	print("Window interaction smoke passed: direct world taps are inert; reticle + interaction action raises/lowers cloth and inspects glass separately.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
