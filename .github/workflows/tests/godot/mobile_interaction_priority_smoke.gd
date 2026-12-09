@@ -166,7 +166,79 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		_fail("A direct centre-ray aim at the computer did not select the computer")
 		return
 
-	print("Mobile interaction priority smoke test passed: exact desk and computer centre-ray hits take precedence over the mobile assist.")
+	# A stationary player must be able to tap the lamp and curtain directly.
+	# Place the player at a known reachable distance once, then issue normal
+	# InputEventScreenTouch press/release pairs without any CharacterBody motion.
+	_world.set("mobile_controls_active", true)
+	var lamp_target := _world.get_node_or_null("BedroomFurniture/LampInteraction") as Area3D
+	if lamp_target == null or not bool(_world.call("_e2e_aim_at_target", "BedroomFurniture/LampInteraction", Vector3.BACK)):
+		_fail("Could not establish a stationary approach to the bedside lamp")
+		return
+	await physics_frame
+	await physics_frame
+	var stationary_position := player.global_position
+	var lamp_screen_position := camera.unproject_position(lamp_target.global_position)
+	var lamp_screen_target := _world.call("_get_screen_interaction_target", lamp_screen_position) as Node3D
+	if lamp_screen_target != lamp_target:
+		_fail("Stationary screen ray did not resolve the bedside lamp before any player movement")
+		return
+	var lamp_taps_before := int(_world.get("mobile_world_tap_count"))
+	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
+	var lamp_down := InputEventScreenTouch.new()
+	lamp_down.index = 0
+	lamp_down.position = lamp_screen_position
+	lamp_down.pressed = true
+	_world.call("_input", lamp_down)
+	var lamp_up := InputEventScreenTouch.new()
+	lamp_up.index = 0
+	lamp_up.position = lamp_screen_position
+	lamp_up.pressed = false
+	_world.call("_input", lamp_up)
+	if (
+		player.global_position.distance_to(stationary_position) > 0.001
+		or int(_world.get("mobile_world_tap_count")) != lamp_taps_before + 1
+		or bool(_world.get("bedside_lamp_is_on")) == lamp_state_before
+		or str(_world.get("mobile_world_tap_last_target")) != "LampInteraction"
+	):
+		_fail("Bedside lamp did not respond to a stationary touchscreen tap")
+		return
+
+	var curtain_target_path := "BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction"
+	var curtain_target := _world.get_node_or_null(curtain_target_path) as Area3D
+	if curtain_target == null or not bool(_world.call("_e2e_aim_at_target", curtain_target_path, Vector3.RIGHT)):
+		_fail("Could not establish a stationary approach to the curtain")
+		return
+	await physics_frame
+	await physics_frame
+	stationary_position = player.global_position
+	var curtain_screen_position := camera.unproject_position(curtain_target.global_position)
+	var curtain_screen_target := _world.call("_get_screen_interaction_target", curtain_screen_position) as Node3D
+	if curtain_screen_target != curtain_target:
+		_fail("Stationary screen ray did not resolve the curtain before any player movement")
+		return
+	var curtain_taps_before := int(_world.get("mobile_world_tap_count"))
+	var curtain_toggles_before := int(_world.get("window_blind_toggle_count"))
+	var curtain_down := InputEventScreenTouch.new()
+	curtain_down.index = 1
+	curtain_down.position = curtain_screen_position
+	curtain_down.pressed = true
+	_world.call("_input", curtain_down)
+	var curtain_up := InputEventScreenTouch.new()
+	curtain_up.index = 1
+	curtain_up.position = curtain_screen_position
+	curtain_up.pressed = false
+	_world.call("_input", curtain_up)
+	if (
+		player.global_position.distance_to(stationary_position) > 0.001
+		or int(_world.get("mobile_world_tap_count")) != curtain_taps_before + 1
+		or int(_world.get("window_blind_toggle_count")) != curtain_toggles_before + 1
+		or not bool(_world.get("window_blind_is_raised"))
+		or str(_world.get("mobile_world_tap_last_target")) != "CurtainInteraction"
+	):
+		_fail("Curtain did not respond to a stationary touchscreen tap")
+		return
+
+	print("Mobile interaction priority smoke test passed: centre-ray priority and stationary lamp/curtain taps.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
