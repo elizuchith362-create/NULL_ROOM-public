@@ -36,6 +36,24 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
 });
 
 
+test('portrait mobile can see and operate the title menu without a blocking rotate overlay', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 844 });
+  await page.goto('http://127.0.0.1:4173/index.html?title-portrait-test=1');
+
+  await expect(page.locator('#titleScreen')).toBeVisible();
+  await expect(page.locator('#titleArtwork')).toBeVisible();
+  await expect(page.locator('#rotate')).toBeVisible();
+  await expect(page.locator('#rotate')).toHaveCSS('pointer-events', 'none');
+
+  const columns = await page.locator('#titleMenu').evaluate(element =>
+    getComputedStyle(element).gridTemplateColumns
+  );
+  expect(columns.trim().split(/\\s+/)).toHaveLength(2);
+
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#settingsPanel')).toBeVisible();
+});
+
 test('title yellow marker is hidden at rest and follows the current pointer only', async ({ page }) => {
   await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
   const newGame = page.locator('#newGameBtn');
