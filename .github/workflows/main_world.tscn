@@ -1541,7 +1541,7 @@ mesh = SubResource("SideCrownMesh")
 material_override = SubResource("DarkWood")
 
 [node name="Player" type="CharacterBody3D" parent="."]
-position = Vector3(0.6, 1.0, 2.0)
+position = Vector3(0.6, 1.0, 0.55)
 [node name="CollisionShape3D" type="CollisionShape3D" parent="Player"]
 shape = SubResource("PlayerCapsule")
 [node name="Head" type="Node3D" parent="Player"]
