@@ -1022,7 +1022,7 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			if material == null:
 				_fail("Imported window/curtain surface is missing its material")
 				return
-	print("Window/curtain smoke: old skyline hidden and imported materials checked.")
+	print("Window/curtain smoke: legacy skyline hidden; suburban homes, textured walls, sidewalks, fences and window glass validated.")
 	for legacy_path in [
 		"LeftCurtain",
 		"RightCurtain",
@@ -1042,6 +1042,36 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			return
 	if window_glass == null or not window_glass.visible or night_view == null or not night_view.visible:
 		_fail("Imported window must preserve the original transparent glass and distant night scenery")
+		return
+
+	var suburban_exterior := world.get_node_or_null("WindowExterior3D") as Node3D
+	if suburban_exterior == null:
+		_fail("The procedural suburban 3D window exterior was not created")
+		return
+	var suburban_homes := suburban_exterior.find_children("SuburbanHomeBody_*", "MeshInstance3D", true, false)
+	if suburban_homes.size() < 4:
+		_fail("The window exterior must contain at least four independently modeled suburban homes")
+		return
+	for home_node in suburban_homes:
+		var home_mesh := home_node as MeshInstance3D
+		if home_mesh.mesh == null or not (home_mesh.mesh is BoxMesh):
+			_fail("A suburban home body is missing its real 3D box geometry: " + home_node.name)
+			return
+		var home_material := home_mesh.get_active_material(0) as StandardMaterial3D
+		if home_material == null or home_material.albedo_texture == null:
+			_fail("A suburban house wall is missing its authored surface texture: " + home_node.name)
+			return
+	var residential_sidewalks := suburban_exterior.find_children("ResidentialSidewalk_*", "MeshInstance3D", true, false)
+	if residential_sidewalks.size() < 2:
+		_fail("The suburban exterior must have sidewalks on both sides of the road")
+		return
+	var residential_fence_pickets := suburban_exterior.find_children("FrontYardFencePicket_*", "MeshInstance3D", true, false)
+	if residential_fence_pickets.size() < 24:
+		_fail("The suburban exterior is missing the modeled front-yard fencing")
+		return
+	var residential_windows := suburban_exterior.find_children("SuburbanHomeWindowGlass_*", "MeshInstance3D", true, false)
+	if residential_windows.size() < 8:
+		_fail("The suburban homes must contain visible 3D window glass")
 		return
 	for legacy_path in [
 		"Frame",
