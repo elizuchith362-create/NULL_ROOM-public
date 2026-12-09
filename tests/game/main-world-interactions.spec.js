@@ -151,17 +151,20 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.window_blind_pbr_maps_loaded === true &&
+      state.window_blind_heightmap_enabled === true &&
+      state.window_blind_heightmap_scale > 0 &&
+      state.window_blind_heightmap_scale <= 0.05 &&
       state.window_blind_emission_enabled === true &&
       state.window_blind_emission_texture_loaded === true &&
-       state.window_blind_emission_energy >= 0.08 &&
-       state.window_blind_emission_energy <= 0.16 &&
+      state.window_blind_emission_energy >= 0.04 &&
+      state.window_blind_emission_energy <= 0.08 &&
       state.window_blind_collision_layer === 0 &&
       state.window_interaction_ready === true &&
       Array.isArray(state.window_blind_material_tint) &&
-      state.window_blind_material_tint[0] >= 0.60 &&
-      state.window_blind_material_tint[1] >= 0.57 &&
-      state.window_blind_material_tint[2] >= 0.48;
-  }), { timeout: 10000, message: 'Live curtain material did not use the visible Fabric030 PBR tint' }).toBe(true);
+      state.window_blind_material_tint[0] >= 0.95 &&
+      state.window_blind_material_tint[1] >= 0.94 &&
+      state.window_blind_material_tint[2] >= 0.91;
+  }), { timeout: 10000, message: 'Live curtain material did not use the complete Fabric086 PBR texture set' }).toBe(true);
   await sendWorldCommand('interact');
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;

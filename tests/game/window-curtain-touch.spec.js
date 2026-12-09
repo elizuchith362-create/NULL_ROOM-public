@@ -54,6 +54,17 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
   const readState = () => worldFrame.evaluate(frame =>
     frame.contentWindow.__NULLROOM_E2E_STATE
   );
+  const tapWorldAt = async (xRatio, yRatio) => {
+    const state = await readState();
+    const iframeBox = await worldFrame.boundingBox();
+    expect(iframeBox, 'Godot iframe has no visible bounds').not.toBeNull();
+    const [viewportWidth, viewportHeight] = state.interaction_viewport_size;
+    await page.touchscreen.tap(
+      iframeBox.x + xRatio * iframeBox.width,
+      iframeBox.y + yRatio * iframeBox.height
+    );
+  };
+
   const tapInteractionButton = async () => {
     const state = await readState();
     expect(state?.interaction_button_visible, 'The contextual interaction button is not visible').toBe(true);
@@ -77,19 +88,23 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
     timeout: 10000
   }).toBe(true);
 
-  const beforeRaise = await readState();
-  await tapInteractionButton();
+  const beforeDirectTap = await readState();
+  // The right half is the look zone. A short tap on the visible window/curtain
+  // should interact with the screen-space target; it must not be mistaken for
+  // a camera drag or require the bottom-right action button.
+  await tapWorldAt(0.59, 0.50);
   await expect.poll(async () => {
     const state = await readState();
     return state?.window_blind_raised === true &&
       state.window_blind_scale_y <= 0.08 &&
-      state.interaction_button_touch_count === beforeRaise.interaction_button_touch_count + 1 &&
-      state.window_blind_toggle_count === beforeRaise.window_blind_toggle_count + 1 &&
+      state.mobile_world_tap_count === beforeDirectTap.mobile_world_tap_count + 1 &&
+      state.window_blind_toggle_count === beforeDirectTap.window_blind_toggle_count + 1 &&
+      state.mobile_world_tap_last_target === 'WindowInteraction' &&
       state.interaction_last_target_name === 'WindowInteraction';
   }, {
     timeout: 15000,
     intervals: [100, 250, 500],
-    message: 'A real touchscreen tap did not raise the curtain exactly once'
+    message: 'A direct touchscreen tap on the curtain did not raise it exactly once'
   }).toBe(true);
 
   const beforeLower = await readState();
@@ -103,7 +118,7 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
   }, {
     timeout: 15000,
     intervals: [100, 250, 500],
-    message: 'A second real touchscreen tap did not lower the curtain exactly once'
+    message: 'The contextual interaction button did not lower the curtain exactly once'
   }).toBe(true);
 
   expect(pageErrors).toEqual([]);

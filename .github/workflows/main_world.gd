@@ -180,6 +180,10 @@ var joystick_touch_index := -1
 var look_touch_index := -1
 var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
+var mobile_touch_start_positions: Dictionary = {}
+var mobile_touch_started_at_msec: Dictionary = {}
+var mobile_world_tap_count: int = 0
+var mobile_world_tap_last_target_name: String = ""
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
 var force_mobile_asset_budget_for_tests := false
@@ -4509,6 +4513,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"interaction_attempt_count": interaction_attempt_count,
 		"interaction_button_touch_count": interaction_button_touch_count,
 		"interaction_last_target_name": interaction_last_target_name,
+		"mobile_world_tap_count": mobile_world_tap_count,
+		"mobile_world_tap_last_target": mobile_world_tap_last_target_name,
 		"window_blind_toggle_count": window_blind_toggle_count,
 		"touch_move": [touch_move.x, touch_move.y],
 		"clock_checked_count": clock_checked_count,
@@ -4525,7 +4531,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_blind_exists": window_blind_mesh != null and is_instance_valid(window_blind_mesh),
 		"window_blind_scale_y": window_blind_mesh.scale.y if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else 0.0,
 		"window_blind_material_tint": [blind_material.albedo_color.r, blind_material.albedo_color.g, blind_material.albedo_color.b] if blind_material != null else [],
-		"window_blind_pbr_maps_loaded": blind_material != null and blind_material.albedo_texture != null and blind_material.normal_texture != null and blind_material.roughness_texture != null,
+		"window_blind_pbr_maps_loaded": blind_material != null and blind_material.albedo_texture != null and blind_material.normal_texture != null and blind_material.roughness_texture != null and blind_material.heightmap_texture != null,
+		"window_blind_heightmap_enabled": blind_material != null and blind_material.heightmap_enabled,
+		"window_blind_heightmap_scale": blind_material.heightmap_scale if blind_material != null else 0.0,
 		"window_blind_emission_enabled": blind_material != null and blind_material.emission_enabled,
 		"window_blind_emission_energy": blind_material.emission_energy_multiplier if blind_material != null else 0.0,
 		"window_blind_emission_texture_loaded": blind_material != null and blind_material.emission_texture != null and blind_material.emission_texture == blind_material.albedo_texture,
@@ -4692,19 +4700,42 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 			else:
 				mobile_touch_roles[event.index] = "blocked"
 			return
+		mobile_touch_start_positions[event.index] = event.position
+		mobile_touch_started_at_msec[event.index] = Time.get_ticks_msec()
 		if look_touch_index == -1 and event.position.x >= _get_mobile_look_zone_start_x():
 			look_touch_index = event.index
 			mobile_touch_roles[event.index] = "look"
 			look_last_position = event.position
-			return
-		mobile_touch_roles[event.index] = "blocked"
+		else:
+			# The space outside the joystick is also a valid direct-tap surface.
+			# Drags on the right still belong to the camera; left-side taps do not.
+			mobile_touch_roles[event.index] = "tap"
 		return
+	var touch_role := str(mobile_touch_roles.get(event.index, ""))
+	var start_position: Vector2 = mobile_touch_start_positions.get(event.index, event.position)
+	var started_at_msec := int(mobile_touch_started_at_msec.get(event.index, Time.get_ticks_msec()))
+	var touch_duration := Time.get_ticks_msec() - started_at_msec
+	var touch_distance := start_position.distance_to(event.position)
+	var is_world_tap := (
+		(touch_role == "look" or touch_role == "tap")
+		and touch_distance <= 18.0
+		and touch_duration <= 450
+		and not _is_modal_open()
+	)
 	_release_mobile_screen_touch(event.index)
+	if is_world_tap:
+		var direct_target := _get_screen_interaction_target(event.position)
+		if direct_target != null:
+			mobile_world_tap_count += 1
+			mobile_world_tap_last_target_name = str(direct_target.name)
+			_interact_with_target(direct_target)
 
 
 func _release_mobile_screen_touch(touch_index: int) -> void:
 	var role := str(mobile_touch_roles.get(touch_index, ""))
 	mobile_touch_roles.erase(touch_index)
+	mobile_touch_start_positions.erase(touch_index)
+	mobile_touch_started_at_msec.erase(touch_index)
 	if role == "move" and touch_index == joystick_touch_index:
 		joystick_touch_index = -1
 		touch_move = Vector2.ZERO
@@ -4716,6 +4747,8 @@ func _release_mobile_screen_touch(touch_index: int) -> void:
 
 func _clear_mobile_touch_state() -> void:
 	mobile_touch_roles.clear()
+	mobile_touch_start_positions.clear()
+	mobile_touch_started_at_msec.clear()
 	joystick_touch_index = -1
 	look_touch_index = -1
 	touch_move = Vector2.ZERO
@@ -4755,8 +4788,11 @@ func _rotate_view(delta: Vector2) -> void:
 	head.rotation.x = pitch
 
 func _interact() -> void:
+	_interact_with_target(_get_look_target())
+
+
+func _interact_with_target(target: Node) -> void:
 	interaction_attempt_count += 1
-	var target := _get_look_target()
 	interaction_last_target_name = str(target.name) if target != null and is_instance_valid(target) else ""
 	if target == null or _is_modal_open() or clock_event_active:
 		return
@@ -4851,6 +4887,31 @@ func _get_interaction_area_ray_depth(target: Node3D, origin: Vector3, direction:
 	if t_max < 0.0:
 		return INF
 	return maxf(0.0, t_min)
+
+
+func _get_screen_interaction_target(screen_position: Vector2) -> Node:
+	if view_camera == null or not is_instance_valid(view_camera):
+		return null
+	var origin := view_camera.project_ray_origin(screen_position)
+	var direction := view_camera.project_ray_normal(screen_position).normalized()
+	var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)
+	var ray_query := PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance)
+	ray_query.collide_with_areas = true
+	ray_query.collide_with_bodies = false
+	ray_query.collision_mask = 2
+	ray_query.exclude = [player.get_rid()]
+	var ray_hit := get_world_3d().direct_space_state.intersect_ray(ray_query)
+	if ray_hit.is_empty():
+		return null
+	var target := _find_interaction_target(ray_hit.get("collider"))
+	if target == null:
+		return null
+	var hit_position: Vector3 = ray_hit.get("position", origin + direction * aim_distance)
+	if origin.distance_to(hit_position) > _get_interaction_target_range(target):
+		return null
+	if not _has_clear_interaction_line(origin, hit_position, target):
+		return null
+	return target
 
 
 func _get_look_target() -> Node:
