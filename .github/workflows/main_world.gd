@@ -597,35 +597,13 @@ func _transform_split_surface_arrays(
 	return result
 
 
-func _find_desk_chair_component_root(parents: PackedInt32Array, vertex_index: int) -> int:
+func _get_desk_chair_component_root(parents: PackedInt32Array, vertex_index: int) -> int:
+	# Read-only lookup. Parent/rank mutations stay in the caller's local arrays,
+	# avoiding copy-on-write surprises at a GDScript function boundary.
 	var root_index := vertex_index
 	while int(parents[root_index]) != root_index:
 		root_index = int(parents[root_index])
-	var cursor := vertex_index
-	while int(parents[cursor]) != cursor:
-		var next_parent := int(parents[cursor])
-		parents[cursor] = root_index
-		cursor = next_parent
 	return root_index
-
-
-func _union_desk_chair_component_vertices(
-	parents: PackedInt32Array,
-	ranks: PackedInt32Array,
-	first_vertex: int,
-	second_vertex: int
-) -> void:
-	var first_root := _find_desk_chair_component_root(parents, first_vertex)
-	var second_root := _find_desk_chair_component_root(parents, second_vertex)
-	if first_root == second_root:
-		return
-	if ranks[first_root] < ranks[second_root]:
-		var swap_root := first_root
-		first_root = second_root
-		second_root = swap_root
-	parents[second_root] = first_root
-	if ranks[first_root] == ranks[second_root]:
-		ranks[first_root] += 1
 
 
 func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
@@ -696,12 +674,19 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 					roundi(vertex_position.z * DESK_CHAIR_POSITION_WELD_SCALE)
 				)
 				if coincident_vertex_by_position.has(position_key):
-					_union_desk_chair_component_vertices(
+					var first_root := _get_desk_chair_component_root(component_parents, vertex_index)
+					var second_root := _get_desk_chair_component_root(
 						component_parents,
-						component_ranks,
-						vertex_index,
 						int(coincident_vertex_by_position[position_key])
 					)
+					if first_root != second_root:
+						if component_ranks[first_root] < component_ranks[second_root]:
+							var swap_root := first_root
+							first_root = second_root
+							second_root = swap_root
+						component_parents[second_root] = first_root
+						if component_ranks[first_root] == component_ranks[second_root]:
+							component_ranks[first_root] += 1
 				else:
 					coincident_vertex_by_position[position_key] = vertex_index
 
@@ -716,8 +701,27 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				):
 					push_error("Desk/chair source mesh contains an out-of-range triangle index.")
 					return false
-				_union_desk_chair_component_vertices(component_parents, component_ranks, first_vertex, second_vertex)
-				_union_desk_chair_component_vertices(component_parents, component_ranks, second_vertex, third_vertex)
+				var first_root := _get_desk_chair_component_root(component_parents, first_vertex)
+				var second_root := _get_desk_chair_component_root(component_parents, second_vertex)
+				if first_root != second_root:
+					if component_ranks[first_root] < component_ranks[second_root]:
+						var swap_root := first_root
+						first_root = second_root
+						second_root = swap_root
+					component_parents[second_root] = first_root
+					if component_ranks[first_root] == component_ranks[second_root]:
+						component_ranks[first_root] += 1
+
+				first_root = _get_desk_chair_component_root(component_parents, second_vertex)
+				second_root = _get_desk_chair_component_root(component_parents, third_vertex)
+				if first_root != second_root:
+					if component_ranks[first_root] < component_ranks[second_root]:
+						var swap_root := first_root
+						first_root = second_root
+						second_root = swap_root
+					component_parents[second_root] = first_root
+					if component_ranks[first_root] == component_ranks[second_root]:
+						component_ranks[first_root] += 1
 
 			var triangle_component_roots := PackedInt32Array()
 			triangle_component_roots.resize(triangle_count)
