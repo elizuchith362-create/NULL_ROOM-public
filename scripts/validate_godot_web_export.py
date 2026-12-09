@@ -30,6 +30,23 @@ MOBILE_EXCLUDED_ASSETS = (
     "desk_chair_set.glb",
 )
 
+# Models loaded dynamically by main_world.gd must remain in the mobile pack.
+REQUIRED_MOBILE_MODELS = (
+    "20261203170524_b269ac59.glb",
+    "20261203203413_990d241e.glb",
+    "Operable_Double_Door_Wardrobe.glb",
+    "antique_book_stack_mobile_optimized.glb",
+    "bookshelf_optimized_mobile.glb",
+    "bedside_cabinet.glb",
+    "bedside_lamp.glb",
+    "desk_chair_set_mobile_optimized.glb",
+    "full_length_mirror_optimized.glb",
+    "optimized_wall_clock.glb",
+    "rear_door.glb",
+    "vintage_computer_set_20261206.glb",
+)
+MAX_WEB_PCK_BYTES = 170 * 1024 * 1024
+
 REQUIRED_ROOM_AUDIO_MP3 = (
     "freesound_community-room-tone-with-computer-noise-33598.mp3",
     "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
@@ -148,6 +165,15 @@ def validate_export() -> None:
         f"{included_mobile_heavy_assets}"
     )
 
+    missing_models = [
+        asset for asset in REQUIRED_MOBILE_MODELS
+        if not any(asset in name for name in paths)
+    ]
+    assert not missing_models, (
+        "Mobile/Web PCK is missing required bedroom models: "
+        f"{missing_models}"
+    )
+
     missing_audio = [
         asset for asset in REQUIRED_AUDIO
         if not any(asset in name for name in paths)
@@ -172,6 +198,10 @@ def validate_export() -> None:
         )
 
     pck_size = len(pck)
+    assert pck_size <= MAX_WEB_PCK_BYTES, (
+        f"Mobile/Web PCK is too large: {pck_size / 1048576:.1f} MiB; "
+        f"limit is {MAX_WEB_PCK_BYTES / 1048576:.0f} MiB"
+    )
     print(
         f"Godot Web export verified: {file_count} PCK entries; "
         f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes "
