@@ -1029,6 +1029,38 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	# the imported chair mesh from the sibling physics body during pull/return.
 	desk.add_child(imported_set)
 
+	computer_chair_visual = imported_set.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if computer_chair_visual == null:
+		push_error("Desk/chair split did not create its animated chair-only visual root.")
+		return
+
+	# The desktop intentionally uses a non-uniform scale to match its larger
+	# footprint. Do not let that squash or widen the independent chair: cancel
+	# the inherited model/desk scale and give the chair a uniform world-space size.
+	var desk_world_scale := desk.global_transform.basis.get_scale()
+	var inherited_chair_world_scale := Vector3(
+		absf(DESK_CHAIR_SET_SCALE.x * desk_world_scale.x),
+		absf(DESK_CHAIR_SET_SCALE.y * desk_world_scale.y),
+		absf(DESK_CHAIR_SET_SCALE.z * desk_world_scale.z)
+	)
+	var chair_scale_compensation := Vector3(
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.x, 0.001),
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.y, 0.001),
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.z, 0.001)
+	)
+	computer_chair_visual.scale = chair_scale_compensation
+	computer_chair_visual.set_meta("source_axis_scale_compensation", chair_scale_compensation)
+	var chair_source_min_y := float(imported_set.get_meta("chair_region_source_min_y", 0.0))
+	var compensated_chair_ground_offset := -chair_source_min_y * chair_scale_compensation.y
+	computer_chair_visual.position.y = compensated_chair_ground_offset
+	imported_set.set_meta("chair_region_ground_offset", compensated_chair_ground_offset)
+	imported_set.set_meta("chair_visual_world_scale_target", COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE)
+	print("Chair visual scale compensation: inherited=%s compensation=%s target=%.3f" % [
+		str(inherited_chair_world_scale),
+		str(chair_scale_compensation),
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE
+	])
+
 	# Raise the chair as a rigid assembly rather than stretching its geometry.
 	# The merged GLB's chair vertices live under Desk/ImportedDeskChairSet, while
 	# seat/back/leg collision nodes live under the sibling DeskChair body. Convert
@@ -1089,38 +1121,6 @@ func _setup_imported_desk_chair_set_visual() -> void:
 	# chair-only GLB visual. They retain their relative transforms and move as a
 	# single rigid assembly, eliminating independent-tween drift and twitching.
 	computer_chair = chair
-	computer_chair_visual = imported_set.get_node_or_null("AnimatedChairVisualRoot") as Node3D
-	if computer_chair_visual == null:
-		push_error("Desk/chair split did not create its animated chair-only visual root.")
-		return
-
-	# The desktop intentionally uses a non-uniform scale to match its larger
-	# footprint. Do not let that squash or widen the independent chair: cancel
-	# the inherited model/desk scale and give the chair a uniform world-space size.
-	var desk_world_scale := desk.global_transform.basis.get_scale()
-	var inherited_chair_world_scale := Vector3(
-		absf(DESK_CHAIR_SET_SCALE.x * desk_world_scale.x),
-		absf(DESK_CHAIR_SET_SCALE.y * desk_world_scale.y),
-		absf(DESK_CHAIR_SET_SCALE.z * desk_world_scale.z)
-	)
-	var chair_scale_compensation := Vector3(
-		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.x, 0.001),
-		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.y, 0.001),
-		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.z, 0.001)
-	)
-	computer_chair_visual.scale = chair_scale_compensation
-	computer_chair_visual.set_meta("source_axis_scale_compensation", chair_scale_compensation)
-	var chair_source_min_y := float(imported_set.get_meta("chair_region_source_min_y", 0.0))
-	var compensated_chair_ground_offset := -chair_source_min_y * chair_scale_compensation.y
-	computer_chair_visual.position.y = compensated_chair_ground_offset
-	imported_set.set_meta("chair_region_ground_offset", compensated_chair_ground_offset)
-	imported_set.set_meta("chair_visual_world_scale_target", COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE)
-	print("Chair visual scale compensation: inherited=%s compensation=%s target=%.3f" % [
-		str(inherited_chair_world_scale),
-		str(chair_scale_compensation),
-		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE
-	])
-
 	# Align the transformed chair centre, not the unsplit desktop root. This
 	# keeps the visual centred over the collision body after scale compensation.
 	var chair_region_center_source: Vector3 = imported_set.get_meta("chair_region_center_source", Vector3.ZERO)
