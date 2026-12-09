@@ -89,6 +89,7 @@ const COMPUTER_SET_DEPTH_ALIGNMENT_Z: float = -0.0250
 const REAR_DOOR_MODEL_PATH: String = "res://assets/furniture/rear_door.glb"
 const WALL_CLOCK_MODEL_PATH: String = "res://assets/furniture/optimized_wall_clock.glb"
 const WINDOW_FRAME_MODEL_PATH: String = "res://assets/furniture/20261203203413_990d241e.glb"
+const WINDOW_EXTERIOR_GENERATOR = preload("res://window_exterior.gd")
 const FULL_LENGTH_MIRROR_MODEL_PATH: String = "res://assets/furniture/full_length_mirror_optimized.glb"
 const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 # The optimized door is centred at X=0 with its base at Y=0. These dimensions
@@ -2449,6 +2450,85 @@ func _apply_window_glass_material(glass: MeshInstance3D) -> void:
 	glass.set_meta("uses_tinted_window_glass", true)
 
 
+func _setup_window_exterior_3d() -> void:
+	# The old scene used opaque grey pane boxes and distant city blocks as a
+	# placeholder. Keep the authored window frame/glass, but put a real 3D suburban
+	# residential streetscape behind the measured wall aperture instead.
+	var rear_wall_collision := get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
+	var front_wall_collision := get_node_or_null("Room/LeftWallFront/Collision") as CollisionShape3D
+	var sill_collision := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
+	var header_collision := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
+	if rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
+		push_error("3D window exterior could not measure the four wall aperture supports.")
+		return
+
+	var rear_shape := rear_wall_collision.shape as BoxShape3D
+	var front_shape := front_wall_collision.shape as BoxShape3D
+	var sill_shape := sill_collision.shape as BoxShape3D
+	var header_shape := header_collision.shape as BoxShape3D
+	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
+		push_error("3D window exterior requires BoxShape3D aperture supports.")
+		return
+
+	var rear_scale := rear_wall_collision.global_transform.basis.get_scale()
+	var front_scale := front_wall_collision.global_transform.basis.get_scale()
+	var sill_scale := sill_collision.global_transform.basis.get_scale()
+	var header_scale := header_collision.global_transform.basis.get_scale()
+	var wall_near_z := rear_wall_collision.global_position.z + rear_shape.size.z * absf(rear_scale.z) * 0.5
+	var wall_far_z := front_wall_collision.global_position.z - front_shape.size.z * absf(front_scale.z) * 0.5
+	var sill_near_z := sill_collision.global_position.z - sill_shape.size.z * absf(sill_scale.z) * 0.5
+	var sill_far_z := sill_collision.global_position.z + sill_shape.size.z * absf(sill_scale.z) * 0.5
+	var header_near_z := header_collision.global_position.z - header_shape.size.z * absf(header_scale.z) * 0.5
+	var header_far_z := header_collision.global_position.z + header_shape.size.z * absf(header_scale.z) * 0.5
+	var opening_near_z := maxf(sill_near_z, header_near_z)
+	var opening_far_z := minf(sill_far_z, header_far_z)
+	var opening_bottom_y := sill_collision.global_position.y + sill_shape.size.y * absf(sill_scale.y) * 0.5
+	var opening_top_y := header_collision.global_position.y - header_shape.size.y * absf(header_scale.y) * 0.5
+	var opening_width := opening_far_z - opening_near_z
+	var opening_height := opening_top_y - opening_bottom_y
+	var edge_mismatch := maxf(absf(opening_near_z - wall_near_z), absf(opening_far_z - wall_far_z))
+	if opening_width <= 0.25 or opening_height <= 0.25 or edge_mismatch > 0.02:
+		push_error("3D window exterior rejected an invalid wall opening (edge mismatch %.3f m)." % edge_mismatch)
+		return
+
+	var opening_center_world := Vector3(
+		rear_wall_collision.global_position.x,
+		(opening_bottom_y + opening_top_y) * 0.5,
+		(opening_near_z + opening_far_z) * 0.5
+	)
+	var wall_thickness_world := rear_shape.size.x * absf(rear_scale.x)
+	var outside_wall_face_x := rear_wall_collision.global_position.x - wall_thickness_world * 0.5
+
+	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
+	if window_root != null:
+		var legacy_night_view := window_root.get_node_or_null("DistantNightView") as Node3D
+		if legacy_night_view != null:
+			legacy_night_view.visible = false
+
+	var previous_exterior := get_node_or_null("WindowExterior3D")
+	if previous_exterior != null:
+		previous_exterior.queue_free()
+	var exterior_root := WINDOW_EXTERIOR_GENERATOR.new() as Node3D
+	if exterior_root == null:
+		push_error("Could not instantiate the 3D suburban window exterior generator.")
+		return
+	exterior_root.name = "WindowExterior3D"
+	add_child(exterior_root)
+	exterior_root.call(
+		"configure",
+		opening_width,
+		opening_height,
+		opening_center_world,
+		outside_wall_face_x,
+		BEDROOM_FLOOR_TOP_Y
+	)
+	print("3D suburban window exterior: aperture=%s x %s, outside wall face x=%s" % [
+		opening_width,
+		opening_height,
+		outside_wall_face_x
+	])
+
+
 func _setup_imported_window_visual() -> void:
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
@@ -4077,6 +4157,8 @@ func _ready() -> void:
 	_setup_imported_wardrobe_visual()
 	_report_startup_stage("加载窗户与窗帘")
 	_setup_imported_window_visual()
+	_report_startup_stage("构建窗外夜景")
+	_setup_window_exterior_3d()
 	if window_blind_mesh == null:
 		_setup_fallback_window_blind()
 	_remove_window_moon_geometry()
