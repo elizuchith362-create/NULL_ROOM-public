@@ -100,6 +100,11 @@ jobs:
           command -v unzip >/dev/null
           command -v python3 >/dev/null
           python3 -m pip --version
+          if ! command -v ffmpeg >/dev/null 2>&1; then
+            sudo apt-get update
+            sudo apt-get install -y ffmpeg
+          fi
+          command -v ffmpeg >/dev/null
       - name: Build embedded CJK UI font subset
         run: |
           set -euo pipefail
