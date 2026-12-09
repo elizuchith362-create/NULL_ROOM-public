@@ -403,7 +403,7 @@ jobs:
         run: timeout --signal=TERM --kill-after=30s 15m npm test
 
       - name: Run focused title-page regression
-        if: steps.scope.outputs.title_browser == 'true' && steps.scope.outputs.full_browser != 'true' && steps.build_mode.outputs.build == 'false'
+        if: steps.scope.outputs.title_browser == 'true' && steps.scope.outputs.full_browser != 'true'
         run: npx playwright test tests/game/title-screen.spec.js
 
       - name: Upload validated Godot Web build for deployment
