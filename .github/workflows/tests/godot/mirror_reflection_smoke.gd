@@ -81,6 +81,25 @@ func _run_mirror_reflection_smoke_test() -> void:
 
 	# Aim the live player camera at the mirror and verify the virtual camera's reflected transform.
 	var player_camera := world.get_node("Player/Head/Camera3D") as Camera3D
+	var player_proxy := world.get_node_or_null("Player/MirrorPlayerReflectionProxy") as Node3D
+	if player_proxy == null or not bool(player_proxy.get_meta("mirror_only_player_reflection", false)):
+		_fail("The first-person player has no body geometry for a physical mirror image")
+		return
+	var proxy_parts := player_proxy.find_children("*", "MeshInstance3D", true, false)
+	if proxy_parts.size() < 12:
+		_fail("Mirror-only player body is incomplete; expected a head, torso and limbs")
+		return
+	if player_camera.get_cull_mask_value(5):
+		_fail("Mirror-only player body must not appear in the first-person camera")
+		return
+	if not mirror_camera.get_cull_mask_value(5):
+		_fail("Mirror reflection camera cannot see the player's body layer")
+		return
+	for proxy_part in proxy_parts:
+		var body_mesh := proxy_part as MeshInstance3D
+		if body_mesh == null or not body_mesh.visible or body_mesh.layers != (1 << 4):
+			_fail("Player reflection geometry is not isolated to mirror render layer 5")
+			return
 	player_camera.look_at(mirror_surface.global_position, Vector3.UP)
 	await process_frame
 	var source_position := player_camera.global_position
@@ -122,6 +141,10 @@ func _run_mirror_reflection_smoke_test() -> void:
 		return
 	if actual_right.dot(expected_right) < 0.999:
 		_fail("Mirror horizontal image is not reversed: the player's right side must appear on the mirror's left")
+		return
+	var reflected_head_world := player_proxy.global_position + Vector3.UP * 0.48
+	if mirror_camera.is_position_behind(reflected_head_world) or not mirror_camera.is_position_in_frustum(reflected_head_world):
+		_fail("The reflected view does not frame the player's own head/body in the mirror")
 		return
 	var player_forward := (-source_basis.z).normalized()
 	var right_side_marker := source_position + player_forward * 2.0 + source_basis.x.normalized() * 0.35

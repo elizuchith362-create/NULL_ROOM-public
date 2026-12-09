@@ -785,8 +785,8 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			window_glass != null, night_view != null, window_area != null
 		])
 		return
-	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
-		_fail("Solid grey backing panes must be removed so the glass and night view remain unobstructed")
+	if not bool(curtains_model.get_meta("uses_clear_window_frame_rails", false)):
+		_fail("Window frame is not assembled from separate wooden rails around the open glass aperture")
 		return
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
@@ -971,6 +971,22 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Window interaction target is not aligned just inside the window frame")
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
+	var frame_parts := _mesh_instances(curtains_model)
+	if frame_parts.size() != 5:
+		_fail("Window frame must contain five separate rails and no opaque backing panel")
+		return
+	for frame_part in frame_parts:
+		var frame_mesh := frame_part as MeshInstance3D
+		if frame_mesh == null or not frame_mesh.visible or not bool(frame_mesh.get_meta("is_clear_window_frame_rail", false)):
+			_fail("Window frame contains an unexpected opaque or hidden mesh")
+			return
+		var frame_part_bounds := _global_root_mesh_bounds(frame_mesh)
+		if (
+			frame_part_bounds.size.y > measured_opening_height * 0.80
+			and frame_part_bounds.size.z > measured_opening_width * 0.80
+		):
+			_fail("A solid mesh still spans most of the transparent window aperture")
+			return
 	var blind_world_bounds := _global_root_mesh_bounds(blind)
 	var expected_frame_depth := minf(0.065, maxf(0.04, wall_thickness_world * 0.14))
 	# Validate the cloth panel itself against the frame/wall plane. The roller
@@ -1156,19 +1172,27 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not has_wood_pbr:
 		_fail("Imported window frame has no visible Wood036 PBR material assignment")
 		return
-	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
-		_fail("Unexpected grey window geometry still blocks the clear glass and night view")
-		return
 
-	# Simulate the uploaded-frame failure path. The backup curtain must not
-	# inherit the old, wall-buried furniture coordinates for glass or interaction.
+	# Simulate fallback after removing the primary open frame and roller.
+	var primary_clear_frame := curtains.get_node_or_null("OptimizedWindowFrameModel") as Node3D
+	if primary_clear_frame != null:
+		primary_clear_frame.queue_free()
 	var imported_blind_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	if imported_blind_root != null:
 		imported_blind_root.queue_free()
+	await process_frame
 	world.set("window_blind_mesh", null)
 	await process_frame
 	world.call("_setup_fallback_window_blind")
 	await process_frame
+	var fallback_frame := world.get_node_or_null("FallbackClearWindowFrameAssembly") as Node3D
+	if fallback_frame == null or not bool(fallback_frame.get_meta("uses_clear_window_frame_rails", false)):
+		_fail("Fallback did not rebuild a transparent aperture with separate wooden rails")
+		return
+	var fallback_legacy_frame := window_root.get_node_or_null("Frame") as MeshInstance3D
+	if fallback_legacy_frame != null and fallback_legacy_frame.visible:
+		_fail("Fallback left the old opaque window frame visible")
+		return
 	var fallback_root := world.get_node_or_null("FallbackAnimatedCurtain") as Node3D
 	var fallback_cloth := fallback_root.get_node_or_null("FallbackCurtainCloth") as MeshInstance3D if fallback_root != null else null
 	var fallback_collider := fallback_root.get_node_or_null("FallbackCurtainCollision/CurtainClothCollider") as CollisionShape3D if fallback_root != null else null

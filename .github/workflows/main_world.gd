@@ -18,6 +18,8 @@ var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
 var mirror_reflection_material: ShaderMaterial
+var mirror_player_reflection_proxy: Node3D
+var mirror_player_reflection_head_pivot: Node3D
 var mirror_reflection_local_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_point := Vector3.ZERO
@@ -956,6 +958,145 @@ func _mirror_reflect_vector(vector: Vector3, plane_normal: Vector3) -> Vector3:
 	return vector - 2.0 * plane_normal * vector.dot(plane_normal)
 
 
+func _add_mirror_player_reflection_part(
+	proxy: Node3D,
+	part_name: String,
+	mesh: Mesh,
+	local_position: Vector3,
+	material: Material,
+	parent_node: Node3D = null
+) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	part.mesh = mesh
+	part.position = local_position
+	part.material_override = material
+	part.layers = 1 << 4
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	part.set_meta("mirror_only_player_reflection_part", true)
+	var destination: Node3D = proxy
+	if parent_node != null:
+		destination = parent_node
+	destination.add_child(part)
+	return part
+
+
+func _setup_mirror_player_reflection_proxy() -> void:
+	if player == null or view_camera == null or head == null:
+		return
+
+	const MIRROR_PLAYER_LAYER_BIT: int = 1 << 4
+	view_camera.cull_mask = view_camera.cull_mask & ~MIRROR_PLAYER_LAYER_BIT
+
+	var old_proxy := player.get_node_or_null("MirrorPlayerReflectionProxy")
+	if old_proxy != null:
+		old_proxy.queue_free()
+
+	mirror_player_reflection_proxy = Node3D.new()
+	mirror_player_reflection_proxy.name = "MirrorPlayerReflectionProxy"
+	mirror_player_reflection_proxy.set_meta("mirror_only_player_reflection", true)
+	player.add_child(mirror_player_reflection_proxy)
+
+	var clothing := StandardMaterial3D.new()
+	clothing.resource_name = "MirrorReflection_PlayerClothing"
+	clothing.albedo_color = Color(0.105, 0.115, 0.13, 1.0)
+	clothing.roughness = 0.94
+	var trousers := StandardMaterial3D.new()
+	trousers.resource_name = "MirrorReflection_PlayerTrousers"
+	trousers.albedo_color = Color(0.055, 0.062, 0.073, 1.0)
+	trousers.roughness = 0.98
+	var skin := StandardMaterial3D.new()
+	skin.resource_name = "MirrorReflection_PlayerSkin"
+	skin.albedo_color = Color(0.48, 0.37, 0.30, 1.0)
+	skin.roughness = 0.96
+	var hair := StandardMaterial3D.new()
+	hair.resource_name = "MirrorReflection_PlayerHair"
+	hair.albedo_color = Color(0.035, 0.032, 0.030, 1.0)
+	hair.roughness = 0.98
+	var face_detail := StandardMaterial3D.new()
+	face_detail.resource_name = "MirrorReflection_PlayerFaceDetail"
+	face_detail.albedo_color = Color(0.025, 0.022, 0.020, 1.0)
+	face_detail.roughness = 1.0
+
+	var torso_mesh := CapsuleMesh.new()
+	torso_mesh.radius = 0.19
+	torso_mesh.height = 0.58
+	torso_mesh.radial_segments = 12
+	torso_mesh.rings = 6
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Torso", torso_mesh, Vector3(0.0, 0.0, 0.0), clothing)
+
+	var neck_mesh := CylinderMesh.new()
+	neck_mesh.top_radius = 0.062
+	neck_mesh.bottom_radius = 0.075
+	neck_mesh.height = 0.13
+	neck_mesh.radial_segments = 12
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Neck", neck_mesh, Vector3(0.0, 0.335, 0.0), skin)
+
+	mirror_player_reflection_head_pivot = Node3D.new()
+	mirror_player_reflection_head_pivot.name = "HeadPivot"
+	mirror_player_reflection_head_pivot.position = Vector3(0.0, 0.385, 0.0)
+	mirror_player_reflection_proxy.add_child(mirror_player_reflection_head_pivot)
+
+	var head_mesh := SphereMesh.new()
+	head_mesh.radius = 0.13
+	head_mesh.height = 0.26
+	head_mesh.radial_segments = 12
+	head_mesh.rings = 6
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "HeadMesh", head_mesh, Vector3(0.0, 0.105, -0.008), skin, mirror_player_reflection_head_pivot)
+	var hair_mesh := SphereMesh.new()
+	hair_mesh.radius = 0.137
+	hair_mesh.height = 0.115
+	hair_mesh.radial_segments = 12
+	hair_mesh.rings = 6
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Hair", hair_mesh, Vector3(0.0, 0.175, 0.012), hair, mirror_player_reflection_head_pivot)
+	var eye_mesh := SphereMesh.new()
+	eye_mesh.radius = 0.012
+	eye_mesh.height = 0.024
+	eye_mesh.radial_segments = 8
+	eye_mesh.rings = 4
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftEye", eye_mesh, Vector3(-0.045, 0.12, -0.119), face_detail, mirror_player_reflection_head_pivot)
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightEye", eye_mesh, Vector3(0.045, 0.12, -0.119), face_detail, mirror_player_reflection_head_pivot)
+	var nose_mesh := SphereMesh.new()
+	nose_mesh.radius = 0.016
+	nose_mesh.height = 0.03
+	nose_mesh.radial_segments = 8
+	nose_mesh.rings = 4
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "Nose", nose_mesh, Vector3(0.0, 0.085, -0.132), skin, mirror_player_reflection_head_pivot)
+
+	var arm_mesh := CapsuleMesh.new()
+	arm_mesh.radius = 0.066
+	arm_mesh.height = 0.56
+	arm_mesh.radial_segments = 10
+	arm_mesh.rings = 5
+	var left_arm := _add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftArm", arm_mesh, Vector3(-0.28, -0.015, 0.0), clothing)
+	left_arm.rotation.z = 0.25
+	var right_arm := _add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightArm", arm_mesh, Vector3(0.28, -0.015, 0.0), clothing)
+	right_arm.rotation.z = -0.25
+
+	var leg_mesh := CapsuleMesh.new()
+	leg_mesh.radius = 0.083
+	leg_mesh.height = 0.72
+	leg_mesh.radial_segments = 10
+	leg_mesh.rings = 5
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftLeg", leg_mesh, Vector3(-0.105, -0.49, 0.015), trousers)
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightLeg", leg_mesh, Vector3(0.105, -0.49, 0.015), trousers)
+
+	var shoe_mesh := BoxMesh.new()
+	shoe_mesh.size = Vector3(0.17, 0.09, 0.28)
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "LeftShoe", shoe_mesh, Vector3(-0.105, -0.84, -0.05), hair)
+	_add_mirror_player_reflection_part(mirror_player_reflection_proxy, "RightShoe", shoe_mesh, Vector3(0.105, -0.84, -0.05), hair)
+
+	mirror_player_reflection_proxy.set_meta("mirror_reflection_part_count", mirror_player_reflection_proxy.find_children("*", "MeshInstance3D", true, false).size())
+	print("Mirror player reflection proxy created: %d parts on layer 5." % int(mirror_player_reflection_proxy.get_meta("mirror_reflection_part_count")))
+
+
+func _sync_mirror_player_reflection_pose() -> void:
+	if mirror_player_reflection_head_pivot != null and is_instance_valid(mirror_player_reflection_head_pivot) and head != null and view_camera != null:
+		mirror_player_reflection_head_pivot.rotation = Vector3(head.rotation.x, view_camera.rotation.y, 0.0)
+
+
+
+
 func _cache_mirror_reflection_plane() -> bool:
 	if mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface) or mirror_reflection_surface.mesh == null:
 		return false
@@ -1070,7 +1211,7 @@ func _setup_live_mirror_reflection() -> void:
 	mirror_reflection_camera.near = 0.05
 	mirror_reflection_camera.far = maxf(view_camera.far, MIRROR_REFLECTION_MAX_DISTANCE + 4.0)
 	# Exclude layer 2 (the mirror itself) and layer 4 (the wall directly behind it).
-	mirror_reflection_camera.cull_mask = 0xFFFFF & ~((1 << 1) | (1 << 3))
+	mirror_reflection_camera.cull_mask = (0xFFFFF & ~((1 << 1) | (1 << 3))) | (1 << 4)
 	mirror_reflection_viewport.add_child(mirror_reflection_camera)
 	# Register the camera after it enters its own viewport; each Viewport has a separate active-camera slot.
 	mirror_reflection_camera.make_current()
@@ -2192,6 +2333,51 @@ func _make_window_pbr_material(
 	return pbr
 
 
+func _add_clear_window_frame_rail(
+	frame_root: Node3D,
+	part_name: String,
+	part_size: Vector3,
+	part_position: Vector3,
+	wood_material: StandardMaterial3D
+) -> MeshInstance3D:
+	var part := MeshInstance3D.new()
+	part.name = part_name
+	var box := BoxMesh.new()
+	box.size = part_size
+	part.mesh = box
+	part.position = part_position
+	part.set_surface_override_material(0, wood_material)
+	part.set_meta("uses_wood036_pbr", true)
+	part.set_meta("is_clear_window_frame_rail", true)
+	part.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	frame_root.add_child(part)
+	return part
+
+
+func _populate_clear_window_frame_rails(
+	frame_root: Node3D,
+	opening_width: float,
+	opening_height: float,
+	frame_depth: float,
+	wood_material: StandardMaterial3D
+) -> bool:
+	if frame_root == null or opening_width <= 0.25 or opening_height <= 0.25 or frame_depth <= 0.005 or wood_material == null:
+		return false
+	var rail_width := minf(0.085, opening_width * 0.055)
+	var rail_height := minf(0.085, opening_height * 0.055)
+	var mullion_width := minf(0.045, opening_width * 0.03)
+	var half_width := opening_width * 0.5
+	var half_height := opening_height * 0.5
+	_add_clear_window_frame_rail(frame_root, "TopRail", Vector3(opening_width, rail_height, frame_depth), Vector3(0.0, half_height - rail_height * 0.5, 0.0), wood_material)
+	_add_clear_window_frame_rail(frame_root, "BottomSill", Vector3(opening_width, rail_height, frame_depth), Vector3(0.0, -half_height + rail_height * 0.5, 0.0), wood_material)
+	_add_clear_window_frame_rail(frame_root, "LeftStile", Vector3(rail_width, opening_height, frame_depth), Vector3(-half_width + rail_width * 0.5, 0.0, 0.0), wood_material)
+	_add_clear_window_frame_rail(frame_root, "RightStile", Vector3(rail_width, opening_height, frame_depth), Vector3(half_width - rail_width * 0.5, 0.0, 0.0), wood_material)
+	_add_clear_window_frame_rail(frame_root, "CenterMullion", Vector3(mullion_width, maxf(opening_height - 2.0 * rail_height, 0.1), frame_depth), Vector3.ZERO, wood_material)
+	frame_root.set_meta("uses_clear_window_frame_rails", true)
+	frame_root.set_meta("has_opaque_aperture_backing", false)
+	return true
+
+
 func _apply_window_glass_material(glass: MeshInstance3D) -> void:
 	if glass == null:
 		return
@@ -2227,14 +2413,9 @@ func _setup_imported_window_visual() -> void:
 
 	_apply_window_glass_material(window_glass)
 
-	# Keep the previous window and curtain visible until the replacement has
-	# loaded, passed geometry fitting, and been attached successfully.
-	if not ResourceLoader.exists(WINDOW_FRAME_MODEL_PATH):
-		push_error("Required independent window frame model is missing: " + WINDOW_FRAME_MODEL_PATH)
-		return
-
-	# The imported frame has a deeper sill. Hide old block-shaped city props that
-	# otherwise poke through its lower panes.
+	# The uploaded window GLB is one opaque primitive without independent
+	# frame/glass parts. Bypass the whole solid asset; build an open wooden frame
+	# around the transparent pane and the existing night-view background.
 	for scenery_node in night_view.find_children("*", "MeshInstance3D", true, false):
 		var scenery_mesh := scenery_node as MeshInstance3D
 		if scenery_mesh != null and (
@@ -2243,22 +2424,6 @@ func _setup_imported_window_visual() -> void:
 			or str(scenery_mesh.name) == "Moon"
 		):
 			scenery_mesh.visible = false
-
-	var window_scene := load(WINDOW_FRAME_MODEL_PATH) as PackedScene
-	if window_scene == null:
-		push_error("Optimized independent window frame could not be loaded; obsolete window and curtain visuals remain disabled.")
-		return
-	var imported_window := window_scene.instantiate() as Node3D
-	if imported_window == null:
-		push_error("Optimized window scene has no Node3D root; obsolete window and curtain visuals remain disabled.")
-		return
-	imported_window.name = "ImportedWindowFrameSource"
-	# Do not assume the GLB root's authored scale is the only transform that
-	# affects its imported mesh. The final fit is verified against the actual
-	# world-space mesh bounds after the model has entered the scene tree.
-	# Use the repository's actual Wood036 colour/normal/roughness maps.
-	# These are assigned directly to each visible imported frame surface, not
-	# generated as a subtle colour-only shader effect.
 	var window_wood_material := _make_window_pbr_material(
 		"res://Wood036_2K-JPG_Color.jpg",
 		"res://Wood036_2K-JPG_NormalGL.jpg",
@@ -2268,15 +2433,7 @@ func _setup_imported_window_visual() -> void:
 		0.84,
 		0.48
 	)
-	for mesh_node in imported_window.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			mesh_instance.set_surface_override_material(surface_index, window_wood_material)
-		mesh_instance.set_meta("uses_wood036_pbr", true)
-		mesh_instance.visible = true
-	print("Window frame PBR: albedo=%s normal=%s roughness=%s" % [
+	print("Clear window frame PBR loaded: %s/%s/%s" % [
 		str(window_wood_material.albedo_texture != null),
 		str(window_wood_material.normal_texture != null),
 		str(window_wood_material.roughness_texture != null)
@@ -2291,7 +2448,6 @@ func _setup_imported_window_visual() -> void:
 	var sill_collision := get_node_or_null("Room/LeftWallSill/Collision") as CollisionShape3D
 	var header_collision := get_node_or_null("Room/LeftWallHeader/Collision") as CollisionShape3D
 	if rear_wall_collision == null or front_wall_collision == null or sill_collision == null or header_collision == null:
-		imported_window.free()
 		push_error("Window aperture collision solids are incomplete; obsolete window visuals remain disabled.")
 		return
 	var rear_shape := rear_wall_collision.shape as BoxShape3D
@@ -2299,7 +2455,6 @@ func _setup_imported_window_visual() -> void:
 	var sill_shape := sill_collision.shape as BoxShape3D
 	var header_shape := header_collision.shape as BoxShape3D
 	if rear_shape == null or front_shape == null or sill_shape == null or header_shape == null:
-		imported_window.free()
 		push_error("Window aperture collision solids are not BoxShape3D; obsolete window visuals remain disabled.")
 		return
 	# The room shell and furniture intentionally use different parent scales.
@@ -2331,7 +2486,6 @@ func _setup_imported_window_visual() -> void:
 		absf(opening_far_z - wall_cutout_far_z)
 	)
 	if opening_width <= 0.25 or opening_height <= 0.25 or aperture_edge_mismatch > 0.02:
-		imported_window.free()
 		push_error("Measured window supports do not align with the wall cut-out (%.3f m edge mismatch; aperture %s x %s); obsolete window visuals remain disabled." % [aperture_edge_mismatch, opening_width, opening_height])
 		return
 	var opening_center_world := Vector3(
@@ -2341,7 +2495,6 @@ func _setup_imported_window_visual() -> void:
 	)
 	var window_frame_parent := curtains.get_parent() as Node3D
 	if window_frame_parent == null:
-		imported_window.free()
 		push_error("Window assembly parent is missing; obsolete window visuals remain disabled.")
 		return
 	# The room shell is scaled to 0.68 on X, while furniture is scaled to
@@ -2406,91 +2559,32 @@ func _setup_imported_window_visual() -> void:
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.06
 	window_area.global_position = window_area_center
 	window_area.global_rotation = window_root.global_rotation
-	var furniture_parent_scale := window_frame_parent.global_transform.basis.get_scale()
-	# Curtains is rotated 90 degrees around Y: its local X axis maps to
-	# world Z (the opening width), while local Z maps to world X (wall depth).
-	# Fit in the parent's local axes, not the imported GLB's assumed world axes;
-	# swapping these dimensions makes the frame turn into a deep, oversized slab.
-	var window_frame_size_local := Vector3(
-		opening_width / maxf(absf(furniture_parent_scale.x), 0.0001),
-		fitted_window_height / maxf(absf(furniture_parent_scale.y), 0.0001),
-		aperture_depth_world / maxf(absf(furniture_parent_scale.z), 0.0001)
+	var fitted_window_frame := Node3D.new()
+	fitted_window_frame.name = "OptimizedWindowFrameModel"
+	curtains.add_child(fitted_window_frame)
+	fitted_window_frame.global_transform = Transform3D(
+		Basis.from_euler(Vector3(0.0, PI * 0.5, 0.0)),
+		Vector3(wall_inner_face_x + aperture_depth_world * 0.5, opening_center_world.y, opening_center_world.z)
 	)
-	var fitted_window_frame := _attach_fitted_imported_scene(
-		curtains,
-		imported_window,
-		window_frame_size_local,
-		"OptimizedWindowFrameModel",
-		false,
-		false
-	)
-	print("Window aperture fit: world centre=%s world size=%s local fit size=%s" % [opening_center_world, Vector3(opening_width, fitted_window_height, aperture_depth_world), window_frame_size_local])
-	if fitted_window_frame == null:
-		imported_window.free()
-		push_error("Optimized independent window frame has no valid mesh bounds; obsolete window and curtain visuals remain disabled.")
-		return
-
-	# Verify the imported mesh after attachment. Correct depth, width and height
-	# independently from the actual world-space bounds; imported scene transforms
-	# can differ from the raw GLB accessor bounds.
-	var source_window_bounds := _get_imported_scene_bounds(imported_window)
-	var fitted_window_world_bounds := _get_global_mesh_bounds(fitted_window_frame)
-	if (
-		source_window_bounds.size.y <= 0.001
-		or fitted_window_world_bounds.size.x <= 0.001
-		or fitted_window_world_bounds.size.y <= 0.001
-		or fitted_window_world_bounds.size.z <= 0.001
+	if not _populate_clear_window_frame_rails(
+		fitted_window_frame, opening_width, fitted_window_height, aperture_depth_world, window_wood_material
 	):
 		fitted_window_frame.queue_free()
-		push_error("Optimized window frame produced invalid post-import world bounds.")
+		push_error("Could not generate separate timber rails for the window aperture.")
 		return
-	# Curtains is rotated 90 degrees around Y: wrapper X maps to world Z
-	# (opening width), wrapper Y remains world Y, and wrapper Z maps to world X
-	# (wall depth). Correct all three measured world dimensions; fitting only
-	# width/height allowed a wrongly transformed GLB to become a huge slab.
-	var runtime_width_correction := opening_width / fitted_window_world_bounds.size.z
-	var runtime_height_correction := fitted_window_height / fitted_window_world_bounds.size.y
-	var runtime_depth_correction := aperture_depth_world / fitted_window_world_bounds.size.x
+	var fitted_window_world_bounds := _get_global_mesh_bounds(fitted_window_frame)
 	if (
-		absf(runtime_width_correction - 1.0) > 0.005
-		or absf(runtime_height_correction - 1.0) > 0.005
-		or absf(runtime_depth_correction - 1.0) > 0.005
+		absf(fitted_window_world_bounds.size.x - aperture_depth_world) > 0.02
+		or absf(fitted_window_world_bounds.size.y - fitted_window_height) > 0.02
+		or absf(fitted_window_world_bounds.size.z - opening_width) > 0.02
 	):
-		fitted_window_frame.scale.x *= runtime_width_correction
-		fitted_window_frame.scale.y *= runtime_height_correction
-		fitted_window_frame.scale.z *= runtime_depth_correction
-		var source_window_center := source_window_bounds.position + source_window_bounds.size * 0.5
-		fitted_window_frame.position.x = -source_window_center.x * fitted_window_frame.scale.x
-		fitted_window_frame.position.y = -source_window_center.y * fitted_window_frame.scale.y
-		fitted_window_frame.position.z = -source_window_center.z * fitted_window_frame.scale.z
-		fitted_window_frame.force_update_transform()
-		var corrected_window_bounds := _get_global_mesh_bounds(fitted_window_frame)
-		print("Window runtime fit correction width=%s height=%s depth=%s, corrected world bounds=%s" % [
-			runtime_width_correction,
-			runtime_height_correction,
-			runtime_depth_correction,
-			str(corrected_window_bounds.size)
-		])
-		if (
-			absf(corrected_window_bounds.size.z - opening_width) > 0.02
-			or absf(corrected_window_bounds.size.y - fitted_window_height) > 0.02
-			or absf(corrected_window_bounds.size.x - aperture_depth_world) > 0.02
-		):
-			fitted_window_frame.queue_free()
-			push_error("Optimized window frame failed 3D aperture correction (expected depth/width/height %.3f/%.3f/%.3f, got %.3f/%.3f/%.3f)." % [
-				aperture_depth_world, opening_width, fitted_window_height,
-				corrected_window_bounds.size.x, corrected_window_bounds.size.z, corrected_window_bounds.size.y
-			])
-			return
-		# Downstream roller placement must use the corrected bounds, not the
-		# pre-correction envelope captured before the scale adjustment.
-		fitted_window_world_bounds = corrected_window_bounds
+		fitted_window_frame.queue_free()
+		push_error("Separate timber rails do not match the clear aperture bounds: %s" % str(fitted_window_world_bounds.size))
+		return
+	print("Open window frame built from five timber rails: %s x %s." % [str(opening_width), str(fitted_window_height)])
 
-	# Do not generate additional wooden side fillers. The imported frame itself
-	# is fitted to the measured aperture so it cannot receive doubled edge bars.
-	# The uploaded GLB is the independent wooden window frame. Keep it separate
-	# from the roller blind; the latter is generated as a simple mobile-friendly
-	# cylinder and a lowered cloth panel.
+	# The wooden frame is separate from the movable roller blind. The blind is
+	# generated as a mobile-friendly roller cylinder and black cloth panel.
 	_set_mesh_visibility_recursive_except(curtains, false, fitted_window_frame)
 	_set_mesh_visibility_recursive_except_many(window_root, false, [window_glass, night_view])
 	var roller_root := Node3D.new()
@@ -3921,6 +4015,7 @@ func _ready() -> void:
 		_setup_fallback_window_blind()
 	_remove_window_moon_geometry()
 	_setup_imported_full_length_mirror_visual()
+	_setup_mirror_player_reflection_proxy()
 	_setup_live_mirror_reflection()
 	_setup_legacy_computer_screen()
 	_setup_imported_computer_set_visual()
@@ -4088,6 +4183,7 @@ func _physics_process(delta: float) -> void:
 	_update_footstep_audio(delta)
 
 func _process(delta: float) -> void:
+	_sync_mirror_player_reflection_pose()
 	_update_mirror_reflection_camera(delta)
 	if computer_return_pending:
 		_process_host_return_signal()
@@ -5454,10 +5550,33 @@ func _setup_fallback_window_blind() -> void:
 				night_view.scale.y *= opening_height * 1.02 / sky_world_height
 			night_view.visible = true
 		if legacy_frame != null:
-			legacy_frame.visible = true
+			legacy_frame.visible = false
+		var previous_fallback_frame := get_node_or_null("FallbackClearWindowFrameAssembly")
+		if previous_fallback_frame != null:
+			previous_fallback_frame.queue_free()
+		var fallback_frame_depth := 0.06
+		var fallback_frame_material := _make_window_pbr_material(
+			"res://Wood036_2K-JPG_Color.jpg",
+			"res://Wood036_2K-JPG_NormalGL.jpg",
+			"res://Wood036_2K-JPG_Roughness.jpg",
+			Color(0.86, 0.72, 0.56, 1.0),
+			Vector3(2.0, 2.0, 1.0),
+			0.84,
+			0.48
+		)
+		var fallback_frame_root := Node3D.new()
+		fallback_frame_root.name = "FallbackClearWindowFrameAssembly"
+		add_child(fallback_frame_root)
+		fallback_frame_root.global_transform = Transform3D(
+			Basis.from_euler(Vector3(0.0, PI * 0.5, 0.0)),
+			Vector3(wall_inner_face_x + fallback_frame_depth * 0.5, opening_center_y, opening_center_z)
+		)
+		if not _populate_clear_window_frame_rails(
+			fallback_frame_root, opening_width, opening_height, fallback_frame_depth, fallback_frame_material
+		):
+			fallback_frame_root.queue_free()
+			push_error("Could not create the fallback open timber window frame.")
 		var preserved_window_layers: Array = []
-		if legacy_frame != null:
-			preserved_window_layers.append(legacy_frame)
 		preserved_window_layers.append(window_glass)
 		if night_view != null:
 			preserved_window_layers.append(night_view)
