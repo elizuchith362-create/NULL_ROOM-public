@@ -209,6 +209,7 @@ const JOYSTICK_RADIUS: float = 58.0
 const INTERACTION_AIM_DISTANCE: float = 4.1
 const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
+const CURTAIN_RAISED_HOTSPOT_HEIGHT: float = 0.30
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
 const FOOTSTEP_INTERVAL_MIN: float = 0.42
@@ -2260,13 +2261,20 @@ func _configure_window_glass_interaction_area(
 	# before they could reach the glass. Keep this volume shallow and on the pane.
 	var global_scale := area.global_transform.basis.get_scale()
 	var glass_shape := (collision.shape as BoxShape3D).duplicate() as BoxShape3D
+	# Reserve a dedicated 30 cm strip around the roller for the rolled-up
+	# curtain's touch target. Keep the pane target lower so it can never swallow
+	# the roller tap when the cloth is raised.
 	glass_shape.size = Vector3(
 		opening_width * 0.92 / maxf(absf(global_scale.x), 0.0001),
-		opening_height * 0.92 / maxf(absf(global_scale.y), 0.0001),
+		opening_height * 0.76 / maxf(absf(global_scale.y), 0.0001),
 		0.14 / maxf(absf(global_scale.z), 0.0001)
 	)
 	collision.shape = glass_shape
-	collision.position = Vector3.ZERO
+	collision.position = Vector3(
+		0.0,
+		-opening_height * 0.10 / maxf(absf(global_scale.y), 0.0001),
+		0.0
+	)
 	collision.rotation = Vector3.ZERO
 	collision.scale = Vector3.ONE
 	area.scale = Vector3.ONE
@@ -2306,10 +2314,14 @@ func _create_curtain_interaction_area(
 	var shape := BoxShape3D.new()
 	shape.size = Vector3(cloth_width * 0.94, cloth_height * 0.94, local_depth)
 	collision.shape = shape
+	area.set_meta("full_cloth_hitbox_height", shape.size.y)
 	area.add_child(collision)
 	parent.add_child(area)
 	area.position = cloth.position
-	area.scale = cloth.scale
+	# The cloth shrinks vertically when rolled, but its interaction Area keeps
+	# its own transform so the roller remains easy to tap. Its BoxShape3D is
+	# resized independently to a fixed world-space hotspot.
+	area.scale = Vector3(cloth.scale.x, 1.0, cloth.scale.z)
 	return area
 
 
@@ -5898,7 +5910,26 @@ func _toggle_window_blind() -> void:
 	window_blind_tween.tween_property(window_blind_mesh, "scale:y", target_scale_y, 0.82)
 	if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area):
 		window_blind_tween.tween_property(curtain_interaction_area, "position", target_position, 0.82)
-		window_blind_tween.tween_property(curtain_interaction_area, "scale:y", target_scale_y, 0.82)
+		var interaction_collision := curtain_interaction_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		var current_interaction_box := interaction_collision.shape as BoxShape3D if interaction_collision != null else null
+		if current_interaction_box != null:
+			# Tween a minimum-size hotspot at the roller instead of shrinking the
+			# Area transform to 7% with the cloth. The glass target is kept below
+			# this strip so both controls remain independently touchable.
+			var full_hitbox_height := float(curtain_interaction_area.get_meta(
+				"full_cloth_hitbox_height",
+				current_interaction_box.size.y
+			))
+			var target_hitbox_height := full_hitbox_height
+			if window_blind_is_raised:
+				var hitbox_world_scale_y := interaction_collision.global_transform.basis.y.length()
+				target_hitbox_height = maxf(
+					full_hitbox_height * target_scale_y,
+					CURTAIN_RAISED_HOTSPOT_HEIGHT / maxf(hitbox_world_scale_y, 0.0001)
+				)
+			var animated_interaction_box := current_interaction_box.duplicate() as BoxShape3D
+			interaction_collision.shape = animated_interaction_box
+			window_blind_tween.tween_property(animated_interaction_box, "size:y", target_hitbox_height, 0.82)
 	if window_blind_collision != null and is_instance_valid(window_blind_collision) and window_blind_collision.shape is BoxShape3D:
 		var collider_box := window_blind_collision.shape as BoxShape3D
 		window_blind_tween.tween_property(collider_box, "size:y", window_blind_collision_full_height * target_scale_y, 0.82)
