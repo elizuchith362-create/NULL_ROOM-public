@@ -680,7 +680,6 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
 		var mesh_to_root: Transform3D = mesh_to_root_by_path[str(imported_root.get_path_to(mesh_instance))]
-		var inverse_transform := mesh_to_root.affine_inverse()
 		var desk_mesh := ArrayMesh.new()
 		var chair_mesh := ArrayMesh.new()
 
@@ -703,9 +702,12 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 					var triangle_center := Vector3.ZERO
 					for corner in range(3):
 						triangle_center += mesh_to_root * vertices[source_indices[triangle_start + corner]] / 3.0
-					var destination := chair_indices if triangle_center.x <= DESK_CHAIR_REGION_MAX_SOURCE_X else desk_indices
-					for corner in range(3):
-						destination.append(source_indices[triangle_start + corner])
+					if triangle_center.x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
+						for corner in range(3):
+							chair_indices.append(source_indices[triangle_start + corner])
+					else:
+						for corner in range(3):
+							desk_indices.append(source_indices[triangle_start + corner])
 			else:
 				var average_x := 0.0
 				for vertex in vertices:
