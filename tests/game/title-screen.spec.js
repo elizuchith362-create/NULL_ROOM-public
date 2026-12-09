@@ -17,7 +17,7 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
     performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname)
   );
   expect(initialResources).not.toContain('/dark_ruins_v4.html');
-  expect(initialResources.filter(path => /\\/(bedroom_scene|bedroom_scene_lights_off|hallway_scene|kitchen_scene|kitchen_fridge_open)\\.png$/.test(path))).toEqual([]);
+  expect(initialResources.filter(path => /\/(bedroom_scene|bedroom_scene_lights_off|hallway_scene|kitchen_scene|kitchen_fridge_open)\.png$/.test(path))).toEqual([]);
 
   const background = await page.locator('#titleArtwork').evaluate(element =>
     getComputedStyle(element).backgroundImage
