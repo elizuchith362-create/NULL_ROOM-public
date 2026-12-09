@@ -880,8 +880,15 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not window_area.monitoring or not window_area.monitorable or not window_area.input_ray_pickable or window_area.collision_layer != 2:
 		_fail("Window glass Area was not enabled after the curtain finished raising")
 		return
-	if curtain_area.scale.y >= 0.2 or curtain_area.position.distance_to(world.get("window_blind_raised_position")) > 0.01:
-		_fail("CurtainInteraction hitbox did not roll up with the fabric")
+	var raised_curtain_area_collision := curtain_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var raised_curtain_area_box := raised_curtain_area_collision.shape as BoxShape3D if raised_curtain_area_collision != null else null
+	var raised_curtain_area_height := raised_curtain_area_box.size.y * raised_curtain_area_collision.global_transform.basis.y.length() if raised_curtain_area_box != null else 0.0
+	if (
+		curtain_area.scale.y < 0.98
+		or absf(raised_curtain_area_height - 0.30) > 0.02
+		or curtain_area.position.distance_to(world.get("window_blind_raised_position")) > 0.01
+	):
+		_fail("CurtainInteraction did not retain a stable 30 cm touch hotspot at the raised roller")
 		return
 	if not bool(world.call("_e2e_aim_at_target", "BedroomFurniture/WindowInteraction", Vector3.RIGHT)):
 		_fail("Could not aim at the separate glass interaction Area after raising the curtain")
@@ -903,6 +910,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	await lowering_tween.finished
 	if blind.position.distance_to(blind_lowered_position) > 0.01 or absf(blind.scale.y - blind_lowered_scale.y) > 0.01:
 		_fail("Window blind did not return to its fully lowered state")
+		return
+	var lowered_curtain_area_box := (curtain_area.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	var original_curtain_area_height := float(curtain_area.get_meta("full_cloth_hitbox_height", 0.0))
+	if absf(lowered_curtain_area_box.size.y - original_curtain_area_height) > 0.01:
+		_fail("Lowered curtain interaction did not restore its full cloth hitbox")
 		return
 	if absf((blind_collision.shape as BoxShape3D).size.y - blind_collision_full_height) > 0.01 or blind_collision.position.distance_to(blind_lowered_position) > 0.01:
 		_fail("Lowered curtain collider did not restore its full dimensions")
@@ -1029,9 +1041,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var window_hitbox_world_height := window_area_box.size.y * absf(window_area_scale.y)
 	if (
 		absf(window_hitbox_world_width - measured_opening_width * 0.92) > 0.02
-		or absf(window_hitbox_world_height - measured_opening_height * 0.92) > 0.02
+		or absf(window_hitbox_world_height - measured_opening_height * 0.76) > 0.02
 	):
-		_fail("Shallow window glass hitbox must cover 92% of the fitted aperture without extending over the curtain")
+		_fail("Shallow window glass hitbox must cover 76% of the aperture and leave the upper roller strip clear")
 		return
 	var area_depth_world := window_area_box.size.z * absf(window_area_scale.z)
 	if area_depth_world < 0.12 or area_depth_world > 0.16:
@@ -1043,6 +1055,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var expected_area_center := window_glass.global_position + Vector3(0.055, 0.0, 0.0)
 	if window_area == null or window_area.global_position.distance_to(expected_area_center) > 0.002:
 		_fail("Window glass target is not aligned to the actual pane")
+		return
+	var glass_hitbox_vertical_offset := window_area_collision.position.y * absf(window_area_scale.y)
+	if absf(glass_hitbox_vertical_offset + measured_opening_height * 0.10) > 0.02:
+		_fail("Window glass hitbox must remain below the reserved upper roller interaction strip")
 		return
 	var imported_window_bounds := _global_root_mesh_bounds(curtains_model)
 	var frame_parts := _mesh_instances(curtains_model)
@@ -1374,8 +1390,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if not bool(world.call("_has_clear_interaction_line", fallback_probe_origin, fallback_probe_end, fallback_area)):
 		_fail("Raised fallback curtain collider still blocks the window interaction line")
 		return
-	if not fallback_area.monitoring or not fallback_area.monitorable or fallback_curtain_area.scale.y >= 0.2:
-		_fail("Fallback glass target did not enable after raising or curtain hitbox did not shrink")
+	var fallback_curtain_area_collision := fallback_curtain_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var fallback_curtain_area_box := fallback_curtain_area_collision.shape as BoxShape3D if fallback_curtain_area_collision != null else null
+	var fallback_curtain_area_height := fallback_curtain_area_box.size.y * fallback_curtain_area_collision.global_transform.basis.y.length() if fallback_curtain_area_box != null else 0.0
+	if not fallback_area.monitoring or not fallback_area.monitorable or absf(fallback_curtain_area_height - 0.30) > 0.02:
+		_fail("Fallback glass target did not enable below the stable 30 cm roller hotspot")
 		return
 	world.call("_toggle_window_blind")
 	var fallback_lower_tween := world.get("window_blind_tween") as Tween
@@ -1388,6 +1407,11 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	if fallback_area.monitoring or fallback_area.monitorable:
 		_fail("Fallback glass target remained enabled after the curtain was lowered")
+		return
+	var fallback_lowered_area_box := (fallback_curtain_area.get_node("CollisionShape3D") as CollisionShape3D).shape as BoxShape3D
+	var fallback_full_area_height := float(fallback_curtain_area.get_meta("full_cloth_hitbox_height", 0.0))
+	if absf(fallback_lowered_area_box.size.y - fallback_full_area_height) > 0.01:
+		_fail("Fallback lowered curtain did not restore its full interaction height")
 		return
 	print("Window/curtain smoke: imported frame and fallback glass/cloth/interaction paths passed.")
 	world.queue_free()
