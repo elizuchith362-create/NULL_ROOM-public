@@ -579,7 +579,7 @@ func _transform_split_surface_arrays(
 		var source_tangents: PackedFloat32Array = source_arrays[Mesh.ARRAY_TANGENT]
 		var transformed_tangents := source_tangents.duplicate()
 		var tangent_transform := mesh_to_root.basis.inverse() * root_edit_basis * mesh_to_root.basis
-		for index in range(source_tangents.size() / 4):
+		for index in range(int(source_tangents.size() / 4)):
 			var offset := index * 4
 			var tangent := tangent_transform * Vector3(
 				source_tangents[offset],
