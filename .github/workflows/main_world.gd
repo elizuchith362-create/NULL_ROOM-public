@@ -4932,6 +4932,8 @@ func _ready() -> void:
 	_set_computer_screen_power(false, false)
 	head.rotation.x = pitch
 	view_camera.position = PLAYER_CAMERA_FIRST_PERSON_POSITION
+	# Keep the avatar out of first-person view while preserving the mirror pane (layer 2).
+	view_camera.cull_mask = view_camera.cull_mask & ~4
 	safe_spawn_position = player.global_position
 	_ensure_input_actions()
 	interaction_aim_shape = CapsuleShape3D.new()
