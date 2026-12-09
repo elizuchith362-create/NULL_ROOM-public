@@ -48,7 +48,7 @@ test('portrait mobile can see and operate the title menu without a blocking rota
   const columns = await page.locator('#titleMenu').evaluate(element =>
     getComputedStyle(element).gridTemplateColumns
   );
-  expect(columns.trim().split(/\\s+/)).toHaveLength(2);
+  expect(columns.trim().split(/\s+/)).toHaveLength(2);
 
   await page.locator('#settingsBtn').click();
   await expect(page.locator('#settingsPanel')).toBeVisible();
