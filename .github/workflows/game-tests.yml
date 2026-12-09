@@ -320,7 +320,7 @@ jobs:
               done
             ) > "$log_file" 2>&1
           }
-          run_group core crt_screen_smoke imported_furniture_smoke audio_footstep_smoke mobile_multitouch_smoke &
+          run_group core crt_screen_smoke imported_furniture_smoke audio_footstep_smoke mobile_multitouch_smoke player_character_smoke &
           core_pid=$!
           run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke &
           bedroom_pid=$!
@@ -338,9 +338,9 @@ jobs:
             {
               echo "===== $log_file ====="
               if [ "$status" -eq 0 ]; then
-                grep -E "PASS .*smoke|MultiMesh|Forest|Chair visual" "$log_file" | tail -n 80 || true
+                grep -E "PASS .*smoke|MultiMesh|Forest|Chair visual|Player character" "$log_file" | tail -n 80 || true
               else
-                grep -niE "ERROR:|FAIL|failed|Assertion|MultiMesh|Forest|Chair visual|push_error" "$log_file" | tail -n 100 || true
+                grep -niE "ERROR:|FAIL|failed|Assertion|MultiMesh|Forest|Chair visual|Player character|push_error" "$log_file" | tail -n 100 || true
               fi
               echo "--- final log lines ---"
               tail -n 12 "$log_file"
