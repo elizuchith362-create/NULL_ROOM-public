@@ -146,10 +146,10 @@ def version_engine_assets() -> None:
     asset_base = f"null-room-{build_id.lower()}"
     html = HTML_PATH.read_text(encoding="utf-8")
     config_marker = "const GODOT_CONFIG = "
-    config_start = html.find(config_marker)
-    if config_start < 0:
+    marker_start = html.find(config_marker)
+    if marker_start < 0:
         raise RuntimeError("Godot Web export is missing GODOT_CONFIG")
-    config_start += len(config_marker)
+    config_start = marker_start + len(config_marker)
     config_end = html.find(";", config_start)
     if config_end < 0:
         raise RuntimeError("Godot Web export has an unterminated GODOT_CONFIG")
@@ -171,29 +171,29 @@ def version_engine_assets() -> None:
         f"{asset_base}.wasm": int(sizes.get("index.wasm", (build_dir / f"{asset_base}.wasm").stat().st_size)),
         f"{asset_base}.pck": int(sizes.get("index.pck", (build_dir / f"{asset_base}.pck").stat().st_size)),
     }
-    html, script_reference_count = re.subn(
-        r'(<script\b[^>]*\bsrc=["\'])index\.js(["\'][^>]*>)',
-        lambda match: f"{match.group(1)}{asset_base}.js{match.group(2)}",
-        html,
-        count=1,
+
+    # Replace only the script src attribute; do not depend on the exact tag formatting.
+    script_src_replacements = (
+        ('src="index.js"', f'src="{asset_base}.js"'),
+        ("src='index.js'", f"src='{asset_base}.js'"),
     )
-    if script_reference_count != 1:
-        script_tags = re.findall(r'<script\b[^>]*>', html)
-        raise RuntimeError(
-            "Could not rewrite the Godot Web index.js script reference; "
-            f"found {script_reference_count} matches in {script_tags[:5]!r}"
-        )
+    for old_src, new_src in script_src_replacements:
+        if old_src in html:
+            html = html.replace(old_src, new_src, 1)
+            break
+    else:
+        raise RuntimeError("Could not rewrite the Godot Web index.js script reference")
+
     html = html[:config_start] + json.dumps(config, separators=(",", ":")) + html[config_end:]
     build_meta = f'<meta name="nullroom-build" content="{build_id.lower()}">'
     if '<meta name="nullroom-build"' in html:
         html = re.sub(r'<meta name="nullroom-build" content="[^"]*">', build_meta, html, count=1)
     elif "</head>" in html:
-        html = html.replace("</head>", build_meta + "\\n</head>", 1)
+        html = html.replace("</head>", build_meta + "\n</head>", 1)
     else:
         raise RuntimeError("Godot Web export has no closing head tag for build metadata")
     HTML_PATH.write_text(html, encoding="utf-8")
 
-    # Persist immutable payload names for downstream deploy and PCK validators.
     manifest = {
         "build_id": build_id.lower(),
         "executable": asset_base,
@@ -202,16 +202,14 @@ def version_engine_assets() -> None:
         "webassembly": f"{asset_base}.wasm",
     }
     (build_dir / "null-room-build.json").write_text(
-        json.dumps(manifest, indent=2) + "\\n",
+        json.dumps(manifest, indent=2) + "\n",
         encoding="utf-8",
     )
+
     verified_html = HTML_PATH.read_text(encoding="utf-8")
     if config_marker not in verified_html:
         raise RuntimeError("Versioned Godot Web HTML lost GODOT_CONFIG")
-    if not re.search(
-        r'<script\b[^>]*\bsrc=["\']' + re.escape(f"{asset_base}.js") + r'["\'][^>]*>',
-        verified_html,
-    ):
+    if f'src="{asset_base}.js"' not in verified_html and f"src='{asset_base}.js'" not in verified_html:
         raise RuntimeError("Versioned Godot Web HTML does not reference its renamed JS runtime")
 
     # The outer room shell also receives a build marker and versioned host script URL.
@@ -221,7 +219,8 @@ def version_engine_assets() -> None:
         if '<meta name="nullroom-build"' in root_html:
             root_html = re.sub(r'<meta name="nullroom-build" content="[^"]*">', build_meta, root_html, count=1)
         elif "</head>" in root_html:
-            root_html = root_html.replace("</head>", build_meta + "\\n</head>", 1)
+            root_html = root_html.replace("</head>", build_meta + "\n</head>", 1)
+
         host_script = f'<script src="godot/nullroom_godot_host.js?v={build_id.lower()}"></script>'
         host_script_legacy = '<script src="godot/nullroom_godot_host.js"></script>'
         if host_script_legacy in root_html:
