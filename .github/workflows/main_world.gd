@@ -189,13 +189,13 @@ var mobile_touch_start_positions: Dictionary = {}
 var mobile_touch_started_at_msec: Dictionary = {}
 var mobile_world_tap_count: int = 0
 var mobile_world_tap_last_target_name: String = ""
-var mobile_pending_world_tap_positions: Array[Vector2] = []
-var mobile_world_tap_flush_scheduled := false
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
 var force_mobile_asset_budget_for_tests := false
 var look_target_refresh_timer := 0.0
 var cached_look_target: Node
+var interaction_request_pending := false
+var pending_interaction_target: Node
 var interaction_aim_shape: CapsuleShape3D
 var interaction_aim_query: PhysicsShapeQueryParameters3D
 var e2e_telemetry_elapsed := 0.0
@@ -212,7 +212,6 @@ const INTERACTION_AIM_DISTANCE: float = 4.1
 const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
 const MOBILE_TAP_MAX_DRIFT_PIXELS: float = 32.0
-const MOBILE_TAP_MAX_DURATION_MSEC: int = 850
 const CURTAIN_RAISED_HOTSPOT_HEIGHT: float = 0.30
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_SEAT_TRANSITION_SECONDS: float = 0.72
@@ -4115,8 +4114,6 @@ func _ready() -> void:
 		_notify_web_host("world-ready")
 
 func _exit_tree() -> void:
-	mobile_pending_world_tap_positions.clear()
-	mobile_world_tap_flush_scheduled = false
 	# Stop looping ambience and any one-shot audio before the scene releases its
 	# AudioStreamPlayers. This also prevents deferred startup from reviving audio
 	# after the world has already left the SceneTree.
@@ -4209,6 +4206,7 @@ func _physics_process(delta: float) -> void:
 		_stop_footstep_clip()
 		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
+		_clear_physics_interaction_target()
 		return
 	if player_is_seated_at_computer:
 		_stop_footstep_clip()
@@ -4218,6 +4216,7 @@ func _physics_process(delta: float) -> void:
 			var seated_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") + touch_move
 			if seated_input.length() > 0.12:
 				_stand_from_computer_chair()
+		_clear_physics_interaction_target()
 		return
 	if _is_modal_open():
 		_stop_footstep_clip()
@@ -4229,6 +4228,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			player.velocity.y = -0.1
 		player.move_and_slide()
+		_clear_physics_interaction_target()
 		return
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	input_dir += touch_move
@@ -4243,6 +4243,37 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = -0.1
 	player.move_and_slide()
 	_update_footstep_audio(delta)
+	_refresh_look_target_from_physics(delta)
+
+
+func _clear_physics_interaction_target() -> void:
+	cached_look_target = null
+	look_target_refresh_timer = 0.0
+	interaction_request_pending = false
+	pending_interaction_target = null
+
+
+func _refresh_look_target_from_physics(delta: float) -> void:
+	# PhysicsDirectSpaceState queries are only authoritative after the physics
+	# server has synchronized collision transforms. Refresh the reticle target
+	# here, not from idle _process(), so an unmoving player can aim reliably.
+	look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
+	if (
+		look_target_refresh_timer <= 0.0
+		or cached_look_target == null
+		or not is_instance_valid(cached_look_target)
+		or not cached_look_target.is_inside_tree()
+	):
+		view_camera.force_update_transform()
+		cached_look_target = _get_look_target()
+		look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
+	if interaction_request_pending:
+		var target := pending_interaction_target
+		if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not _is_interaction_target(target):
+			target = cached_look_target
+		interaction_request_pending = false
+		pending_interaction_target = null
+		_interact_with_target(target)
 
 func _process(delta: float) -> void:
 	_update_mirror_reflection_camera(delta)
@@ -4258,16 +4289,12 @@ func _process(delta: float) -> void:
 		if subtitle_time_remaining <= 0.0:
 			_hide_interaction_text()
 	var modal_open := _is_modal_open()
-	var target: Node = null
+	var target: Node = cached_look_target
 	if modal_open or clock_event_active:
+		target = null
+	elif target == null or not is_instance_valid(target) or not target.is_inside_tree():
 		cached_look_target = null
-		look_target_refresh_timer = 0.0
-	else:
-		look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
-		if look_target_refresh_timer <= 0.0 or cached_look_target == null or not is_instance_valid(cached_look_target) or not cached_look_target.is_inside_tree():
-			cached_look_target = _get_look_target()
-			look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
-		target = cached_look_target
+		target = null
 	if e2e_telemetry_enabled:
 		e2e_telemetry_elapsed += delta
 		if e2e_telemetry_elapsed >= 0.15:
@@ -4870,51 +4897,10 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 			# Drags on the right still belong to the camera; left-side taps do not.
 			mobile_touch_roles[event.index] = "tap"
 		return
-	var touch_role := str(mobile_touch_roles.get(event.index, ""))
-	var start_position: Vector2 = mobile_touch_start_positions.get(event.index, event.position)
-	var started_at_msec := int(mobile_touch_started_at_msec.get(event.index, Time.get_ticks_msec()))
-	var touch_duration := Time.get_ticks_msec() - started_at_msec
-	var touch_distance := start_position.distance_to(event.position)
-	var is_world_tap := (
-		(touch_role == "look" or touch_role == "tap")
-		and touch_distance <= MOBILE_TAP_MAX_DRIFT_PIXELS
-		and touch_duration <= MOBILE_TAP_MAX_DURATION_MSEC
-		and not _is_modal_open()
-	)
+	# World-space finger taps are intentionally not interactions anymore.
+	# Fingers outside the joystick only steer the camera; scene actions require
+	# the contextual interaction button / keyboard action after reticle selection.
 	_release_mobile_screen_touch(event.index)
-	if is_world_tap:
-		# Do not query PhysicsDirectSpaceState from the input callback. On touch
-		# devices this can race the physics-server transform flush; a stationary
-		# CharacterBody may then appear to need movement before Areas are hittable.
-		# Resolve the original finger-up position after the next physics frame.
-		mobile_world_tap_attempt_count += 1
-		mobile_world_tap_last_screen_position = event.position
-		mobile_world_tap_last_target_name = ""
-		mobile_pending_world_tap_positions.append(event.position)
-		if not mobile_world_tap_flush_scheduled:
-			mobile_world_tap_flush_scheduled = true
-			# process_frame runs after the physics step. Queueing one shared flush
-			# keeps same-frame taps ordered and avoids coroutine resumes against a
-			# world that may already have left the scene tree.
-			get_tree().process_frame.connect(_flush_mobile_world_tap_queue, CONNECT_ONE_SHOT)
-
-
-func _flush_mobile_world_tap_queue() -> void:
-	mobile_world_tap_flush_scheduled = false
-	if not is_inside_tree():
-		mobile_pending_world_tap_positions.clear()
-		return
-	var pending_taps := mobile_pending_world_tap_positions.duplicate()
-	mobile_pending_world_tap_positions.clear()
-	if _is_modal_open() or clock_event_active:
-		return
-	for screen_position in pending_taps:
-		var direct_target := _get_screen_interaction_target(screen_position)
-		if direct_target == null:
-			continue
-		mobile_world_tap_count += 1
-		mobile_world_tap_last_target_name = str(direct_target.name)
-		_interact_with_target(direct_target)
 
 
 func _release_mobile_screen_touch(touch_index: int) -> void:
@@ -4993,13 +4979,17 @@ func _rotate_view(delta: Vector2) -> void:
 	look_target_refresh_timer = 0.0
 
 func _interact() -> void:
-	# The contextual button is rendered from cached_look_target. Use that exact
-	# target when pressed instead of firing a second, potentially out-of-sync
-	# physics raycast during the button's release event.
-	var target := cached_look_target
-	if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not _is_interaction_target(target):
-		target = _get_look_target()
-	_interact_with_target(target)
+	# Button/key input and reticle selection share one synchronized physics
+	# target. Snapshot the visible target now; the next physics tick executes it.
+	if _is_modal_open() or clock_event_active:
+		return
+	interaction_request_pending = true
+	pending_interaction_target = cached_look_target if (
+		cached_look_target != null
+		and is_instance_valid(cached_look_target)
+		and cached_look_target.is_inside_tree()
+		and _is_interaction_target(cached_look_target)
+	) else null
 
 
 func _interact_with_target(target: Node) -> void:
@@ -5101,37 +5091,6 @@ func _get_interaction_area_ray_depth(target: Node3D, origin: Vector3, direction:
 	if t_max < 0.0:
 		return INF
 	return maxf(0.0, t_min)
-
-
-func _get_screen_interaction_target(screen_position: Vector2) -> Node:
-	if view_camera == null or not is_instance_valid(view_camera):
-		return null
-	# Screen taps use the same current camera transform and world-space tolerance
-	# as the centre reticle. Force propagation first so a stationary touch after
-	# a camera-only look gesture cannot query the previous camera pose.
-	view_camera.force_update_transform()
-	var origin := view_camera.project_ray_origin(screen_position)
-	var direction := view_camera.project_ray_normal(screen_position).normalized()
-	var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)
-	var ray_query := PhysicsRayQueryParameters3D.create(origin, origin + direction * aim_distance)
-	ray_query.collide_with_areas = true
-	ray_query.collide_with_bodies = false
-	ray_query.collision_mask = 2
-	ray_query.exclude = [player.get_rid()]
-	var ray_hit := get_world_3d().direct_space_state.intersect_ray(ray_query)
-	if not ray_hit.is_empty():
-		var target := _find_interaction_target(ray_hit.get("collider"))
-		var hit_position: Vector3 = ray_hit.get("position", origin + direction * aim_distance)
-		if (
-			target != null
-			and origin.distance_to(hit_position) <= _get_interaction_target_range(target)
-			and _has_clear_interaction_line(origin, hit_position, target)
-		):
-			return target
-	# A fingertip tap is less precise than the centre reticle. When the exact
-	# ray misses a narrow lamp/curtain collider by a few centimetres, use the
-	# same 18 cm capsule corridor and occlusion checks as keyboard/reticle aim.
-	return _get_interaction_target_from_aim_corridor(origin, direction, aim_distance)
 
 
 func _get_look_target() -> Node:
