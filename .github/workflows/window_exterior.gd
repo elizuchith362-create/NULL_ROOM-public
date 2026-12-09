@@ -286,8 +286,8 @@ func _build_terrain_and_road(ground_y: float) -> void:
 	# of the view at a clear distance from the house.
 	_add_box(
 		"ForestGround",
-		Vector3(56.0, 0.22, 48.0),
-		Vector3(0.0, ground_y - 0.14, 21.0),
+		Vector3(58.0, 0.22, 54.0),
+		Vector3(0.0, ground_y - 0.14, 23.0),
 		_grass_material
 	)
 
@@ -362,7 +362,8 @@ func _build_sidewalks(ground_y: float) -> void:
 
 
 func _build_forest(ground_y: float) -> void:
-	# Dense layered woodland with mixed pine and broadleaf silhouettes.
+	# Pull the woodland edge up to the road verge and build overlapping layers,
+	# rather than scattering a thin row of isolated trees across the horizon.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
 	var shelter_x := -10.8
@@ -373,73 +374,105 @@ func _build_forest(ground_y: float) -> void:
 	var upper_canopy_transforms: Array[Transform3D] = []
 	var oak_lower_transforms: Array[Transform3D] = []
 	var oak_upper_transforms: Array[Transform3D] = []
+
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.055
 	trunk_mesh.bottom_radius = 0.105
 	trunk_mesh.height = 1.0
 	trunk_mesh.radial_segments = 8
+
 	var pine_mesh := CylinderMesh.new()
 	pine_mesh.top_radius = 0.018
 	pine_mesh.bottom_radius = 0.5
 	pine_mesh.height = 1.0
 	pine_mesh.radial_segments = 8
+
 	var oak_mesh := SphereMesh.new()
 	oak_mesh.radius = 0.5
 	oak_mesh.height = 1.0
-	oak_mesh.radial_segments = 8
-	oak_mesh.rings = 4
+	oak_mesh.radial_segments = 10
+	oak_mesh.rings = 5
 
 	var tree_count := 0
 	var tree_attempts := 0
-	while tree_count < 440 and tree_attempts < 4400:
+	while tree_count < 640 and tree_attempts < 6400:
 		tree_attempts += 1
-		var tree_x := rng.randf_range(-27.2, 27.2)
+		var tree_x := rng.randf_range(-27.5, 27.5)
 		var tree_z := 0.0
-		if tree_count < 150:
-			tree_z = rng.randf_range(9.2, 18.0)
-		elif tree_count < 330:
-			tree_z = rng.randf_range(17.0, 31.0)
+		if tree_count < 250:
+			# Foreground trunks now begin just beyond the roadside verge.
+			tree_z = rng.randf_range(7.8, 15.4)
+		elif tree_count < 480:
+			tree_z = rng.randf_range(14.0, 29.0)
 		else:
-			tree_z = rng.randf_range(29.5, 43.0)
-		if absf(tree_x - shelter_x) < 2.35 and absf(tree_z - shelter_z) < 3.0:
+			tree_z = rng.randf_range(26.0, 45.0)
+
+		# Keep the shelter, bench and stop sign legible; the rest of the verge
+		# is allowed to feel overgrown instead of leaving a wide empty strip.
+		if absf(tree_x - shelter_x) < 4.2 and absf(tree_z - shelter_z) < 3.3:
 			continue
-		var tree_height := rng.randf_range(5.3, 8.9)
-		var trunk_height := tree_height * rng.randf_range(0.36, 0.44)
+
+		var is_near_tree := tree_count < 250
+		var tree_height := rng.randf_range(5.0, 6.8) if is_near_tree else rng.randf_range(6.1, 9.4)
+		var trunk_height := tree_height * rng.randf_range(0.34, 0.42)
 		trunk_transforms.append(_scaled_transform(
 			Vector3(tree_x, ground_y + trunk_height * 0.5, tree_z),
 			Vector3(1.0, trunk_height, 1.0)
 		))
-		if tree_count % 5 == 0:
-			oak_lower_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.38, tree_z),
-				Vector3(tree_height * 0.58, tree_height * 0.40, tree_height * 0.58)
-			))
-			oak_upper_transforms.append(_scaled_transform(
-				Vector3(tree_x + rng.randf_range(-0.12, 0.12), ground_y + trunk_height + tree_height * 0.63, tree_z),
-				Vector3(tree_height * 0.46, tree_height * 0.34, tree_height * 0.46)
-			))
+
+		if tree_count % 4 == 0:
+			# Four overlapping low-poly lobes make broadleaf crowns read as
+			# full trees, not two floating balls.
+			var oak_lower_center := Vector3(
+				tree_x,
+				ground_y + trunk_height + tree_height * 0.34,
+				tree_z
+			)
+			var oak_upper_center := Vector3(
+				tree_x,
+				ground_y + trunk_height + tree_height * 0.64,
+				tree_z
+			)
+			for lobe_index in range(4):
+				var angle := float(lobe_index) * TAU / 4.0 + rng.randf_range(-0.22, 0.22)
+				var lobe_offset := Vector3(
+					cos(angle) * tree_height * 0.14,
+					rng.randf_range(-0.05, 0.08) * tree_height,
+					sin(angle) * tree_height * 0.14
+				)
+				oak_lower_transforms.append(_scaled_transform(
+					oak_lower_center + lobe_offset,
+					Vector3(tree_height * 0.43, tree_height * 0.34, tree_height * 0.43)
+				))
+				oak_upper_transforms.append(_scaled_transform(
+					oak_upper_center + lobe_offset * 0.52,
+					Vector3(tree_height * 0.35, tree_height * 0.28, tree_height * 0.35)
+				))
 		else:
+			var crown_width_factor := rng.randf_range(0.49, 0.58) if is_near_tree else rng.randf_range(0.60, 0.76)
+			var crown_width := tree_height * crown_width_factor
 			lower_canopy_transforms.append(_scaled_transform(
 				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.18, tree_z),
-				Vector3(tree_height * 0.70, tree_height * 0.44, tree_height * 0.70)
+				Vector3(crown_width, tree_height * 0.45, crown_width)
 			))
 			middle_canopy_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.46, tree_z),
-				Vector3(tree_height * 0.55, tree_height * 0.40, tree_height * 0.55)
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.44, tree_z),
+				Vector3(crown_width * 0.78, tree_height * 0.39, crown_width * 0.78)
 			))
 			upper_canopy_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.70, tree_z),
-				Vector3(tree_height * 0.37, tree_height * 0.34, tree_height * 0.37)
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.68, tree_z),
+				Vector3(crown_width * 0.58, tree_height * 0.33, crown_width * 0.58)
 			))
 		tree_count += 1
+
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
 	_add_multimesh("ForestPineCanopyLower", pine_mesh, lower_canopy_transforms, _pine_material)
 	_add_multimesh("ForestPineCanopyMiddle", pine_mesh, middle_canopy_transforms, _pine_light_material)
 	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
 	_add_multimesh("ForestOakCanopyLower", oak_mesh, oak_lower_transforms, _oak_material)
 	_add_multimesh("ForestOakCanopyUpper", oak_mesh, oak_upper_transforms, _pine_light_material)
-	if tree_count < 400:
-		push_error("Forest placement failed to create the required dense tree line (%d / 440)." % tree_count)
+	if tree_count < 620:
+		push_error("Forest placement failed to create the required dense tree line (%d / 640)." % tree_count)
 
 	var shrub_transforms: Array[Transform3D] = []
 	var shrub_mesh := SphereMesh.new()
@@ -449,31 +482,34 @@ func _build_forest(ground_y: float) -> void:
 	shrub_mesh.rings = 4
 	var shrub_count := 0
 	var shrub_attempts := 0
-	while shrub_count < 360 and shrub_attempts < 3600:
+	while shrub_count < 620 and shrub_attempts < 6200:
 		shrub_attempts += 1
-		var shrub_x := rng.randf_range(-27.0, 27.0)
-		var shrub_z := rng.randf_range(8.6, 42.5)
-		if absf(shrub_x - shelter_x) < 2.3 and absf(shrub_z - shelter_z) < 2.8:
+		var shrub_x := rng.randf_range(-27.2, 27.2)
+		var shrub_z := rng.randf_range(7.6, 45.5)
+		if absf(shrub_x - shelter_x) < 3.8 and absf(shrub_z - shelter_z) < 3.1:
 			continue
-		var shrub_size := rng.randf_range(0.34, 0.92)
+		var shrub_size := rng.randf_range(0.34, 0.86)
 		shrub_transforms.append(_scaled_transform(
 			Vector3(shrub_x, ground_y + shrub_size * 0.23, shrub_z),
 			Vector3(shrub_size * 1.25, shrub_size * 0.72, shrub_size)
 		))
 		shrub_count += 1
 	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
+
+	# Thousands of crossed-blade tufts provide a continuous grassy forest floor.
+	# MultiMesh keeps this dense ground cover to two draw calls on mobile.
 	var grass_mesh := _make_grass_tuft_mesh()
 	var grass_dark: Array[Transform3D] = []
 	var grass_light: Array[Transform3D] = []
-	for index in range(3600):
+	for index in range(7200):
 		var grass_x := rng.randf_range(-27.0, 27.0)
-		var grass_z := rng.randf_range(7.8, 43.5)
+		var grass_z := rng.randf_range(7.35, 46.0)
 		if absf(grass_x - ROAD_CENTER_X) < 14.45 and absf(grass_z - ROAD_CENTER_Z) < 4.0:
 			continue
 		if absf(grass_x - shelter_x) < 2.15 and absf(grass_z - shelter_z) < 1.7:
 			continue
-		var width_scale := rng.randf_range(0.72, 1.38)
-		var height_scale := rng.randf_range(0.72, 1.58)
+		var width_scale := rng.randf_range(0.82, 1.48)
+		var height_scale := rng.randf_range(0.85, 1.72)
 		var yaw := rng.randf_range(0.0, TAU)
 		var grass_basis := Basis(Vector3.UP, yaw).scaled(Vector3(width_scale, height_scale, width_scale))
 		var grass_transform := Transform3D(grass_basis, Vector3(grass_x, ground_y + 0.012, grass_z))
