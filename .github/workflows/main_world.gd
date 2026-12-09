@@ -92,6 +92,16 @@ const FULL_LENGTH_MIRROR_TARGET_HEIGHT: float = 2.04
 const PLAYER_CHARACTER_MODEL_PATH: String = "res://assets/characters/Meshy_AI_Cloudgazer_Walk.glb"
 const PLAYER_CHARACTER_MODEL_SCALE: float = 0.895
 const BEDROOM_FLOOR_TOP_Y: float = 0.15
+const PLAYER_CAMERA_FIRST_PERSON_POSITION := Vector3(0.0, 0.55, 0.0)
+const PLAYER_CAMERA_SEATED_POSITION := Vector3(0.0, 0.50, 0.35)
+const COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE: float = 1.55
+const DESK_CHAIR_REGION_MAX_SOURCE_X: float = -0.08
+const DESK_CHAIR_COMPONENT_X_TOLERANCE: float = 0.025
+const DESK_CHAIR_POSITION_WELD_SCALE: float = 100000.0
+const DESK_REGION_HORIZONTAL_SCALE: float = 1.18
+const COMPUTER_CHAIR_STOW_DISTANCE: float = 0.42
+const COMPUTER_CHAIR_PULL_SECONDS: float = 0.56
+const COMPUTER_CHAIR_RETURN_SECONDS: float = 0.58
 const WINDOW_EXTERIOR_GENERATOR = preload("res://window_exterior.gd")
 # The optimized door is centred at X=0 with its base at Y=0. These dimensions
 # match the existing 1.28 x 2.58 m frame while leaving the hinge at local X=0.
@@ -200,6 +210,20 @@ var player_character_root: Node3D
 var player_character_animation_player: AnimationPlayer
 var player_character_walk_animation_name: String = "Walk"
 var player_character_is_walking: bool = false
+var pre_computer_seat_camera_position := PLAYER_CAMERA_FIRST_PERSON_POSITION
+var computer_seated_camera_position := PLAYER_CAMERA_SEATED_POSITION
+var computer_chair: Node3D
+var computer_chair_visual: Node3D
+var computer_chair_motion_root: Node3D
+var computer_chair_pulled_position := Vector3.ZERO
+var computer_chair_stowed_position := Vector3.ZERO
+var computer_chair_visual_pulled_position := Vector3.ZERO
+var computer_chair_visual_stowed_position := Vector3.ZERO
+var computer_chair_ground_correction_source: float = 0.0
+var computer_chair_is_pulled := false
+var computer_chair_motion_active := false
+var computer_seat_phase := "idle"
+var computer_seat_phase_history: Array[String] = []
 var force_mobile_asset_budget_for_tests := false
 var look_target_refresh_timer := 0.0
 var cached_look_target: Node
@@ -599,6 +623,11 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		var desk_visual := desk.get_node_or_null(desk_visual_name) as MeshInstance3D
 		if desk_visual != null:
 			desk_visual.visible = false
+	# Also hide all remaining direct procedural desk meshes (including the old front-edge trim).
+	# Computer widgets live under wrapper nodes and remain controlled by their own setup.
+	for desk_child in desk.get_children():
+		if desk_child is MeshInstance3D:
+			(desk_child as MeshInstance3D).visible = false
 	# Chair visuals are replaced by the combined desk/chair export. Keep the
 	# Seat marker hidden, but preserve all physics and interaction nodes.
 	for chair_visual in chair.find_children("*", "MeshInstance3D", true, false):
@@ -644,84 +673,176 @@ func _setup_imported_desk_chair_set_visual() -> void:
 				mobile_triangle_count, MOBILE_DESK_CHAIR_TRIANGLE_BUDGET
 			])
 			return
-	var seat_marker := chair.get_node_or_null("Seat") as MeshInstance3D
-	if seat_marker == null or seat_marker.mesh == null:
-		push_error("Original chair seat marker is missing; legacy visuals remain disabled.")
+	var seat_node := chair.get_node_or_null("Seat")
+	var seat_marker := seat_node as Marker3D
+	if seat_marker == null:
+		var legacy_seat_mesh := seat_node as MeshInstance3D
+		if legacy_seat_mesh == null or legacy_seat_mesh.mesh == null:
+			push_error("Original chair seat anchor is missing; legacy visuals remain disabled.")
+			return
+		# Replace the old renderable cushion placeholder with a real non-rendering
+		# Marker3D at exactly the same local transform. Sit animation reads this
+		# anchor; it must never leave a second static seat visible during pull-out.
+		var seat_marker_transform := legacy_seat_mesh.transform
+		var seat_marker_index := legacy_seat_mesh.get_index()
+		chair.remove_child(legacy_seat_mesh)
+		legacy_seat_mesh.free()
+		seat_marker = Marker3D.new()
+		seat_marker.name = "Seat"
+		seat_marker.transform = seat_marker_transform
+		seat_marker.set_meta("non_visual_seat_anchor", true)
+		chair.add_child(seat_marker)
+		chair.move_child(seat_marker, mini(seat_marker_index, chair.get_child_count() - 1))
+	else:
+		seat_marker.set_meta("non_visual_seat_anchor", true)
+
+	if not _adjust_imported_desk_chair_regions(imported_set):
+		imported_set.free()
+		push_error("Desk/chair GLB does not expose the expected desk/chair regions; refusing an unadjusted furniture set.")
 		return
 
 	imported_set.name = "ImportedDeskChairSet"
 	imported_set.position = Vector3(0.0, 0.0, DESK_CHAIR_SET_TOP_ALIGNMENT_Z)
 	imported_set.rotation_degrees = Vector3(0.0, 90.0, 0.0)
 	imported_set.scale = DESK_CHAIR_SET_SCALE
-
-	# Keep the hidden sit-pose marker and collision seat in the same proportion
-	# as the taller imported chair. The marker controls the player's actual
-	# seated height in _sit_at_computer_chair(), so it must not stay at the old
-	# lower position after the visual model is scaled up.
-	chair.position.x = desk.position.x - 0.13
-	seat_marker.position.y = DESK_CHAIR_SEAT_HEIGHT
-	seat_marker.scale.y = DESK_CHAIR_VERTICAL_FIT
-
-	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
-	if seat_collision != null and seat_collision.shape is BoxShape3D:
-		seat_collision.position.y = DESK_CHAIR_SEAT_HEIGHT
-		var fitted_seat_shape := (seat_collision.shape as BoxShape3D).duplicate() as BoxShape3D
-		fitted_seat_shape.size = Vector3(
-			0.96 * DESK_CHAIR_HORIZONTAL_FIT,
-			0.13 * DESK_CHAIR_VERTICAL_FIT,
-			0.90 * DESK_CHAIR_HORIZONTAL_FIT
-		)
-		seat_collision.shape = fitted_seat_shape
-
-	# Scale the backrest and all four leg colliders with the visible replacement.
-	var back_collision := chair.get_node_or_null("BackCollision") as CollisionShape3D
-	if back_collision != null and back_collision.shape is BoxShape3D:
-		back_collision.position = Vector3(0.0, DESK_CHAIR_BACK_HEIGHT, DESK_CHAIR_BACK_DEPTH)
-		var fitted_back_shape := (back_collision.shape as BoxShape3D).duplicate() as BoxShape3D
-		fitted_back_shape.size = Vector3(
-			0.96 * DESK_CHAIR_HORIZONTAL_FIT,
-			0.96 * DESK_CHAIR_VERTICAL_FIT,
-			0.20 * DESK_CHAIR_HORIZONTAL_FIT
-		)
-		back_collision.shape = fitted_back_shape
-
-	var leg_collision_layout := {
-		"LegFrontLeftCollision": Vector3(-0.36, 0.275, -0.31),
-		"LegFrontRightCollision": Vector3(0.36, 0.275, -0.31),
-		"LegRearLeftCollision": Vector3(-0.36, 0.275, 0.31),
-		"LegRearRightCollision": Vector3(0.36, 0.275, 0.31)
-	}
-	for leg_name in leg_collision_layout:
-		var leg_collision := chair.get_node_or_null(leg_name) as CollisionShape3D
-		if leg_collision == null or not (leg_collision.shape is BoxShape3D):
-			continue
-		var original_position: Vector3 = leg_collision_layout[leg_name]
-		leg_collision.position = Vector3(
-			original_position.x * DESK_CHAIR_HORIZONTAL_FIT,
-			original_position.y * DESK_CHAIR_VERTICAL_FIT,
-			original_position.z * DESK_CHAIR_HORIZONTAL_FIT
-		)
-		var fitted_leg_shape := (leg_collision.shape as BoxShape3D).duplicate() as BoxShape3D
-		fitted_leg_shape.size = Vector3(
-			0.12 * DESK_CHAIR_HORIZONTAL_FIT,
-			0.55 * DESK_CHAIR_VERTICAL_FIT,
-			0.12 * DESK_CHAIR_HORIZONTAL_FIT
-		)
-		leg_collision.shape = fitted_leg_shape
-
-	# Hide only legacy visible meshes. StaticBody3D collision shapes and Areas stay active.
-	for child in desk.get_children():
-		if child is MeshInstance3D:
-			(child as MeshInstance3D).visible = false
-	for child in chair.get_children():
-		if child is MeshInstance3D:
-			(child as MeshInstance3D).visible = false
+	# Parent before calculating the animated visual's local travel vector. Using
+	# its unparented basis here ignored the desk's 0.85 scale and desynchronized
+	# the imported chair mesh from the sibling physics body during pull/return.
 	desk.add_child(imported_set)
 
+	computer_chair_visual = imported_set.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if computer_chair_visual == null:
+		push_error("Desk/chair split did not create its animated chair-only visual root.")
+		return
 
-# Collect the imported mesh bounds in the GLB scene-root coordinate space.
-# This lets optional furniture assets fit the existing visual footprint without
-# hard-coding a source-export scale that may change when the model is re-exported.
+	# The desktop intentionally uses a non-uniform scale to match its larger
+	# footprint. Do not let that squash or widen the independent chair: cancel
+	# the inherited model/desk scale and give the chair a uniform world-space size.
+	var desk_world_scale := desk.global_transform.basis.get_scale()
+	var inherited_chair_world_scale := Vector3(
+		absf(DESK_CHAIR_SET_SCALE.x * desk_world_scale.x),
+		absf(DESK_CHAIR_SET_SCALE.y * desk_world_scale.y),
+		absf(DESK_CHAIR_SET_SCALE.z * desk_world_scale.z)
+	)
+	var chair_scale_compensation := Vector3(
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.x, 0.001),
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.y, 0.001),
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE / maxf(inherited_chair_world_scale.z, 0.001)
+	)
+	computer_chair_visual.scale = chair_scale_compensation
+	computer_chair_visual.set_meta("source_axis_scale_compensation", chair_scale_compensation)
+	var chair_source_min_y := float(imported_set.get_meta("chair_region_source_min_y", 0.0))
+	var compensated_chair_ground_offset := -chair_source_min_y * chair_scale_compensation.y
+	computer_chair_visual.position.y = compensated_chair_ground_offset
+	imported_set.set_meta("chair_region_ground_offset", compensated_chair_ground_offset)
+	imported_set.set_meta("chair_visual_world_scale_target", COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE)
+	print("Chair visual scale compensation: inherited=%s compensation=%s target=%.3f" % [
+		str(inherited_chair_world_scale),
+		str(chair_scale_compensation),
+		COMPUTER_CHAIR_VISUAL_TARGET_WORLD_SCALE
+	])
+
+	# Raise the chair as a rigid assembly rather than stretching its geometry.
+	# The merged GLB's chair vertices live under Desk/ImportedDeskChairSet, while
+	# seat/back/leg collision nodes live under the sibling DeskChair body. Convert
+	# the visual lift into the chair body's local space so both tracks stay aligned.
+	desk.position.y = BEDROOM_FLOOR_TOP_Y
+	chair.position.x = desk.position.x - 0.13
+	var desk_global_scale_y := desk.global_transform.basis.get_scale().y
+	var chair_parent := chair.get_parent() as Node3D
+	var chair_parent_global_scale_y := chair_parent.global_transform.basis.get_scale().y if chair_parent != null else 1.0
+	computer_chair_ground_correction_source = float(imported_set.get_meta("chair_region_ground_offset", 0.0))
+	var chair_world_lift := computer_chair_ground_correction_source * DESK_CHAIR_SET_SCALE.y * desk_global_scale_y
+	# The chair body's origin is expressed in its parent's coordinates. Do not
+	# divide by the chair's own scale: that scales its children, not its origin.
+	chair.position.y = BEDROOM_FLOOR_TOP_Y + chair_world_lift / maxf(absf(chair_parent_global_scale_y), 0.001)
+	# The chair body rises with the cushion, but its four leg colliders must
+	# extend back down to the floor just like the selectively stretched GLB legs.
+	var chair_global_scale_y := maxf(absf(chair.global_transform.basis.get_scale().y), 0.001)
+	var leg_collider_drop := chair_world_lift / chair_global_scale_y
+	for leg_path in ["LegFrontLeftCollision", "LegFrontRightCollision", "LegRearLeftCollision", "LegRearRightCollision"]:
+		var leg_collision := chair.get_node_or_null(leg_path) as CollisionShape3D
+		if leg_collision != null:
+			leg_collision.position.y -= leg_collider_drop
+	seat_marker.position.y = 0.547
+
+	# Keep the seat/back colliders aligned with the raised cushion; leg colliders
+	# are separately lowered above so their feet remain in contact with the floor.
+	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
+	if seat_collision != null and seat_collision.shape is BoxShape3D:
+		seat_collision.position.y = 0.547
+		var fitted_seat_shape := (seat_collision.shape as BoxShape3D).duplicate() as BoxShape3D
+		fitted_seat_shape.size.y = 0.13
+		seat_collision.shape = fitted_seat_shape
+
+	# The imported GLB is now the only chair render. Keep the hidden Seat mesh as
+	# a height marker for the sit animation, but remove every old procedural chair
+	# visual so a stationary seat/back/leg assembly cannot ghost through the tween.
+	chair.visible = false
+	var legacy_chair_visuals_removed := _remove_legacy_chair_visuals(chair, seat_marker)
+	chair.set_meta("legacy_visual_meshes_removed", legacy_chair_visuals_removed)
+	var remaining_legacy_chair_visuals := chair.find_children("*", "VisualInstance3D", true, false)
+	if not remaining_legacy_chair_visuals.is_empty():
+		push_error("Legacy chair visual purge left %d renderable nodes; refusing to start with a duplicate chair." % remaining_legacy_chair_visuals.size())
+		return
+	var verified_seat_anchor := chair.get_node_or_null("Seat") as Marker3D
+	if verified_seat_anchor == null or not bool(verified_seat_anchor.get_meta("non_visual_seat_anchor", false)):
+		push_error("Chair sit anchor must be a non-rendering Marker3D before the imported chair can be animated.")
+		return
+	chair.set_meta("legacy_visual_instances_remaining", 0)
+
+	# Replace the legacy desk furniture meshes. Preserve the nested computer
+	# monitor, keyboard and all interaction/physics nodes.
+	for desk_visual_name in ["Top", "LegFrontLeft", "LegFrontRight", "LegBackLeft", "LegBackRight", "DeskDrawerLeft", "DeskDrawerRight", "DrawerHandleLeft", "DrawerHandleRight", "DeskDrawerEscutcheonLeft", "DeskDrawerEscutcheonRight"]:
+		var desk_visual := desk.get_node_or_null(desk_visual_name) as MeshInstance3D
+		if desk_visual != null:
+			desk_visual.visible = false
+
+	# Use one motion root for both the chair body/colliders and the isolated
+	# chair-only GLB visual. They retain their relative transforms and move as a
+	# single rigid assembly, eliminating independent-tween drift and twitching.
+	computer_chair = chair
+	# Align the transformed chair centre, not the unsplit desktop root. This
+	# keeps the visual centred over the collision body after scale compensation.
+	var chair_region_center_source: Vector3 = imported_set.get_meta("chair_region_center_source", Vector3.ZERO)
+	var chair_region_center_world := computer_chair_visual.to_global(chair_region_center_source)
+	var chair_visual_alignment := Vector3(
+		chair.global_position.x - chair_region_center_world.x,
+		0.0,
+		chair.global_position.z - chair_region_center_world.z
+	)
+	computer_chair_visual.global_position += chair_visual_alignment
+	imported_set.set_meta("chair_visual_horizontal_alignment", chair_visual_alignment)
+	print("Chair visual aligned to collision body: horizontal correction=%s" % str(chair_visual_alignment))
+	var furniture_root := get_node_or_null("BedroomFurniture") as Node3D
+	if furniture_root == null:
+		push_error("BedroomFurniture root is missing; cannot create the chair motion assembly.")
+		return
+	var chair_origin_global := chair.global_position
+	computer_chair_motion_root = Node3D.new()
+	computer_chair_motion_root.name = "ComputerChairMotionRoot"
+	furniture_root.add_child(computer_chair_motion_root)
+	computer_chair_motion_root.global_transform = Transform3D(Basis.IDENTITY, chair_origin_global)
+	chair.reparent(computer_chair_motion_root, true)
+	computer_chair_visual.reparent(computer_chair_motion_root, true)
+
+	var desk_outward := desk.global_transform.basis.z.normalized()
+	if desk_outward.length_squared() < 0.001:
+		desk_outward = Vector3.BACK
+	var stow_world_delta := -desk_outward * COMPUTER_CHAIR_STOW_DISTANCE
+	computer_chair_pulled_position = computer_chair_motion_root.global_position
+	computer_chair_stowed_position = computer_chair_pulled_position + stow_world_delta
+	computer_chair_visual_pulled_position = computer_chair_visual.position
+	computer_chair_visual_stowed_position = computer_chair_visual.position
+	computer_chair_motion_root.global_position = computer_chair_stowed_position
+	computer_chair_is_pulled = false
+	computer_chair_motion_active = false
+	print("Desk chair rigid motion root ready: stowed=%s pulled=%s visual_split_triangles=%d" % [
+		str(computer_chair_stowed_position),
+		str(computer_chair_pulled_position),
+		int(imported_set.get_meta("chair_region_triangle_count", 0))
+	])
+
 func _get_imported_scene_bounds(root: Node3D) -> AABB:
 	var mesh_nodes: Array[Node] = []
 	if root is MeshInstance3D:
@@ -4263,6 +4384,521 @@ func _report_startup_stage(stage_name: String) -> void:
 		})
 		JavaScriptBridge.eval("window.parent.postMessage(" + payload + ", window.location.origin);", true)
 
+func _transform_to_imported_root(node: Node3D, imported_root: Node3D) -> Transform3D:
+	var result := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != imported_root:
+		var cursor_3d := cursor as Node3D
+		if cursor_3d == null:
+			push_error("Desk/chair split encountered a non-Node3D ancestor.")
+			return Transform3D.IDENTITY
+		result = cursor_3d.transform * result
+		cursor = cursor.get_parent()
+		if cursor == null:
+			push_error("Desk/chair mesh is no longer beneath its imported root.")
+			return Transform3D.IDENTITY
+	return result
+
+func _transform_split_surface_arrays(
+	source_arrays: Array,
+	mesh_to_root: Transform3D,
+	root_edit_basis: Basis,
+	root_edit_origin: Vector3,
+	root_translation: Vector3
+) -> Array:
+	var result := source_arrays.duplicate(true)
+	var root_to_mesh := mesh_to_root.affine_inverse()
+	var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+	var transformed_vertices := PackedVector3Array()
+	transformed_vertices.resize(source_vertices.size())
+	for index in range(source_vertices.size()):
+		var root_vertex := mesh_to_root * source_vertices[index]
+		root_vertex = root_edit_origin + root_edit_basis * (root_vertex - root_edit_origin) + root_translation
+		transformed_vertices[index] = root_to_mesh * root_vertex
+	result[Mesh.ARRAY_VERTEX] = transformed_vertices
+
+	if source_arrays.size() > Mesh.ARRAY_NORMAL and source_arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array:
+		var source_normals: PackedVector3Array = source_arrays[Mesh.ARRAY_NORMAL]
+		var transformed_normals := source_normals.duplicate()
+		var normal_transform := (
+			mesh_to_root.basis.transposed() *
+			root_edit_basis.inverse().transposed() *
+			mesh_to_root.basis.inverse().transposed()
+		)
+		for index in range(source_normals.size()):
+			var normal := normal_transform * source_normals[index]
+			if normal.length_squared() > 0.0001:
+				transformed_normals[index] = normal.normalized()
+		result[Mesh.ARRAY_NORMAL] = transformed_normals
+
+	if source_arrays.size() > Mesh.ARRAY_TANGENT and source_arrays[Mesh.ARRAY_TANGENT] is PackedFloat32Array:
+		var source_tangents: PackedFloat32Array = source_arrays[Mesh.ARRAY_TANGENT]
+		var transformed_tangents := source_tangents.duplicate()
+		var tangent_transform := mesh_to_root.basis.inverse() * root_edit_basis * mesh_to_root.basis
+		for index in range(int(source_tangents.size() / 4)):
+			var offset := index * 4
+			var tangent := tangent_transform * Vector3(
+				source_tangents[offset],
+				source_tangents[offset + 1],
+				source_tangents[offset + 2]
+			)
+			if tangent.length_squared() > 0.0001:
+				tangent = tangent.normalized()
+			transformed_tangents[offset] = tangent.x
+			transformed_tangents[offset + 1] = tangent.y
+			transformed_tangents[offset + 2] = tangent.z
+		result[Mesh.ARRAY_TANGENT] = transformed_tangents
+	return result
+
+func _get_desk_chair_component_root(parents: PackedInt32Array, vertex_index: int) -> int:
+	# Read-only lookup. Parent/rank mutations stay in the caller's local arrays,
+	# avoiding copy-on-write surprises at a GDScript function boundary.
+	var root_index := vertex_index
+	while int(parents[root_index]) != root_index:
+		root_index = int(parents[root_index])
+	return root_index
+
+func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
+	# The merged GLB is a single optimized mesh. UV seams duplicate vertex
+	# records, so first weld coincident positions, then build triangle-connected
+	# components. Each complete component is assigned to desk OR chair; no leg
+	# can be sliced at the old fixed-X plane.
+	var mesh_nodes: Array[MeshInstance3D] = []
+	if imported_root is MeshInstance3D:
+		mesh_nodes.append(imported_root as MeshInstance3D)
+	mesh_nodes.append_array(imported_root.find_children("*", "MeshInstance3D", true, false))
+	if mesh_nodes.is_empty():
+		return false
+
+	var mesh_to_root_by_path: Dictionary = {}
+	var surface_component_assignments: Dictionary = {}
+	var chair_vertex_count := 0
+	var desk_vertex_count := 0
+	var chair_region_min_y := INF
+	var chair_region_min := Vector3(INF, INF, INF)
+	var chair_region_max := Vector3(-INF, -INF, -INF)
+	var desk_region_min := Vector2(INF, INF)
+	var desk_region_max := Vector2(-INF, -INF)
+	var connected_component_count := 0
+	var chair_component_count := 0
+	var desk_component_count := 0
+	var chair_split_threshold_x := DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE
+
+	for mesh_instance in mesh_nodes:
+		var source_mesh := mesh_instance.mesh as ArrayMesh
+		if source_mesh == null:
+			push_error("Desk/chair split requires ArrayMesh data at " + str(imported_root.get_path_to(mesh_instance)))
+			return false
+		var mesh_to_root := _transform_to_imported_root(mesh_instance, imported_root)
+		if absf(mesh_to_root.basis.determinant()) < 0.000001:
+			push_error("Desk/chair source mesh has a singular transform.")
+			return false
+		var mesh_path := str(imported_root.get_path_to(mesh_instance))
+		mesh_to_root_by_path[mesh_path] = mesh_to_root
+
+		for surface_index in range(source_mesh.get_surface_count()):
+			var arrays: Array = source_mesh.surface_get_arrays(surface_index)
+			if arrays.size() <= Mesh.ARRAY_VERTEX or not (arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array):
+				continue
+			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
+			var source_indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			if source_indices.is_empty():
+				for vertex_index in range(vertices.size()):
+					source_indices.append(vertex_index)
+			if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var usable_count := source_indices.size() - source_indices.size() % 3
+			var triangle_count := int(usable_count / 3)
+			if triangle_count <= 0:
+				continue
+
+			var component_parents := PackedInt32Array()
+			component_parents.resize(vertices.size())
+			var component_ranks := PackedInt32Array()
+			component_ranks.resize(vertices.size())
+			for vertex_index in range(vertices.size()):
+				component_parents[vertex_index] = vertex_index
+				component_ranks[vertex_index] = 0
+
+			# glTF optimization splits vertices at UV/normal seams. Weld only
+			# positions matching within 0.00001 m before connecting triangle edges.
+			var coincident_vertex_by_position: Dictionary = {}
+			for vertex_index in range(vertices.size()):
+				var vertex_position := vertices[vertex_index]
+				var position_key := Vector3i(
+					roundi(vertex_position.x * DESK_CHAIR_POSITION_WELD_SCALE),
+					roundi(vertex_position.y * DESK_CHAIR_POSITION_WELD_SCALE),
+					roundi(vertex_position.z * DESK_CHAIR_POSITION_WELD_SCALE)
+				)
+				if coincident_vertex_by_position.has(position_key):
+					var first_root := _get_desk_chair_component_root(component_parents, vertex_index)
+					var second_root := _get_desk_chair_component_root(
+						component_parents,
+						int(coincident_vertex_by_position[position_key])
+					)
+					if first_root != second_root:
+						if component_ranks[first_root] < component_ranks[second_root]:
+							var swap_root := first_root
+							first_root = second_root
+							second_root = swap_root
+						component_parents[second_root] = first_root
+						if component_ranks[first_root] == component_ranks[second_root]:
+							component_ranks[first_root] += 1
+				else:
+					coincident_vertex_by_position[position_key] = vertex_index
+
+			for triangle_start in range(0, usable_count, 3):
+				var first_vertex := int(source_indices[triangle_start])
+				var second_vertex := int(source_indices[triangle_start + 1])
+				var third_vertex := int(source_indices[triangle_start + 2])
+				if (
+					first_vertex < 0 or first_vertex >= vertices.size()
+					or second_vertex < 0 or second_vertex >= vertices.size()
+					or third_vertex < 0 or third_vertex >= vertices.size()
+				):
+					push_error("Desk/chair source mesh contains an out-of-range triangle index.")
+					return false
+				var first_root := _get_desk_chair_component_root(component_parents, first_vertex)
+				var second_root := _get_desk_chair_component_root(component_parents, second_vertex)
+				if first_root != second_root:
+					if component_ranks[first_root] < component_ranks[second_root]:
+						var swap_root := first_root
+						first_root = second_root
+						second_root = swap_root
+					component_parents[second_root] = first_root
+					if component_ranks[first_root] == component_ranks[second_root]:
+						component_ranks[first_root] += 1
+
+				first_root = _get_desk_chair_component_root(component_parents, second_vertex)
+				second_root = _get_desk_chair_component_root(component_parents, third_vertex)
+				if first_root != second_root:
+					if component_ranks[first_root] < component_ranks[second_root]:
+						var swap_root := first_root
+						first_root = second_root
+						second_root = swap_root
+					component_parents[second_root] = first_root
+					if component_ranks[first_root] == component_ranks[second_root]:
+						component_ranks[first_root] += 1
+
+			var triangle_component_roots := PackedInt32Array()
+			triangle_component_roots.resize(triangle_count)
+			var component_x_sums: Dictionary = {}
+			var component_triangle_counts: Dictionary = {}
+			for triangle_index in range(triangle_count):
+				var triangle_start := triangle_index * 3
+				var first_root_vertex := mesh_to_root * vertices[source_indices[triangle_start]]
+				var second_root_vertex := mesh_to_root * vertices[source_indices[triangle_start + 1]]
+				var third_root_vertex := mesh_to_root * vertices[source_indices[triangle_start + 2]]
+				var triangle_center_x := (first_root_vertex.x + second_root_vertex.x + third_root_vertex.x) / 3.0
+				var component_root := _get_desk_chair_component_root(
+					component_parents,
+					int(source_indices[triangle_start])
+				)
+				triangle_component_roots[triangle_index] = component_root
+				component_x_sums[component_root] = float(component_x_sums.get(component_root, 0.0)) + triangle_center_x
+				component_triangle_counts[component_root] = int(component_triangle_counts.get(component_root, 0)) + 1
+
+			var component_is_chair: Dictionary = {}
+			for component_key in component_x_sums.keys():
+				var component_root := int(component_key)
+				var component_center_x := float(component_x_sums[component_root]) / float(component_triangle_counts[component_root])
+				var is_chair_component := component_center_x <= chair_split_threshold_x
+				component_is_chair[component_root] = is_chair_component
+				if is_chair_component:
+					chair_component_count += 1
+				else:
+					desk_component_count += 1
+			connected_component_count += component_is_chair.size()
+
+			var triangle_is_chair := PackedByteArray()
+			triangle_is_chair.resize(triangle_count)
+			for triangle_index in range(triangle_count):
+				var triangle_start := triangle_index * 3
+				var component_root := int(triangle_component_roots[triangle_index])
+				var is_chair_component := bool(component_is_chair[component_root])
+				triangle_is_chair[triangle_index] = 1 if is_chair_component else 0
+				for corner in range(3):
+					var root_vertex := mesh_to_root * vertices[source_indices[triangle_start + corner]]
+					if is_chair_component:
+						chair_region_min.x = minf(chair_region_min.x, root_vertex.x)
+						chair_region_min.y = minf(chair_region_min.y, root_vertex.y)
+						chair_region_min.z = minf(chair_region_min.z, root_vertex.z)
+						chair_region_max.x = maxf(chair_region_max.x, root_vertex.x)
+						chair_region_max.y = maxf(chair_region_max.y, root_vertex.y)
+						chair_region_max.z = maxf(chair_region_max.z, root_vertex.z)
+						chair_region_min_y = minf(chair_region_min_y, root_vertex.y)
+						chair_vertex_count += 1
+					else:
+						desk_region_min.x = minf(desk_region_min.x, root_vertex.x)
+						desk_region_min.y = minf(desk_region_min.y, root_vertex.z)
+						desk_region_max.x = maxf(desk_region_max.x, root_vertex.x)
+						desk_region_max.y = maxf(desk_region_max.y, root_vertex.z)
+						desk_vertex_count += 1
+			surface_component_assignments[mesh_path + "::" + str(surface_index)] = triangle_is_chair
+
+	if chair_vertex_count <= 0 or desk_vertex_count <= 0 or not is_finite(chair_region_min_y):
+		push_error("Desk/chair GLB did not contain distinct connected chair and desktop components.")
+		return false
+
+	var chair_ground_offset := -chair_region_min_y
+	var desk_region_center := Vector3(
+		(desk_region_min.x + desk_region_max.x) * 0.5,
+		0.0,
+		(desk_region_min.y + desk_region_max.y) * 0.5
+	)
+	var chair_visual_root := imported_root.duplicate() as Node3D
+	if chair_visual_root == null:
+		return false
+	chair_visual_root.name = "AnimatedChairVisualRoot"
+	chair_visual_root.transform = Transform3D.IDENTITY
+
+	var rebuilt_mesh_count := 0
+	var desk_triangle_count := 0
+	var chair_triangle_count := 0
+	for mesh_instance in mesh_nodes:
+		var source_mesh := mesh_instance.mesh as ArrayMesh
+		var mesh_path := str(imported_root.get_path_to(mesh_instance))
+		var mesh_to_root: Transform3D = mesh_to_root_by_path[mesh_path]
+		var desk_mesh := ArrayMesh.new()
+		var chair_mesh := ArrayMesh.new()
+
+		for surface_index in range(source_mesh.get_surface_count()):
+			var source_arrays: Array = source_mesh.surface_get_arrays(surface_index)
+			if source_arrays.size() <= Mesh.ARRAY_VERTEX or not (source_arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array):
+				continue
+			var vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+			var source_indices: PackedInt32Array = source_arrays[Mesh.ARRAY_INDEX]
+			if source_indices.is_empty():
+				for vertex_index in range(vertices.size()):
+					source_indices.append(vertex_index)
+			var primitive_type := source_mesh.surface_get_primitive_type(surface_index)
+			if primitive_type != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var triangle_is_chair: PackedByteArray = surface_component_assignments.get(
+				mesh_path + "::" + str(surface_index),
+				PackedByteArray()
+			)
+			var usable_count := source_indices.size() - source_indices.size() % 3
+			var triangle_count := int(usable_count / 3)
+			if triangle_is_chair.size() != triangle_count:
+				chair_visual_root.free()
+				push_error("Desk/chair connected-component assignment did not match the source surface.")
+				return false
+			var desk_indices := PackedInt32Array()
+			var chair_indices := PackedInt32Array()
+			for triangle_index in range(triangle_count):
+				var triangle_start := triangle_index * 3
+				if triangle_is_chair[triangle_index] == 1:
+					for corner in range(3):
+						chair_indices.append(source_indices[triangle_start + corner])
+					chair_triangle_count += 1
+				else:
+					for corner in range(3):
+						desk_indices.append(source_indices[triangle_start + corner])
+					desk_triangle_count += 1
+
+			if not desk_indices.is_empty():
+				var desk_arrays := _transform_split_surface_arrays(
+					source_arrays,
+					mesh_to_root,
+					Basis.from_scale(Vector3(DESK_REGION_HORIZONTAL_SCALE, 1.0, DESK_REGION_HORIZONTAL_SCALE)),
+					desk_region_center,
+					Vector3.ZERO
+				)
+				desk_arrays[Mesh.ARRAY_INDEX] = desk_indices
+				desk_mesh.add_surface_from_arrays(primitive_type, desk_arrays)
+				var desk_surface_material := source_mesh.surface_get_material(surface_index)
+				if desk_surface_material != null:
+					desk_mesh.surface_set_material(desk_mesh.get_surface_count() - 1, desk_surface_material)
+
+			if not chair_indices.is_empty():
+				# Preserve the uploaded chair geometry exactly. The isolated chair is
+				# grounded by moving its visual root, not by rewriting vertex buffers.
+				var chair_arrays := source_arrays.duplicate(true)
+				chair_arrays[Mesh.ARRAY_INDEX] = chair_indices
+				chair_mesh.add_surface_from_arrays(primitive_type, chair_arrays)
+				var chair_surface_material := source_mesh.surface_get_material(surface_index)
+				if chair_surface_material != null:
+					chair_mesh.surface_set_material(chair_mesh.get_surface_count() - 1, chair_surface_material)
+
+		var relative_path := imported_root.get_path_to(mesh_instance)
+		var copied_node: Node = chair_visual_root
+		if str(relative_path) != ".":
+			copied_node = chair_visual_root.get_node_or_null(relative_path)
+		var copied_mesh_instance := copied_node as MeshInstance3D
+		if copied_mesh_instance == null:
+			chair_visual_root.free()
+			push_error("Desk/chair split could not mirror imported node path: " + str(relative_path))
+			return false
+		mesh_instance.mesh = desk_mesh if desk_mesh.get_surface_count() > 0 else null
+		copied_mesh_instance.mesh = chair_mesh if chair_mesh.get_surface_count() > 0 else null
+		if mesh_instance.mesh != null or copied_mesh_instance.mesh != null:
+			rebuilt_mesh_count += 1
+
+	if rebuilt_mesh_count <= 0 or desk_triangle_count <= 0 or chair_triangle_count <= 0:
+		chair_visual_root.free()
+		return false
+
+	imported_root.add_child(chair_visual_root)
+	chair_visual_root.position = Vector3(0.0, chair_ground_offset, 0.0)
+	imported_root.set_meta("chair_region_ground_offset", chair_ground_offset)
+	imported_root.set_meta("chair_region_source_min_y", chair_region_min_y)
+	imported_root.set_meta("chair_region_min_source", chair_region_min)
+	imported_root.set_meta("chair_region_max_source", chair_region_max)
+	imported_root.set_meta("chair_region_center_source", (chair_region_min + chair_region_max) * 0.5)
+	imported_root.set_meta("chair_region_affected_vertices", chair_vertex_count)
+	imported_root.set_meta("desk_region_horizontal_scale", DESK_REGION_HORIZONTAL_SCALE)
+	imported_root.set_meta("desk_region_center_source", desk_region_center)
+	imported_root.set_meta("chair_region_vertex_count", chair_vertex_count)
+	imported_root.set_meta("desk_region_vertex_count", desk_vertex_count)
+	imported_root.set_meta("chair_region_triangle_count", chair_triangle_count)
+	imported_root.set_meta("desk_region_triangle_count", desk_triangle_count)
+	imported_root.set_meta("chair_region_transform_aware", true)
+	imported_root.set_meta("desk_chair_component_aware", true)
+	imported_root.set_meta("desk_chair_connected_component_count", connected_component_count)
+	imported_root.set_meta("desk_chair_chair_component_count", chair_component_count)
+	imported_root.set_meta("desk_chair_desk_component_count", desk_component_count)
+	imported_root.set_meta("desk_chair_split_threshold_x", chair_split_threshold_x)
+	imported_root.set_meta("desk_chair_position_weld_tolerance", 0.00001)
+	imported_root.set_meta("desk_chair_component_x_tolerance", DESK_CHAIR_COMPONENT_X_TOLERANCE)
+	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d, chair_ground_offset=%.4f" % [
+		chair_triangle_count,
+		desk_triangle_count,
+		connected_component_count,
+		chair_ground_offset
+	])
+	return true
+
+func _remove_legacy_chair_visuals(
+	chair_body: StaticBody3D,
+	retained_seat_marker: Marker3D
+) -> int:
+	if chair_body == null:
+		return 0
+	var removed_count := 0
+	var legacy_visual_nodes := chair_body.find_children("*", "VisualInstance3D", true, false)
+	for legacy_visual_node in legacy_visual_nodes:
+		var legacy_visual := legacy_visual_node as VisualInstance3D
+		if legacy_visual == null or not is_instance_valid(legacy_visual):
+			continue
+		legacy_visual.free()
+		removed_count += 1
+	if retained_seat_marker != null and is_instance_valid(retained_seat_marker):
+		retained_seat_marker.set_meta("non_visual_seat_anchor", true)
+	return removed_count
+
+
+# Collect the imported mesh bounds in the GLB scene-root coordinate space.
+# This lets optional furniture assets fit the existing visual footprint without
+# hard-coding a source-export scale that may change when the model is re-exported.
+
+func _set_computer_seat_phase(next_phase: String) -> void:
+	computer_seat_phase = next_phase
+	if computer_seat_phase_history.is_empty() or computer_seat_phase_history.back() != next_phase:
+		computer_seat_phase_history.append(next_phase)
+	while computer_seat_phase_history.size() > 12:
+		computer_seat_phase_history.pop_front()
+
+func _animate_player_into_computer_chair() -> void:
+	if not computer_transition_active:
+		return
+	var chair := computer_chair
+	var seat := chair.get_node_or_null("Seat") as Marker3D if chair != null else null
+	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D if chair != null else null
+	if (
+		chair == null
+		or seat == null
+		or not bool(seat.get_meta("non_visual_seat_anchor", false))
+		or seat_collision == null
+		or not (seat_collision.shape is BoxShape3D)
+	):
+		computer_transition_active = false
+		computer_requested.emit()
+		return
+
+	# The marker is at the cushion centre; derive the sitting height from the
+	# real fitted seat collider, not from the removed render-only placeholder.
+	var seat_collision_box := seat_collision.shape as BoxShape3D
+	var seat_collision_scale_y := absf(seat_collision.global_transform.basis.get_scale().y)
+	var seat_top := seat_collision.global_position.y + seat_collision_box.size.y * 0.5 * seat_collision_scale_y
+	var capsule := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	var capsule_half_height := 0.85
+	if capsule != null and capsule.shape is CapsuleShape3D:
+		capsule_half_height = (capsule.shape as CapsuleShape3D).height * 0.5
+	var seated_position := chair.global_position
+	seated_position.y = seat_top + capsule_half_height
+	# Face the actual monitor rather than inheriting a possibly misaligned chair
+	# export rotation. This gives the camera a deliberate second stage after pull-out.
+	var seated_yaw := chair.global_rotation.y
+	var screen_target := get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Node3D
+	if screen_target != null:
+		var screen_direction := screen_target.global_position - seated_position
+		if Vector2(screen_direction.x, screen_direction.z).length() > 0.05:
+			seated_yaw = atan2(-screen_direction.x, -screen_direction.z)
+
+	computer_transition_tween = create_tween().set_parallel(true)
+	var sit_tween := computer_transition_tween
+	sit_tween.tween_property(player, "global_position", seated_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	sit_tween.tween_property(player, "global_rotation:y", seated_yaw, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	sit_tween.tween_property(head, "position:y", COMPUTER_SEATED_HEAD_Y, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	sit_tween.tween_property(head, "position:z", pre_computer_seat_head_position.z - 0.035, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	sit_tween.tween_property(head, "rotation:x", pre_computer_seat_pitch - deg_to_rad(2.5), COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	sit_tween.tween_property(view_camera, "position", PLAYER_CAMERA_SEATED_POSITION, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	sit_tween.finished.connect(func():
+		player.velocity = Vector3.ZERO
+		player_is_seated_at_computer = true
+		computer_seated_position = player.global_position
+		computer_seated_rotation = player.global_rotation
+		computer_seated_head_position = head.position
+		computer_seated_camera_position = view_camera.position
+		computer_seated_pitch = pitch
+		computer_seat_pose_valid = true
+		_set_computer_seat_phase("seated")
+		computer_transition_active = false
+		computer_transition_tween = null
+		computer_requested.emit()
+	)
+
+func _animate_computer_chair_back_under_desk() -> void:
+	if computer_chair == null or not is_instance_valid(computer_chair):
+		computer_chair_is_pulled = false
+		computer_chair_motion_active = false
+		_set_computer_seat_phase("idle")
+		computer_transition_active = false
+		computer_transition_tween = null
+		return
+
+	computer_chair_motion_active = true
+	if computer_chair_motion_root == null or not is_instance_valid(computer_chair_motion_root):
+		computer_chair_motion_active = false
+		computer_transition_active = false
+		_set_computer_seat_phase("idle")
+		return
+	computer_transition_tween = create_tween()
+	var return_tween := computer_transition_tween
+	return_tween.tween_property(
+		computer_chair_motion_root,
+		"global_position",
+		computer_chair_stowed_position,
+		COMPUTER_CHAIR_RETURN_SECONDS
+	).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN)
+	return_tween.finished.connect(func():
+		computer_chair_is_pulled = false
+		computer_chair_motion_active = false
+		_set_computer_seat_phase("idle")
+		computer_transition_active = false
+		computer_transition_tween = null
+		if not mobile_controls_active and not _is_modal_open():
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	)
+
+func _restore_computer_chair_pulled_pose() -> void:
+	if computer_chair_motion_root != null and is_instance_valid(computer_chair_motion_root):
+		computer_chair_motion_root.global_position = computer_chair_pulled_position
+	computer_chair_is_pulled = true
+	computer_chair_motion_active = false
+	_set_computer_seat_phase("seated")
+
 func _ready() -> void:
 	_report_startup_stage("开始构建卧室场景")
 	_report_startup_stage("加载床和床头柜")
@@ -4295,6 +4931,7 @@ func _ready() -> void:
 	_register_interaction_groups()
 	_set_computer_screen_power(false, false)
 	head.rotation.x = pitch
+	view_camera.position = PLAYER_CAMERA_FIRST_PERSON_POSITION
 	safe_spawn_position = player.global_position
 	_ensure_input_actions()
 	interaction_aim_shape = CapsuleShape3D.new()
@@ -4574,9 +5211,11 @@ func _process_host_return_signal() -> void:
 	computer_transition_tween = null
 	computer_transition_active = false
 	if computer_seat_pose_valid:
+		_restore_computer_chair_pulled_pose()
 		player.global_position = computer_seated_position
 		player.global_rotation = computer_seated_rotation
 		head.position = computer_seated_head_position
+		view_camera.position = computer_seated_camera_position
 		pitch = computer_seated_pitch
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = true
@@ -6300,226 +6939,75 @@ func _sit_at_computer_chair() -> void:
 		computer_requested.emit()
 		return
 
-	var chair := get_node_or_null("BedroomFurniture/DeskChair") as Node3D
-	var seat: MeshInstance3D = null
-	if chair != null:
-		seat = chair.get_node_or_null("Seat") as MeshInstance3D
-	if chair == null or seat == null or seat.mesh == null:
-		# Keep the computer usable if a future scene variant omits the chair.
+	computer_chair = get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
+	var seat := computer_chair.get_node_or_null("Seat") as Marker3D if computer_chair != null else null
+	if computer_chair == null or seat == null or not bool(seat.get_meta("non_visual_seat_anchor", false)):
+		# The old renderable seat mesh is deliberately replaced with a Marker3D.
+		# Do not fall back to a MeshInstance check or the chair can never enter its sit animation.
 		computer_requested.emit()
 		return
 
 	computer_transition_active = true
+	computer_seat_phase_history.clear()
 	touch_move = Vector2.ZERO
 	_reset_virtual_joystick()
 	pre_computer_seat_position = player.global_position
 	pre_computer_seat_rotation = player.global_rotation
 	pre_computer_seat_head_position = head.position
+	pre_computer_seat_camera_position = view_camera.position
 	pre_computer_seat_pitch = pitch
 
-	var seat_scale_y := seat.global_transform.basis.get_scale().y
-	var seat_top := seat.global_position.y + seat.mesh.get_aabb().size.y * 0.5 * seat_scale_y
-	var capsule := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	var capsule_half_height := 0.85
-	if capsule != null and capsule.shape is CapsuleShape3D:
-		capsule_half_height = (capsule.shape as CapsuleShape3D).height * 0.5
-	var seated_position := chair.global_position
-	seated_position.y = seat_top + capsule_half_height
-
-	computer_transition_tween = create_tween().set_parallel(true)
-	var tween := computer_transition_tween
-	tween.tween_property(player, "global_position", seated_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(player, "global_rotation:y", chair.global_rotation.y, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(head, "position:y", COMPUTER_SEATED_HEAD_Y, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(head, "position:z", pre_computer_seat_head_position.z - 0.035, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(head, "rotation:x", pre_computer_seat_pitch - deg_to_rad(2.5), COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.finished.connect(func():
-		player.velocity = Vector3.ZERO
-		player_is_seated_at_computer = true
-		computer_seated_position = player.global_position
-		computer_seated_rotation = player.global_rotation
-		computer_seated_head_position = head.position
-		computer_seated_pitch = pitch
-		computer_seat_pose_valid = true
-		computer_transition_active = false
-		computer_transition_tween = null
-		computer_requested.emit()
-	)
+	# Pull one shared transform: the chair body, four collision legs and the
+	# split imported mesh cannot drift apart because they have separate parents.
+	if computer_chair_motion_root != null and is_instance_valid(computer_chair_motion_root) and not computer_chair_is_pulled:
+		_set_computer_seat_phase("pulling_chair")
+		computer_chair_motion_active = true
+		computer_transition_tween = create_tween()
+		computer_transition_tween.tween_property(
+			computer_chair_motion_root,
+			"global_position",
+			computer_chair_pulled_position,
+			COMPUTER_CHAIR_PULL_SECONDS
+		).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_OUT)
+		computer_transition_tween.finished.connect(func():
+			if not computer_transition_active:
+				return
+			computer_chair_is_pulled = true
+			computer_chair_motion_active = false
+			computer_transition_tween = null
+			_set_computer_seat_phase("sitting")
+			_animate_player_into_computer_chair()
+		)
+	else:
+		computer_chair_is_pulled = true
+		_set_computer_seat_phase("sitting")
+		_animate_player_into_computer_chair()
 
 func _stand_from_computer_chair() -> void:
 	if not player_is_seated_at_computer:
 		return
-	# Returning from a hidden WebGL iframe can leave a stale transition flag
-	# if the browser suspended a tween mid-flight. A seated player must always
-	# be able to recover: cancel that tween and start a fresh stand-up transition.
+	# Complete the stand-up first. The chair must stay extended until the
+	# player/camera have returned to their normal standing pose.
 	if computer_transition_tween != null and is_instance_valid(computer_transition_tween):
 		computer_transition_tween.kill()
 	computer_transition_tween = null
 	computer_transition_active = true
+	_set_computer_seat_phase("standing")
 	computer_transition_tween = create_tween().set_parallel(true)
-	var tween := computer_transition_tween
-	tween.tween_property(player, "global_position", pre_computer_seat_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(player, "global_rotation", pre_computer_seat_rotation, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(head, "position", pre_computer_seat_head_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.tween_property(head, "rotation:x", pre_computer_seat_pitch, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
-	tween.finished.connect(func():
+	var stand_tween := computer_transition_tween
+	stand_tween.tween_property(player, "global_position", pre_computer_seat_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	stand_tween.tween_property(player, "global_rotation", pre_computer_seat_rotation, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	stand_tween.tween_property(head, "position", pre_computer_seat_head_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	stand_tween.tween_property(head, "rotation:x", pre_computer_seat_pitch, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	stand_tween.tween_property(view_camera, "position", pre_computer_seat_camera_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	stand_tween.finished.connect(func():
 		pitch = pre_computer_seat_pitch
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = false
-		computer_transition_active = false
+		_set_computer_seat_phase("stowing_chair")
 		computer_transition_tween = null
-		if not mobile_controls_active and not _is_modal_open():
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		_animate_computer_chair_back_under_desk()
 	)
-
-# ---------------------------------------------------------------------------
-# Windows 95/98 style desktop shell for the in-room computer.
-# Everything below is drawn from code (no image assets) so it works on Web and
-# Android exports of the stripped project as well as the full game.
-# ---------------------------------------------------------------------------
-class W98Bevel extends StyleBox:
-	const RAISED := 0
-	const SUNKEN := 1
-	const PRESSED := 2
-	const FLAT := 3
-	const GROOVE := 4
-	const FOCUS := 5
-	const TITLE := 6
-	const TASKBAR := 7
-
-	var kind: int = 0
-	var face: Color = Color(0.753, 0.753, 0.753, 1.0)
-	var title_from: Color = Color(0.0, 0.0, 0.502, 1.0)
-	var title_to: Color = Color(0.063, 0.518, 0.816, 1.0)
-
-	func _fill(ci: RID, r: Rect2, c: Color) -> void:
-		if r.size.x > 0.0 and r.size.y > 0.0:
-			RenderingServer.canvas_item_add_rect(ci, r, c)
-
-	func _edges(ci: RID, r: Rect2, top_left: Color, bottom_right: Color) -> void:
-		var x := r.position.x
-		var y := r.position.y
-		var w := r.size.x
-		var h := r.size.y
-		_fill(ci, Rect2(x, y, w, 1.0), top_left)
-		_fill(ci, Rect2(x, y, 1.0, h), top_left)
-		_fill(ci, Rect2(x, y + h - 1.0, w, 1.0), bottom_right)
-		_fill(ci, Rect2(x + w - 1.0, y, 1.0, h), bottom_right)
-
-	func _draw(to_canvas_item: RID, rect: Rect2) -> void:
-		var white := Color(1.0, 1.0, 1.0, 1.0)
-		var light := Color(0.875, 0.875, 0.875, 1.0)
-		var shadow := Color(0.502, 0.502, 0.502, 1.0)
-		var black := Color(0.0, 0.0, 0.0, 1.0)
-		match kind:
-			RAISED:
-				_fill(to_canvas_item, rect, face)
-				_edges(to_canvas_item, rect, white, black)
-				_edges(to_canvas_item, rect.grow(-1.0), light, shadow)
-			PRESSED:
-				_fill(to_canvas_item, rect, face)
-				_edges(to_canvas_item, rect, black, black)
-				_edges(to_canvas_item, rect.grow(-1.0), shadow, shadow)
-			SUNKEN:
-				_fill(to_canvas_item, rect, face)
-				_edges(to_canvas_item, rect, shadow, white)
-				_edges(to_canvas_item, rect.grow(-1.0), black, light)
-			GROOVE:
-				_edges(to_canvas_item, rect, shadow, white)
-				_edges(to_canvas_item, rect.grow(-1.0), white, shadow)
-			FOCUS:
-				var inner := rect.grow(-4.0)
-				var step := 0.0
-				while step < inner.size.x:
-					_fill(to_canvas_item, Rect2(inner.position.x + step, inner.position.y, 1.0, 1.0), black)
-					_fill(to_canvas_item, Rect2(inner.position.x + step, inner.position.y + inner.size.y - 1.0, 1.0, 1.0), black)
-					step += 2.0
-				step = 0.0
-				while step < inner.size.y:
-					_fill(to_canvas_item, Rect2(inner.position.x, inner.position.y + step, 1.0, 1.0), black)
-					_fill(to_canvas_item, Rect2(inner.position.x + inner.size.x - 1.0, inner.position.y + step, 1.0, 1.0), black)
-					step += 2.0
-			TITLE:
-				var strips := 24
-				for i in range(strips):
-					var t := float(i) / float(strips - 1)
-					var x0 := rect.position.x + floorf(rect.size.x * float(i) / float(strips))
-					var x1 := rect.position.x + floorf(rect.size.x * float(i + 1) / float(strips))
-					_fill(to_canvas_item, Rect2(x0, rect.position.y, x1 - x0, rect.size.y), title_from.lerp(title_to, t))
-			TASKBAR:
-				_fill(to_canvas_item, rect, face)
-				_fill(to_canvas_item, Rect2(rect.position.x, rect.position.y, rect.size.x, 1.0), light)
-				_fill(to_canvas_item, Rect2(rect.position.x, rect.position.y + 1.0, rect.size.x, 1.0), white)
-			_:
-				_fill(to_canvas_item, rect, face)
-
-
-class W98Icon extends Control:
-	var kind: String = "folder"
-
-	func _init(icon_kind: String = "folder", px: float = 32.0) -> void:
-		kind = icon_kind
-		custom_minimum_size = Vector2(px, px)
-		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
-	func _r(x: float, y: float, w: float, h: float, c: Color) -> void:
-		var u := custom_minimum_size.x / 32.0
-		draw_rect(Rect2(x * u, y * u, w * u, h * u), c)
-
-	func _monitor(screen: Color) -> void:
-		var silver := Color(0.753, 0.753, 0.753, 1.0)
-		var dark := Color(0.35, 0.35, 0.35, 1.0)
-		_r(3.0, 3.0, 26.0, 19.0, Color.BLACK)
-		_r(4.0, 4.0, 24.0, 17.0, silver)
-		_r(4.0, 4.0, 24.0, 1.0, Color.WHITE)
-		_r(6.0, 6.0, 20.0, 12.0, Color.BLACK)
-		_r(7.0, 7.0, 18.0, 10.0, screen)
-		_r(12.0, 22.0, 8.0, 3.0, dark)
-		_r(7.0, 25.0, 18.0, 4.0, Color.BLACK)
-		_r(8.0, 26.0, 16.0, 2.0, silver)
-
-	func _draw() -> void:
-		var u := custom_minimum_size.x / 32.0
-		match kind:
-			"folder":
-				_r(2.0, 5.0, 13.0, 5.0, Color.BLACK)
-				_r(3.0, 6.0, 11.0, 4.0, Color(1.0, 0.86, 0.35, 1.0))
-				_r(2.0, 9.0, 28.0, 20.0, Color.BLACK)
-				_r(3.0, 10.0, 26.0, 18.0, Color(1.0, 0.86, 0.35, 1.0))
-				_r(3.0, 10.0, 26.0, 1.0, Color(1.0, 1.0, 0.75, 1.0))
-				_r(3.0, 27.0, 26.0, 1.0, Color(0.62, 0.5, 0.1, 1.0))
-			"game":
-				var amber := Color(0.88, 0.70, 0.42, 1.0)
-				_r(3.0, 4.0, 26.0, 24.0, Color.BLACK)
-				_r(4.0, 5.0, 24.0, 22.0, Color(0.10, 0.0, 0.18, 1.0))
-				_r(7.0, 9.0, 18.0, 4.0, amber)
-				_r(8.0, 12.0, 5.0, 14.0, amber)
-				_r(19.0, 12.0, 5.0, 14.0, amber)
-				_r(14.0, 18.0, 4.0, 8.0, Color(0.03, 0.0, 0.06, 1.0))
-				_r(15.0, 20.0, 2.0, 2.0, Color(0.9, 0.2, 0.2, 1.0))
-			"settings":
-				_r(3.0, 5.0, 26.0, 22.0, Color.BLACK)
-				_r(4.0, 6.0, 24.0, 20.0, Color(0.753, 0.753, 0.753, 1.0))
-				_r(4.0, 6.0, 24.0, 5.0, Color(0.0, 0.0, 0.502, 1.0))
-				for i in range(3):
-					var x := 9.0 + float(i) * 7.0
-					_r(x, 13.0, 2.0, 11.0, Color(0.502, 0.502, 0.502, 1.0))
-					_r(x - 3.0, 15.0 + float(i) * 3.0, 8.0, 4.0, Color.BLACK)
-					_r(x - 2.0, 16.0 + float(i) * 3.0, 6.0, 2.0, Color.WHITE)
-			"computer":
-				_monitor(Color(0.0, 0.502, 0.502, 1.0))
-			"power":
-				_monitor(Color.BLACK)
-				draw_arc(Vector2(16.0, 12.0) * u, 4.0 * u, deg_to_rad(-55.0), deg_to_rad(235.0), 16, Color(1.0, 0.35, 0.3, 1.0), maxf(1.0, 1.5 * u))
-				draw_line(Vector2(16.0, 6.5) * u, Vector2(16.0, 12.0) * u, Color(1.0, 0.35, 0.3, 1.0), maxf(1.0, 1.5 * u))
-			"flag":
-				_r(2.0, 3.0, 13.0, 12.0, Color(0.92, 0.10, 0.10, 1.0))
-				_r(17.0, 3.0, 13.0, 12.0, Color(0.10, 0.65, 0.10, 1.0))
-				_r(2.0, 17.0, 13.0, 12.0, Color(0.10, 0.20, 0.92, 1.0))
-				_r(17.0, 17.0, 13.0, 12.0, Color(0.95, 0.85, 0.10, 1.0))
-			_:
-				_r(4.0, 4.0, 24.0, 24.0, Color(0.502, 0.502, 0.502, 1.0))
-
 
 func _get_computer_font() -> Font:
 	if computer_font != null:
