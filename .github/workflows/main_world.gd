@@ -7034,53 +7034,6 @@ func _stand_from_computer_chair() -> void:
 		_animate_computer_chair_back_under_desk()
 	)
 
-func _get_computer_font() -> Font:
-	if computer_font != null:
-		return computer_font
-	# Old-style UI face: prefer classic Windows / CJK bitmap-like system fonts,
-	# render without anti-aliasing, and fall back to the project CJK font on
-	# platforms (Web, Android) that do not ship those system fonts.
-	var system_font := SystemFont.new()
-	system_font.font_names = PackedStringArray([
-		"MS Sans Serif", "Microsoft Sans Serif", "Tahoma", "MS UI Gothic",
-		"SimSun", "NSimSun", "宋体", "新宋体"
-	])
-	system_font.antialiasing = TextServer.FONT_ANTIALIASING_NONE
-	system_font.hinting = TextServer.HINTING_NORMAL
-	system_font.subpixel_positioning = TextServer.SUBPIXEL_POSITIONING_DISABLED
-	system_font.allow_system_fallback = true
-	var fallback_fonts: Array[Font] = [_get_cjk_ui_font()]
-	system_font.fallbacks = fallback_fonts
-	computer_font = system_font
-	return computer_font
-
-
-func _w98_style(kind: int, face: Color, margin_left: float, margin_v: float, margin_right: float = -1.0) -> StyleBox:
-	var style := W98Bevel.new()
-	style.kind = kind
-	style.face = face
-	style.set_content_margin(SIDE_LEFT, margin_left)
-	style.set_content_margin(SIDE_RIGHT, margin_left if margin_right < 0.0 else margin_right)
-	style.set_content_margin(SIDE_TOP, margin_v)
-	style.set_content_margin(SIDE_BOTTOM, margin_v)
-	return style
-
-
-func _build_computer_theme() -> Theme:
-	var theme := Theme.new()
-	theme.default_font = _get_computer_font()
-	theme.default_font_size = 13
-	theme.set_color("font_color", "Label", COMPUTER_UI_TEXT)
-	theme.set_color("font_color", "Button", COMPUTER_UI_TEXT)
-	for bar_type in ["VScrollBar", "HScrollBar"]:
-		theme.set_stylebox("scroll", bar_type, _w98_style(W98Bevel.SUNKEN, Color(0.875, 0.875, 0.875, 1.0), 2.0, 2.0))
-		theme.set_stylebox("scroll_focus", bar_type, _w98_style(W98Bevel.SUNKEN, Color(0.875, 0.875, 0.875, 1.0), 2.0, 2.0))
-		theme.set_stylebox("grabber", bar_type, _w98_style(W98Bevel.RAISED, COMPUTER_UI_BAR, 6.0, 6.0))
-		theme.set_stylebox("grabber_highlight", bar_type, _w98_style(W98Bevel.RAISED, COMPUTER_UI_BAR, 6.0, 6.0))
-		theme.set_stylebox("grabber_pressed", bar_type, _w98_style(W98Bevel.PRESSED, COMPUTER_UI_BAR, 6.0, 6.0))
-	return theme
-
-
 class W98Bevel extends StyleBox:
 	const RAISED := 0
 	const SUNKEN := 1
