@@ -733,7 +733,7 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				var second_root_vertex := mesh_to_root * vertices[source_indices[triangle_start + 1]]
 				var third_root_vertex := mesh_to_root * vertices[source_indices[triangle_start + 2]]
 				var triangle_center_x := (first_root_vertex.x + second_root_vertex.x + third_root_vertex.x) / 3.0
-				var component_root := _find_desk_chair_component_root(
+				var component_root := _get_desk_chair_component_root(
 					component_parents,
 					int(source_indices[triangle_start])
 				)
