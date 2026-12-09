@@ -245,6 +245,9 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	player.rotation.y += PI * 0.5
 	player.force_update_transform()
 	camera.force_update_transform()
+	# physics_frame is emitted before node _physics_process callbacks.
+	# Await the following tick so the queued request is actually consumed.
+	await physics_frame
 	await physics_frame
 	player.rotation.y = yaw_before_button
 	player.force_update_transform()
@@ -291,6 +294,7 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 
 	var curtain_toggles_before := int(_world.get("window_blind_toggle_count"))
 	_world.call("_interact")
+	await physics_frame
 	await physics_frame
 	if (
 		int(_world.get("window_blind_toggle_count")) != curtain_toggles_before + 1
