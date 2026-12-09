@@ -164,26 +164,56 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     expect(page.url(), `Godot rejected E2E command ${command}`).toContain(`-q${token}-ok`);
   };
 
-  // Exercise the actual centre-ray path (aim -> look target -> interact), not
-  // just the helper methods. This guards against the window wall solids hiding
-  // the curtain hitbox and confirms the cloth completes both directions.
-  await sendWorldCommand('aim-window');
-  await expect.poll(() => page.url(), {
+  // Exercise the separate centre-ray targets: first the moving cloth, then the glass pane.
+  await sendWorldCommand('aim-curtain');
+  await expect.poll(async () => (await readWorldState())?.look_target, {
     timeout: 20000,
     intervals: [250, 500, 1000],
-    message: 'The window was not reachable by the centre ray'
-  }).toContain('-w1');
+    message: 'The lowered curtain was not reachable by the centre ray'
+  }).toBe('CurtainInteraction');
+  const curtainBefore = await readWorldState();
   await sendWorldCommand('interact');
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;
-    return state?.window_blind_exists === true && state?.window_blind_raised === true &&
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.interaction_last_target_name === 'CurtainInteraction' &&
+      state.interaction_attempt_count > curtainBefore.interaction_attempt_count &&
+      state.window_blind_toggle_count === curtainBefore.window_blind_toggle_count + 1 &&
+      state.window_blind_exists === true && state.window_blind_raised === true &&
       state.window_blind_scale_y <= 0.08;
-  }), { timeout: 10000, message: 'Curtain did not finish raising' }).toBe(true);
+  }, { timeout: 15000, message: 'Curtain interaction was dispatched but the cloth did not finish raising' }).toBe(true);
+
+  await sendWorldCommand('aim-window');
+  await expect.poll(async () => (await readWorldState())?.look_target, {
+    timeout: 20000,
+    intervals: [250, 500, 1000],
+    message: 'The raised window glass was not reachable by the centre ray'
+  }).toBe('WindowInteraction');
+  await expect.poll(async () => (await readWorldState())?.window_interaction_enabled, {
+    timeout: 10000,
+    message: 'The glass Area remained disabled after raising the curtain'
+  }).toBe(true);
+  const windowBefore = await readWorldState();
   await sendWorldCommand('interact');
-  await expect.poll(() => page.evaluate(() => {
-    const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;
-    return state?.window_blind_raised === false && state.window_blind_scale_y >= 0.98;
-  }), { timeout: 10000, message: 'Curtain did not finish lowering' }).toBe(true);
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.window_interaction_count === windowBefore.window_interaction_count + 1 &&
+      state.window_blind_raised === true &&
+      state.interaction_text.includes('玻璃');
+  }, { timeout: 10000, message: 'The raised glass did not respond as a separate interaction' }).toBe(true);
+
+  await sendWorldCommand('aim-curtain');
+  await expect.poll(async () => (await readWorldState())?.look_target, {
+    timeout: 20000,
+    intervals: [250, 500, 1000],
+    message: 'The rolled curtain hotspot was not reachable for lowering'
+  }).toBe('CurtainInteraction');
+  const curtainRaisedState = await readWorldState();
+  await sendWorldCommand('interact');
+  await expect.poll(async () => {
+    const state = await readWorldState();
+    return state?.window_blind_toggle_count === curtainRaisedState.window_blind_toggle_count + 1 &&
+      state.window_blind_raised === false && state.window_blind_scale_y >= 0.98;
+  }, { timeout: 15000, message: 'Curtain did not finish lowering after the separate glass interaction' }).toBe(true);
 
   // The imported wardrobe is one merged GLB mesh. Assert that the real
   // interaction starts two opposing hinge animations and returns both doors

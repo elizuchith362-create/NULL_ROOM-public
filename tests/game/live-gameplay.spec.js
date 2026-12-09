@@ -160,9 +160,13 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
       x: canvasBox.x + 0.76 * canvasBox.width,
       y: canvasBox.y + 0.72 * canvasBox.height
     };
+    const buttonRect = aimedState.interaction_button_rect;
+    const godotViewport = aimedState.interaction_viewport_size;
+    expect(buttonRect, 'Godot did not report the visible interaction-button rectangle').toHaveLength(4);
+    expect(godotViewport, 'Godot did not report its interaction viewport dimensions').toHaveLength(2);
     const interactionButton = {
-      x: canvasBox.x + 1191 * scaleX,
-      y: canvasBox.y + 629 * scaleY
+      x: canvasBox.x + ((buttonRect[0] + buttonRect[2] * 0.5) / godotViewport[0]) * canvasBox.width,
+      y: canvasBox.y + ((buttonRect[1] + buttonRect[3] * 0.5) / godotViewport[1]) * canvasBox.height
     };
 
     const cdp = await context.newCDPSession(page);
