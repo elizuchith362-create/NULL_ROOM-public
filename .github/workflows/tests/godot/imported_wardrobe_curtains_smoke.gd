@@ -1079,12 +1079,37 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			return
 	var forest_trunks := forest_exterior.get_node_or_null("ForestTreeTrunks") as MultiMeshInstance3D
 	var forest_canopies := forest_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
-	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 26:
-		_fail("Forest roadside view is missing its dense 3D tree line")
+	var forest_underbrush := forest_exterior.get_node_or_null("ForestUnderbrush") as MultiMeshInstance3D
+	var forest_understory := forest_exterior.get_node_or_null("ForestWindowUnderstory") as MultiMeshInstance3D
+	var grass_deep := forest_exterior.get_node_or_null("ForestGrassTuftsDeep") as MultiMeshInstance3D
+	var grass_fresh := forest_exterior.get_node_or_null("ForestGrassTuftsFresh") as MultiMeshInstance3D
+	var near_pine_canopy := forest_exterior.get_node_or_null("ForestNearCanopyOverhangPine") as MultiMeshInstance3D
+	var near_oak_canopy := forest_exterior.get_node_or_null("ForestNearCanopyOverhangOak") as MultiMeshInstance3D
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 1000:
+		_fail("Forest must keep at least 1,000 real 3D tree trunks")
 		return
-	if forest_canopies == null or forest_canopies.multimesh == null or forest_canopies.multimesh.instance_count < 26:
-		_fail("Forest roadside view is missing its layered pine canopy")
+	if forest_canopies == null or forest_canopies.multimesh == null or forest_canopies.multimesh.instance_count < 700:
+		_fail("Forest must keep at least 700 layered pine canopy instances")
 		return
+	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 1200:
+		_fail("Forest must keep at least 1,200 roadside underbrush instances")
+		return
+	if forest_understory == null or forest_understory.multimesh == null or forest_understory.multimesh.instance_count < 950:
+		_fail("Window view must keep at least 950 mid-height forest understory instances")
+		return
+	if grass_deep == null or grass_deep.multimesh == null or grass_fresh == null or grass_fresh.multimesh == null:
+		_fail("Forest ground cover must include both deep and fresh grass MultiMeshes")
+		return
+	var total_grass_instances := grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count
+	if total_grass_instances < 20000:
+		_fail("Forest ground cover must keep at least 20,000 individual grass tufts")
+		return
+	if near_pine_canopy == null or near_pine_canopy.multimesh == null or near_oak_canopy == null or near_oak_canopy.multimesh == null:
+		_fail("Forest near-canopy overhang must include pine and broadleaf layers")
+		return
+	var near_canopy_instances := near_pine_canopy.multimesh.instance_count + near_oak_canopy.multimesh.instance_count
+	if near_canopy_instances < 350:
+		_fail("Forest canopy must keep at least 350 near-window overhang instances")
 	if forest_exterior.get_node_or_null("BusStopShelterRoof") == null or forest_exterior.get_node_or_null("BusStopBenchSeat") == null or forest_exterior.get_node_or_null("ForestBusStopSignBoard") == null:
 		_fail("Small roadside bus shelter must include its roof, bench and stop sign")
 		return

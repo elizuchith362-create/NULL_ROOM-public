@@ -270,10 +270,13 @@
         typeof state.computer_transition_active === 'boolean' &&
         typeof state.chair_stowed === 'boolean'
       ) {
+        const targetMarker = state.look_target === 'WindowInteraction' ? '-w1' :
+          state.look_target === 'WardrobeInteraction' ? '-r1' :
+          state.look_target ? '-x1' : '-x0';
         const marker = '#nr-e2e-p' + (state.computer_panel_visible ? '1' : '0') +
           '-s' + (state.player_seated ? '1' : '0') +
           '-t' + (state.computer_transition_active ? '1' : '0') +
-          '-c' + (state.chair_stowed ? '1' : '0');
+          '-c' + (state.chair_stowed ? '1' : '0') + targetMarker;
         if (window.location.hash !== marker) {
           window.history.replaceState(
             window.history.state,

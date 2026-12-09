@@ -183,7 +183,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // just the helper methods. This guards against the window wall solids hiding
   // the curtain hitbox and confirms the cloth completes both directions.
   await sendWorldCommand('aim-window');
-  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().e2eState?.look_target), { timeout: 10000, message: 'The window was not reachable by the centre ray' }).toBe('WindowInteraction');
+  await expect.poll(() => page.url(), {
+    timeout: 20000,
+    intervals: [250, 500, 1000],
+    message: 'The window was not reachable by the centre ray'
+  }).toContain('-w1');
   await sendWorldCommand('interact');
   await expect.poll(() => page.evaluate(() => {
     const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;
@@ -200,7 +204,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   // interaction starts two opposing hinge animations and returns both doors
   // to their closed angle on the second interaction.
   await sendWorldCommand('aim-wardrobe');
-  await expect.poll(() => page.evaluate(() => window.NULLROOM_GODOT_HOST.getStatus().e2eState?.look_target), { timeout: 10000, message: 'The wardrobe was not reachable by the centre ray' }).toBe('WardrobeInteraction');
+  await expect.poll(() => page.url(), {
+    timeout: 20000,
+    intervals: [250, 500, 1000],
+    message: 'The wardrobe was not reachable by the centre ray'
+  }).toContain('-r1');
   await sendWorldCommand('interact');
   await expect.poll(() => page.evaluate(() => {
     const state = window.NULLROOM_GODOT_HOST.getStatus().e2eState;

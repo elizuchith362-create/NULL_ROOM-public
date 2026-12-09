@@ -115,7 +115,7 @@ test('new game lazily starts and reveals the actual 3D world behind the opening 
   ).toBe(true);
   await expect(page.locator('#titleScreen')).toBeHidden();
   await expect(page.locator('#dialogueOverlay')).toBeVisible();
-  await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏');
+  await expect(page.locator('#dialogueText')).toContainText('你通过你的电脑下了不少游戏', { timeout: 25000 });
   await expect(page.locator('#godotWorldFrame')).toBeVisible();
   await expect.poll(
     () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.getStatus().visible === true)

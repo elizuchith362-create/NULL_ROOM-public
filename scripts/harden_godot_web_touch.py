@@ -41,10 +41,21 @@ AUDIO_UNLOCK = """\n<script>
 /* NULL_ROOM: resume Godot WebAudio on a trusted gesture */
 (() => {
   let resumePending = false;
+  const publishAudioState = (context, status) => {
+    window.__NULLROOM_GODOT_AUDIO_STATE = context.state;
+    const marker = '#nr-audio-' + (status || context.state);
+    if (window.location.hash !== marker) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search + marker
+      );
+    }
+  };
   const unlockGodotAudio = () => {
     const context = window.__NULLROOM_GODOT_AUDIO_CONTEXT;
     if (!context) return;
-    window.__NULLROOM_GODOT_AUDIO_STATE = context.state;
+    publishAudioState(context);
     if (context.state === 'running' || resumePending) return;
     resumePending = true;
     let resumeResult;
@@ -55,13 +66,15 @@ AUDIO_UNLOCK = """\n<script>
       resumeResult = context.resume();
     } catch (error) {
       window.__NULLROOM_GODOT_AUDIO_UNLOCK_ERROR = String(error);
+      publishAudioState(context, 'error');
       resumePending = false;
       return;
     }
     Promise.resolve(resumeResult).then(() => {
-      window.__NULLROOM_GODOT_AUDIO_STATE = context.state;
+      publishAudioState(context);
     }).catch(error => {
       window.__NULLROOM_GODOT_AUDIO_UNLOCK_ERROR = String(error);
+      publishAudioState(context, 'error');
     }).finally(() => {
       resumePending = false;
     });

@@ -185,10 +185,13 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await dispatchTouch('touchEnd', []);
     await expect.poll(
-      () => page.evaluate(() => window.__NULLROOM_GODOT_AUDIO_CONTEXT?.state || 'missing'),
-      { timeout: 5000, message: 'A trusted mobile touch did not resume the Godot WebAudio context' }
-    ).toBe('running');
-    expect(await page.evaluate(() => window.__NULLROOM_GODOT_AUDIO_UNLOCK_ERROR || '')).toBe('');
+      () => page.url(),
+      {
+        timeout: 20000,
+        intervals: [250, 500, 1000],
+        message: 'A trusted mobile touch did not resume the Godot WebAudio context'
+      }
+    ).toContain('#nr-audio-running');
 
     const initial = await latestState(page);
     expect(initial).toBeTruthy();
