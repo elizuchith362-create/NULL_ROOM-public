@@ -1041,8 +1041,20 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		if legacy_visual != null and legacy_visual.visible:
 			_fail("Legacy curtain/window hardware remains visible: " + legacy_path)
 			return
-	if window_glass == null or not window_glass.visible or night_view == null or not night_view.visible:
-		_fail("Imported window must preserve the original transparent glass and distant night scenery")
+	var window_glass_material := window_glass.material_override as StandardMaterial3D
+	if (
+		window_glass == null
+		or window_glass.mesh == null
+		or not window_glass.visible
+		or window_glass_material == null
+		or window_glass_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA
+	):
+		_fail("Imported window must preserve a visible, genuinely transparent glass pane")
+		return
+	# The old flat night panorama is intentionally hidden: it is replaced by
+	# WindowExterior3D, which is checked below for real modeled suburban homes.
+	if night_view.visible:
+		_fail("Legacy flat night scenery must stay hidden behind the modeled 3D suburban exterior")
 		return
 
 	var suburban_exterior := world.get_node_or_null("WindowExterior3D") as Node3D
