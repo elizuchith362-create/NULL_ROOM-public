@@ -13,13 +13,22 @@ async function latestState(page) {
 }
 
 async function waitForTouchRelease(page, context) {
-  await expect.poll(
-    async () => (await latestState(page))?.touch_move ?? null,
-    {
-      timeout: 3500,
-      message: `${context}: joystick movement input did not reset after touch release`
-    }
-  ).toEqual([0, 0]);
+  try {
+    await expect.poll(
+      async () => (await latestState(page))?.touch_move ?? null,
+      {
+        // GitHub's software WebGL renderer can take multiple seconds per frame.
+        // Wait for a fresh neutral-state telemetry sample without weakening the
+        // actual input assertion.
+        timeout: 15000,
+        intervals: [100, 200, 350, 500],
+        message: `${context}: joystick movement input did not reset after touch release`
+      }
+    ).toEqual([0, 0]);
+  } catch (error) {
+    console.log('[Godot touch-release diagnostic]', context, JSON.stringify(await latestState(page)));
+    throw error;
+  }
 }
 
 function touchPoint(id, x, y) {
@@ -30,7 +39,9 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
   test.setTimeout(300000);
 
   const context = await browser.newContext({
-    viewport: { width: 1280, height: 720 },
+    // Keep the WebGL draw buffer small on SwiftShader CI runners. Touch
+    // positions below are mapped from the 1280x720 design coordinate space.
+    viewport: { width: 640, height: 360 },
     deviceScaleFactor: 1,
     isMobile: true,
     hasTouch: true,
