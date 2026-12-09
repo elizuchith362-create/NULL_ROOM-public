@@ -5971,26 +5971,40 @@ func _configure_window_glass_interaction_area(
 
 	# WindowInteraction is the full-aperture glass target. Its BoxShape3D and
 	# room-side position are fitted from the measured wall supports by the
-	# imported-window or fallback setup above. Do not shrink or recenter it here:
-	# doing so breaks the aperture fit and moves the target back onto the pane.
-	# The moving cloth has its own CurtainInteraction Area3D, so the glass target
-	# can stay full-sized while it is temporarily removed from the ray layer.
-	area.collision_layer = 0 if not window_blind_is_raised else 2
+	# imported-window or fallback setup above. Do not shrink, rescale or recenter
+	# it here; the cloth already has its own CurtainInteraction Area3D.
+	area.global_rotation = window_rotation
 	area.collision_mask = 0
-	area.input_ray_pickable = true
+	area.collision_layer = 0 if not window_blind_is_raised else 2
+	area.input_ray_pickable = window_blind_is_raised
 	area.monitoring = window_blind_is_raised
 	area.monitorable = window_blind_is_raised
 	area.add_to_group("window_interaction")
 	area.set_meta("max_interaction_distance", interaction_distance)
 	window_glass_interaction_area = area
-	print("Window glass target retained full aperture: world=%s depth=%.3f m active=%s" % [
-		Vector2(
-			(collision.shape as BoxShape3D).size.x * collision.global_transform.basis.x.length(),
-			(collision.shape as BoxShape3D).size.y * collision.global_transform.basis.y.length()
-		),
-		(collision.shape as BoxShape3D).size.z * collision.global_transform.basis.z.length(),
-		str(window_blind_is_raised)
+	var fitted_box := collision.shape as BoxShape3D
+	var fitted_world_size := Vector2(
+		fitted_box.size.x * collision.global_transform.basis.x.length(),
+		fitted_box.size.y * collision.global_transform.basis.y.length()
+	)
+	var fitted_world_depth := fitted_box.size.z * collision.global_transform.basis.z.length()
+	print("Window glass target retained full aperture: actual=%s expected=%s depth=%.3f m active=%s position=%s" % [
+		fitted_world_size,
+		Vector2(opening_width, opening_height),
+		fitted_world_depth,
+		str(window_blind_is_raised),
+		str(area.global_position)
 	])
+	if (
+		not is_equal_approx(fitted_world_size.x, opening_width)
+		or not is_equal_approx(fitted_world_size.y, opening_height)
+		or fitted_world_depth < 0.50
+	):
+		push_error("WindowInteraction full-aperture fit mismatch: actual=%s expected=%s depth=%.3f m" % [
+			fitted_world_size,
+			Vector2(opening_width, opening_height),
+			fitted_world_depth
+		])
 
 func _create_curtain_interaction_area(
 	parent: Node3D,
