@@ -133,18 +133,18 @@ jobs:
               raise SystemExit("::error::Export is missing index.html")
 
           html = html_path.read_text(encoding="utf-8")
-          config_marker = "const GODOT_CONFIG = "
-          config_start = html.find(config_marker)
-          config_end = html.find(";", config_start + len(config_marker)) if config_start >= 0 else -1
-          if config_start < 0 or config_end <= config_start:
-              raise SystemExit("::error::Godot Web export is missing GODOT_CONFIG")
-          config = json.loads(html[config_start + len(config_marker):config_end])
-          executable = config.get("executable", "")
+          manifest_path = export / "null-room-build.json"
+          if not manifest_path.is_file():
+              raise SystemExit("::error::Versioned Godot Web build manifest is missing")
+          manifest = json.loads(manifest_path.read_text(encoding="utf-8"))
+          executable = manifest.get("executable", "")
           if not re.fullmatch(r"null-room-[a-f0-9]{12}", executable):
               raise SystemExit(f"::error::Godot Web assets are not versioned: {executable!r}")
-
-          main_pack = config.get("mainPack") or f"{executable}.pck"
-          required = [f"{executable}.js", f"{executable}.wasm", main_pack]
+          required = [
+              manifest.get("javascript", f"{executable}.js"),
+              manifest.get("webassembly", f"{executable}.wasm"),
+              manifest.get("main_pack", f"{executable}.pck"),
+          ]
           for filename in required:
               asset = export / filename
               if not asset.is_file() or asset.stat().st_size == 0:
