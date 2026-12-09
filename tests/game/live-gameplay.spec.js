@@ -265,6 +265,8 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     await dispatchTouch('touchStart', [
       touchPoint(30, interactionButton.x, interactionButton.y)
     ]);
+    // Keep the touch held across a frame so slow WebGL devices process the GUI click.
+    await page.waitForTimeout(100);
     await dispatchTouch('touchEnd', []);
     await expect.poll(async () => (await latestState(page))?.interaction_text_visible, {
       timeout: 8000,

@@ -161,6 +161,10 @@ var e2e_telemetry_enabled := false
 var force_mobile_asset_budget_for_tests := false
 var look_target_refresh_timer := 0.0
 var cached_look_target: Node
+var interaction_request_pending := false
+var pending_interaction_target: Node
+var interaction_attempt_count: int = 0
+var interaction_last_target_name := ""
 var interaction_aim_shape: CapsuleShape3D
 var interaction_aim_query: PhysicsShapeQueryParameters3D
 var e2e_telemetry_elapsed := 0.0
@@ -4308,6 +4312,36 @@ func _ensure_input_actions() -> void:
 			key_event.physical_keycode = keycode
 			InputMap.action_add_event(action, key_event)
 
+func _clear_physics_interaction_target() -> void:
+	cached_look_target = null
+	look_target_refresh_timer = 0.0
+	interaction_request_pending = false
+	pending_interaction_target = null
+
+
+func _refresh_look_target_from_physics(delta: float) -> void:
+	# PhysicsDirectSpaceState queries are authoritative after the physics server
+	# synchronizes transforms. Refresh here so stationary reticle aiming is stable.
+	look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
+	if (
+		look_target_refresh_timer <= 0.0
+		or cached_look_target == null
+		or not is_instance_valid(cached_look_target)
+		or not cached_look_target.is_inside_tree()
+		or interaction_request_pending
+	):
+		view_camera.force_update_transform()
+		cached_look_target = _get_look_target()
+		look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
+	if interaction_request_pending:
+		var target := pending_interaction_target
+		if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not _is_interaction_target(target):
+			target = cached_look_target
+		interaction_request_pending = false
+		pending_interaction_target = null
+		_interact_with_target(target)
+
+
 func _physics_process(delta: float) -> void:
 	# Recover if the player ever leaves the room floor or a collider fails.
 	if player.global_position.y < FALL_RECOVERY_Y:
@@ -4318,6 +4352,7 @@ func _physics_process(delta: float) -> void:
 		_stop_footstep_clip()
 		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
+		_clear_physics_interaction_target()
 		return
 	if player_is_seated_at_computer:
 		_stop_footstep_clip()
@@ -4327,6 +4362,7 @@ func _physics_process(delta: float) -> void:
 			var seated_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") + touch_move
 			if seated_input.length() > 0.12:
 				_stand_from_computer_chair()
+		_clear_physics_interaction_target()
 		return
 	if _is_modal_open():
 		_stop_footstep_clip()
@@ -4338,6 +4374,7 @@ func _physics_process(delta: float) -> void:
 		else:
 			player.velocity.y = -0.1
 		player.move_and_slide()
+		_clear_physics_interaction_target()
 		return
 	var input_dir := Input.get_vector("move_left", "move_right", "move_forward", "move_back")
 	input_dir += touch_move
@@ -4352,6 +4389,7 @@ func _physics_process(delta: float) -> void:
 		player.velocity.y = -0.1
 	player.move_and_slide()
 	_update_footstep_audio(delta)
+	_refresh_look_target_from_physics(delta)
 
 func _process(delta: float) -> void:
 	if computer_return_pending:
@@ -4366,16 +4404,12 @@ func _process(delta: float) -> void:
 		if subtitle_time_remaining <= 0.0:
 			_hide_interaction_text()
 	var modal_open := _is_modal_open()
-	var target: Node = null
+	var target: Node = cached_look_target
 	if modal_open or clock_event_active:
+		target = null
+	elif target == null or not is_instance_valid(target) or not target.is_inside_tree():
 		cached_look_target = null
-		look_target_refresh_timer = 0.0
-	else:
-		look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
-		if look_target_refresh_timer <= 0.0 or cached_look_target == null or not is_instance_valid(cached_look_target) or not cached_look_target.is_inside_tree():
-			cached_look_target = _get_look_target()
-			look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
-		target = cached_look_target
+		target = null
 	if e2e_telemetry_enabled:
 		e2e_telemetry_elapsed += delta
 		if e2e_telemetry_elapsed >= 0.15:
@@ -4911,7 +4945,17 @@ func _rotate_view(delta: Vector2) -> void:
 	head.rotation.x = pitch
 
 func _interact() -> void:
-	var target := _get_look_target()
+	# Queue interaction until the physics server has synchronized the current reticle.
+	if _is_modal_open() or clock_event_active:
+		return
+	interaction_request_pending = true
+	pending_interaction_target = null
+	look_target_refresh_timer = 0.0
+
+
+func _interact_with_target(target: Node) -> void:
+	interaction_attempt_count += 1
+	interaction_last_target_name = str(target.name) if target != null and is_instance_valid(target) else ""
 	if target == null or _is_modal_open() or clock_event_active:
 		return
 	# The lamp, wardrobe, and locked rear door each use their matching original

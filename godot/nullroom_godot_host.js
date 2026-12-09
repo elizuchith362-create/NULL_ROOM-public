@@ -345,6 +345,8 @@
       launchError,
       startupStage,
       startupElapsedMs,
+      startupDiagnostics: readStartupDiagnostics(),
+      loadProgress: worldFrame?.contentWindow?.__NULLROOM_GODOT_LOAD_PROGRESS || null,
       e2eState,
       e2eCommandAck
     })

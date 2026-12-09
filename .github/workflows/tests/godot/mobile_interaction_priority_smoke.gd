@@ -166,7 +166,48 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		_fail("A direct centre-ray aim at the computer did not select the computer")
 		return
 
-	print("Mobile interaction priority smoke test passed: exact desk and computer centre-ray hits take precedence over the mobile assist.")
+	# Stationary reticle selection must survive an intentionally poisoned cache.
+	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
+	if not bool(_world.call("_e2e_aim_at_target", "BedroomFurniture/LampInteraction", Vector3.BACK)):
+		_fail("Could not establish a stationary approach to the bedside lamp")
+		return
+	await physics_frame
+	await physics_frame
+	await process_frame
+	if _world.get("cached_look_target") != lamp:
+		_fail("Physics-synchronized reticle did not select the lamp while the player was stationary")
+		return
+	_world.set("cached_look_target", nightstand)
+	_world.set("look_target_refresh_timer", 10.0)
+	_world.call("_interact")
+	await physics_frame
+	await physics_frame
+	if bool(_world.get("bedside_lamp_is_on")) == lamp_state_before or str(_world.get("interaction_last_target_name")) != "LampInteraction":
+		_fail("Stationary lamp interaction used a stale target instead of refreshing the reticle")
+		return
+
+	# The same fresh-query path must operate the room-side window curtain.
+	var window_target := _world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	var blind_state_before := bool(_world.get("window_blind_is_raised"))
+	if window_target == null or not bool(_world.call("_e2e_aim_at_target", "BedroomFurniture/WindowInteraction", Vector3.RIGHT)):
+		_fail("Could not establish a stationary approach to the window interaction target")
+		return
+	await physics_frame
+	await physics_frame
+	await process_frame
+	if _world.get("cached_look_target") != window_target:
+		_fail("Physics-synchronized reticle did not select the room-side window target")
+		return
+	_world.set("cached_look_target", lamp)
+	_world.set("look_target_refresh_timer", 10.0)
+	_world.call("_interact")
+	await physics_frame
+	await physics_frame
+	if bool(_world.get("window_blind_is_raised")) == blind_state_before or str(_world.get("interaction_last_target_name")) != "WindowInteraction":
+		_fail("Stationary window interaction used a stale target or failed to toggle the curtain")
+		return
+
+	print("Stationary reticle refresh regression passed: lamp and window resolve through fresh physics queries.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
