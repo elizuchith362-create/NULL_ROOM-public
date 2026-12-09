@@ -7,6 +7,18 @@ func _initialize() -> void:
 	call_deferred("_run_imported_bedroom_furniture_smoke_test")
 
 
+
+func _room_environment_source() -> String:
+	var scene_source := FileAccess.get_file_as_string("res://main_world.tscn")
+	var marker := "[sub_resource type=\\"Environment\\" id=\\"RoomEnvironment\\"]"
+	var start := scene_source.find(marker)
+	if start < 0:
+		return ""
+	var end := scene_source.find("\\n[sub_resource", start + marker.length())
+	if end < 0:
+		end = scene_source.length()
+	return scene_source.substr(start, end - start)
+
 func _fail(message: String) -> void:
 	push_error("Imported bedroom furniture smoke test failed: " + message)
 	if is_instance_valid(_test_world):
@@ -203,13 +215,20 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if room_environment == null or room_environment.environment == null:
 		_fail("Room environment is missing for lighting validation")
 		return
-	var environment := room_environment.environment
-	if not environment.glow_enabled or environment.glow_bloom <= 0.0 or environment.glow_bloom > 0.06:
-		_fail("Bedroom needs subtle, low-intensity glow rather than a disabled or blown-out bloom")
-		return
-	if environment.ambient_light_color.b <= environment.ambient_light_color.r or environment.ambient_light_energy > 0.24:
-		_fail("Night ambient light must retain a restrained cool tint without washing out the warm lamp")
-		return
+	# Validate saved scene configuration rather than rendering-server getters:
+	# this smoke suite runs with --headless, where Godot disables rendering.
+	var environment_source := _room_environment_source()
+	for required_setting in [
+		"glow_enabled = true",
+		"glow_bloom = 0.035",
+		"glow_hdr_threshold = 0.90",
+		"glow_intensity = 1.10",
+		"ambient_light_color = Color(0.30, 0.34, 0.43, 1)",
+		"ambient_light_energy = 0.19"
+	]:
+		if not environment_source.contains(required_setting):
+			_fail("Bedroom serialized lighting is missing expected setting: " + required_setting)
+			return
 	var bedside_light := world.get_node_or_null("BedsideLampLight") as OmniLight3D
 	if bedside_light == null or not bedside_light.shadow_enabled or bedside_light.omni_shadow_mode != OmniLight3D.SHADOW_DUAL_PARABOLOID:
 		_fail("Bedside lamp must be the single fast dual-paraboloid shadow-casting light")
