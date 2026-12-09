@@ -37,7 +37,7 @@ permissions:
 jobs:
   game-tests:
     # This change is being verified manually on the user's phone after deployment.
-    if: ${{ github.repository == 'elizuchith362-create/NULL_ROOM-public' && !contains(github.event.head_commit.message || '', '[manual-mobile-check]') }}
+    if: ${{ github.repository == 'elizuchith362-create/NULL_ROOM-public' && !contains(github.event.head_commit.message || '', '[manual-mobile-check]') && !github.event.pull_request.draft }}
     runs-on: ubuntu-24.04
     timeout-minutes: 45
 
