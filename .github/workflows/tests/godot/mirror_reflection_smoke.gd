@@ -81,25 +81,9 @@ func _run_mirror_reflection_smoke_test() -> void:
 
 	# Aim the live player camera at the mirror and verify the virtual camera's reflected transform.
 	var player_camera := world.get_node("Player/Head/Camera3D") as Camera3D
-	var player_proxy := world.get_node_or_null("Player/MirrorPlayerReflectionProxy") as Node3D
-	if player_proxy == null or not bool(player_proxy.get_meta("mirror_only_player_reflection", false)):
-		_fail("The first-person player has no body geometry for a physical mirror image")
+	if world.get_node_or_null("Player/MirrorPlayerReflectionProxy") != null:
+		_fail("The mirror must reflect the live room scene without adding a synthetic player model")
 		return
-	var proxy_parts := player_proxy.find_children("*", "MeshInstance3D", true, false)
-	if proxy_parts.size() < 12:
-		_fail("Mirror-only player body is incomplete; expected a head, torso and limbs")
-		return
-	if player_camera.get_cull_mask_value(5):
-		_fail("Mirror-only player body must not appear in the first-person camera")
-		return
-	if not mirror_camera.get_cull_mask_value(5):
-		_fail("Mirror reflection camera cannot see the player's body layer")
-		return
-	for proxy_part in proxy_parts:
-		var body_mesh := proxy_part as MeshInstance3D
-		if body_mesh == null or not body_mesh.visible or body_mesh.layers != (1 << 4):
-			_fail("Player reflection geometry is not isolated to mirror render layer 5")
-			return
 	player_camera.look_at(mirror_surface.global_position, Vector3.UP)
 	await process_frame
 	var source_position := player_camera.global_position
@@ -141,10 +125,6 @@ func _run_mirror_reflection_smoke_test() -> void:
 		return
 	if actual_right.dot(expected_right) < 0.999:
 		_fail("Mirror horizontal image is not reversed: the player's right side must appear on the mirror's left")
-		return
-	var reflected_head_world := player_proxy.global_position + Vector3.UP * 0.48
-	if mirror_camera.is_position_behind(reflected_head_world) or not mirror_camera.is_position_in_frustum(reflected_head_world):
-		_fail("The reflected view does not frame the player's own head/body in the mirror")
 		return
 	var player_forward := (-source_basis.z).normalized()
 	var right_side_marker := source_position + player_forward * 2.0 + source_basis.x.normalized() * 0.35
@@ -212,21 +192,29 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Mirror virtual eye did not track player translation toward the glass")
 		return
 
-	# At a strongly oblique viewing angle, verify that the mirror keeps the
-	# player's own body in view instead of showing only the room behind them.
+	# At an oblique angle, the mirror must keep the exact physical reflected
+	# camera pose. It must not re-aim itself at a synthetic player avatar.
 	player_camera.rotation.y += deg_to_rad(42.0)
 	await process_frame
+	var oblique_source_basis := player_camera.global_basis.orthonormalized()
+	var expected_oblique_forward := (-oblique_source_basis.z).normalized()
+	expected_oblique_forward = (expected_oblique_forward - 2.0 * plane_normal * expected_oblique_forward.dot(plane_normal)).normalized()
+	var expected_oblique_right := -(oblique_source_basis.x - 2.0 * plane_normal * oblique_source_basis.x.dot(plane_normal)).normalized()
+	var expected_oblique_up := expected_oblique_right.cross(expected_oblique_forward).normalized()
 	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
-		_fail("Mirror self-framing stopped updating at an oblique viewing angle")
+		_fail("Mirror reflection stopped updating at an oblique viewing angle")
 		return
-	var self_focus_point := player_proxy.global_position + Vector3.UP * 0.12
-	var direction_to_self := (self_focus_point - mirror_camera.global_position).normalized()
-	var self_framed_forward := (-mirror_camera.global_basis.z).normalized()
-	if not bool(mirror_camera.get_meta("mirror_self_framing_active", false)):
-		_fail("Mirror did not activate player self-framing when the reflected gaze missed the avatar")
+	if (-mirror_camera.global_basis.z).normalized().dot(expected_oblique_forward) < 0.999:
+		_fail("Oblique mirror view does not preserve the physically reflected viewing direction")
 		return
-	if self_framed_forward.dot(direction_to_self) < 0.999:
-		_fail("Oblique mirror view is not aimed at the player's live body reflection")
+	if mirror_camera.global_basis.x.normalized().dot(expected_oblique_right) < 0.999:
+		_fail("Oblique mirror view lost the physical left/right reversal")
+		return
+	if mirror_camera.global_basis.y.normalized().dot(expected_oblique_up) < 0.999:
+		_fail("Oblique mirror view does not preserve the physical reflected camera up axis")
+		return
+	if mirror_viewport.render_target_update_mode != SubViewport.UPDATE_ALWAYS:
+		_fail("Visible mirror viewport is not refreshing every rendered frame")
 		return
 
 	# Actual rendered pixels are validated in the browser/WebGL Playwright test;
