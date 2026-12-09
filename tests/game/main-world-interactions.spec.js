@@ -93,6 +93,12 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     return hostReady && titleHidden;
   }), { timeout: 120000, intervals: [500, 1000, 2000], message: 'Continue did not wait for the real 3D world and enter the room' }).toBe(true);
 
+  const startupResources = await page.evaluate(() =>
+    performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname)
+  );
+  expect(startupResources).not.toContain('/dark_ruins_v4.html');
+  expect(startupResources.filter(path => /\\/(bedroom_scene|bedroom_scene_lights_off|hallway_scene|kitchen_scene|kitchen_fridge_open)\\.png$/.test(path))).toEqual([]);
+
   const gameFrame = page.locator('#gameFrame');
   await page.evaluate(() => {
     document.querySelector('#gameFrame').src = 'dark_ruins_v4.html?autotest=1';
