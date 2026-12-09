@@ -150,7 +150,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
   ), { timeout: 10000, message: 'The glass interaction did not become reachable after the curtain was raised' }).toBe('WindowInteraction');
   await expect.poll(() => worldFrame.evaluate(frame =>
     frame.contentWindow.__NULLROOM_E2E_STATE?.window_interaction_enabled
-  ), { timeout: 10000, message: 'The glass Area remained disabled after raising the curtain' })).toBe(true);
+  ), { timeout: 10000, message: 'The glass Area remained disabled after raising the curtain' }).toBe(true);
   const windowUseBefore = await worldFrame.evaluate(frame => frame.contentWindow.__NULLROOM_E2E_STATE?.window_interaction_count || 0);
   await sendWorldCommand('interact');
   await expect.poll(() => worldFrame.evaluate((frame, previous) => {
@@ -176,11 +176,15 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       state.window_blind_material_tint[1] >= 0.94 &&
       state.window_blind_material_tint[2] >= 0.91;
   }), { timeout: 10000, message: 'Live curtain material did not use the complete Fabric086 PBR texture set' }).toBe(true);
+  await sendWorldCommand('aim-curtain');
+  await expect.poll(() => worldFrame.evaluate(frame =>
+    frame.contentWindow.__NULLROOM_E2E_STATE?.look_target
+  ), { timeout: 10000, message: 'The rolled-up curtain did not remain independently reachable' }).toBe('CurtainInteraction');
   await sendWorldCommand('interact');
   await expect.poll(() => worldFrame.evaluate(frame => {
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.window_blind_raised === false && state.window_blind_scale_y >= 0.98;
-  }), { timeout: 10000, message: 'Curtain did not finish lowering' }).toBe(true);
+  }), { timeout: 10000, message: 'Curtain did not finish lowering when its own target was used' }).toBe(true);
 
   // The imported wardrobe is one merged GLB mesh. Assert that the real
   // interaction starts two opposing hinge animations and returns both doors

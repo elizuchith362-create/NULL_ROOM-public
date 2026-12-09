@@ -152,5 +152,5 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
     message: 'Touching the rolled-up curtain did not lower it exactly once'
   }).toBe(true);
 
-  expect(pageErrors).toEqual([]);  expect(pageErrors).toEqual([]);
+  expect(pageErrors).toEqual([]);
 });
