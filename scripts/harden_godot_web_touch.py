@@ -209,7 +209,7 @@ def version_engine_assets() -> None:
     if config_marker not in verified_html:
         raise RuntimeError("Versioned Godot Web HTML lost GODOT_CONFIG")
     if not re.search(
-        r'<script\\b[^>]*\\bsrc=["\\']' + re.escape(f"{asset_base}.js") + r'["\\'][^>]*>',
+        r'<script\b[^>]*\bsrc=["\']' + re.escape(f"{asset_base}.js") + r'["\'][^>]*>',
         verified_html,
     ):
         raise RuntimeError("Versioned Godot Web HTML does not reference its renamed JS runtime")
