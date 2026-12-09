@@ -2443,12 +2443,17 @@ func _setup_imported_window_visual() -> void:
 	var window_area_shape_node := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	if window_area_shape_node != null and window_area_shape_node.shape is BoxShape3D:
 		var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
-		room_side_window_shape.size.z = 0.72
+		room_side_window_shape.size.z = 1.0
 		window_area_shape_node.shape = room_side_window_shape
-	var area_depth_world := 0.72 * absf(window_area.global_transform.basis.get_scale().z)
+	window_area.collision_layer = 2
+	window_area.collision_mask = 0
+	window_area.monitoring = true
+	window_area.monitorable = true
+	window_area.input_ray_pickable = true
+	var area_depth_world := 1.0 * absf(window_area.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
-	# Put the complete aim target just inside the room instead of on the wall plane.
-	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.06
+	# Keep a large room-side interaction volume in front of the curtain plane.
+	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.08
 	window_area.global_position = window_area_center
 	window_area.global_rotation = window_root.global_rotation
 	var fitted_window_frame := Node3D.new()
@@ -2500,7 +2505,7 @@ func _setup_imported_window_visual() -> void:
 	var curtain_plane_x := maxf(
 		frame_room_side_x,
 		wall_inner_face_x + aperture_depth_world
-	) + 0.035
+	) + 0.09
 	roller_root.global_position = Vector3(
 		curtain_plane_x,
 		opening_center_world.y,
@@ -2530,7 +2535,7 @@ func _setup_imported_window_visual() -> void:
 	var blind_mesh := _build_pleated_curtain_mesh(
 		blind_width,
 		blind_height,
-		0.018 / curtains_depth_scale,
+		0.032 / curtains_depth_scale,
 		14
 	)
 	blind.mesh = blind_mesh
@@ -2538,12 +2543,15 @@ func _setup_imported_window_visual() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.34, 0.31, 0.27, 1.0),
-		Vector3(3.0, 2.0, 1.0),
-		0.92,
-		0.58,
+		Color(0.78, 0.76, 0.70, 1.0),
+		Vector3(2.5, 2.0, 1.0),
+		0.96,
+		0.72,
 		true
 	)
+	blind_material.emission_enabled = true
+	blind_material.emission = Color(0.16, 0.17, 0.16, 1.0)
+	blind_material.emission_energy_multiplier = 0.28
 	blind.material_override = blind_material
 	blind.set_meta("uses_fabric030_pbr", true)
 	blind.visible = true
@@ -2560,8 +2568,10 @@ func _setup_imported_window_visual() -> void:
 	# as a full-height invisible wall after the blind is raised.
 	var blind_body := StaticBody3D.new()
 	blind_body.name = "AnimatedCurtainCollision"
-	blind_body.collision_layer = 1
-	blind_body.collision_mask = 1
+	# Cloth is not a solid wall. Keep a shape for animation diagnostics, but
+	# remove it from body collision so it can never block approaching the window.
+	blind_body.collision_layer = 0
+	blind_body.collision_mask = 0
 	roller_root.add_child(blind_body)
 	var blind_collision := CollisionShape3D.new()
 	blind_collision.name = "CurtainClothCollider"
@@ -2578,10 +2588,10 @@ func _setup_imported_window_visual() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.27, 0.24, 0.21, 1.0),
-		Vector3(3.0, 1.0, 1.0),
-		0.94,
-		0.52,
+		Color(0.60, 0.58, 0.53, 1.0),
+		Vector3(2.5, 1.0, 1.0),
+		0.96,
+		0.62,
 		true
 	)
 	var curtain_hem := MeshInstance3D.new()
@@ -4407,6 +4417,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			mirror_fixed_point_screen = [fixed_screen_point.x, fixed_screen_point.y]
 	var mirror_material := mirror_reflection_surface.material_override as ShaderMaterial if mirror_reflection_surface != null and is_instance_valid(mirror_reflection_surface) else null
 	var blind_material := window_blind_mesh.material_override as StandardMaterial3D if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else null
+	var blind_body := window_blind_collision.get_parent() as CollisionObject3D if window_blind_collision != null and is_instance_valid(window_blind_collision) else null
+	var window_area := get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	var state := {
 		"mirror_reflection_camera_active": mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) and mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera) and mirror_reflection_viewport.get_camera_3d() == mirror_reflection_camera,
 		"mirror_reflection_render_mode": mirror_reflection_viewport.render_target_update_mode if mirror_reflection_viewport != null and is_instance_valid(mirror_reflection_viewport) else -1,
@@ -4473,6 +4485,10 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_blind_scale_y": window_blind_mesh.scale.y if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else 0.0,
 		"window_blind_material_tint": [blind_material.albedo_color.r, blind_material.albedo_color.g, blind_material.albedo_color.b] if blind_material != null else [],
 		"window_blind_pbr_maps_loaded": blind_material != null and blind_material.albedo_texture != null and blind_material.normal_texture != null and blind_material.roughness_texture != null,
+		"window_blind_emission_enabled": blind_material != null and blind_material.emission_enabled,
+		"window_blind_emission_energy": blind_material.emission_energy_multiplier if blind_material != null else 0.0,
+		"window_blind_collision_layer": blind_body.collision_layer if blind_body != null else -1,
+		"window_interaction_ready": window_area != null and window_area.is_inside_tree() and window_area.monitoring and window_area.monitorable and window_area.input_ray_pickable and window_area.collision_layer == 2,
 		"player_seated": player_is_seated_at_computer,
 		"computer_transition_active": computer_transition_active,
 		"computer_screen_on": computer_screen_is_on,
@@ -5501,14 +5517,17 @@ func _setup_fallback_window_blind() -> void:
 		"res://Fabric030_1K-JPG_Color.jpg",
 		"res://Fabric030_1K-JPG_NormalGL.jpg",
 		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.34, 0.31, 0.27, 1.0),
-		Vector3(3.0, 2.0, 1.0),
-		0.92,
-		0.58,
+		Color(0.78, 0.76, 0.70, 1.0),
+		Vector3(2.5, 2.0, 1.0),
+		0.96,
+		0.72,
 		true
 	)
+	fabric.emission_enabled = true
+	fabric.emission = Color(0.16, 0.17, 0.16, 1.0)
+	fabric.emission_energy_multiplier = 0.28
 	var pleat_material := StandardMaterial3D.new()
-	pleat_material.albedo_color = Color(0.27, 0.24, 0.21, 1.0)
+	pleat_material.albedo_color = Color(0.60, 0.58, 0.53, 1.0)
 	pleat_material.roughness = 0.96
 
 	var roller := MeshInstance3D.new()
@@ -5527,7 +5546,7 @@ func _setup_fallback_window_blind() -> void:
 	cloth.name = "FallbackCurtainCloth"
 	var cloth_width := opening_width * 0.94
 	var cloth_height := opening_height * 0.94
-	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.018, 14)
+	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.032, 14)
 	cloth.mesh = cloth_mesh
 	cloth.material_override = fabric
 	cloth.set_meta("uses_fabric030_pbr", true)
@@ -5544,8 +5563,8 @@ func _setup_fallback_window_blind() -> void:
 
 	var fallback_blind_body := StaticBody3D.new()
 	fallback_blind_body.name = "FallbackCurtainCollision"
-	fallback_blind_body.collision_layer = 1
-	fallback_blind_body.collision_mask = 1
+	fallback_blind_body.collision_layer = 0
+	fallback_blind_body.collision_mask = 0
 	curtain_root.add_child(fallback_blind_body)
 	var fallback_blind_collision := CollisionShape3D.new()
 	fallback_blind_collision.name = "CurtainClothCollider"
@@ -5579,16 +5598,21 @@ func _setup_fallback_window_blind() -> void:
 			fitted_area_shape.size = Vector3(
 				opening_width / maxf(absf(area_parent_scale.z), 0.0001),
 				opening_height / maxf(absf(area_parent_scale.y), 0.0001),
-				0.72 / maxf(absf(area_parent_scale.x), 0.0001)
+				1.0 / maxf(absf(area_parent_scale.x), 0.0001)
 			)
 			area_collision.shape = fitted_area_shape
 			area_collision.position = Vector3.ZERO
 			area_collision.rotation = Vector3.ZERO
 			area_collision.scale = Vector3.ONE
 		window_area.scale = Vector3.ONE
+		window_area.collision_layer = 2
+		window_area.collision_mask = 0
+		window_area.monitoring = true
+		window_area.monitorable = true
+		window_area.input_ray_pickable = true
 		window_area.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
 		window_area.global_position = Vector3(
-			wall_inner_face_x + 0.36 + 0.06,
+			wall_inner_face_x + 0.50 + 0.08,
 			opening_center_y,
 			opening_center_z
 		)
