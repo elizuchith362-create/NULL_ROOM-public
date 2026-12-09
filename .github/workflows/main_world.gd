@@ -4581,6 +4581,12 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 	var blind_material := window_blind_mesh.material_override as StandardMaterial3D if window_blind_mesh != null and is_instance_valid(window_blind_mesh) else null
 	var blind_body := window_blind_collision.get_parent() as CollisionObject3D if window_blind_collision != null and is_instance_valid(window_blind_collision) else null
 	var window_area := window_glass_interaction_area if window_glass_interaction_area != null and is_instance_valid(window_glass_interaction_area) else get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
+	var curtain_interaction_world_height := 0.0
+	if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area):
+		var curtain_interaction_collision := curtain_interaction_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
+		var curtain_interaction_box := curtain_interaction_collision.shape as BoxShape3D if curtain_interaction_collision != null else null
+		if curtain_interaction_box != null:
+			curtain_interaction_world_height = curtain_interaction_box.size.y * curtain_interaction_collision.global_transform.basis.y.length()
 	var curtain_screen_position: Array = []
 	if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and view_camera.is_position_in_frustum(curtain_interaction_area.global_position):
 		var curtain_screen := view_camera.unproject_position(curtain_interaction_area.global_position)
@@ -4655,6 +4661,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"mobile_world_tap_last_screen_position": [mobile_world_tap_last_screen_position.x, mobile_world_tap_last_screen_position.y],
 		"window_interaction_count": window_interaction_count,
 		"curtain_interaction_screen_position": curtain_screen_position,
+		"curtain_interaction_world_height": curtain_interaction_world_height,
 		"window_interaction_screen_position": window_screen_position,
 		"curtain_interaction_ready": curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and curtain_interaction_area.monitoring and curtain_interaction_area.input_ray_pickable and curtain_interaction_area.collision_layer == 2,
 		"window_blind_toggle_count": window_blind_toggle_count,
