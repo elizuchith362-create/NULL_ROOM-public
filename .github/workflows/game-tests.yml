@@ -254,6 +254,10 @@ jobs:
           fi
           PYTHONPATH=build/model-tools python3 scripts/build_wardrobe_model.py
 
+      - name: Optimize mobile Godot Web textures and embedded model images
+        if: steps.build_mode.outputs.build == 'true'
+        run: PYTHONPATH=build/model-tools python3 scripts/optimize_godot_web_assets.py
+
       - name: Cache Godot runtime and Web export templates
         if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
         uses: actions/cache@v4
