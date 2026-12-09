@@ -759,9 +759,10 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			window_glass != null, night_view != null, window_area != null
 		])
 		return
-	var two_pane_backing := world.get_node_or_null("TwoTallGreyWindowPanes") as Node3D
-	if two_pane_backing == null or two_pane_backing.get_child_count() != 2:
-		_fail("Window backing must contain exactly two tall rectangular panes")
+	# The old opaque grey backing was deliberately removed. The imported
+	# wooden frame and real glass are checked above and below.
+	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
+		_fail("Obsolete grey placeholder window backing must remain removed")
 		return
 	var roller_root := curtains.get_node_or_null("NewRollerBlind") as Node3D
 	var roller := roller_root.get_node_or_null("RollerCylinder") as MeshInstance3D if roller_root != null else null
