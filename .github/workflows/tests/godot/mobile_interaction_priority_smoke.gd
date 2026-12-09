@@ -45,6 +45,11 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		return
 
 	_world.set("mobile_controls_active", true)
+	# Headless Godot does not advertise a touchscreen, so explicitly create the
+	# mobile HUD before asserting the contextual action button behavior.
+	if _world.get_node_or_null("InteractionUI/InteractionButton") == null:
+		_world.call("_build_mobile_controls")
+		await process_frame
 	var player := _world.get_node_or_null("Player") as CharacterBody3D
 	var head := _world.get_node_or_null("Player/Head") as Node3D
 	var camera := _world.get_node_or_null("Player/Head/Camera3D") as Camera3D
