@@ -6,7 +6,7 @@ const ROAD_WIDTH: float = 5.8
 const ROAD_DEPTH: float = 34.0
 const ROAD_START: float = 0.8
 const ROAD_CENTER_X: float = -7.5
-const ROAD_CENTER_Z: float = 17.0
+const ROAD_CENTER_Z: float = 10.2
 const TREE_SEED: int = 20261209
 
 
@@ -315,9 +315,9 @@ func _build_sidewalks(ground_y: float) -> void:
 
 
 func _build_forest(ground_y: float) -> void:
-	# The bedroom is on the edge of a wooded suburb: no row of houses, no garden
-	# fences. Leave a visual clearing toward the right so the distant road and
-	# small bus stop can be read through the window.
+	# Dense conifer woodland flanks the roadside. Keep the road, pavements and
+	# the small near-side bus shelter unobstructed while filling both edges and
+	# the distant horizon with a much thicker tree line.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
 
@@ -325,24 +325,27 @@ func _build_forest(ground_y: float) -> void:
 	var lower_canopy_transforms: Array[Transform3D] = []
 	var middle_canopy_transforms: Array[Transform3D] = []
 	var upper_canopy_transforms: Array[Transform3D] = []
-	for index in range(34):
+	for index in range(72):
 		var x := 0.0
 		var z := 0.0
-		if index < 12:
-			# Foreground tree clusters sit at the far left and right edges.
+		if index < 20:
+			# Foreground trunks sit beyond the road ends, not on the asphalt.
 			if index % 2 == 0:
-				x = -rng.randf_range(18.0, 23.0)
+				x = -rng.randf_range(25.3, 27.0)
 			else:
-				x = rng.randf_range(20.0, 26.0)
-			z = rng.randf_range(4.0, 13.5)
-		elif index < 26:
-			# The rear tree line forms the forest horizon behind the road.
-			x = rng.randf_range(-19.0, 25.0)
-			z = rng.randf_range(24.0, 38.0)
+				x = rng.randf_range(9.5, 24.5)
+			z = rng.randf_range(1.8, 15.0)
+		elif index < 54:
+			# A broad rear tree line fills the forest horizon beyond the far verge.
+			x = rng.randf_range(-25.0, 25.0)
+			z = rng.randf_range(17.0, 39.0)
 		else:
-			# A few staggered trees deepen the left-hand wooded edge.
-			x = rng.randf_range(-20.0, -9.0)
-			z = rng.randf_range(13.0, 29.0)
+			# Additional staggered edge trees create overlapping forest depth.
+			if index % 2 == 0:
+				x = -rng.randf_range(23.5, 27.0)
+			else:
+				x = rng.randf_range(9.5, 24.5)
+			z = rng.randf_range(13.5, 32.0)
 
 		var tree_height := rng.randf_range(5.1, 8.2)
 		var trunk_height := tree_height * rng.randf_range(0.34, 0.43)
@@ -386,18 +389,21 @@ func _build_forest(ground_y: float) -> void:
 	shrub_mesh.height = 0.62
 	shrub_mesh.radial_segments = 7
 	shrub_mesh.rings = 3
-	for index in range(22):
-		var side := -1.0 if index % 2 == 0 else 1.0
-		var shrub_x := side * rng.randf_range(7.8, 15.0)
-		var shrub_z := rng.randf_range(5.0, 12.5) if index < 12 else rng.randf_range(24.0, 36.0)
-		var size := rng.randf_range(0.45, 0.95)
+	for index in range(48):
+		var shrub_x := 0.0
+		var shrub_z := 0.0
+		if index < 24:
+			shrub_x = -rng.randf_range(23.0, 26.5) if index % 2 == 0 else rng.randf_range(9.5, 22.0)
+			shrub_z = rng.randf_range(1.5, 15.0)
+		else:
+			shrub_x = rng.randf_range(-23.5, 23.5)
+			shrub_z = rng.randf_range(17.0, 38.0)
+		var size := rng.randf_range(0.35, 0.78)
 		shrub_transforms.append(_scaled_transform(
 			Vector3(shrub_x, ground_y + size * 0.36, shrub_z),
 			Vector3(size * 1.25, size * 0.72, size)
 		))
 	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
-
-
 
 
 # Detached-house generator deliberately removed: this location is a wooded roadside edge.
