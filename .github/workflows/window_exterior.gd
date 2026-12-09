@@ -294,20 +294,20 @@ func _add_multimesh(
 	var transform_buffer := PackedFloat32Array()
 	transform_buffer.resize(transforms.size() * 12)
 	for index in range(transforms.size()):
-		var transform := transforms[index]
+		var instance_transform := transforms[index]
 		var offset := index * 12
-		transform_buffer[offset] = transform.basis.x.x
-		transform_buffer[offset + 1] = transform.basis.x.y
-		transform_buffer[offset + 2] = transform.basis.x.z
-		transform_buffer[offset + 3] = transform.basis.y.x
-		transform_buffer[offset + 4] = transform.basis.y.y
-		transform_buffer[offset + 5] = transform.basis.y.z
-		transform_buffer[offset + 6] = transform.basis.z.x
-		transform_buffer[offset + 7] = transform.basis.z.y
-		transform_buffer[offset + 8] = transform.basis.z.z
-		transform_buffer[offset + 9] = transform.origin.x
-		transform_buffer[offset + 10] = transform.origin.y
-		transform_buffer[offset + 11] = transform.origin.z
+		transform_buffer[offset] = instance_transform.basis.x.x
+		transform_buffer[offset + 1] = instance_transform.basis.x.y
+		transform_buffer[offset + 2] = instance_transform.basis.x.z
+		transform_buffer[offset + 3] = instance_transform.basis.y.x
+		transform_buffer[offset + 4] = instance_transform.basis.y.y
+		transform_buffer[offset + 5] = instance_transform.basis.y.z
+		transform_buffer[offset + 6] = instance_transform.basis.z.x
+		transform_buffer[offset + 7] = instance_transform.basis.z.y
+		transform_buffer[offset + 8] = instance_transform.basis.z.z
+		transform_buffer[offset + 9] = instance_transform.origin.x
+		transform_buffer[offset + 10] = instance_transform.origin.y
+		transform_buffer[offset + 11] = instance_transform.origin.z
 	multimesh.set_buffer(transform_buffer)
 
 	var stored_buffer := multimesh.get_buffer()
