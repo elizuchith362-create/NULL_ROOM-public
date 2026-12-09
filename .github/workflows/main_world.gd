@@ -216,7 +216,7 @@ const ROOM_SFX_MAX_DURATION := {
 }
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
-var pitch := deg_to_rad(-13.0)
+var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
 var room_audio_unlocked := false
 var footstep_timer := 0.0
@@ -4295,7 +4295,12 @@ func _ready() -> void:
 	_report_startup_stage("开始构建卧室场景")
 	_report_startup_stage("加载主角模型与走路动画")
 	_setup_player_character_model()
-	view_camera.position = PLAYER_CAMERA_THIRD_PERSON_POSITION
+	if player_character_root != null:
+		# Activate the over-the-shoulder camera only when the uploaded GLB exists.
+		# Without the binary asset the original first-person fallback remains intact.
+		player.global_position.z = 0.55
+		pitch = deg_to_rad(-13.0)
+		view_camera.position = PLAYER_CAMERA_THIRD_PERSON_POSITION
 	_report_startup_stage("加载床和床头柜模型")
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
