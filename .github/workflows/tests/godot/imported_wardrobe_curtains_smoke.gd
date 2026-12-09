@@ -839,6 +839,17 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if (blind_collision.shape as BoxShape3D).size.y >= blind_collision_full_height * 0.2 or blind_collision.position.distance_to(world.get("window_blind_raised_position")) > 0.01:
 		_fail("Raised curtain collider did not shrink and rise with the cloth")
 		return
+	# A ray through the raised cloth plane must still be allowed to reach the
+	# window interaction target; the curtain's own body is not an occluder.
+	var raised_probe_origin := window_area.global_position + Vector3(1.0, 0.0, 0.0)
+	var raised_probe_end := Vector3(
+		window_area.global_position.x - 0.45,
+		blind.global_position.y,
+		window_area.global_position.z
+	)
+	if not bool(world.call("_has_clear_interaction_line", raised_probe_origin, raised_probe_end, window_area)):
+		_fail("Raised curtain collider still blocks the window interaction line")
+		return
 	world.call("_toggle_window_blind")
 	var lowering_tween := world.get("window_blind_tween") as Tween
 	if bool(world.get("window_blind_is_raised")) or lowering_tween == null:
@@ -1146,12 +1157,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		or not blind_pbr.normal_enabled
 		or blind_pbr.normal_texture == null
 		or blind_pbr.roughness_texture == null
-		or blind_pbr.uv1_scale.x < 3.0
-		or blind_pbr.albedo_color.r > 0.08
-		or blind_pbr.albedo_color.g > 0.08
-		or blind_pbr.albedo_color.b > 0.08
+		or blind_pbr.uv1_scale.x < 2.5
+		or blind_pbr.normal_scale < 0.5
+		or blind_pbr.albedo_color.r < 0.20
+		or blind_pbr.albedo_color.g < 0.18
+		or blind_pbr.albedo_color.b < 0.15
 	):
-		_fail("Visible roller blind must use Fabric030 PBR maps with a near-black tint")
+		_fail("Visible roller blind must use clearly visible warm-linen Fabric030 PBR maps, not a near-black tint")
 		return
 	var live_window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	if live_window_glass == null or not (live_window_glass.material_override is StandardMaterial3D):
@@ -1220,6 +1232,9 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if fallback_fabric.albedo_texture == null or fallback_fabric.albedo_texture.resource_path != "res://Fabric030_1K-JPG_Color.jpg" or fallback_fabric.normal_texture == null or fallback_fabric.roughness_texture == null:
 		_fail("Failure-safe curtain is missing its actual fabric colour/normal/roughness textures")
 		return
+	if fallback_fabric.albedo_color.r < 0.20 or fallback_fabric.albedo_color.g < 0.18 or fallback_fabric.albedo_color.b < 0.15:
+		_fail("Failure-safe curtain fabric tint is too dark to show the PBR texture")
+		return
 	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.035:
 		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface")
 		return
@@ -1243,6 +1258,15 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	if (fallback_collider.shape as BoxShape3D).size.y >= 0.2 or fallback_collider.position.distance_to(world.get("window_blind_raised_position")) > 0.01:
 		_fail("Raised fallback curtain collider did not shrink and rise with the cloth")
+		return
+	var fallback_probe_origin := fallback_area.global_position + Vector3(1.0, 0.0, 0.0)
+	var fallback_probe_end := Vector3(
+		fallback_area.global_position.x - 0.45,
+		fallback_cloth.global_position.y,
+		fallback_area.global_position.z
+	)
+	if not bool(world.call("_has_clear_interaction_line", fallback_probe_origin, fallback_probe_end, fallback_area)):
+		_fail("Raised fallback curtain collider still blocks the window interaction line")
 		return
 	world.call("_toggle_window_blind")
 	var fallback_lower_tween := world.get("window_blind_tween") as Tween
