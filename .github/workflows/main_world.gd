@@ -4942,6 +4942,15 @@ func _rotate_view(delta: Vector2) -> void:
 	player.rotate_y(-delta.x)
 	pitch = clamp(pitch - delta.y, deg_to_rad(-80), deg_to_rad(80))
 	head.rotation.x = pitch
+	# Touch look can rotate the camera without translating the CharacterBody.
+	# Propagate those transforms immediately and invalidate the cached target,
+	# so a stationary tap always queries the current view rather than the last
+	# frame before the finger stopped.
+	player.force_update_transform()
+	head.force_update_transform()
+	view_camera.force_update_transform()
+	cached_look_target = null
+	look_target_refresh_timer = 0.0
 
 func _interact() -> void:
 	_interact_with_target(_get_look_target())
@@ -5051,6 +5060,10 @@ func _get_interaction_area_ray_depth(target: Node3D, origin: Vector3, direction:
 func _get_screen_interaction_target(screen_position: Vector2) -> Node:
 	if view_camera == null or not is_instance_valid(view_camera):
 		return null
+	# Screen taps use the same current camera transform and world-space tolerance
+	# as the centre reticle. Force propagation first so a stationary touch after
+	# a camera-only look gesture cannot query the previous camera pose.
+	view_camera.force_update_transform()
 	var origin := view_camera.project_ray_origin(screen_position)
 	var direction := view_camera.project_ray_normal(screen_position).normalized()
 	var aim_distance := maxf(INTERACTION_AIM_DISTANCE, interaction_distance)
@@ -5060,17 +5073,19 @@ func _get_screen_interaction_target(screen_position: Vector2) -> Node:
 	ray_query.collision_mask = 2
 	ray_query.exclude = [player.get_rid()]
 	var ray_hit := get_world_3d().direct_space_state.intersect_ray(ray_query)
-	if ray_hit.is_empty():
-		return null
-	var target := _find_interaction_target(ray_hit.get("collider"))
-	if target == null:
-		return null
-	var hit_position: Vector3 = ray_hit.get("position", origin + direction * aim_distance)
-	if origin.distance_to(hit_position) > _get_interaction_target_range(target):
-		return null
-	if not _has_clear_interaction_line(origin, hit_position, target):
-		return null
-	return target
+	if not ray_hit.is_empty():
+		var target := _find_interaction_target(ray_hit.get("collider"))
+		var hit_position: Vector3 = ray_hit.get("position", origin + direction * aim_distance)
+		if (
+			target != null
+			and origin.distance_to(hit_position) <= _get_interaction_target_range(target)
+			and _has_clear_interaction_line(origin, hit_position, target)
+		):
+			return target
+	# A fingertip tap is less precise than the centre reticle. When the exact
+	# ray misses a narrow lamp/curtain collider by a few centimetres, use the
+	# same 18 cm capsule corridor and occlusion checks as keyboard/reticle aim.
+	return _get_interaction_target_from_aim_corridor(origin, direction, aim_distance)
 
 
 func _get_look_target() -> Node:
@@ -5103,21 +5118,35 @@ func _get_look_target() -> Node:
 	if assisted_computer != null:
 		return assisted_computer
 
-	# One cached capsule query replaces the previous 17 overlapping sphere
-	# queries per frame. It covers the same narrow 0.18 m aim corridor from the
-	# camera to the interaction limit, but performs a single physics broadphase.
+	return _get_interaction_target_from_aim_corridor(origin, direction, aim_distance)
+
+
+func _get_interaction_target_from_aim_corridor(
+	origin: Vector3,
+	direction: Vector3,
+	aim_distance: float
+) -> Node3D:
+	if interaction_aim_shape == null or interaction_aim_query == null:
+		return null
+	var normalized_direction := direction.normalized()
+	if normalized_direction.length_squared() < 0.99:
+		return null
+
+	# One capsule query provides a narrow 18 cm aim corridor for both reticle
+	# selection and direct mobile taps. It avoids a brittle requirement for a
+	# fingertip or reticle ray to cross the exact centre of a small Area3D.
 	interaction_aim_shape.height = aim_distance + interaction_aim_shape.radius * 2.0
 	var reference_up := Vector3.UP
-	if absf(direction.dot(reference_up)) > 0.98:
+	if absf(normalized_direction.dot(reference_up)) > 0.98:
 		reference_up = Vector3.FORWARD
-	var aim_x_axis := direction.cross(reference_up).normalized()
-	var aim_z_axis := aim_x_axis.cross(direction).normalized()
-	var aim_basis := Basis(aim_x_axis, direction, aim_z_axis)
-	interaction_aim_query.transform = Transform3D(aim_basis, origin + direction * (aim_distance * 0.5))
-	# The room currently has 11 interaction-layer Areas. Keep generous headroom
-	# so overlapping targets/compound Areas cannot silently crowd a valid target
-	# out of the old 32-result broadphase cap.
-	var nearby_hits := space_state.intersect_shape(interaction_aim_query, 64)
+	var aim_x_axis := normalized_direction.cross(reference_up).normalized()
+	var aim_z_axis := aim_x_axis.cross(normalized_direction).normalized()
+	var aim_basis := Basis(aim_x_axis, normalized_direction, aim_z_axis)
+	interaction_aim_query.transform = Transform3D(
+		aim_basis,
+		origin + normalized_direction * (aim_distance * 0.5)
+	)
+	var nearby_hits := get_world_3d().direct_space_state.intersect_shape(interaction_aim_query, 64)
 	var best_candidate: Node3D = null
 	var best_lateral_distance := INF
 	var best_depth := INF
@@ -5132,21 +5161,14 @@ func _get_look_target() -> Node:
 		checked_targets[candidate_id] = true
 		var candidate_position := candidate.global_position
 		var candidate_range := _get_interaction_target_range(candidate)
-		# Use the near face of the real (possibly rotated/scaled) interaction
-		# box for reach. The capsule query has already constrained lateral aim
-		# error; the helper expands the box by that same 0.18 m tolerance.
-		var candidate_depth := _get_interaction_area_ray_depth(candidate, origin, direction)
+		var candidate_depth := _get_interaction_area_ray_depth(candidate, origin, normalized_direction)
 		if not is_finite(candidate_depth) or candidate_depth > candidate_range:
 			continue
-		# Use the candidate centre's own ray projection for lateral tie-breaking.
-		# Comparing it with the near-face point mixes depth offset into lateral error.
-		var candidate_center_depth := (candidate_position - origin).dot(direction)
-		var center_ray_point := origin + direction * candidate_center_depth
+		var candidate_center_depth := (candidate_position - origin).dot(normalized_direction)
+		var center_ray_point := origin + normalized_direction * candidate_center_depth
 		var lateral_distance := candidate_position.distance_to(center_ray_point)
-		# Reach is measured along the reticle ray, but occlusion must still be
-		# tested all the way to the candidate itself. Ending the blocker ray at
-		# the projected point can stop it in front of a wall when the Area is
-		# offset laterally, allowing an interaction through that wall.
+		# Keep solid geometry as an occluder even when the shape query finds an
+		# Area behind it. This makes the larger fingertip tolerance safe.
 		if not _has_clear_interaction_line(origin, candidate_position, candidate):
 			continue
 		if _is_better_interaction_candidate(
