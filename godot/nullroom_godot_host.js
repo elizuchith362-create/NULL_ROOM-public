@@ -77,6 +77,9 @@
     worldFrame.id = 'godotWorldFrame';
     worldFrame.title = 'NULL ROOM 3D 卧室';
     const worldUrl = new URL(CONFIG.exportUrl, window.location.href);
+    const buildMeta = document.querySelector('meta[name="nullroom-build"]');
+    const buildId = buildMeta?.content || new URLSearchParams(window.location.search).get('build') || '';
+    if (buildId) worldUrl.searchParams.set('build', buildId);
     if (E2E_MODE) worldUrl.searchParams.set('e2e', '1');
     worldFrame.src = worldUrl.toString();
     worldFrame.allow = 'fullscreen; autoplay; gamepad';
