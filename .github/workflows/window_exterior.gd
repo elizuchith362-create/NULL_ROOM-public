@@ -154,17 +154,17 @@ func _build_materials() -> void:
 	_window_glow_material.emission_energy_multiplier = 0.62
 	_mailbox_material = _make_material(Color(0.20, 0.24, 0.25), 0.64, 0.35)
 	# Night foliage keeps a restrained moonlit edge so the woodland reads through the window.
-	_pine_material = _make_material(Color(0.085, 0.16, 0.10), 1.0)
+	_pine_material = _make_material(Color(0.13, 0.22, 0.14), 1.0)
 	_pine_material.emission_enabled = true
-	_pine_material.emission = Color(0.022, 0.044, 0.025)
+	_pine_material.emission = Color(0.05, 0.09, 0.055)
 	_pine_material.emission_energy_multiplier = 0.85
-	_pine_light_material = _make_material(Color(0.13, 0.22, 0.13), 1.0)
+	_pine_light_material = _make_material(Color(0.18, 0.29, 0.17), 1.0)
 	_pine_light_material.emission_enabled = true
-	_pine_light_material.emission = Color(0.038, 0.068, 0.038)
+	_pine_light_material.emission = Color(0.075, 0.12, 0.065)
 	_pine_light_material.emission_energy_multiplier = 0.9
-	_oak_material = _make_material(Color(0.10, 0.18, 0.11), 1.0)
+	_oak_material = _make_material(Color(0.15, 0.24, 0.15), 1.0)
 	_oak_material.emission_enabled = true
-	_oak_material.emission = Color(0.03, 0.056, 0.03)
+	_oak_material.emission = Color(0.06, 0.10, 0.06)
 	_oak_material.emission_energy_multiplier = 0.85
 	_bark_material = _make_material(Color(0.18, 0.12, 0.075), 0.98)
 	_rail_material = _make_material(Color(0.19, 0.23, 0.25), 0.58, 0.42)
@@ -453,6 +453,13 @@ func _build_forest(ground_y: float) -> void:
 		else:
 			tree_z = rng.randf_range(21.5, 39.5)
 
+		if tree_count < 850 and absf(tree_x) < 5.0:
+			# Preserve a clear centre view through the window while the trees stay
+			# dense along both sides of the sightline. The farther forest band still
+			# fills the horizon, and trunks remain well clear of the roadside.
+			var frame_side := -1.0 if rng.randf() < 0.5 else 1.0
+			tree_x = frame_side * rng.randf_range(5.2, 7.6)
+
 		# Keep the shelter, bench and stop sign legible; the rest of the verge
 		# is allowed to feel overgrown instead of leaving a wide empty strip.
 		if absf(tree_x - shelter_x) < 4.2 and absf(tree_z - shelter_z) < 3.3:
@@ -495,15 +502,15 @@ func _build_forest(ground_y: float) -> void:
 					Vector3(tree_height * 0.35, tree_height * 0.28, tree_height * 0.35)
 				))
 			if is_near_tree:
-				# Keep a light branch fringe in the window sightline without letting crowns cover the entire aperture.
+				# Keep the close branch fringe on both sides of the window sightline; the centre corridor remains open.
 				var oak_overhang_center := Vector3(
 					tree_x,
 					ground_y + trunk_height + tree_height * 0.28,
-					tree_z - 0.6
+					tree_z - 2.4
 				)
 				near_oak_overhang_transforms.append(_scaled_transform(
 					oak_overhang_center,
-					Vector3(tree_height * 0.48, tree_height * 0.34, tree_height * 0.52)
+					Vector3(tree_height * 0.54, tree_height * 0.36, tree_height * 0.58)
 				))
 		else:
 			var crown_width_factor := rng.randf_range(0.49, 0.58) if is_near_tree else rng.randf_range(0.60, 0.76)
@@ -521,15 +528,15 @@ func _build_forest(ground_y: float) -> void:
 				Vector3(crown_width * 0.58, tree_height * 0.33, crown_width * 0.58)
 			))
 			if is_near_tree:
-				# A restrained foreground crown layer frames the view without swallowing the opening.
+				# A close foreground crown layer frames the window edges while leaving a clear central view.
 				var pine_overhang_center := Vector3(
 					tree_x,
 					ground_y + trunk_height + tree_height * 0.24,
-					tree_z - 0.6
+					tree_z - 2.4
 				)
 				near_pine_overhang_transforms.append(_scaled_transform(
 					pine_overhang_center,
-					Vector3(crown_width * 0.70, tree_height * 0.32, crown_width * 0.78)
+					Vector3(crown_width * 0.78, tree_height * 0.34, crown_width * 0.82)
 				))
 		tree_count += 1
 
