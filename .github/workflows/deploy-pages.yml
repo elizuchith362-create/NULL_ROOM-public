@@ -112,6 +112,8 @@ jobs:
           mkdir -p build/model-tools
           python3 -m pip install --target build/model-tools --disable-pip-version-check trimesh==4.11.1 numpy pillow
           PYTHONPATH=build/model-tools python3 scripts/build_wardrobe_model.py
+      - name: Optimize mobile Godot Web textures and embedded model images
+        run: PYTHONPATH=build/model-tools python3 scripts/optimize_godot_web_assets.py
 
       - name: Install Godot 4.7.2 headless runtime
         run: |
@@ -160,6 +162,8 @@ jobs:
 
       - name: Harden browser touch handling on the exported Web canvas
         run: python3 scripts/harden_godot_web_touch.py
+      - name: Validate optimized Web payload and required bedroom resources
+        run: python3 scripts/validate_godot_web_export.py
 
       - name: Verify exported Web payload
         run: |
@@ -284,6 +288,38 @@ jobs:
             echo "Checking ${BASE_URL}${path}"
             curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}${path}" -o /dev/null
           done
+
+          # Verify the actual versioned runtime files, not just the HTML shell.
+          # A 1 KiB range request proves Pages can serve each download without
+          # pulling the complete WebAssembly or PCK file into the CI runner.
+          python3 - "${BASE_URL}" <<'PY'
+          import json
+          import subprocess
+          import sys
+
+          base_url = sys.argv[1].rstrip("/")
+          manifest_raw = subprocess.check_output([
+              "curl", "--fail", "--location", "--silent", "--show-error",
+              f"{base_url}/godot/null-room-build.json",
+          ], text=True)
+          manifest = json.loads(manifest_raw)
+          for key in ("javascript", "webassembly", "main_pack"):
+              filename = manifest.get(key)
+              if not filename:
+                  raise SystemExit(f"Godot build manifest is missing {key}")
+              url = f"{base_url}/godot/{filename}"
+              print(f"Checking runtime asset range: {filename}")
+              result = subprocess.run([
+                  "curl", "--fail", "--location", "--silent", "--show-error",
+                  "--range", "0-1023", "--max-filesize", "4096",
+                  "--output", "/dev/null", "--write-out", "%{http_code} %{size_download}",
+                  url,
+              ], capture_output=True, text=True, check=True)
+              parts = result.stdout.strip().split()
+              if len(parts) != 2 or int(parts[0]) not in (200, 206) or not 0 < int(parts[1]) <= 4096:
+                  raise SystemExit(f"Godot runtime asset could not be downloaded: {filename}; got {result.stdout!r}")
+              print(f"Verified {filename}: HTTP {parts[0]}, {parts[1]} bytes received")
+          PY
 
           if [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "success" ]; then
             for path in "/3d/" "/3d/godot/index.html" "/3d/godot/index.js" "/3d/godot/index.wasm" "/3d/godot/index.pck"; do
