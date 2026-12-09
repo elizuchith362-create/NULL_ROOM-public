@@ -246,13 +246,19 @@ jobs:
               manifest.get("javascript", f"{executable}.js"),
               manifest.get("webassembly", f"{executable}.wasm"),
               manifest.get("main_pack", f"{executable}.pck"),
+              manifest.get("audio_worklet", f"{executable}.audio.worklet.js"),
+              manifest.get("audio_position_worklet", f"{executable}.audio.position.worklet.js"),
           ]
+          file_sizes = manifest.get("file_sizes", {})
           for filename in required:
               asset = export / filename
               if not asset.is_file() or asset.stat().st_size == 0:
                   raise SystemExit(f"::error::Export is missing versioned asset {filename}")
           if f'<script src="{executable}.js"></script>' not in html:
               raise SystemExit("::error::Godot HTML does not load its versioned JS runtime")
+          for filename in required:
+              if file_sizes.get(filename) != (export / filename).stat().st_size:
+                  raise SystemExit(f"::error::Runtime manifest size mismatch for {filename}")
           print("Versioned Godot Web payload verified: " + ", ".join(required))
           PY
 
@@ -383,22 +389,37 @@ jobs:
               f"{base_url}/godot/null-room-build.json",
           ], text=True)
           manifest = json.loads(manifest_raw)
-          for key in ("javascript", "webassembly", "main_pack"):
+          file_sizes = manifest.get("file_sizes", {})
+          for key in ("javascript", "webassembly", "main_pack", "audio_worklet", "audio_position_worklet"):
               filename = manifest.get(key)
               if not filename:
                   raise SystemExit(f"Godot build manifest is missing {key}")
+              expected_size = file_sizes.get(filename)
+              if not isinstance(expected_size, int) or expected_size <= 0:
+                  raise SystemExit(f"Godot build manifest is missing exact size for {filename}")
               url = f"{base_url}/godot/{filename}"
-              print(f"Checking runtime asset range: {filename}")
+              print(f"Checking full runtime download: {filename} ({expected_size:,} bytes)")
               result = subprocess.run([
                   "curl", "--fail", "--location", "--silent", "--show-error",
-                  "--range", "0-1023", "--max-filesize", "4096",
-                  "--output", "/dev/null", "--write-out", "%{http_code} %{size_download}",
+                  "--retry", "3", "--retry-all-errors", "--retry-delay", "3",
+                  "--output", "/dev/null",
+                  "--write-out", "%{http_code}|%{size_download}|%{content_type}|%{url_effective}",
                   url,
               ], capture_output=True, text=True, check=True)
-              parts = result.stdout.strip().split()
-              if len(parts) != 2 or int(parts[0]) not in (200, 206) or not 0 < int(parts[1]) <= 4096:
-                  raise SystemExit(f"Godot runtime asset could not be downloaded: {filename}; got {result.stdout!r}")
-              print(f"Verified {filename}: HTTP {parts[0]}, {parts[1]} bytes received")
+              parts = result.stdout.strip().split("|", 3)
+              if len(parts) != 4:
+                  raise SystemExit(f"Could not parse full download result for {filename}: {result.stdout!r}")
+              status, downloaded, content_type, effective_url = parts
+              if int(status) != 200 or int(float(downloaded)) != expected_size:
+                  raise SystemExit(
+                      f"Runtime download is incomplete for {filename}: "
+                      f"HTTP {status}, {downloaded} bytes, expected {expected_size}; "
+                      f"Content-Type={content_type}; URL={effective_url}"
+                  )
+              print(
+                  f"FULL GET OK {filename}: HTTP {status}, {downloaded}/{expected_size} bytes, "
+                  f"Content-Type={content_type}"
+              )
           PY
 
           if { [ "${GITHUB_EVENT_NAME}" = "workflow_run" ] && [ "${{ github.event.workflow_run.head_branch }}" = "release/3d-latest" ] && [ "${{ github.event.workflow_run.conclusion }}" = "failure" ]; } || { [ "${GITHUB_EVENT_NAME}" = "push" ] && [ "${{ steps.latest_3d_preview.outputs.available }}" = "true" ]; }; then
