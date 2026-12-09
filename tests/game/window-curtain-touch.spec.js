@@ -142,6 +142,12 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
       beforeLower.curtain_interaction_screen_position.length === 2,
     'The raised roller must expose a projected touchscreen target'
   ).toBe(true);
+  const [rollerX, rollerY] = beforeLower.curtain_interaction_screen_position;
+  const [viewportWidth, viewportHeight] = beforeLower.interaction_viewport_size;
+  expect(rollerX, 'Raised roller touch point must remain inside the game viewport').toBeGreaterThan(0);
+  expect(rollerX).toBeLessThan(viewportWidth);
+  expect(rollerY).toBeGreaterThan(0);
+  expect(rollerY).toBeLessThan(viewportHeight);
   await tapWorldTarget('curtain_interaction_screen_position');
   await expect.poll(async () => {
     const state = await readState();
