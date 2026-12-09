@@ -608,47 +608,80 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var forest_lower := window_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
 	var forest_middle := window_exterior.get_node_or_null("ForestPineCanopyMiddle") as MultiMeshInstance3D
 	var forest_upper := window_exterior.get_node_or_null("ForestPineCanopyUpper") as MultiMeshInstance3D
-	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 900:
-		_fail("Dense forest edge must contain at least 900 individually placed 3D tree trunks")
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 1090:
+		_fail("Dense forest edge must contain at least 1,090 individually placed 3D tree trunks")
 		return
+	var far_sidewalk := window_exterior.get_node_or_null("ForestRoadSidewalkFar") as MeshInstance3D
+	if far_sidewalk == null or not (far_sidewalk.mesh is BoxMesh):
+		_fail("Far-side sidewalk is required to keep close forest trunks out of the pedestrian path")
+		return
+	var far_sidewalk_mesh := far_sidewalk.mesh as BoxMesh
+	var far_sidewalk_outer_edge_z := far_sidewalk.position.z + far_sidewalk_mesh.size.z * 0.5
 	var near_tree_count := 0
 	var central_tree_count := 0
+	var closest_tree_z := INF
 	for tree_index in range(forest_trunks.multimesh.instance_count):
 		var tree_position := forest_trunks.multimesh.get_instance_transform(tree_index).origin
-		if tree_position.z <= 15.5:
+		closest_tree_z = minf(closest_tree_z, tree_position.z)
+		if tree_position.z < far_sidewalk_outer_edge_z + 0.20:
+			_fail("Forest trunks must stay beyond the far sidewalk instead of intersecting the walkway")
+			return
+		if tree_position.z <= 14.0:
 			near_tree_count += 1
-		if absf(tree_position.x) <= 12.0 and tree_position.z <= 26.0:
+		if absf(tree_position.x) <= 12.0 and tree_position.z <= 24.0:
 			central_tree_count += 1
-	if near_tree_count < 320:
-		_fail("The forest front edge is too sparse; at least 320 trunks must sit in the near tree band")
+	if near_tree_count < 400:
+		_fail("The forest front edge is too sparse; at least 400 trunks must sit in the near tree band")
 		return
-	if central_tree_count < 480:
-		_fail("The actual window sightline is still sparse; at least 480 trees must occupy the central near/mid view")
+	if central_tree_count < 600:
+		_fail("The actual window sightline is still sparse; at least 600 trees must occupy the central near/mid view")
+		return
+	if closest_tree_z > far_sidewalk_outer_edge_z + 0.55:
+		_fail("The nearest tree trunks remain too far behind the roadside walkway")
 		return
 	if forest_lower == null or forest_middle == null or forest_upper == null:
 		_fail("Layered low-poly pine canopy geometry is incomplete")
 		return
 	for canopy in [forest_lower, forest_middle, forest_upper]:
-		if canopy.multimesh == null or canopy.multimesh.instance_count < 650:
-			_fail("Pine canopy layers must each contain at least 650 3D instances")
+		if canopy.multimesh == null or canopy.multimesh.instance_count < 800:
+			_fail("Pine canopy layers must each contain at least 800 3D instances")
 			return
+	var near_canopy_pine := window_exterior.get_node_or_null("ForestNearCanopyOverhangPine") as MultiMeshInstance3D
+	var near_canopy_oak := window_exterior.get_node_or_null("ForestNearCanopyOverhangOak") as MultiMeshInstance3D
+	if near_canopy_pine == null or near_canopy_oak == null or near_canopy_pine.multimesh == null or near_canopy_oak.multimesh == null or near_canopy_pine.multimesh.instance_count + near_canopy_oak.multimesh.instance_count < 400:
+		_fail("A dense near-side canopy overhang must bring the visual forest edge about three metres closer without moving trunks onto the road")
+		return
+	var closest_canopy_front_z := INF
+	for canopy in [near_canopy_pine, near_canopy_oak]:
+		for canopy_index in range(canopy.multimesh.instance_count):
+			closest_canopy_front_z = minf(closest_canopy_front_z, canopy.multimesh.get_instance_transform(canopy_index).origin.z)
+	if closest_canopy_front_z > 5.45:
+		_fail("The near-side canopy layer does not extend far enough toward the window")
+		return
 	var window_understory := window_exterior.get_node_or_null("ForestWindowUnderstory") as MultiMeshInstance3D
-	if window_understory == null or window_understory.multimesh == null or window_understory.multimesh.instance_count < 700:
+	if window_understory == null or window_understory.multimesh == null or window_understory.multimesh.instance_count < 950:
 		_fail("Window-height understory must fill the lower forest sightline instead of leaving a black empty window")
 		return
 	var forest_underbrush := window_exterior.get_node_or_null("ForestUnderbrush") as MultiMeshInstance3D
-	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 950:
+	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 1200:
 		_fail("Forest understory is too sparse to read as continuous woodland")
 		return
 	var forest_oak_lower := window_exterior.get_node_or_null("ForestOakCanopyLower") as MultiMeshInstance3D
 	var forest_oak_upper := window_exterior.get_node_or_null("ForestOakCanopyUpper") as MultiMeshInstance3D
-	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 850 or forest_oak_upper.multimesh.instance_count < 850:
+	if forest_oak_lower == null or forest_oak_upper == null or forest_oak_lower.multimesh == null or forest_oak_upper.multimesh == null or forest_oak_lower.multimesh.instance_count < 1000 or forest_oak_upper.multimesh.instance_count < 1000:
 		_fail("Mixed broadleaf tree crowns are missing from the forest")
 		return
 	var grass_deep := window_exterior.get_node_or_null("ForestGrassTuftsDeep") as MultiMeshInstance3D
 	var grass_fresh := window_exterior.get_node_or_null("ForestGrassTuftsFresh") as MultiMeshInstance3D
-	if grass_deep == null or grass_fresh == null or grass_deep.multimesh == null or grass_fresh.multimesh == null or grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count < 15000:
+	if grass_deep == null or grass_fresh == null or grass_deep.multimesh == null or grass_fresh.multimesh == null or grass_deep.multimesh.instance_count + grass_fresh.multimesh.instance_count < 21000:
 		_fail("Dense 3D grass tufts are missing from the forest floor")
+		return
+	var closest_grass_z := INF
+	for grass_layer in [grass_deep, grass_fresh]:
+		for grass_index in range(grass_layer.multimesh.instance_count):
+			closest_grass_z = minf(closest_grass_z, grass_layer.multimesh.get_instance_transform(grass_index).origin.z)
+	if closest_grass_z < far_sidewalk_outer_edge_z or closest_grass_z > far_sidewalk_outer_edge_z + 0.65:
+		_fail("Grass must begin immediately beyond the far sidewalk without spilling onto the walkway")
 		return
 	var bus_roof := window_exterior.get_node_or_null("BusStopShelterRoof") as MeshInstance3D
 	var bus_glass := window_exterior.get_node_or_null("BusStopShelterBackGlass") as MeshInstance3D
