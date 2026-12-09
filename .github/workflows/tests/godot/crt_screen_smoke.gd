@@ -200,12 +200,12 @@ func _run_crt_screen_smoke_test() -> void:
 
 	# Test the actual raycast/button path from in front of the desk chair.
 	# The smoke test must not bypass _get_look_target() or call the seat function directly.
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as Node3D
+	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
 	var computer_target := world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
 	var player_after_joystick := world.get_node("Player") as CharacterBody3D
 	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
 	if chair == null or computer_target == null or player_after_joystick == null or camera_for_touch_test == null:
-		_fail("Desk chair, player, camera or computer interaction Area3D is missing")
+		_fail("Reparented desk chair, player, camera or computer interaction Area3D is missing")
 		return
 	player_after_joystick.global_position = Vector3(chair.global_position.x, 1.0, chair.global_position.z + 1.35)
 	player_after_joystick.velocity = Vector3.ZERO
