@@ -281,24 +281,35 @@ func _add_multimesh(
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
 	multimesh.instance_count = transforms.size()
-	# Attach the resource before populating it. This keeps the instance data on
-	# the exact MultiMesh resource owned by the visible node.
-	instance.multimesh = multimesh
-	for index in range(transforms.size()):
-		var expected_transform := transforms[index]
-		multimesh.set_instance_transform(index, expected_transform)
-		var stored_transform := multimesh.get_instance_transform(index)
-		if not stored_transform.is_equal_approx(expected_transform):
-			push_error("MultiMesh %s failed transform read-back at %d: expected=%s stored=%s" % [
-				node_name,
-				index,
-				str(expected_transform),
-				str(stored_transform)
-			])
 	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 20.0, 46.0))
+	instance.multimesh = multimesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	# Enter the scene tree before writing instance data. This ensures the
+	# MultiMeshInstance3D has initialized the backing buffer that the renderer
+	# and gameplay tests will subsequently read.
 	add_child(instance)
+	var attached_multimesh := instance.multimesh
+	if attached_multimesh == null:
+		push_error("MultiMesh %s lost its resource when attached to the scene tree." % node_name)
+		return instance
+	var first_failed_index := -1
+	var failed_transform_count := 0
+	for index in range(transforms.size()):
+		var expected_transform := transforms[index]
+		attached_multimesh.set_instance_transform(index, expected_transform)
+		var stored_transform := attached_multimesh.get_instance_transform(index)
+		if not stored_transform.is_equal_approx(expected_transform):
+			failed_transform_count += 1
+			if first_failed_index < 0:
+				first_failed_index = index
+	if failed_transform_count > 0:
+		push_error("MultiMesh %s failed to retain %d/%d instance transforms (first mismatch at %d)." % [
+			node_name,
+			failed_transform_count,
+			transforms.size(),
+			first_failed_index
+		])
 	return instance
 
 
