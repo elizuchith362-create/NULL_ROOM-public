@@ -159,7 +159,7 @@ button:active{background:#555b5e}
 <div id="hud">
 <div id="chapter">NULL ROOM　/　CHAPTER 01</div><div id="version">BUILD 0.9.3 · ANDROID TEST</div>
 <div id="cross"></div><div id="hint">点击物件进行调查</div><div id="eventToast" aria-live="polite"></div>
-<button id="audioRoom">房间声音：开</button><div id="mobile"><button id="sceneBack" style="display:none">返回卧室</button><button id="lookL">向左看</button><button id="lookR">向右看</button></div><iframe id="gameFrame" title="DARK RUINS 游戏画面" src="dark_ruins_v4.html" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe><div id="gameExit"><button id="returnRoom">返回房间</button></div>
+<button id="audioRoom">房间声音：开</button><div id="mobile"><button id="sceneBack" style="display:none">返回卧室</button><button id="lookL">向左看</button><button id="lookR">向右看</button></div><iframe id="gameFrame" title="DARK RUINS 游戏画面" data-src="dark_ruins_v4.html" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe><div id="gameExit"><button id="returnRoom">返回房间</button></div>
 <div id="panel"><h2 id="ptitle"></h2><p id="ptext"></p><div id="actions"></div></div>
 </div>
 
@@ -659,10 +659,19 @@ const DialogueBox = (() => {
 })();
 window.DialogueBox = DialogueBox;
 
-const img=new Image();img.src='bedroom_scene.png';const darkImg=new Image();darkImg.src='bedroom_scene_lights_off.png';
-const hallwayImg=new Image();hallwayImg.src='hallway_scene.png';
-const kitchenImg=new Image();kitchenImg.src='kitchen_scene.png';
-const kitchenFridgeOpenImg=new Image();kitchenFridgeOpenImg.src='kitchen_fridge_open.png';
+const img=new Image(),darkImg=new Image(),hallwayImg=new Image(),kitchenImg=new Image(),kitchenFridgeOpenImg=new Image();
+let roomAssetsLoaded=false;
+function loadRoomAssets(){
+ if(roomAssetsLoaded)return;
+ roomAssetsLoaded=true;
+ img.src='bedroom_scene.png';
+ darkImg.src='bedroom_scene_lights_off.png';
+ hallwayImg.src='hallway_scene.png';
+ kitchenImg.src='kitchen_scene.png';
+ kitchenFridgeOpenImg.src='kitchen_fridge_open.png';
+}
+// 仅在自动化旧房间测试中预加载；真实玩家进入标题页时不下载未使用的场景图。
+if(new URLSearchParams(location.search).get('autotest')==='1')loadRoomAssets();
 let fridgeOpened=!!SaveManager.get('kitchen_fridge_opened');
 // 持久化 opened 只代表曾经打开过；特写画面仅在首次冰箱事件播放期间显示。
 let fridgeViewActive=false;
@@ -1012,6 +1021,7 @@ function switchScene(scene){
    return;
   }
   pendingRoomStart=null;
+  loadRoomAssets();
   showTitleLoading('');
   titleScreen.style.display='none';
   settingsPanel.style.display='none';
@@ -1598,6 +1608,12 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
 window.NULLROOM_LEGACY_ROOM = Object.freeze({
  openGame() {
   if (!gameFrameEl || !gameExitEl) return false;
+  // The legacy minigame is not needed on the title screen or in the 3D bedroom.
+  // Start its document only when the player actually opens the computer game.
+  if (!gameFrameEl.hasAttribute('src')) {
+   const legacySource = gameFrameEl.getAttribute('data-src');
+   if (legacySource) gameFrameEl.setAttribute('src', legacySource);
+  }
   titleScreen.style.display = 'none';
   settingsPanel.style.display = 'none';
   setLegacyHostAudioMuted(true);
