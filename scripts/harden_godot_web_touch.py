@@ -191,13 +191,10 @@ def version_engine_assets() -> None:
         elif "</head>" in root_html:
             root_html = root_html.replace("</head>", build_meta + "\\n</head>", 1)
         host_script = f'<script src="godot/nullroom_godot_host.js?v={build_id.lower()}"></script>'
-        root_html, count = re.subn(
-            r'<script src="godot/nullroom_godot_host\\.js(?:\\?[^"]*)?"></script>',
-            host_script,
-            root_html,
-            count=1,
-        )
-        if count != 1:
+        host_script_legacy = '<script src="godot/nullroom_godot_host.js"></script>'
+        if host_script_legacy in root_html:
+            root_html = root_html.replace(host_script_legacy, host_script, 1)
+        elif host_script not in root_html:
             raise RuntimeError("Could not version the outer room's Godot host bridge script")
         root_html_path.write_text(root_html, encoding="utf-8")
 
