@@ -542,8 +542,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if road_surface == null or not (road_surface.mesh is BoxMesh) or road_surface.material_override == null:
 		_fail("Forest road is missing its real 3D asphalt surface")
 		return
-	if road_surface.position.x < 3.0 or road_surface.position.z < 10.0:
-		_fail("Road must sit to the right of the house at a visible distance beyond the window")
+	if road_surface.position.x > -3.0 or road_surface.position.z < 10.0:
+		_fail("Road must sit on the viewer's right side at a visible distance beyond the window")
 		return
 	if window_exterior.find_children("SuburbanHomeBody_*", "MeshInstance3D", true, false).size() != 0:
 		_fail("Dense detached houses must not appear in this forest-edge view")
@@ -568,6 +568,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var bus_sign := window_exterior.get_node_or_null("ForestBusStopSignBoard") as MeshInstance3D
 	if bus_roof == null or bus_glass == null or bus_bench == null or bus_sign == null:
 		_fail("Right-side roadside bus shelter is missing its roof, glass, bench or stop sign")
+		return
+	if bus_roof.position.x > -5.0 or bus_sign.position.x > -5.0:
+		_fail("Bus shelter and stop sign must be placed on the viewer's right side")
 		return
 	var lamps := window_exterior.find_children("ForestRoadStreetLampPole_*", "MeshInstance3D", true, false)
 	if lamps.size() < 3:
