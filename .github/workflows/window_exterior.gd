@@ -6,7 +6,7 @@ const ROAD_WIDTH: float = 5.8
 const ROAD_DEPTH: float = 34.0
 const ROAD_START: float = 0.8
 const ROAD_CENTER_X: float = -7.5
-const ROAD_CENTER_Z: float = 10.2
+const ROAD_CENTER_Z: float = 6.8
 const TREE_SEED: int = 20261209
 
 
@@ -41,6 +41,7 @@ func configure(
 
 var _road_material: StandardMaterial3D
 var _grass_material: StandardMaterial3D
+var _grass_blade_material: StandardMaterial3D
 var _gravel_material: StandardMaterial3D
 var _pine_material: StandardMaterial3D
 var _pine_light_material: StandardMaterial3D
@@ -116,8 +117,9 @@ func _build_materials() -> void:
 	_road_material.roughness_texture = asphalt_texture
 	_road_material.uv1_scale = Vector3(9.0, 9.0, 1.0)
 
-	_grass_material = _make_material(Color(0.09, 0.14, 0.105), 1.0)
+	_grass_material = _make_material(Color(0.12, 0.18, 0.10), 1.0)
 	_grass_material.albedo_texture = grass_texture
+	_grass_blade_material = _make_material(Color(0.16, 0.24, 0.11), 0.98)
 	_grass_material.uv1_scale = Vector3(5.0, 5.0, 1.0)
 
 	_gravel_material = _make_material(Color(0.20, 0.21, 0.19), 0.98)
@@ -149,7 +151,7 @@ func _build_materials() -> void:
 	_mailbox_material = _make_material(Color(0.20, 0.24, 0.25), 0.64, 0.35)
 	_pine_material = _make_material(Color(0.075, 0.13, 0.095), 1.0)
 	_pine_light_material = _make_material(Color(0.10, 0.17, 0.12), 1.0)
-	_oak_material = _make_material(Color(0.075, 0.14, 0.105), 1.0)
+	_oak_material = _make_material(Color(0.11, 0.19, 0.12), 1.0)
 	_bark_material = _make_material(Color(0.16, 0.105, 0.068), 0.98)
 	_rail_material = _make_material(Color(0.19, 0.23, 0.25), 0.58, 0.42)
 	_lamp_metal_material = _make_material(Color(0.09, 0.105, 0.11), 0.55, 0.58)
@@ -315,9 +317,8 @@ func _build_sidewalks(ground_y: float) -> void:
 
 
 func _build_forest(ground_y: float) -> void:
-	# Dense conifer woodland flanks the roadside. Keep the road, pavements and
-	# the small near-side bus shelter unobstructed while filling both edges and
-	# the distant horizon with a much thicker tree line.
+	# A layered woodland now frames the road instead of reading as a sparse
+	# decorative tree line. Keep the asphalt, sidewalks and bus shelter clear.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
 
@@ -325,63 +326,90 @@ func _build_forest(ground_y: float) -> void:
 	var lower_canopy_transforms: Array[Transform3D] = []
 	var middle_canopy_transforms: Array[Transform3D] = []
 	var upper_canopy_transforms: Array[Transform3D] = []
-	for index in range(72):
+	var oak_lower_transforms: Array[Transform3D] = []
+	var oak_upper_transforms: Array[Transform3D] = []
+
+	for index in range(176):
 		var x := 0.0
 		var z := 0.0
-		if index < 20:
-			# Foreground trunks sit beyond the road ends, not on the asphalt.
+		if index < 48:
+			# Foreground trees sit on the outer shoulders and frame the view.
 			if index % 2 == 0:
-				x = -rng.randf_range(25.3, 27.0)
+				x = rng.randf_range(-27.0, -22.0)
 			else:
-				x = rng.randf_range(9.5, 24.5)
-			z = rng.randf_range(1.8, 15.0)
-		elif index < 54:
-			# A broad rear tree line fills the forest horizon beyond the far verge.
-			x = rng.randf_range(-25.0, 25.0)
-			z = rng.randf_range(17.0, 39.0)
+				x = rng.randf_range(8.0, 26.5)
+			z = rng.randf_range(1.4, 15.5)
+		elif index < 112:
+			# A staggered middle row closes the gaps behind the far sidewalk.
+			x = rng.randf_range(-26.0, 26.0)
+			z = rng.randf_range(14.0, 24.5)
 		else:
-			# Additional staggered edge trees create overlapping forest depth.
-			if index % 2 == 0:
-				x = -rng.randf_range(23.5, 27.0)
-			else:
-				x = rng.randf_range(9.5, 24.5)
-			z = rng.randf_range(13.5, 32.0)
+			# Dense distant trunks create overlapping depth at the horizon.
+			x = rng.randf_range(-26.0, 26.0)
+			z = rng.randf_range(23.0, 40.0)
 
-		var tree_height := rng.randf_range(5.1, 8.2)
+		# Never plant on the road, either sidewalk, or the bus shelter footprint.
+		if absf(x - ROAD_CENTER_X) < 15.0 and absf(z - ROAD_CENTER_Z) < 6.2:
+			continue
+		var shelter_z := ROAD_CENTER_Z - ROAD_WIDTH * 0.5 - 1.55
+		if absf(x + 10.8) < 2.8 and absf(z - shelter_z) < 2.5:
+			continue
+
+		var tree_height := rng.randf_range(5.1, 8.4)
 		var trunk_height := tree_height * rng.randf_range(0.34, 0.43)
 		trunk_transforms.append(_scaled_transform(
 			Vector3(x, ground_y + trunk_height * 0.5, z),
 			Vector3(1.0, trunk_height, 1.0)
 		))
-		lower_canopy_transforms.append(_scaled_transform(
-			Vector3(x, ground_y + trunk_height + tree_height * 0.18, z),
-			Vector3(tree_height * 0.68, tree_height * 0.43, tree_height * 0.68)
-		))
-		middle_canopy_transforms.append(_scaled_transform(
-			Vector3(x, ground_y + trunk_height + tree_height * 0.45, z),
-			Vector3(tree_height * 0.53, tree_height * 0.39, tree_height * 0.53)
-		))
-		upper_canopy_transforms.append(_scaled_transform(
-			Vector3(x, ground_y + trunk_height + tree_height * 0.68, z),
-			Vector3(tree_height * 0.35, tree_height * 0.34, tree_height * 0.35)
-		))
+
+		if index % 4 == 0:
+			# Broadleaf crowns break up the repeated triangular pine silhouettes.
+			oak_lower_transforms.append(_scaled_transform(
+				Vector3(x, ground_y + trunk_height + tree_height * 0.25, z),
+				Vector3(tree_height * 0.78, tree_height * 0.43, tree_height * 0.78)
+			))
+			oak_upper_transforms.append(_scaled_transform(
+				Vector3(x, ground_y + trunk_height + tree_height * 0.52, z),
+				Vector3(tree_height * 0.60, tree_height * 0.35, tree_height * 0.60)
+			))
+		else:
+			lower_canopy_transforms.append(_scaled_transform(
+				Vector3(x, ground_y + trunk_height + tree_height * 0.18, z),
+				Vector3(tree_height * 0.68, tree_height * 0.43, tree_height * 0.68)
+			))
+			middle_canopy_transforms.append(_scaled_transform(
+				Vector3(x, ground_y + trunk_height + tree_height * 0.45, z),
+				Vector3(tree_height * 0.53, tree_height * 0.39, tree_height * 0.53)
+			))
+			upper_canopy_transforms.append(_scaled_transform(
+				Vector3(x, ground_y + trunk_height + tree_height * 0.68, z),
+				Vector3(tree_height * 0.35, tree_height * 0.34, tree_height * 0.35)
+			))
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.055
 	trunk_mesh.bottom_radius = 0.095
 	trunk_mesh.height = 1.0
 	trunk_mesh.radial_segments = 7
-	# Godot 4.7 has no ConeMesh class; a tapered CylinderMesh gives
-	# the same low-poly conifer silhouette and is supported by the mobile renderer.
+
 	var pine_mesh := CylinderMesh.new()
 	pine_mesh.top_radius = 0.018
 	pine_mesh.bottom_radius = 0.5
 	pine_mesh.height = 1.0
 	pine_mesh.radial_segments = 7
+
+	var oak_mesh := SphereMesh.new()
+	oak_mesh.radius = 0.5
+	oak_mesh.height = 0.86
+	oak_mesh.radial_segments = 8
+	oak_mesh.rings = 4
+
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
 	_add_multimesh("ForestPineCanopyLower", pine_mesh, lower_canopy_transforms, _pine_material)
 	_add_multimesh("ForestPineCanopyMiddle", pine_mesh, middle_canopy_transforms, _pine_light_material)
-	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
+	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _pine_material)
+	_add_multimesh("ForestOakCanopyLower", oak_mesh, oak_lower_transforms, _oak_material)
+	_add_multimesh("ForestOakCanopyUpper", oak_mesh, oak_upper_transforms, _pine_light_material)
 
 	var shrub_transforms: Array[Transform3D] = []
 	var shrub_mesh := SphereMesh.new()
@@ -389,24 +417,65 @@ func _build_forest(ground_y: float) -> void:
 	shrub_mesh.height = 0.62
 	shrub_mesh.radial_segments = 7
 	shrub_mesh.rings = 3
-	for index in range(48):
+	for index in range(128):
 		var shrub_x := 0.0
 		var shrub_z := 0.0
-		if index < 24:
-			shrub_x = -rng.randf_range(23.0, 26.5) if index % 2 == 0 else rng.randf_range(9.5, 22.0)
-			shrub_z = rng.randf_range(1.5, 15.0)
+		if index < 48:
+			shrub_x = rng.randf_range(-27.0, -22.5) if index % 2 == 0 else rng.randf_range(8.5, 25.5)
+			shrub_z = rng.randf_range(1.3, 15.5)
 		else:
-			shrub_x = rng.randf_range(-23.5, 23.5)
-			shrub_z = rng.randf_range(17.0, 38.0)
-		var size := rng.randf_range(0.35, 0.78)
+			shrub_x = rng.randf_range(-25.5, 25.5)
+			shrub_z = rng.randf_range(14.0, 39.0)
+		if absf(shrub_x - ROAD_CENTER_X) < 15.0 and absf(shrub_z - ROAD_CENTER_Z) < 6.2:
+			continue
+		var size := rng.randf_range(0.38, 0.88)
 		shrub_transforms.append(_scaled_transform(
 			Vector3(shrub_x, ground_y + size * 0.36, shrub_z),
 			Vector3(size * 1.25, size * 0.72, size)
 		))
 	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
 
+	_build_grass_tufts(ground_y)
 
-# Detached-house generator deliberately removed: this location is a wooded roadside edge.
+
+func _build_grass_tufts(ground_y: float) -> void:
+	# Individual low-poly blades provide a readable grassy verge and woodland
+	# floor even when the ground material texture is compressed on mobile.
+	var rng := RandomNumberGenerator.new()
+	rng.seed = TREE_SEED + 197
+	var blade_mesh := CylinderMesh.new()
+	blade_mesh.top_radius = 0.003
+	blade_mesh.bottom_radius = 0.026
+	blade_mesh.height = 1.0
+	blade_mesh.radial_segments = 3
+
+	var grass_transforms: Array[Transform3D] = []
+	for index in range(980):
+		var x := rng.randf_range(-27.0, 27.0)
+		var z := rng.randf_range(0.75, 40.0)
+		# Keep every blade off the asphalt, curb, sidewalk and shelter approach.
+		if absf(x - ROAD_CENTER_X) < 15.0 and absf(z - ROAD_CENTER_Z) < 6.2:
+			continue
+		var shelter_z := ROAD_CENTER_Z - ROAD_WIDTH * 0.5 - 1.55
+		if absf(x + 10.8) < 2.5 and absf(z - shelter_z) < 2.2:
+			continue
+		var blade_height := rng.randf_range(0.18, 0.46)
+		var lean := Vector3(
+			rng.randf_range(-0.22, 0.22),
+			rng.randf_range(0.0, TAU),
+			rng.randf_range(-0.22, 0.22)
+		)
+		var blade_scale := Vector3(
+			rng.randf_range(0.7, 1.3),
+			blade_height,
+			rng.randf_range(0.7, 1.3)
+		)
+		var blade_basis := Basis.from_euler(lean).scaled(blade_scale)
+		grass_transforms.append(Transform3D(
+			blade_basis,
+			Vector3(x, ground_y + blade_height * 0.5, z)
+		))
+	_add_multimesh("ForestGrassBlades", blade_mesh, grass_transforms, _grass_blade_material)
 
 
 func _build_street_furniture(ground_y: float) -> void:

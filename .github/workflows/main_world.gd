@@ -51,7 +51,7 @@ const DESK_CHAIR_SET_SCALE := Vector3(2.60, 1.45, 2.68)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 # The room floor is a 0.30 m box centred at Y=0; its walkable top is Y=0.15.
 const BEDROOM_FLOOR_TOP_Y: float = 0.15
-const DESK_CHAIR_REGION_MAX_SOURCE_X: float = -0.08
+const DESK_CHAIR_REGION_MAX_SOURCE_X: float = 0.20
 const DESK_CHAIR_COMPONENT_X_TOLERANCE: float = 0.025
 const DESK_CHAIR_POSITION_WELD_SCALE: float = 100000.0
 const DESK_REGION_HORIZONTAL_SCALE: float = 1.18
@@ -626,6 +626,8 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var desk_region_min := Vector2(INF, INF)
 	var desk_region_max := Vector2(-INF, -INF)
 	var connected_component_count := 0
+	var chair_connected_component_count := 0
+	var desk_connected_component_count := 0
 
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
@@ -745,9 +747,14 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 			for component_key in component_x_sums.keys():
 				var component_root := int(component_key)
 				var component_center_x := float(component_x_sums[component_root]) / float(component_triangle_counts[component_root])
-				component_is_chair[component_root] = component_center_x <= (
+				var is_chair_component := component_center_x <= (
 					DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE
 				)
+				component_is_chair[component_root] = is_chair_component
+				if is_chair_component:
+					chair_connected_component_count += 1
+				else:
+					desk_connected_component_count += 1
 			connected_component_count += component_is_chair.size()
 
 			var triangle_is_chair := PackedByteArray()
@@ -891,12 +898,17 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	imported_root.set_meta("chair_region_transform_aware", true)
 	imported_root.set_meta("desk_chair_component_aware", true)
 	imported_root.set_meta("desk_chair_connected_component_count", connected_component_count)
+	imported_root.set_meta("desk_chair_chair_component_count", chair_connected_component_count)
+	imported_root.set_meta("desk_chair_desk_component_count", desk_connected_component_count)
+	imported_root.set_meta("desk_chair_split_threshold_x", DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE)
 	imported_root.set_meta("desk_chair_position_weld_tolerance", 0.00001)
 	imported_root.set_meta("desk_chair_component_x_tolerance", DESK_CHAIR_COMPONENT_X_TOLERANCE)
-	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d, chair_ground_offset=%.4f" % [
+	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d (chair=%d / desk=%d), chair_ground_offset=%.4f" % [
 		chair_triangle_count,
 		desk_triangle_count,
 		connected_component_count,
+		chair_connected_component_count,
+		desk_connected_component_count,
 		chair_ground_offset
 	])
 	return true
