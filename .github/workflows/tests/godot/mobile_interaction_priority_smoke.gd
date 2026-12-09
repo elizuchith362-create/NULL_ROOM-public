@@ -180,7 +180,47 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	var lamp_screen_position := camera.unproject_position(lamp_target.global_position)
 	var lamp_screen_target := _world.call("_get_screen_interaction_target", lamp_screen_position) as Node3D
 	if lamp_screen_target != lamp_target:
-		_fail("Stationary screen ray did not resolve the bedside lamp before any player movement")
+		var projected_origin := camera.project_ray_origin(lamp_screen_position)
+		var projected_direction := camera.project_ray_normal(lamp_screen_position).normalized()
+		var debug_query := PhysicsRayQueryParameters3D.create(
+			projected_origin,
+			projected_origin + projected_direction * 4.1
+		)
+		debug_query.collision_mask = 2
+		debug_query.collide_with_areas = true
+		debug_query.collide_with_bodies = false
+		debug_query.exclude = [player.get_rid()]
+		var debug_hit := _world.get_world_3d().direct_space_state.intersect_ray(debug_query)
+		var debug_collider := debug_hit.get("collider") as Node if not debug_hit.is_empty() else null
+		var debug_ray_target := _world.call("_find_interaction_target", debug_collider) as Node3D if debug_collider != null else null
+		var debug_corridor_target := _world.call(
+			"_get_interaction_target_from_aim_corridor",
+			camera.global_position,
+			projected_direction,
+			4.1
+		) as Node3D
+		var debug_look_target := _world.call("_get_look_target") as Node3D
+		var debug_clear_line := bool(_world.call(
+			"_has_clear_interaction_line",
+			camera.global_position,
+			lamp_target.global_position,
+			lamp_target
+		))
+		_fail(
+			"Stationary screen ray did not resolve bedside lamp: screen=%s camera=%s lamp=%s distance=%.3f range=%.2f raw_hit=%s ray_target=%s corridor=%s look=%s clear=%s"
+			% [
+				str(lamp_screen_position),
+				str(camera.global_position),
+				str(lamp_target.global_position),
+				camera.global_position.distance_to(lamp_target.global_position),
+				float(lamp_target.get_meta("max_interaction_distance", 0.0)),
+				str(debug_collider.name) if debug_collider != null else "none",
+				str(debug_ray_target.name) if debug_ray_target != null else "none",
+				str(debug_corridor_target.name) if debug_corridor_target != null else "none",
+				str(debug_look_target.name) if debug_look_target != null else "none",
+				str(debug_clear_line)
+			]
+		)
 		return
 	var lamp_taps_before := int(_world.get("mobile_world_tap_count"))
 	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
