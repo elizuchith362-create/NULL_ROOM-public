@@ -281,10 +281,21 @@ func _add_multimesh(
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
 	multimesh.instance_count = transforms.size()
-	for index in range(transforms.size()):
-		multimesh.set_instance_transform(index, transforms[index])
-	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 20.0, 46.0))
+	# Attach the resource before populating it. This keeps the instance data on
+	# the exact MultiMesh resource owned by the visible node.
 	instance.multimesh = multimesh
+	for index in range(transforms.size()):
+		var expected_transform := transforms[index]
+		multimesh.set_instance_transform(index, expected_transform)
+		var stored_transform := multimesh.get_instance_transform(index)
+		if not stored_transform.is_equal_approx(expected_transform):
+			push_error("MultiMesh %s failed transform read-back at %d: expected=%s stored=%s" % [
+				node_name,
+				index,
+				str(expected_transform),
+				str(stored_transform)
+			])
+	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 20.0, 46.0))
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
 	add_child(instance)
