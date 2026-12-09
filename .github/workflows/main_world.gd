@@ -2260,7 +2260,8 @@ func _remove_window_moon_geometry() -> void:
 	var remove_nodes: Array[Node] = []
 	for scan_root in scan_roots:
 		for candidate in scan_root.find_children("*", "Node3D", true, false):
-			if str(candidate.name).to_lower().contains("moon") and not remove_nodes.has(candidate):
+			# Lights are not moon props. Keep them out of the generated-prop cleanup.
+			if not (candidate is Light3D) and str(candidate.name).to_lower().contains("moon") and not remove_nodes.has(candidate):
 				remove_nodes.append(candidate)
 		for mesh_node in scan_root.find_children("*", "MeshInstance3D", true, false):
 			var mesh_instance := mesh_node as MeshInstance3D
@@ -2276,6 +2277,56 @@ func _remove_window_moon_geometry() -> void:
 		if is_instance_valid(unwanted_node):
 			print("Removed moon-like window prop: " + str(unwanted_node.name))
 			unwanted_node.queue_free()
+
+
+func _ensure_cinematic_window_fill_lights() -> void:
+	# Keep the cool window fills separate from generated moon props. The cleanup
+	# above may remove obsolete mesh placeholders, but must never remove lighting.
+	var window_fill := get_node_or_null("WindowMoonFillLight") as SpotLight3D
+	if window_fill == null:
+		window_fill = find_child("WindowMoonFillLight", true, false) as SpotLight3D
+		if window_fill != null:
+			var previous_parent := window_fill.get_parent()
+			if previous_parent != null:
+				previous_parent.remove_child(window_fill)
+			add_child(window_fill)
+		else:
+			window_fill = SpotLight3D.new()
+			window_fill.name = "WindowMoonFillLight"
+			add_child(window_fill)
+		window_fill.position = Vector3(-5.05, 1.68, -0.80)
+		window_fill.rotation_degrees = Vector3(0, -90, 0)
+		window_fill.light_color = Color(0.48, 0.63, 0.92, 1)
+		window_fill.light_energy = 0.48
+		window_fill.spot_range = 5.8
+		window_fill.spot_angle = 58.0
+		window_fill.spot_angle_attenuation = 1.35
+		window_fill.shadow_enabled = false
+		print("Restored cool window spot fill after window-prop cleanup.")
+
+	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
+	if window_root == null:
+		return
+	var moonlight := window_root.get_node_or_null("WindowMoonlightFill") as OmniLight3D
+	if moonlight == null:
+		moonlight = find_child("WindowMoonlightFill", true, false) as OmniLight3D
+		if moonlight != null:
+			var previous_parent := moonlight.get_parent()
+			if previous_parent != null:
+				previous_parent.remove_child(moonlight)
+			window_root.add_child(moonlight)
+		else:
+			moonlight = OmniLight3D.new()
+			moonlight.name = "WindowMoonlightFill"
+			window_root.add_child(moonlight)
+		moonlight.position = Vector3(0, 0.0, 0.75)
+		moonlight.light_color = Color(0.50, 0.64, 0.90, 1)
+		moonlight.light_energy = 0.78
+		moonlight.omni_range = 5.5
+		moonlight.omni_attenuation = 1.35
+		moonlight.light_specular = 0.18
+		moonlight.shadow_enabled = false
+		print("Restored cool window omni fill without changing the window frame or curtains.")
 
 
 func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, fold_count: int = 16) -> ArrayMesh:
@@ -4919,6 +4970,7 @@ func _ready() -> void:
 	_report_startup_stage("生成窗外夜景")
 	_setup_window_exterior_3d()
 	_remove_window_moon_geometry()
+	_ensure_cinematic_window_fill_lights()
 	_setup_imported_full_length_mirror_visual()
 	_report_startup_stage("加载玩家角色和行走动画")
 	_setup_player_character_model()
