@@ -2215,6 +2215,45 @@ func _make_window_pbr_material(
 	return pbr
 
 
+func _make_fabric086_curtain_material(tint: Color) -> StandardMaterial3D:
+	var material_path := "res://Fabric086_1K-JPG.tres"
+	var source_material := load(material_path) as StandardMaterial3D
+	if source_material == null:
+		push_error("Required Fabric086 curtain material could not be loaded: " + material_path)
+		return null
+	var fabric := source_material.duplicate() as StandardMaterial3D
+	if fabric == null:
+		push_error("Could not duplicate the Fabric086 curtain material.")
+		return null
+	if (
+		fabric.albedo_texture == null
+		or fabric.normal_texture == null
+		or fabric.roughness_texture == null
+		or fabric.heightmap_texture == null
+	):
+		push_error("Fabric086 curtain material is missing one or more PBR texture maps.")
+		return null
+	fabric.resource_name = "NULL_ROOM_Fabric086_Curtain"
+	fabric.albedo_color = tint
+	fabric.roughness = 0.96
+	fabric.metallic = 0.0
+	fabric.metallic_specular = 0.16
+	fabric.uv1_scale = Vector3(1.7, 1.5, 1.0)
+	fabric.normal_enabled = true
+	fabric.normal_scale = 0.68
+	fabric.heightmap_enabled = true
+	# Keep parallax relief subtle: the mesh already contains the larger fabric folds.
+	fabric.heightmap_scale = 0.025
+	fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
+	# A restrained lift keeps the cloth readable in the deliberately dim room
+	# without flattening the albedo/normal detail into a bright sheet.
+	fabric.emission_enabled = true
+	fabric.emission_texture = fabric.albedo_texture
+	fabric.emission = Color(0.72, 0.74, 0.78, 1.0)
+	fabric.emission_energy_multiplier = 0.055
+	return fabric
+
+
 func _add_clear_window_frame_rail(
 	frame_root: Node3D,
 	part_name: String,
@@ -2547,25 +2586,11 @@ func _setup_imported_window_visual() -> void:
 		12
 	)
 	blind.mesh = blind_mesh
-	var blind_material := _make_window_pbr_material(
-		"res://Fabric030_1K-JPG_Color.jpg",
-		"res://Fabric030_1K-JPG_NormalGL.jpg",
-		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.66, 0.62, 0.54, 1.0),
-		Vector3(1.7, 1.5, 1.0),
-		0.97,
-		0.95,
-		true
-	)
-	# Keep the linen readable without washing away its woven contrast. A subtle
-	# emission lift is enough; the previous 0.72 emission flattened the texture
-	# into a bright white sheet in the lit bedroom.
-	blind_material.emission_enabled = true
-	blind_material.emission_texture = blind_material.albedo_texture
-	blind_material.emission = Color(0.72, 0.66, 0.55, 1.0)
-	blind_material.emission_energy_multiplier = 0.10
+	var blind_material := _make_fabric086_curtain_material(Color(0.98, 0.97, 0.95, 1.0))
+	if blind_material == null:
+		return
 	blind.material_override = blind_material
-	blind.set_meta("uses_fabric030_pbr", true)
+	blind.set_meta("uses_fabric086_pbr", true)
 	blind.visible = true
 	print("Roller blind PBR: albedo=%s normal=%s roughness=%s tint=%s" % [
 		str(blind_material.albedo_texture != null),
@@ -2596,16 +2621,9 @@ func _setup_imported_window_visual() -> void:
 
 	# The pleats are built into the cloth surface itself. A continuous wave mesh
 	# avoids the old paper-board silhouette and the detached dark box ridges.
-	var hem_material := _make_window_pbr_material(
-		"res://Fabric030_1K-JPG_Color.jpg",
-		"res://Fabric030_1K-JPG_NormalGL.jpg",
-		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.54, 0.49, 0.41, 1.0),
-		Vector3(1.7, 1.0, 1.0),
-		0.96,
-		0.62,
-		true
-	)
+	var hem_material := blind_material.duplicate() as StandardMaterial3D
+	hem_material.resource_name = "NULL_ROOM_Fabric086_CurtainHem"
+	hem_material.albedo_color = Color(0.82, 0.81, 0.79, 1.0)
 	var curtain_hem := MeshInstance3D.new()
 	curtain_hem.name = "CurtainBottomHem"
 	var curtain_hem_mesh := BoxMesh.new()
@@ -5559,25 +5577,15 @@ func _setup_fallback_window_blind() -> void:
 	)
 	curtain_root.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
 
-	var fabric := _make_window_pbr_material(
-		"res://Fabric030_1K-JPG_Color.jpg",
-		"res://Fabric030_1K-JPG_NormalGL.jpg",
-		"res://Fabric030_1K-JPG_Roughness.jpg",
-		Color(0.66, 0.62, 0.54, 1.0),
-		Vector3(1.7, 1.5, 1.0),
-		0.97,
-		0.95,
-		true
-	)
-	# Match the normal roller blind: modest emission keeps the cloth readable
-	# without flattening the weave and folds into a uniformly bright surface.
-	fabric.emission_enabled = true
-	fabric.emission_texture = fabric.albedo_texture
-	fabric.emission = Color(0.72, 0.66, 0.55, 1.0)
-	fabric.emission_energy_multiplier = 0.10
+	var fabric := _make_fabric086_curtain_material(Color(0.98, 0.97, 0.95, 1.0))
+	if fabric == null:
+		return
 	var pleat_material := StandardMaterial3D.new()
 	pleat_material.albedo_color = Color(0.60, 0.58, 0.53, 1.0)
 	pleat_material.roughness = 0.96
+	var fallback_hem_material := fabric.duplicate() as StandardMaterial3D
+	fallback_hem_material.resource_name = "NULL_ROOM_Fabric086_FallbackHem"
+	fallback_hem_material.albedo_color = Color(0.82, 0.81, 0.79, 1.0)
 
 	var roller := MeshInstance3D.new()
 	roller.name = "CurtainRoller"
@@ -5598,7 +5606,7 @@ func _setup_fallback_window_blind() -> void:
 	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.055, 12)
 	cloth.mesh = cloth_mesh
 	cloth.material_override = fabric
-	cloth.set_meta("uses_fabric030_pbr", true)
+	cloth.set_meta("uses_fabric086_pbr", true)
 	cloth.visible = true
 	curtain_root.add_child(cloth)
 	var hem := MeshInstance3D.new()
@@ -5607,7 +5615,7 @@ func _setup_fallback_window_blind() -> void:
 	hem_mesh.size = Vector3(cloth_width * 0.98, 0.028, 0.035)
 	hem.mesh = hem_mesh
 	hem.position.y = -cloth_height * 0.48
-	hem.material_override = pleat_material
+	hem.material_override = fallback_hem_material
 	cloth.add_child(hem)
 
 	var fallback_blind_body := StaticBody3D.new()

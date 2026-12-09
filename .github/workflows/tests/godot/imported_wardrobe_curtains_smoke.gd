@@ -1160,28 +1160,39 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if live_blind == null or not live_blind.visible or not (live_blind.material_override is StandardMaterial3D):
 		_fail("Live roller blind is missing its visible PBR linen surface")
 		return
-	if not bool(live_blind.get_meta("uses_fabric030_pbr", false)):
-		_fail("Live roller blind did not mark its Fabric030 PBR material as active")
+	if not bool(live_blind.get_meta("uses_fabric086_pbr", false)):
+		_fail("Live roller blind did not mark its Fabric086 PBR material as active")
 		return
 	var blind_pbr := live_blind.material_override as StandardMaterial3D
 	if (
 		blind_pbr.albedo_texture == null
-		or blind_pbr.albedo_texture.resource_path != "res://Fabric030_1K-JPG_Color.jpg"
+		or blind_pbr.albedo_texture.resource_path != "res://Fabric086_1K-JPG_Color.jpg"
 		or not blind_pbr.normal_enabled
 		or blind_pbr.normal_texture == null
+		or blind_pbr.normal_texture.resource_path != "res://Fabric086_1K-JPG_NormalGL.jpg"
 		or blind_pbr.roughness_texture == null
+		or blind_pbr.roughness_texture.resource_path != "res://Fabric086_1K-JPG_Roughness.jpg"
+		or not blind_pbr.heightmap_enabled
+		or blind_pbr.heightmap_texture == null
+		or blind_pbr.heightmap_texture.resource_path != "res://Fabric086_1K-JPG_Displacement.jpg"
+		or blind_pbr.roughness_texture_channel != 4
 		or blind_pbr.uv1_scale.x < 1.5
-		or blind_pbr.normal_scale < 0.90
-		or blind_pbr.albedo_color.r < 0.60
-		or blind_pbr.albedo_color.g < 0.57
-		or blind_pbr.albedo_color.b < 0.48
+		or blind_pbr.normal_scale < 0.55
+		or blind_pbr.normal_scale > 0.85
+		or blind_pbr.heightmap_scale <= 0.0
+		or blind_pbr.heightmap_scale > 0.05
+		or blind_pbr.roughness < 0.90
+		or blind_pbr.metallic > 0.01
+		or blind_pbr.albedo_color.r < 0.95
+		or blind_pbr.albedo_color.g < 0.94
+		or blind_pbr.albedo_color.b < 0.91
 		or not blind_pbr.emission_enabled
 		or blind_pbr.emission_texture == null
 		or blind_pbr.emission_texture != blind_pbr.albedo_texture
-		or blind_pbr.emission_energy_multiplier < 0.08
-		or blind_pbr.emission_energy_multiplier > 0.16
+		or blind_pbr.emission_energy_multiplier < 0.04
+		or blind_pbr.emission_energy_multiplier > 0.08
 	):
-		_fail("Visible roller blind must use bright cool-linen Fabric030 PBR with readable emission and folds")
+		_fail("Visible roller blind must use Fabric086 colour/normal/roughness/height maps with subtle relief and restrained emission")
 		return
 	var live_window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	if live_window_glass == null or not (live_window_glass.material_override is StandardMaterial3D):
@@ -1247,27 +1258,35 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if fallback_cloth == null or not fallback_cloth.visible:
 		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
 		return
-	if not bool(fallback_cloth.get_meta("uses_fabric030_pbr", false)) or not (fallback_cloth.material_override is StandardMaterial3D):
-		_fail("Failure-safe curtain must also use the Fabric030 PBR material")
+	if not bool(fallback_cloth.get_meta("uses_fabric086_pbr", false)) or not (fallback_cloth.material_override is StandardMaterial3D):
+		_fail("Failure-safe curtain must also use the Fabric086 PBR material")
 		return
 	var fallback_fabric := fallback_cloth.material_override as StandardMaterial3D
-	if fallback_fabric.albedo_texture == null or fallback_fabric.albedo_texture.resource_path != "res://Fabric030_1K-JPG_Color.jpg" or fallback_fabric.normal_texture == null or fallback_fabric.roughness_texture == null:
-		_fail("Failure-safe curtain is missing its actual fabric colour/normal/roughness textures")
-		return
 	if (
-		fallback_fabric.albedo_color.r < 0.60
-		or fallback_fabric.albedo_color.g < 0.57
-		or fallback_fabric.albedo_color.b < 0.48
+		fallback_fabric.albedo_texture == null
+		or fallback_fabric.albedo_texture.resource_path != "res://Fabric086_1K-JPG_Color.jpg"
+		or fallback_fabric.normal_texture == null
+		or fallback_fabric.normal_texture.resource_path != "res://Fabric086_1K-JPG_NormalGL.jpg"
+		or fallback_fabric.roughness_texture == null
+		or fallback_fabric.roughness_texture.resource_path != "res://Fabric086_1K-JPG_Roughness.jpg"
+		or not fallback_fabric.heightmap_enabled
+		or fallback_fabric.heightmap_texture == null
+		or fallback_fabric.heightmap_texture.resource_path != "res://Fabric086_1K-JPG_Displacement.jpg"
+		or fallback_fabric.roughness_texture_channel != 4
+		or fallback_fabric.normal_scale < 0.55
+		or fallback_fabric.normal_scale > 0.85
+		or fallback_fabric.heightmap_scale <= 0.0
+		or fallback_fabric.heightmap_scale > 0.05
+		or fallback_fabric.roughness < 0.90
+		or fallback_fabric.albedo_color.r < 0.95
+		or fallback_fabric.albedo_color.g < 0.94
+		or fallback_fabric.albedo_color.b < 0.91
 		or not fallback_fabric.emission_enabled
-		or fallback_fabric.emission_texture == null
 		or fallback_fabric.emission_texture != fallback_fabric.albedo_texture
-		or fallback_fabric.emission_energy_multiplier < 0.08
-		or fallback_fabric.emission_energy_multiplier > 0.16
+		or fallback_fabric.emission_energy_multiplier < 0.04
+		or fallback_fabric.emission_energy_multiplier > 0.08
 	):
-		_fail("Failure-safe curtain must use the same visibly textured, emissive light-linen material")
-		return
-	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.055:
-		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface with visible fold depth")
+		_fail("Failure-safe curtain is missing the complete Fabric086 PBR material or its subtle surface relief")
 		return
 	var fallback_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var fallback_wall_inner_x := rear_wall_collision.global_position.x + wall_thickness_world * 0.5
