@@ -3,6 +3,30 @@ const { test, expect } = require('@playwright/test');
 // Keep full browser coverage for the 2026-12-06 computer scale and CRT glass alignment pass.
 
 
+test('3D host and packaged Godot Web export are reachable', async ({ page }) => {
+  // Verify the local static payload without browser navigation. This keeps
+  // the check independent of Playwright baseURL and avoids downloading large
+  // wasm/pck files merely to prove that the server exposes them.
+  const origin = 'http://127.0.0.1:4173';
+  const shellResponse = await page.request.get(`${origin}/index.html?e2e=1`);
+  expect(shellResponse.ok(), '3D title shell is unavailable').toBeTruthy();
+  expect(await shellResponse.text()).toContain('godot/nullroom_godot_host.js');
+
+  const paths = [
+    '/godot/index.html',
+    '/godot/index.js',
+    '/godot/index.wasm',
+    '/godot/index.pck'
+  ];
+  for (const path of paths) {
+    const response = await page.request.head(`${origin}${path}`);
+    expect(response.ok(), `3D startup resource is unavailable: ${path}`).toBeTruthy();
+  }
+  const hostScript = await page.request.get(`${origin}/godot/nullroom_godot_host.js`);
+  expect(hostScript.ok(), 'Godot host bridge script is unavailable').toBeTruthy();
+  expect(await hostScript.text()).toContain("exportUrl: 'godot/index.html'");
+});
+
 test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', async ({ page }) => {
   test.setTimeout(300000);
   const pageErrors = [];
