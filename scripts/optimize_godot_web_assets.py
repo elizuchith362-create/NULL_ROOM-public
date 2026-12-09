@@ -212,7 +212,7 @@ def downscale_exr_textures() -> None:
                     ffmpeg, "-hide_banner", "-loglevel", "error", "-y",
                     "-i", str(path),
                     "-vf", f"scale='min({MAX_EDGE},iw)':'min({MAX_EDGE},ih)':force_original_aspect_ratio=decrease",
-                    "-frames:v", "1", "-pix_fmt", "gbrpf32le", "-compression", "4",
+                    "-frames:v", "1", "-pix_fmt", "gbrpf32le", "-compression", "3", "-format", "1",
                     str(temp_path),
                 ],
                 check=True,
