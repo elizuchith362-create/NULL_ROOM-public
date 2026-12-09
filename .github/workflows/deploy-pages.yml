@@ -13,6 +13,8 @@ on:
       - NULL ROOM 3D Regression Tests
     types:
       - completed
+    branches:
+      - release/3d-latest
 
 permissions:
   actions: read
