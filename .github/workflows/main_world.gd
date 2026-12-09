@@ -2441,16 +2441,18 @@ func _setup_imported_window_visual() -> void:
 
 	# The ray target begins at the room-side wall face and extends inward.
 	var window_area_shape_node := window_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
-	if window_area_shape_node != null and window_area_shape_node.shape is BoxShape3D:
-		var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
-		room_side_window_shape.size.z = 1.0
-		window_area_shape_node.shape = room_side_window_shape
+	if window_area_shape_node == null or not (window_area_shape_node.shape is BoxShape3D):
+		push_error("WindowInteraction requires a BoxShape3D ray-pick volume.")
+		return
+	var room_side_window_shape := (window_area_shape_node.shape as BoxShape3D).duplicate() as BoxShape3D
+	room_side_window_shape.size.z = 1.0
+	window_area_shape_node.shape = room_side_window_shape
 	window_area.collision_layer = 2
 	window_area.collision_mask = 0
 	window_area.monitoring = true
 	window_area.monitorable = true
 	window_area.input_ray_pickable = true
-	var area_depth_world := room_side_window_shape.size.z * absf(window_area_shape_node.global_transform.basis.get_scale().z)
+	var area_depth_world: float = room_side_window_shape.size.z * absf(window_area_shape_node.global_transform.basis.get_scale().z)
 	var window_area_center := opening_center_world
 	# Keep a large room-side interaction volume in front of the curtain plane.
 	window_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.08
