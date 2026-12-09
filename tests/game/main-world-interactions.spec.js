@@ -618,20 +618,11 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
 test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', async ({ page }) => {
   test.setTimeout(180000);
   const pageErrors = [];
-  const benignAudioWorkletWarnings = [];
   const consoleErrors = [];
   const failedRequests = [];
   const failedEngineAssets = [];
   page.on('pageerror', error => {
-    const message = error.message || String(error);
-    // Chromium can emit this non-fatal warning when its AudioWorklet module
-    // cannot be initialized in the headless WebGL test environment. Godot
-    // falls back to its regular audio path; the 3D world still reaches ready.
-    if (message === "Unable to load a worklet's module.") {
-      benignAudioWorkletWarnings.push(message);
-      return;
-    }
-    pageErrors.push(message);
+    pageErrors.push(error.message || String(error));
   });
   page.on('console', message => {
     if (message.type() === 'error') consoleErrors.push(message.text());
@@ -640,8 +631,15 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
     url: request.url(),
     error: request.failure()?.errorText || 'unknown'
   }));
+  const isGodotRuntimeAsset = url =>
+    /null-room-[a-f0-9]+\\.(?:js|wasm|pck|audio\\.worklet\\.js|audio\\.position\\.worklet\\.js)|index\\.(?:js|wasm|pck|audio\\.worklet\\.js|audio\\.position\\.worklet\\.js)/.test(url);
+  page.on('requestfailed', request => {
+    const entry = { url: request.url(), error: request.failure()?.errorText || 'unknown' };
+    failedRequests.push(entry);
+    if (isGodotRuntimeAsset(entry.url)) failedEngineAssets.push(entry);
+  });
   page.on('response', response => {
-    if (/null-room-[a-f0-9]+\\.(?:js|wasm|pck)|index\\.(?:js|wasm|pck)/.test(response.url()) && response.status() >= 400) {
+    if (isGodotRuntimeAsset(response.url()) && response.status() >= 400) {
       failedEngineAssets.push({ url: response.url(), status: response.status() });
     }
   });
@@ -708,5 +706,6 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
     message: '标题页没有加载正确的 Godot 卧室导出'
   }).toBe(true);
 
-  expect(pageErrors).toEqual([]);
+  expect(pageErrors, 'Godot startup must not emit browser errors, including AudioWorklet failures').toEqual([]);
+  expect(failedEngineAssets, 'Godot JS, WASM, PCK and both audio worklet assets must load').toEqual([]);
 });
