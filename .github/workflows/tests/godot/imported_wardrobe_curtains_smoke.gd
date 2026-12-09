@@ -1107,38 +1107,52 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 
 	# Validate the actual window and blind materials before simulating the failure fallback.
 	var live_blind := curtains.get_node_or_null("NewRollerBlind/DroppedBlindCloth") as MeshInstance3D
-	if live_blind == null or not (live_blind.material_override is ShaderMaterial):
-		_fail("Live roller blind is missing its procedural woven-linen material")
+	if live_blind == null or not live_blind.visible or not (live_blind.material_override is StandardMaterial3D):
+		_fail("Live roller blind is missing its visible PBR linen surface")
 		return
-	if not bool(live_blind.get_meta("uses_procedural_linen_material", false)):
-		_fail("Live roller blind did not mark its woven-linen material as active")
+	if not bool(live_blind.get_meta("uses_fabric030_pbr", false)):
+		_fail("Live roller blind did not mark its Fabric030 PBR material as active")
 		return
-	var blind_shader_material := live_blind.material_override as ShaderMaterial
-	if blind_shader_material.shader == null or not blind_shader_material.shader.code.contains("float warp") or not blind_shader_material.shader.code.contains("float weft"):
-		_fail("Live roller blind material is missing the linen warp/weft surface detail")
+	var blind_pbr := live_blind.material_override as StandardMaterial3D
+	if (
+		blind_pbr.albedo_texture == null
+		or blind_pbr.albedo_texture.resource_path != "res://Fabric030_1K-JPG_Color.jpg"
+		or not blind_pbr.normal_enabled
+		or blind_pbr.normal_texture == null
+		or blind_pbr.roughness_texture == null
+		or blind_pbr.uv1_scale.x < 3.0
+	):
+		_fail("Visible roller blind does not have the expected Fabric030 albedo/normal/roughness texture set")
 		return
 	var live_window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	if live_window_glass == null or not (live_window_glass.material_override is StandardMaterial3D):
 		_fail("Window glass is missing its dedicated tinted glazing material")
 		return
 	var live_glass_material := live_window_glass.material_override as StandardMaterial3D
-	if not bool(live_window_glass.get_meta("uses_tinted_window_glass", false)) or live_glass_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or live_glass_material.albedo_color.a > 0.2:
-		_fail("Window glass must remain clear and translucent so the night view is visible")
+	if not bool(live_window_glass.get_meta("uses_tinted_window_glass", false)) or live_glass_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or live_glass_material.albedo_color.a > 0.28 or live_glass_material.albedo_color.a < 0.18:
+		_fail("Window glass must use the visible cool tint while remaining translucent so the night view is visible")
 		return
 	var imported_frame := curtains.get_node_or_null("OptimizedWindowFrameModel") as Node3D
-	var has_procedural_wood := false
+	var has_wood_pbr := false
 	if imported_frame != null:
 		for candidate in imported_frame.find_children("*", "MeshInstance3D", true, false):
 			var frame_mesh := candidate as MeshInstance3D
-			if frame_mesh != null and bool(frame_mesh.get_meta("uses_procedural_window_wood", false)):
-				has_procedural_wood = true
+			if frame_mesh != null and frame_mesh.visible and bool(frame_mesh.get_meta("uses_wood036_pbr", false)):
+				has_wood_pbr = true
 				for surface_index in range(frame_mesh.mesh.get_surface_count()):
-					var wood_surface := frame_mesh.get_surface_override_material(surface_index) as ShaderMaterial
-					if wood_surface == null or wood_surface.shader == null or not wood_surface.shader.code.contains("long_grain"):
-						_fail("Imported window frame is missing its procedural walnut grain surface")
+					var wood_surface := frame_mesh.get_surface_override_material(surface_index) as StandardMaterial3D
+					if (
+						wood_surface == null
+						or wood_surface.albedo_texture == null
+						or wood_surface.albedo_texture.resource_path != "res://Wood036_2K-JPG_Color.jpg"
+						or not wood_surface.normal_enabled
+						or wood_surface.normal_texture == null
+						or wood_surface.roughness_texture == null
+					):
+						_fail("Visible imported window frame is missing the Wood036 albedo/normal/roughness PBR texture set")
 						return
-	if not has_procedural_wood:
-		_fail("Imported window frame has no procedural walnut material assignment")
+	if not has_wood_pbr:
+		_fail("Imported window frame has no visible Wood036 PBR material assignment")
 		return
 	var tinted_panes := world.get_node_or_null("TwoTallGreyWindowPanes") as Node3D
 	if tinted_panes == null or tinted_panes.get_child_count() != 2:
@@ -1168,6 +1182,13 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		return
 	if fallback_cloth == null or not fallback_cloth.visible:
 		_fail("Failure-safe fallback curtain was not created as a visible room-side cloth")
+		return
+	if not bool(fallback_cloth.get_meta("uses_fabric030_pbr", false)) or not (fallback_cloth.material_override is StandardMaterial3D):
+		_fail("Failure-safe curtain must also use the Fabric030 PBR material")
+		return
+	var fallback_fabric := fallback_cloth.material_override as StandardMaterial3D
+	if fallback_fabric.albedo_texture == null or fallback_fabric.albedo_texture.resource_path != "res://Fabric030_1K-JPG_Color.jpg" or fallback_fabric.normal_texture == null or fallback_fabric.roughness_texture == null:
+		_fail("Failure-safe curtain is missing its actual fabric colour/normal/roughness textures")
 		return
 	if not (fallback_cloth.mesh is ArrayMesh) or (fallback_cloth.mesh as ArrayMesh).get_aabb().size.z < 0.035:
 		_fail("Failure-safe curtain fallback must also use a continuous pleated cloth surface")

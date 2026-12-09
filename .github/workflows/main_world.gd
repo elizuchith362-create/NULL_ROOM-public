@@ -1106,9 +1106,9 @@ void fragment() {
 		ALBEDO = outside_frustum_color;
 	} else {
 		vec2 ndc = reflection_clip_position.xy / reflection_clip_position.w;
-		// Explicitly reverse horizontal sampling on the glass. This is the final image-space
-		// mirror operation, independent of camera-handedness and model UV orientation.
-		vec2 reflection_uv = vec2(1.0 - (ndc.x * 0.5 + 0.5), 0.5 - ndc.y * 0.5);
+		// The reflected camera basis already reverses the horizontal axis.
+		// Do not flip U again here: that would cancel the physical mirror reversal.
+		vec2 reflection_uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
 		if (reflection_uv.x < 0.0 || reflection_uv.x > 1.0 || reflection_uv.y < 0.0 || reflection_uv.y > 1.0) {
 			ALBEDO = outside_frustum_color;
 		} else {
@@ -1127,7 +1127,8 @@ void fragment() {
 	mirror_reflection_material.set_shader_parameter("reflection_view", mirror_reflection_camera.global_transform.affine_inverse())
 	mirror_reflection_surface.material_override = mirror_reflection_material
 	mirror_reflection_surface.set_meta("uses_projective_reflection", true)
-	mirror_reflection_surface.set_meta("mirror_horizontal_uv_flip", true)
+	mirror_reflection_surface.set_meta("mirror_horizontal_uv_flip", false)
+	mirror_reflection_surface.set_meta("mirror_camera_reverses_horizontal_axis", true)
 	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 	print("Live projective mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
 
@@ -2159,6 +2160,56 @@ func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, 
 	return cloth_mesh
 
 
+func _make_window_pbr_material(
+	albedo_path: String,
+	normal_path: String,
+	roughness_path: String,
+	tint: Color,
+	uv_scale: Vector3,
+	base_roughness: float,
+	normal_strength: float,
+	double_sided: bool = false
+) -> StandardMaterial3D:
+	var pbr := StandardMaterial3D.new()
+	pbr.resource_name = "NULL_ROOM_WindowPBR_" + albedo_path.get_file().get_basename()
+	pbr.albedo_color = tint
+	pbr.albedo_texture = load(albedo_path) as Texture2D
+	pbr.normal_texture = load(normal_path) as Texture2D
+	pbr.roughness_texture = load(roughness_path) as Texture2D
+	pbr.normal_enabled = pbr.normal_texture != null
+	pbr.normal_scale = normal_strength
+	pbr.roughness = base_roughness
+	pbr.metallic = 0.0
+	pbr.metallic_specular = 0.22
+	pbr.uv1_scale = uv_scale
+	pbr.cull_mode = BaseMaterial3D.CULL_DISABLED if double_sided else BaseMaterial3D.CULL_BACK
+	if pbr.albedo_texture == null:
+		push_error("Window PBR albedo texture could not be loaded: " + albedo_path)
+	if pbr.normal_texture == null:
+		push_warning("Window PBR normal texture could not be loaded: " + normal_path)
+	if pbr.roughness_texture == null:
+		push_warning("Window PBR roughness texture could not be loaded: " + roughness_path)
+	return pbr
+
+
+func _apply_window_glass_material(glass: MeshInstance3D) -> void:
+	if glass == null:
+		return
+	var glass_material := StandardMaterial3D.new()
+	glass_material.resource_name = "NULL_ROOM_CoolWindowGlass"
+	glass_material.albedo_color = Color(0.54, 0.69, 0.82, 0.22)
+	glass_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
+	glass_material.metallic = 0.0
+	glass_material.metallic_specular = 0.88
+	glass_material.roughness = 0.10
+	glass_material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	glass_material.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
+	glass.material_override = glass_material
+	glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	glass.visible = true
+	glass.set_meta("uses_tinted_window_glass", true)
+
+
 func _setup_imported_window_visual() -> void:
 	var curtains := get_node_or_null("BedroomFurniture/Curtains") as Node3D
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
@@ -2172,17 +2223,7 @@ func _setup_imported_window_visual() -> void:
 		push_error("Optimized independent window frame requires the preserved glass and night-view layers.")
 		return
 
-	var clear_window_glass := StandardMaterial3D.new()
-	clear_window_glass.albedo_color = Color(0.58, 0.70, 0.80, 0.12)
-	clear_window_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
-	clear_window_glass.metallic = 0.0
-	clear_window_glass.metallic_specular = 0.78
-	clear_window_glass.roughness = 0.10
-	clear_window_glass.cull_mode = BaseMaterial3D.CULL_DISABLED
-	clear_window_glass.depth_draw_mode = BaseMaterial3D.DEPTH_DRAW_DISABLED
-	window_glass.material_override = clear_window_glass
-	window_glass.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	window_glass.set_meta("uses_tinted_window_glass", true)
+	_apply_window_glass_material(window_glass)
 
 	# Keep the previous window and curtain visible until the replacement has
 	# loaded, passed geometry fitting, and been attached successfully.
@@ -2213,50 +2254,31 @@ func _setup_imported_window_visual() -> void:
 	# Do not assume the GLB root's authored scale is the only transform that
 	# affects its imported mesh. The final fit is verified against the actual
 	# world-space mesh bounds after the model has entered the scene tree.
-	# Apply a restrained walnut grain to the imported wooden frame. Existing
-	# albedo maps are retained and multiplied by the procedural grain; surfaces
-	# without a map receive a dark-walnut fallback instead of default grey.
-	var window_wood_shader := Shader.new()
-	window_wood_shader.code = """
-shader_type spatial;
-render_mode cull_back;
-
-uniform sampler2D source_albedo : source_color, filter_linear_mipmap, repeat_enable;
-uniform bool has_source_albedo = false;
-uniform vec4 source_tint : source_color = vec4(0.30, 0.105, 0.045, 1.0);
-
-void fragment() {
-	vec3 base_color = source_tint.rgb;
-	if (has_source_albedo) {
-		base_color *= texture(source_albedo, UV).rgb;
-	}
-	float long_grain = sin(UV.y * 210.0 + sin(UV.x * 13.0) * 4.0);
-	float fine_grain = sin(UV.y * 610.0 + sin(UV.x * 37.0) * 2.0);
-	float broad_variation = sin(UV.y * 31.0 + sin(UV.x * 4.0) * 1.7);
-	float grain = 0.93 + long_grain * 0.035 + fine_grain * 0.012 + broad_variation * 0.025;
-	ALBEDO = base_color * grain;
-	METALLIC = 0.0;
-	ROUGHNESS = 0.88;
-	SPECULAR = 0.15;
-}
-"""
+	# Use the repository's actual Wood036 colour/normal/roughness maps.
+	# These are assigned directly to each visible imported frame surface, not
+	# generated as a subtle colour-only shader effect.
+	var window_wood_material := _make_window_pbr_material(
+		"res://Wood036_2K-JPG_Color.jpg",
+		"res://Wood036_2K-JPG_NormalGL.jpg",
+		"res://Wood036_2K-JPG_Roughness.jpg",
+		Color(0.86, 0.72, 0.56, 1.0),
+		Vector3(2.0, 2.0, 1.0),
+		0.84,
+		0.48
+	)
 	for mesh_node in imported_window.find_children("*", "MeshInstance3D", true, false):
 		var mesh_instance := mesh_node as MeshInstance3D
 		if mesh_instance == null or mesh_instance.mesh == null:
 			continue
 		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var source_material := mesh_instance.get_active_material(surface_index) as BaseMaterial3D
-			var wood_material := ShaderMaterial.new()
-			wood_material.shader = window_wood_shader
-			if source_material != null:
-				wood_material.set_shader_parameter("source_albedo", source_material.albedo_texture)
-				wood_material.set_shader_parameter("has_source_albedo", source_material.albedo_texture != null)
-				wood_material.set_shader_parameter("source_tint", source_material.albedo_color)
-			else:
-				wood_material.set_shader_parameter("has_source_albedo", false)
-				wood_material.set_shader_parameter("source_tint", Color(0.30, 0.105, 0.045, 1.0))
-			mesh_instance.set_surface_override_material(surface_index, wood_material)
-		mesh_instance.set_meta("uses_procedural_window_wood", true)
+			mesh_instance.set_surface_override_material(surface_index, window_wood_material)
+		mesh_instance.set_meta("uses_wood036_pbr", true)
+		mesh_instance.visible = true
+	print("Window frame PBR: albedo=%s normal=%s roughness=%s" % [
+		str(window_wood_material.albedo_texture != null),
+		str(window_wood_material.normal_texture != null),
+		str(window_wood_material.roughness_texture != null)
+	])
 
 
 	# Measure the real wall aperture from the four collision solids. The old
@@ -2346,7 +2368,7 @@ void fragment() {
 	backing_root.name = "TwoTallGreyWindowPanes"
 	add_child(backing_root)
 	var backing_material := StandardMaterial3D.new()
-	backing_material.albedo_color = Color(0.075, 0.115, 0.16, 0.34)
+	backing_material.albedo_color = Color(0.10, 0.16, 0.24, 0.22)
 	backing_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	backing_material.roughness = 0.22
 	backing_material.metallic = 0.0
@@ -2552,31 +2574,24 @@ void fragment() {
 		14
 	)
 	blind.mesh = blind_mesh
-	var blind_fabric_shader := Shader.new()
-	blind_fabric_shader.code = """
-shader_type spatial;
-render_mode cull_disabled;
-
-uniform vec4 fabric_tint : source_color = vec4(0.53, 0.48, 0.41, 1.0);
-
-void fragment() {
-	// Fine warp/weft fibres give the pleated blind a woven-linen surface.
-	float warp = sin(UV.x * 310.0 + sin(UV.y * 18.0) * 0.35);
-	float weft = sin(UV.y * 250.0 + sin(UV.x * 13.0) * 0.30);
-	float slub = sin(UV.x * 39.0 + sin(UV.y * 7.0) * 1.6);
-	float fold_tone = 0.975 + 0.025 * cos(UV.x * 87.9646);
-	float weave = 0.965 + warp * 0.018 + weft * 0.014 + slub * 0.012;
-	ALBEDO = fabric_tint.rgb * weave * fold_tone;
-	METALLIC = 0.0;
-	ROUGHNESS = 0.99;
-	SPECULAR = 0.06;
-}
-"""
-	var blind_material := ShaderMaterial.new()
-	blind_material.shader = blind_fabric_shader
-	blind_material.set_shader_parameter("fabric_tint", Color(0.53, 0.48, 0.41, 1.0))
+	var blind_material := _make_window_pbr_material(
+		"res://Fabric030_1K-JPG_Color.jpg",
+		"res://Fabric030_1K-JPG_NormalGL.jpg",
+		"res://Fabric030_1K-JPG_Roughness.jpg",
+		Color(0.82, 0.76, 0.66, 1.0),
+		Vector3(4.0, 3.0, 1.0),
+		0.96,
+		0.62,
+		true
+	)
 	blind.material_override = blind_material
-	blind.set_meta("uses_procedural_linen_material", true)
+	blind.set_meta("uses_fabric030_pbr", true)
+	blind.visible = true
+	print("Roller blind PBR: albedo=%s normal=%s roughness=%s" % [
+		str(blind_material.albedo_texture != null),
+		str(blind_material.normal_texture != null),
+		str(blind_material.roughness_texture != null)
+	])
 	blind.position = Vector3.ZERO
 	roller_root.add_child(blind)
 
@@ -2598,10 +2613,16 @@ void fragment() {
 
 	# The pleats are built into the cloth surface itself. A continuous wave mesh
 	# avoids the old paper-board silhouette and the detached dark box ridges.
-	var hem_material := StandardMaterial3D.new()
-	hem_material.albedo_color = Color(0.37, 0.33, 0.28, 1.0)
-	hem_material.roughness = 0.98
-	hem_material.metallic = 0.0
+	var hem_material := _make_window_pbr_material(
+		"res://Fabric030_1K-JPG_Color.jpg",
+		"res://Fabric030_1K-JPG_NormalGL.jpg",
+		"res://Fabric030_1K-JPG_Roughness.jpg",
+		Color(0.54, 0.48, 0.40, 1.0),
+		Vector3(4.0, 1.0, 1.0),
+		0.98,
+		0.45,
+		true
+	)
 	var curtain_hem := MeshInstance3D.new()
 	curtain_hem.name = "CurtainBottomHem"
 	var curtain_hem_mesh := BoxMesh.new()
@@ -5419,6 +5440,8 @@ func _setup_fallback_window_blind() -> void:
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var window_glass := window_root.get_node_or_null("Glass") as MeshInstance3D if window_root != null else null
 	var night_view := window_root.get_node_or_null("DistantNightView") as Node3D if window_root != null else null
+	if window_glass != null:
+		_apply_window_glass_material(window_glass)
 	var legacy_frame := window_root.get_node_or_null("Frame") as MeshInstance3D if window_root != null else null
 
 	# Refit the old frame and transparent layers in world space. BedroomFurniture
@@ -5478,11 +5501,16 @@ func _setup_fallback_window_blind() -> void:
 	)
 	curtain_root.global_rotation = Vector3(0.0, PI * 0.5, 0.0)
 
-	var fabric := StandardMaterial3D.new()
-	fabric.albedo_color = Color(0.58, 0.53, 0.46, 1.0)
-	fabric.roughness = 1.0
-	fabric.metallic = 0.0
-	fabric.cull_mode = BaseMaterial3D.CULL_DISABLED
+	var fabric := _make_window_pbr_material(
+		"res://Fabric030_1K-JPG_Color.jpg",
+		"res://Fabric030_1K-JPG_NormalGL.jpg",
+		"res://Fabric030_1K-JPG_Roughness.jpg",
+		Color(0.82, 0.76, 0.66, 1.0),
+		Vector3(4.0, 3.0, 1.0),
+		0.96,
+		0.62,
+		true
+	)
 	var pleat_material := StandardMaterial3D.new()
 	pleat_material.albedo_color = Color(0.39, 0.35, 0.30, 1.0)
 	pleat_material.roughness = 1.0
@@ -5506,6 +5534,8 @@ func _setup_fallback_window_blind() -> void:
 	var cloth_mesh := _build_pleated_curtain_mesh(cloth_width, cloth_height, 0.018, 14)
 	cloth.mesh = cloth_mesh
 	cloth.material_override = fabric
+	cloth.set_meta("uses_fabric030_pbr", true)
+	cloth.visible = true
 	curtain_root.add_child(cloth)
 	var hem := MeshInstance3D.new()
 	hem.name = "FallbackCurtainHem"

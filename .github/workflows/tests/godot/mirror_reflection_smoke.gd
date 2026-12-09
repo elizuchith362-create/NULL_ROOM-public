@@ -44,17 +44,23 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if not bool(mirror_surface.get_meta("uses_projective_reflection", false)):
 		_fail("Mirror glass did not confirm projective reflection mapping")
 		return
-	if not bool(mirror_surface.get_meta("mirror_horizontal_uv_flip", false)):
-		_fail("Mirror glass did not enable the explicit final horizontal image flip")
+	if bool(mirror_surface.get_meta("mirror_horizontal_uv_flip", true)):
+		_fail("Mirror glass must not apply a second horizontal UV flip after the reflected camera basis")
+		return
+	if not bool(mirror_surface.get_meta("mirror_camera_reverses_horizontal_axis", false)):
+		_fail("Mirror reflected camera is not marked as the source of the horizontal reversal")
 		return
 	if not (reflection_material.get_shader_parameter("reflection_texture") is ViewportTexture):
 		_fail("Projective mirror material is not sampling its live SubViewport texture")
 		return
 	var shader_code := reflection_material.shader.code
-	for required_shader_term in ["MODEL_MATRIX", "reflection_projection", "reflection_view", "reflection_clip_position.xy / reflection_clip_position.w", "1.0 - (ndc.x * 0.5 + 0.5)"]:
+	for required_shader_term in ["MODEL_MATRIX", "reflection_projection", "reflection_view", "reflection_clip_position.xy / reflection_clip_position.w", "ndc.x * 0.5 + 0.5"]:
 		if not shader_code.contains(required_shader_term):
 			_fail("Projective mirror shader is missing required mapping term: " + required_shader_term)
 			return
+	if shader_code.contains("1.0 - (ndc.x * 0.5 + 0.5)"):
+		_fail("Projective mirror shader applies an extra U flip that cancels reflected-camera handedness")
+		return
 	if reflection_material.get_shader_parameter("reflection_projection") == null or reflection_material.get_shader_parameter("reflection_view") == null:
 		_fail("Projective mirror camera matrices were not passed to the shader")
 		return
@@ -116,6 +122,14 @@ func _run_mirror_reflection_smoke_test() -> void:
 		return
 	if actual_right.dot(expected_right) < 0.999:
 		_fail("Mirror horizontal image is not reversed: the player's right side must appear on the mirror's left")
+		return
+	var player_forward := (-source_basis.z).normalized()
+	var right_side_marker := source_position + player_forward * 2.0 + source_basis.x.normalized() * 0.35
+	var left_side_marker := source_position + player_forward * 2.0 - source_basis.x.normalized() * 0.35
+	var right_marker_screen_x := actual_right.dot(right_side_marker - mirror_camera.global_position)
+	var left_marker_screen_x := actual_right.dot(left_side_marker - mirror_camera.global_position)
+	if right_marker_screen_x >= -0.05 or left_marker_screen_x <= 0.05:
+		_fail("Reflected camera projects the player's right-side marker to the mirror's right instead of its left")
 		return
 	if mirror_camera.projection != player_camera.projection or mirror_camera.keep_aspect != player_camera.keep_aspect:
 		_fail("Mirror projector must preserve the player's projection and aspect convention")
