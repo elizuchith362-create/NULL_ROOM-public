@@ -601,6 +601,8 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	# Each output receives its own full vertex array before any transform, so
 	# triangles shared at the split boundary cannot shear or twist chair legs.
 	var mesh_nodes: Array[MeshInstance3D] = []
+	if imported_root is MeshInstance3D:
+		mesh_nodes.append(imported_root as MeshInstance3D)
 	mesh_nodes.append_array(imported_root.find_children("*", "MeshInstance3D", true, false))
 	if mesh_nodes.is_empty():
 		return false
@@ -749,7 +751,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				chair_triangle_count += int(chair_indices.size() / 3)
 
 		var relative_path := imported_root.get_path_to(mesh_instance)
-		var copied_node := chair_visual_root.get_node_or_null(relative_path)
+		var copied_node: Node = chair_visual_root
+		if str(relative_path) != ".":
+			copied_node = chair_visual_root.get_node_or_null(relative_path)
 		var copied_mesh_instance := copied_node as MeshInstance3D
 		if copied_mesh_instance == null:
 			chair_visual_root.free()
