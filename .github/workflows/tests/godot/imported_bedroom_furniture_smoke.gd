@@ -277,6 +277,13 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if animated_chair_visual == null or chair.get_parent() != chair_motion_root or animated_chair_visual.get_parent() != chair_motion_root:
 		_fail("Chair collision body and isolated mesh must share one rigid motion root")
 		return
+	if chair.visible:
+		_fail("The original static chair root must be hidden; only the animated imported chair may render")
+		return
+	for legacy_chair_mesh in _mesh_instances(chair):
+		if legacy_chair_mesh.visible:
+			_fail("An original static chair mesh remains visible: " + str(legacy_chair_mesh.name))
+			return
 	if desk_model.get_node_or_null("AnimatedChairVisualRoot") != null:
 		_fail("A second static chair visual remains attached to the fixed desk model")
 		return
