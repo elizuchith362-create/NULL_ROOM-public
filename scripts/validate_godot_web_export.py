@@ -2,12 +2,14 @@
 """Validate the exported NULL_ROOM Godot Web build and critical PCK resources."""
 
 from pathlib import Path
+import json
+import re
 import struct
 import subprocess
 
 
 ROOT = Path("build/godot")
-REQUIRED_OUTPUTS = ("index.html", "index.js", "index.wasm", "index.pck")
+REQUIRED_OUTPUTS = ("index.html",)
 # Only require clips that are still wired to live 3D room interactions.
 # The four legacy WAVs were deliberately removed after their runtime references
 # were replaced with the restored original recordings.
@@ -49,6 +51,22 @@ def validate_export() -> None:
         )
 
     html = (ROOT / "index.html").read_text(encoding="utf-8")
+    config_match = re.search(r"const GODOT_CONFIG = (\{.*?\});", html)
+    assert config_match is not None, "Godot Web export is missing GODOT_CONFIG"
+    config = json.loads(config_match.group(1))
+    asset_base = config.get("executable", "")
+    assert re.fullmatch(r"null-room-[a-f0-9]{12}", asset_base), (
+        f"Godot Web assets are not build-versioned: {asset_base!r}"
+    )
+    pck_name = config.get("mainPack") or f"{asset_base}.pck"
+    js_path = ROOT / f"{asset_base}.js"
+    wasm_path = ROOT / f"{asset_base}.wasm"
+    pck_path = ROOT / pck_name
+    assert js_path.is_file() and js_path.stat().st_size > 0, "Versioned Godot engine JS is missing"
+    assert wasm_path.is_file() and wasm_path.stat().st_size > 0, "Versioned Godot WASM is missing"
+    assert pck_path.is_file() and pck_path.stat().st_size > 0, "Versioned Godot PCK is missing"
+    assert f'<script src="{asset_base}.js"></script>' in html, "Godot HTML does not load its versioned JS runtime"
+    assert f'"{asset_base}.wasm"' in html and f'"{asset_base}.pck"' in html, "Godot config does not reference its versioned engine assets"
     assert "NULL_ROOM: route direct Godot launches through the title shell" in html, (
         "Direct Godot Web entry can bypass the title screen shell"
     )
@@ -64,7 +82,7 @@ def validate_export() -> None:
     assert "context.resume()" in html, (
         "Web export does not resume the Godot AudioContext from a browser gesture"
     )
-    engine_js = (ROOT / "index.js").read_text(encoding="utf-8")
+    engine_js = js_path.read_text(encoding="utf-8")
     assert "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;" in engine_js, (
         "Godot Web runtime does not expose its actual AudioContext to the gesture unlock listener"
     )
@@ -72,10 +90,10 @@ def validate_export() -> None:
         "Web canvas still allows browser-level touch or scroll gestures"
     )
 
-    js_size = (ROOT / "index.js").stat().st_size
-    wasm_size = (ROOT / "index.wasm").stat().st_size
+    js_size = js_path.stat().st_size
+    wasm_size = wasm_path.stat().st_size
 
-    pck = (ROOT / "index.pck").read_bytes()
+    pck = pck_path.read_bytes()
     assert len(pck) >= 8 and pck[:4] == b"GDPC", "PCK magic header is missing"
     version = struct.unpack_from("<I", pck, 4)[0]
     assert version in (2, 3, 4), f"Unsupported PCK format: {version}"
@@ -152,7 +170,8 @@ def validate_export() -> None:
     pck_size = len(pck)
     print(
         f"Godot Web export verified: {file_count} PCK entries; "
-        f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes"
+        f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes "
+        f"(build {asset_base})"
     )
     print(
         "Main scene, script, imported textures, short gameplay WAVs, and the clock "
