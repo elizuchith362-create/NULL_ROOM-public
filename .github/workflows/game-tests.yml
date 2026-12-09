@@ -391,6 +391,13 @@ jobs:
           print("Cached Godot Web export verified: " + ", ".join(required))
           PY
 
+      - name: Run direct bedroom startup regression first
+        if: steps.scope.outputs.full_browser == 'true'
+        run: >-
+          timeout --signal=TERM --kill-after=20s 4m
+          npx playwright test tests/game/main-world-interactions.spec.js
+          --grep "从 /godot/ 直达链接进入标题页后，卧室能够正常启动"
+
       - name: Run full browser gameplay regression
         if: steps.scope.outputs.full_browser == 'true'
         run: timeout --signal=TERM --kill-after=30s 15m npm test
