@@ -4496,8 +4496,29 @@ func _refresh_look_target_from_physics(delta: float) -> void:
 		cached_look_target = _get_look_target()
 		look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
 	if interaction_request_pending:
-		var target := pending_interaction_target
-		if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not _is_interaction_target(target):
+		# A touch/control click belongs to the object whose prompt was visible
+		# when the click began. Re-querying is still mandatory, but a one-frame
+		# physics miss must not silently discard that intentional target.
+		var target: Node = null
+		var queued_target := pending_interaction_target
+		if (
+			queued_target != null
+			and is_instance_valid(queued_target)
+			and queued_target.is_inside_tree()
+			and queued_target is Node3D
+			and _is_interaction_target(queued_target)
+		):
+			var queued_node := queued_target as Node3D
+			var ray_origin := view_camera.global_position
+			var ray_direction := (-view_camera.global_transform.basis.z).normalized()
+			var queued_depth := _get_interaction_area_ray_depth(queued_node, ray_origin, ray_direction)
+			if (
+				is_finite(queued_depth)
+				and queued_depth <= _get_interaction_target_range(queued_node)
+				and _has_clear_interaction_line(ray_origin, queued_node.global_position, queued_node)
+			):
+				target = queued_node
+		if target == null:
 			target = cached_look_target
 		interaction_request_pending = false
 		pending_interaction_target = null
@@ -4822,6 +4843,16 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 			"window.__NULLROOM_GODOT_AUDIO_CONTEXT ? window.__NULLROOM_GODOT_AUDIO_CONTEXT.state : 'missing'",
 			true
 		))
+	var interaction_button_rect: Array = []
+	var interaction_viewport_size := get_viewport().get_visible_rect().size
+	if interaction_button != null and is_instance_valid(interaction_button):
+		var button_global_rect := interaction_button.get_global_rect()
+		interaction_button_rect = [
+			button_global_rect.position.x,
+			button_global_rect.position.y,
+			button_global_rect.size.x,
+			button_global_rect.size.y
+		]
 	var wardrobe_left_door_height := 0.0
 	var wardrobe_right_door_height := 0.0
 	var wardrobe_carcass_height := 0.0
@@ -4879,6 +4910,10 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"active_touch_indices": mobile_touch_roles.keys(),
 		"active_touch_role_count": mobile_touch_roles.size(),
 		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
+		"interaction_button_rect": interaction_button_rect,
+		"interaction_viewport_size": [interaction_viewport_size.x, interaction_viewport_size.y],
+		"interaction_request_pending": interaction_request_pending,
+		"pending_interaction_target_name": str(pending_interaction_target.name) if pending_interaction_target != null and is_instance_valid(pending_interaction_target) else "",
 		"interaction_attempt_count": interaction_attempt_count,
 		"interaction_button_touch_count": interaction_button_touch_count,
 		"interaction_last_target_name": interaction_last_target_name,
@@ -5164,7 +5199,12 @@ func _interact() -> void:
 	if _is_modal_open() or clock_event_active:
 		return
 	interaction_request_pending = true
-	pending_interaction_target = null
+	pending_interaction_target = cached_look_target if (
+		cached_look_target != null
+		and is_instance_valid(cached_look_target)
+		and cached_look_target.is_inside_tree()
+		and _is_interaction_target(cached_look_target)
+	) else null
 	look_target_refresh_timer = 0.0
 
 
