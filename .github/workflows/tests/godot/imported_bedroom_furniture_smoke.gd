@@ -305,9 +305,12 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	var chair_component_count := int(desk_model.get_meta("desk_chair_chair_component_count", 0))
 	var desk_component_count := int(desk_model.get_meta("desk_chair_desk_component_count", 0))
-	var chair_split_threshold_x := float(desk_model.get_meta("desk_chair_split_threshold_x", -INF))
-	if chair_component_count <= 0 or desk_component_count <= 0 or chair_split_threshold_x < 0.22:
-		_fail("Chair split must retain complete chair components instead of leaving leg/base fragments in the fixed desk mesh")
+	var chair_split_threshold_x := float(desk_model.get_meta("desk_chair_split_threshold_x", INF))
+	if chair_component_count != 1 or desk_component_count != 1:
+		_fail("Merged desk/chair GLB must split into exactly one complete chair component and one fixed desk component")
+		return
+	if absf(chair_split_threshold_x - (-0.055)) > 0.005:
+		_fail("Desk/chair classifier threshold no longer matches the measured boundary between the two model components")
 		return
 	if not _validate_imported_geometry(desk_model, "Desk and chair"):
 		_fail("Imported desk/chair geometry/UV/material validation failed")
