@@ -4069,8 +4069,6 @@ func _get_interaction_target_range(target: Node) -> float:
 	return interaction_distance
 
 
-func _ready() -> void:
-
 func _setup_window_exterior_3d() -> void:
 	var rear_wall_collision := get_node_or_null("Room/LeftWall/Collision") as CollisionShape3D
 	var front_wall_collision := get_node_or_null("Room/LeftWallFront/Collision") as CollisionShape3D
@@ -4212,6 +4210,9 @@ func _report_startup_stage(stage_name: String) -> void:
 		var payload := JSON.stringify({"type":"nullroom-godot","action":"startup-stage","detail":stage_name,"elapsed_ms":elapsed_ms,"version":1})
 		JavaScriptBridge.eval("window.parent.postMessage(" + payload + ", window.location.origin);", true)
 
+
+
+func _ready() -> void:
 
 	_report_startup_stage("开始构建卧室场景")
 	_report_startup_stage("加载主角模型与走路动画")
