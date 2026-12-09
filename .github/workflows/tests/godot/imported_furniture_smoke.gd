@@ -140,14 +140,15 @@ func _run_imported_furniture_smoke_test() -> void:
 	get_root().add_child(world)
 	await process_frame
 
-	# Window glazing must stay light blue-grey, translucent, and non-metallic on mobile.
+	# Window glazing must be genuinely clear so the night view is visible through it.
+	# The old 0.12-0.20 alpha band made the pane read as a grey opaque panel on Web/mobile.
 	var window_glass := world.get_node_or_null("BedroomFurniture/Window/Glass") as MeshInstance3D
 	var window_material := window_glass.material_override as StandardMaterial3D if window_glass != null else null
 	if window_material == null:
 		_fail("Window glass is missing its StandardMaterial3D override")
 		return
-	if window_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or window_material.metallic > 0.001 or window_material.roughness > 0.12 or window_material.albedo_color.a < 0.12 or window_material.albedo_color.a > 0.20:
-		_fail("Window glass must use subtle alpha, low roughness, and zero metallic")
+	if window_material.transparency != BaseMaterial3D.TRANSPARENCY_ALPHA or window_material.metallic > 0.001 or window_material.roughness > 0.12 or window_material.albedo_color.a > 0.06:
+		_fail("Window glass must be nearly clear, low roughness, and non-metallic")
 		return
 
 	# The uploaded bed, bedside cabinet and lamp must be the live visuals.
