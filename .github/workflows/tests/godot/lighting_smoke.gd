@@ -30,8 +30,12 @@ func _run_lighting_smoke_test() -> void:
 		_fail("Ambient fill is too strong and would flatten the lamp lighting")
 
 	var lamp := world.get_node_or_null("BedsideLampLight") as OmniLight3D
-	if lamp == null or not lamp.shadow_enabled or lamp.light_energy < 4.5:
+	if lamp == null:
+		_fail("Warm bedside lamp is missing")
+		return
+	if not lamp.shadow_enabled or lamp.light_energy < 4.5:
 		_fail("Warm bedside lamp must remain the primary bright shadow-casting light")
+		return
 	if lamp.omni_shadow_mode != OmniLight3D.SHADOW_DUAL_PARABOLOID:
 		_fail("Bedside lamp must use the mobile-friendly dual-paraboloid shadow mode")
 		return
