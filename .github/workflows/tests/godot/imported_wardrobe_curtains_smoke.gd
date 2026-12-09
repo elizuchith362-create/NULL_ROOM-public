@@ -994,11 +994,14 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 		_fail("Window interaction hitbox does not match the fitted wall aperture")
 		return
 	var area_depth_world := window_area_box.size.z * absf(window_area_scale.z)
-	if area_depth_world < 0.50:
-		_fail("Window interaction volume is too shallow to remain in front of the wall")
+	if area_depth_world < 0.90:
+		_fail("Window interaction volume is not deep enough to remain reachable in front of the raised curtain")
+		return
+	if window_area.collision_layer != 2 or window_area.collision_mask != 0 or not window_area.monitoring or not window_area.monitorable or not window_area.input_ray_pickable:
+		_fail("Window interaction volume lost its dedicated ray-pick configuration")
 		return
 	var expected_area_center := expected_center
-	expected_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.06
+	expected_area_center.x = wall_inner_face_x + area_depth_world * 0.5 + 0.08
 	if window_area == null or not window_area.global_position.is_equal_approx(expected_area_center):
 		_fail("Window interaction target is not aligned just inside the window frame")
 		return
