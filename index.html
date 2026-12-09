@@ -1021,7 +1021,9 @@ function switchScene(scene){
    return;
   }
   pendingRoomStart=null;
-  loadRoomAssets();
+  // The production 3D host renders its own room; do not decode the unused 2D room panoramas.
+  // Keep them for the legacy 2D fallback and its dedicated test mode only.
+  if(!godotHost || !godotHost.enabled)loadRoomAssets();
   showTitleLoading('');
   titleScreen.style.display='none';
   settingsPanel.style.display='none';
