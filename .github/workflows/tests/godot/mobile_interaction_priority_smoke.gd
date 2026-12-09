@@ -186,185 +186,122 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	head.force_update_transform()
 	camera.force_update_transform()
 
-	# A stationary player must be able to tap the lamp and curtain directly.
-	# Place the player at a known reachable distance once, then issue normal
-	# InputEventScreenTouch press/release pairs without any CharacterBody motion.
+	# World-space screen taps are no longer interactions. The player must
+	# aim with the reticle and use the contextual action button / interact key.
 	_world.set("mobile_controls_active", true)
-	var lamp_target := _world.get_node_or_null("BedroomFurniture/LampInteraction") as Area3D
-	if lamp_target == null or not bool(_world.call("_e2e_aim_at_target", "BedroomFurniture/LampInteraction", Vector3.BACK)):
-		_fail("Could not establish a stationary approach to the bedside lamp")
-		return
-	await physics_frame
-	await physics_frame
-	var stationary_position := player.global_position
-	var lamp_screen_position := camera.unproject_position(lamp_target.global_position)
-	var lamp_screen_target := _world.call("_get_screen_interaction_target", lamp_screen_position) as Node3D
-	if lamp_screen_target != lamp_target:
-		var projected_origin := camera.project_ray_origin(lamp_screen_position)
-		var projected_direction := camera.project_ray_normal(lamp_screen_position).normalized()
-		var debug_query := PhysicsRayQueryParameters3D.create(
-			projected_origin,
-			projected_origin + projected_direction * 4.1
-		)
-		debug_query.collision_mask = 2
-		debug_query.collide_with_areas = true
-		debug_query.collide_with_bodies = false
-		debug_query.exclude = [player.get_rid()]
-		var debug_hit := _world.get_world_3d().direct_space_state.intersect_ray(debug_query)
-		var debug_collider := debug_hit.get("collider") as Node if not debug_hit.is_empty() else null
-		var debug_ray_target := _world.call("_find_interaction_target", debug_collider) as Node3D if debug_collider != null else null
-		var debug_corridor_target := _world.call(
-			"_get_interaction_target_from_aim_corridor",
-			camera.global_position,
-			projected_direction,
-			4.1
-		) as Node3D
-		var debug_look_target := _world.call("_get_look_target") as Node3D
-		var debug_clear_line := bool(_world.call(
-			"_has_clear_interaction_line",
-			camera.global_position,
-			lamp_target.global_position,
-			lamp_target
-		))
-		_fail(
-			"Stationary screen ray did not resolve bedside lamp: screen=%s camera=%s lamp=%s distance=%.3f range=%.2f raw_hit=%s ray_target=%s corridor=%s look=%s clear=%s"
-			% [
-				str(lamp_screen_position),
-				str(camera.global_position),
-				str(lamp_target.global_position),
-				camera.global_position.distance_to(lamp_target.global_position),
-				float(lamp_target.get_meta("max_interaction_distance", 0.0)),
-				str(debug_collider.name) if debug_collider != null else "none",
-				str(debug_ray_target.name) if debug_ray_target != null else "none",
-				str(debug_corridor_target.name) if debug_corridor_target != null else "none",
-				str(debug_look_target.name) if debug_look_target != null else "none",
-				str(debug_clear_line)
-			]
-		)
-		return
-	var lamp_taps_before := int(_world.get("mobile_world_tap_count"))
-	var lamp_attempts_before := int(_world.get("mobile_world_tap_attempt_count"))
-	var lamp_interactions_before := int(_world.get("interaction_attempt_count"))
-	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
-	var lamp_camera_position_before := camera.global_position
-	var lamp_camera_rotation_before := camera.global_rotation
-	var lamp_release_position := lamp_screen_position + Vector2(9.0, 6.0)
-	var lamp_down := InputEventScreenTouch.new()
-	lamp_down.index = 0
-	lamp_down.position = lamp_screen_position
-	lamp_down.pressed = true
-	_world.call("_input", lamp_down)
-	var lamp_role_after_press := str((_world.get("mobile_touch_roles") as Dictionary).get(0, ""))
-	var lamp_drag := InputEventScreenDrag.new()
-	lamp_drag.index = 0
-	lamp_drag.position = lamp_release_position
-	_world.call("_input", lamp_drag)
-	var lamp_up := InputEventScreenTouch.new()
-	lamp_up.index = 0
-	lamp_up.position = lamp_release_position
-	lamp_up.pressed = false
-	_world.call("_input", lamp_up)
-	# The tap queue flushes on process_frame after physics synchronization.
-	await process_frame
-	await process_frame
-	var lamp_tap_delta := int(_world.get("mobile_world_tap_count")) - lamp_taps_before
-	var lamp_attempt_delta := int(_world.get("mobile_world_tap_attempt_count")) - lamp_attempts_before
-	var lamp_interaction_delta := int(_world.get("interaction_attempt_count")) - lamp_interactions_before
-	var lamp_recorded_position: Vector2 = _world.get("mobile_world_tap_last_screen_position")
-	if (
-		player.global_position.distance_to(stationary_position) > 0.001
-		or lamp_tap_delta != 1
-		or bool(_world.get("bedside_lamp_is_on")) == lamp_state_before
-		or str(_world.get("mobile_world_tap_last_target_name")) != "LampInteraction"
-		or camera.global_position.distance_to(lamp_camera_position_before) > 0.0001
-		or camera.global_rotation.distance_to(lamp_camera_rotation_before) > 0.0001
-		or lamp_recorded_position.distance_to(lamp_release_position) > 0.1
-	):
-		_fail(
-			"Bedside lamp stationary tap failed: role=%s attempt_delta=%d tap_delta=%d interaction_delta=%d last_target=%s button_taps=%d touch_roles=%s modal=%s player_delta=%.4f"
-			% [
-				lamp_role_after_press,
-				lamp_attempt_delta,
-				lamp_tap_delta,
-				lamp_interaction_delta,
-				str(_world.get("mobile_world_tap_last_target_name")),
-				int(_world.get("interaction_button_touch_count")),
-				str(_world.get("mobile_touch_roles")),
-				str(bool(_world.call("_is_modal_open"))),
-				player.global_position.distance_to(stationary_position)
-			]
-		)
-		return
-
-	# The on-screen action button must execute the target that generated its
-	# visible prompt, not perform a second centre-ray query on touch release.
-	# Rotate away in the same frame to reproduce the input/prompt race.
 	var interaction_button := _world.get_node_or_null("InteractionUI/InteractionButton") as Button
 	if interaction_button == null:
-		_fail("Mobile interaction button is missing")
+		_world.call("_build_mobile_controls")
+		await process_frame
+		interaction_button = _world.get_node_or_null("InteractionUI/InteractionButton") as Button
+	if interaction_button == null:
+		_fail("Mobile interaction button could not be created")
 		return
-	_world.set("cached_look_target", lamp_target)
-	var yaw_before_button_tap := player.rotation.y
+
+	var lamp_target := _world.get_node_or_null("BedroomFurniture/LampInteraction") as Area3D
+	if lamp_target == null or not bool(_world.call("_e2e_aim_at_target", "BedroomFurniture/LampInteraction", Vector3.BACK)):
+		_fail("Could not establish a stationary approach and reticle aim at the bedside lamp")
+		return
+	await physics_frame
+	await physics_frame
+	await process_frame
+	var stationary_position := player.global_position
+	if _world.get("cached_look_target") != lamp_target:
+		_fail("Physics-synchronized reticle did not select the bedside lamp while the player was stationary")
+		return
+	if not interaction_button.visible or interaction_button.disabled:
+		_fail("Bedside lamp reticle selection did not enable the contextual interaction button")
+		return
+
+	# Tapping the world at the reticle position must not activate the lamp.
+	var viewport_size := camera.get_viewport().get_visible_rect().size
+	var reticle_screen_position := viewport_size * 0.5
+	var lamp_state_before_screen_tap := bool(_world.get("bedside_lamp_is_on"))
+	var interactions_before_screen_tap := int(_world.get("interaction_attempt_count"))
+	var touch_down := InputEventScreenTouch.new()
+	touch_down.index = 41
+	touch_down.position = reticle_screen_position
+	touch_down.pressed = true
+	_world.call("_input", touch_down)
+	var touch_up := InputEventScreenTouch.new()
+	touch_up.index = 41
+	touch_up.position = reticle_screen_position
+	touch_up.pressed = false
+	_world.call("_input", touch_up)
+	await physics_frame
+	if (
+		bool(_world.get("bedside_lamp_is_on")) != lamp_state_before_screen_tap
+		or int(_world.get("interaction_attempt_count")) != interactions_before_screen_tap
+		or player.global_position.distance_to(stationary_position) > 0.001
+	):
+		_fail("A world-space screen tap still activated the bedside lamp")
+		return
+
+	# The button must execute the reticle-selected lamp even if the camera turns
+	# away before the next physics tick consumes the request.
+	var lamp_state_before_button := bool(_world.get("bedside_lamp_is_on"))
+	var yaw_before_button := player.rotation.y
+	interaction_button.emit_signal("pressed")
 	player.rotation.y += PI * 0.5
 	player.force_update_transform()
 	camera.force_update_transform()
-	var lamp_state_before_button := bool(_world.get("bedside_lamp_is_on"))
-	interaction_button.emit_signal("pressed")
-	player.rotation.y = yaw_before_button_tap
+	await physics_frame
+	player.rotation.y = yaw_before_button
 	player.force_update_transform()
 	camera.force_update_transform()
-	if bool(_world.get("bedside_lamp_is_on")) == lamp_state_before_button:
-		_fail("Interaction button did not execute the target currently shown by its prompt")
+	if (
+		bool(_world.get("bedside_lamp_is_on")) == lamp_state_before_button
+		or str(_world.get("interaction_last_target_name")) != "LampInteraction"
+		or player.global_position.distance_to(stationary_position) > 0.001
+	):
+		_fail("Stationary reticle-selected bedside lamp did not respond to the contextual interaction button")
 		return
 
+	# Repeat through the ordinary interact action for the curtain. There is no
+	# special finger-to-world shortcut; only the reticle-selected target fires.
 	var curtain_target_path := "BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction"
 	var curtain_target := _world.get_node_or_null(curtain_target_path) as Area3D
 	if curtain_target == null or not bool(_world.call("_e2e_aim_at_target", curtain_target_path, Vector3.RIGHT)):
-		_fail("Could not establish a stationary approach to the curtain")
+		_fail("Could not establish a stationary approach and reticle aim at the curtain")
 		return
 	await physics_frame
 	await physics_frame
+	await process_frame
 	stationary_position = player.global_position
-	var curtain_screen_position := camera.unproject_position(curtain_target.global_position)
-	var curtain_screen_target := _world.call("_get_screen_interaction_target", curtain_screen_position) as Node3D
-	if curtain_screen_target != curtain_target:
-		_fail("Stationary screen ray did not resolve the curtain before any player movement")
+	if _world.get("cached_look_target") != curtain_target:
+		_fail("Physics-synchronized reticle did not select the curtain while the player was stationary")
 		return
-	var curtain_taps_before := int(_world.get("mobile_world_tap_count"))
-	var curtain_toggles_before := int(_world.get("window_blind_toggle_count"))
-	var curtain_camera_position_before := camera.global_position
-	var curtain_camera_rotation_before := camera.global_rotation
-	var curtain_release_position := curtain_screen_position + Vector2(-8.0, 5.0)
-	var curtain_down := InputEventScreenTouch.new()
-	curtain_down.index = 1
-	curtain_down.position = curtain_screen_position
-	curtain_down.pressed = true
-	_world.call("_input", curtain_down)
-	var curtain_drag := InputEventScreenDrag.new()
-	curtain_drag.index = 1
-	curtain_drag.position = curtain_release_position
-	_world.call("_input", curtain_drag)
-	var curtain_up := InputEventScreenTouch.new()
-	curtain_up.index = 1
-	curtain_up.position = curtain_release_position
-	curtain_up.pressed = false
-	_world.call("_input", curtain_up)
-	await process_frame
-	await process_frame
-	if (
-		player.global_position.distance_to(stationary_position) > 0.001
-		or int(_world.get("mobile_world_tap_count")) != curtain_taps_before + 1
-		or int(_world.get("window_blind_toggle_count")) != curtain_toggles_before + 1
-		or not bool(_world.get("window_blind_is_raised"))
-		or str(_world.get("mobile_world_tap_last_target_name")) != "CurtainInteraction"
-		or camera.global_position.distance_to(curtain_camera_position_before) > 0.0001
-		or camera.global_rotation.distance_to(curtain_camera_rotation_before) > 0.0001
-		or Vector2(_world.get("mobile_world_tap_last_screen_position")).distance_to(curtain_release_position) > 0.1
-	):
-		_fail("Curtain did not respond to a stationary touchscreen tap")
+	if not interaction_button.visible or interaction_button.disabled:
+		_fail("Curtain reticle selection did not enable the contextual interaction button")
 		return
 
-	print("Mobile interaction priority smoke test passed: centre-ray priority and stationary jitter-tolerant lamp/curtain taps.")
+	var curtain_state_before_screen_tap := bool(_world.get("window_blind_is_raised"))
+	interactions_before_screen_tap = int(_world.get("interaction_attempt_count"))
+	touch_down.index = 42
+	touch_up.index = 42
+	_world.call("_input", touch_down)
+	_world.call("_input", touch_up)
+	await physics_frame
+	if (
+		bool(_world.get("window_blind_is_raised")) != curtain_state_before_screen_tap
+		or int(_world.get("interaction_attempt_count")) != interactions_before_screen_tap
+	):
+		_fail("A world-space screen tap still activated the curtain")
+		return
+
+	var curtain_toggles_before := int(_world.get("window_blind_toggle_count"))
+	_world.call("_interact")
+	await physics_frame
+	if (
+		int(_world.get("window_blind_toggle_count")) != curtain_toggles_before + 1
+		or bool(_world.get("window_blind_is_raised")) == curtain_state_before_screen_tap
+		or str(_world.get("interaction_last_target_name")) != "CurtainInteraction"
+		or player.global_position.distance_to(stationary_position) > 0.001
+	):
+		_fail("Stationary reticle-selected curtain did not respond to the normal interact action")
+		return
+
+	print("Mobile interaction priority smoke test passed: world taps disabled; stationary reticle + interaction button/key operate lamp and curtain.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
