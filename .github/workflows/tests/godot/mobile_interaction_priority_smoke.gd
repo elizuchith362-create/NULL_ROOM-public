@@ -110,10 +110,11 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 		_fail("CRT/tabletop clearance failure: actual_desk_top=%.4f actual_crt_glass_bottom=%.4f clearance=%.4f desk_top_bounds=%s crt_glass_bounds=%s" % [desk_top_y, crt_bottom_y, clearance, str(desk_top_world_bounds), str(crt_glass_world_bounds)])
 		return
 
-	# Aim at a clear tabletop point away from the monitor. From this approach
-	# angle the legacy horizontal-only assist still considers the computer
-	# eligible, but the actual centre ray must select the desk surface.
-	var tabletop_point := desk.global_transform * Vector3(-desk_shape.size.x * 0.35, 0.0, 0.0)
+	# Aim at the clear right-hand side of the tabletop, away from both the
+	# monitor and the bedside lamp/nightstand assembly. This keeps the computer
+	# inside the 3D assist cone and tests the desk-vs-computer priority without
+	# relying on an intentionally occluded line from the bedside side.
+	var tabletop_point := desk.global_transform * Vector3(desk_shape.size.x * 0.35, 0.0, 0.0)
 	var desk_origin := tabletop_point + Vector3(0.0, 1.10, 2.40)
 	_aim_camera_at(camera, desk_origin, tabletop_point)
 	await physics_frame
