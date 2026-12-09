@@ -117,7 +117,6 @@ var crosshair_label: Label
 var computer_panel: PanelContainer
 var computer_launch_button: Button
 var computer_screen_material: BaseMaterial3D
-var startup_started_at_msec: int = 0
 var computer_screen_light: OmniLight3D
 var computer_screen_tween: Tween
 var computer_screen_light_tween: Tween
@@ -162,6 +161,7 @@ var cached_look_target: Node
 var interaction_aim_shape: CapsuleShape3D
 var interaction_aim_query: PhysicsShapeQueryParameters3D
 var e2e_telemetry_elapsed := 0.0
+var startup_started_at_msec: int = 0
 var interface_theme: Theme
 var joystick_base: Panel
 var joystick_knob: Panel
@@ -626,8 +626,6 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var desk_region_min := Vector2(INF, INF)
 	var desk_region_max := Vector2(-INF, -INF)
 	var connected_component_count := 0
-	var chair_connected_component_count := 0
-	var desk_connected_component_count := 0
 
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
@@ -747,14 +745,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 			for component_key in component_x_sums.keys():
 				var component_root := int(component_key)
 				var component_center_x := float(component_x_sums[component_root]) / float(component_triangle_counts[component_root])
-				var component_belongs_to_chair := component_center_x <= (
+				component_is_chair[component_root] = component_center_x <= (
 					DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE
 				)
-				component_is_chair[component_root] = component_belongs_to_chair
-				if component_belongs_to_chair:
-					chair_connected_component_count += 1
-				else:
-					desk_connected_component_count += 1
 			connected_component_count += component_is_chair.size()
 
 			var triangle_is_chair := PackedByteArray()
@@ -898,52 +891,15 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	imported_root.set_meta("chair_region_transform_aware", true)
 	imported_root.set_meta("desk_chair_component_aware", true)
 	imported_root.set_meta("desk_chair_connected_component_count", connected_component_count)
-	imported_root.set_meta("desk_chair_chair_component_count", chair_connected_component_count)
-	imported_root.set_meta("desk_chair_desk_component_count", desk_connected_component_count)
-	imported_root.set_meta("desk_chair_split_threshold_x", DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE)
 	imported_root.set_meta("desk_chair_position_weld_tolerance", 0.00001)
 	imported_root.set_meta("desk_chair_component_x_tolerance", DESK_CHAIR_COMPONENT_X_TOLERANCE)
-	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d (chair=%d / desk=%d), chair_ground_offset=%.4f" % [
+	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d, chair_ground_offset=%.4f" % [
 		chair_triangle_count,
 		desk_triangle_count,
 		connected_component_count,
-		chair_connected_component_count,
-		desk_connected_component_count,
 		chair_ground_offset
 	])
 	return true
-
-
-func _strip_legacy_chair_visuals(chair: StaticBody3D, legacy_seat_marker: MeshInstance3D) -> bool:
-	# The old scene chair was only a temporary visual stand-in. Hiding it is
-	# not sufficient for a model replacement because a copied mesh or a later
-	# visibility change could reveal it again. Keep its collision body, but
-	# remove every renderable legacy mesh and replace the cushion mesh with a
-	# non-rendering Marker3D used only to calculate the seated player height.
-	if chair == null or legacy_seat_marker == null or legacy_seat_marker.get_parent() == null:
-		return false
-	var marker_transform := legacy_seat_marker.transform
-	var legacy_meshes: Array[MeshInstance3D] = []
-	for mesh_node in chair.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance != null:
-			legacy_meshes.append(mesh_instance)
-	if legacy_meshes.is_empty():
-		return false
-	for legacy_mesh in legacy_meshes:
-		var mesh_parent := legacy_mesh.get_parent()
-		if mesh_parent != null:
-			mesh_parent.remove_child(legacy_mesh)
-		legacy_mesh.free()
-	var seat_anchor := Marker3D.new()
-	seat_anchor.name = "Seat"
-	chair.add_child(seat_anchor)
-	seat_anchor.transform = marker_transform
-	seat_anchor.set_meta("non_visual_seat_anchor", true)
-	return (
-		chair.get_node_or_null("Seat") == seat_anchor
-		and chair.find_children("*", "MeshInstance3D", true, false).is_empty()
-	)
 
 
 func _setup_imported_desk_chair_set_visual() -> void:
@@ -1069,13 +1025,12 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		fitted_seat_shape.size.y = 0.13
 		seat_collision.shape = fitted_seat_shape
 
-	# Keep the original chair's collision body only. Permanently remove the
-	# placeholder meshes so they cannot leave a static ghost beside the moving
-	# uploaded chair, even if visibility is toggled by another scene state.
+	# The imported GLB is now the only chair render. Keep the hidden Seat mesh as
+	# a height marker for the sit animation, but remove every old procedural chair
+	# visual so a stationary seat/back/leg assembly cannot ghost through the tween.
 	chair.visible = false
-	if not _strip_legacy_chair_visuals(chair, seat_marker):
-		push_error("Failed to remove all legacy chair render meshes; refusing a potentially duplicated chair.")
-		return
+	var legacy_chair_visuals_removed := _remove_legacy_chair_visuals(chair, seat_marker)
+	chair.set_meta("legacy_visual_meshes_removed", legacy_chair_visuals_removed)
 
 	# Replace the legacy desk furniture meshes. Preserve the nested computer
 	# monitor, keyboard and all interaction/physics nodes.
@@ -1120,6 +1075,28 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		str(computer_chair_pulled_position),
 		int(imported_set.get_meta("chair_region_triangle_count", 0))
 	])
+
+
+func _remove_legacy_chair_visuals(
+	chair_body: StaticBody3D,
+	retained_seat_marker: MeshInstance3D
+) -> int:
+	if chair_body == null:
+		return 0
+	var removed_count := 0
+	var legacy_visual_nodes := chair_body.find_children("*", "VisualInstance3D", true, false)
+	for legacy_visual_node in legacy_visual_nodes:
+		if legacy_visual_node == retained_seat_marker:
+			(legacy_visual_node as VisualInstance3D).visible = false
+			continue
+		var legacy_visual := legacy_visual_node as VisualInstance3D
+		if legacy_visual == null or not is_instance_valid(legacy_visual):
+			continue
+		legacy_visual.free()
+		removed_count += 1
+	if retained_seat_marker != null and is_instance_valid(retained_seat_marker):
+		retained_seat_marker.visible = false
+	return removed_count
 
 
 # Collect the imported mesh bounds in the GLB scene-root coordinate space.
@@ -2189,8 +2166,8 @@ func _set_wardrobe_visual_state(is_open: bool, animate: bool = true) -> void:
 
 
 func _remove_window_moon_geometry() -> void:
-	# The outside view is a flat night backdrop, not a glowing sphere.
-	# Remove moon/sphere props from both the original scenery and imported frame.
+	# The generated rural exterior owns its 3D moon. Remove only obsolete
+	# moon-like placeholders from the legacy window frame and curtain hierarchy.
 	var scan_roots: Array[Node] = []
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	var curtains_root := get_node_or_null("BedroomFurniture/Curtains") as Node3D
@@ -2814,7 +2791,6 @@ void fragment() {
 	imported_set.add_child(screen_overlay)
 	print("Mobile CRT fast path: created fitted screen cap without scanning 497,250 source triangles.")
 	return true
-
 
 func _setup_imported_computer_screen_surface(imported_set: Node3D, use_new_model_profile: bool = false) -> bool:
 	if _should_use_mobile_asset_budget() and use_new_model_profile:
@@ -4084,11 +4060,10 @@ func _ready() -> void:
 	_setup_imported_nightstand_visual()
 	_report_startup_stage("加载床头灯模型与材质")
 	_setup_imported_bedside_lamp_visual()
-	_report_startup_stage("加载书架模型并检查网格")
+	_report_startup_stage("加载书架和书本模型")
 	_setup_imported_bookshelf_visual()
-	_report_startup_stage("加载书本模型并检查网格")
 	_setup_imported_bookshelf_book_stack()
-	_report_startup_stage("加载书桌、椅子模型并检查网格")
+	_report_startup_stage("加载书桌和椅子模型")
 	_setup_imported_desk_chair_set_visual()
 	_report_startup_stage("加载房门和时钟模型")
 	_setup_imported_rear_door_visual()
@@ -4121,10 +4096,8 @@ func _ready() -> void:
 	interaction_aim_query.collide_with_areas = true
 	interaction_aim_query.collide_with_bodies = false
 	interaction_aim_query.exclude = [player.get_rid()]
-	_report_startup_stage("创建触控界面与字幕")
 	mobile_controls_active = _should_build_mobile_controls()
 	_build_hud()
-	_report_startup_stage("加载房间音频")
 	_init_room_audio()
 	if mobile_controls_active:
 		_build_mobile_controls()
@@ -4168,15 +4141,7 @@ window.addEventListener('message', function(event) {
 	if clock_event_completed:
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + 6.0
 	if OS.has_feature("web"):
-		_report_startup_stage("卧室初始化完成，发送 world-ready")
-		var elapsed_ms := Time.get_ticks_msec() - startup_started_at_msec
-		var payload := JSON.stringify({
-			"type": "nullroom-godot",
-			"action": "world-ready",
-			"elapsed_ms": elapsed_ms,
-			"version": 1
-		})
-		JavaScriptBridge.eval("window.parent.postMessage(" + payload + ", window.location.origin);", true)
+		_notify_web_host("world-ready")
 
 func _exit_tree() -> void:
 	# Stop looping ambience and any one-shot audio before the scene releases its
@@ -4498,6 +4463,17 @@ func _get_computer_chair_visual_lowest_world_y() -> float:
 	return lowest_world_y if is_finite(lowest_world_y) else 0.0
 
 
+func _get_remaining_legacy_chair_visual_count() -> int:
+	if computer_chair == null or not is_instance_valid(computer_chair):
+		return -1
+	var retained_seat_marker := computer_chair.get_node_or_null("Seat")
+	var remaining_count := 0
+	for visual_node in computer_chair.find_children("*", "VisualInstance3D", true, false):
+		if visual_node != retained_seat_marker:
+			remaining_count += 1
+	return remaining_count
+
+
 func _computer_chair_is_stowed() -> bool:
 	if computer_chair == null or not is_instance_valid(computer_chair):
 		return false
@@ -4614,6 +4590,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"chair_phase": computer_seat_phase,
 		"chair_phase_history": computer_seat_phase_history,
 		"chair_visual_split_ready": computer_chair_visual != null and is_instance_valid(computer_chair_visual),
+		"chair_legacy_visual_meshes_remaining": _get_remaining_legacy_chair_visual_count(),
+		"chair_legacy_visual_meshes_removed": int(computer_chair.get_meta("legacy_visual_meshes_removed", 0)) if computer_chair != null and is_instance_valid(computer_chair) else 0,
 		"chair_ground_correction_source": computer_chair_ground_correction_source,
 		"chair_visual_lowest_world_y": _get_computer_chair_visual_lowest_world_y(),
 		"chair_visual_floor_clearance": _get_computer_chair_visual_lowest_world_y() - BEDROOM_FLOOR_TOP_Y,
@@ -5846,9 +5824,8 @@ func _sit_at_computer_chair() -> void:
 		return
 
 	computer_chair = get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
-	var seat := computer_chair.get_node_or_null("Seat") as Marker3D if computer_chair != null else null
-	var seat_collision := computer_chair.get_node_or_null("SeatCollision") as CollisionShape3D if computer_chair != null else null
-	if computer_chair == null or seat == null or seat_collision == null or not (seat_collision.shape is BoxShape3D):
+	var seat := computer_chair.get_node_or_null("Seat") as MeshInstance3D if computer_chair != null else null
+	if computer_chair == null or seat == null or seat.mesh == null:
 		# Keep the computer usable if a future scene variant omits the chair.
 		computer_requested.emit()
 		return
@@ -5893,19 +5870,14 @@ func _animate_player_into_computer_chair() -> void:
 	if not computer_transition_active:
 		return
 	var chair := computer_chair
-	var seat := chair.get_node_or_null("Seat") as Marker3D if chair != null else null
-	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D if chair != null else null
-	if chair == null or seat == null or seat_collision == null or not (seat_collision.shape is BoxShape3D):
+	var seat := chair.get_node_or_null("Seat") as MeshInstance3D if chair != null else null
+	if chair == null or seat == null or seat.mesh == null:
 		computer_transition_active = false
 		computer_requested.emit()
 		return
 
-	# The marker is non-rendering; use the fitted cushion collider as the
-	# authoritative seat thickness so the seated camera stays aligned with the
-	# imported cushion after the placeholder mesh has been removed.
 	var seat_scale_y := seat.global_transform.basis.get_scale().y
-	var seat_height := (seat_collision.shape as BoxShape3D).size.y
-	var seat_top := seat.global_position.y + seat_height * 0.5 * seat_scale_y
+	var seat_top := seat.global_position.y + seat.mesh.get_aabb().size.y * 0.5 * seat_scale_y
 	var capsule := player.get_node_or_null("CollisionShape3D") as CollisionShape3D
 	var capsule_half_height := 0.85
 	if capsule != null and capsule.shape is CapsuleShape3D:
@@ -6484,5 +6456,4 @@ func _notify_web_host(action: String) -> void:
 	if OS.has_feature("web"):
 		var script := "window.parent.postMessage({type:'nullroom-godot', action:'%s', version:1}, window.location.origin);" % action
 		JavaScriptBridge.eval(script)
-
 
