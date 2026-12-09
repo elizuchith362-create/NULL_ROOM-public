@@ -612,6 +612,10 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if canopy.multimesh == null or canopy.multimesh.instance_count < 460:
 			_fail("Pine canopy layers must each contain at least 460 3D instances")
 			return
+	var window_understory := window_exterior.get_node_or_null("ForestWindowUnderstory") as MultiMeshInstance3D
+	if window_understory == null or window_understory.multimesh == null or window_understory.multimesh.instance_count < 350:
+		_fail("Window-height understory must fill the lower forest sightline instead of leaving a black empty window")
+		return
 	var forest_underbrush := window_exterior.get_node_or_null("ForestUnderbrush") as MultiMeshInstance3D
 	if forest_underbrush == null or forest_underbrush.multimesh == null or forest_underbrush.multimesh.instance_count < 600:
 		_fail("Forest understory is too sparse to read as continuous woodland")

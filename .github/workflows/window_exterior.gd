@@ -153,10 +153,20 @@ func _build_materials() -> void:
 	_window_glow_material.emission = Color(0.72, 0.34, 0.12)
 	_window_glow_material.emission_energy_multiplier = 0.62
 	_mailbox_material = _make_material(Color(0.20, 0.24, 0.25), 0.64, 0.35)
-	_pine_material = _make_material(Color(0.075, 0.13, 0.095), 1.0)
-	_pine_light_material = _make_material(Color(0.10, 0.17, 0.12), 1.0)
-	_oak_material = _make_material(Color(0.075, 0.14, 0.105), 1.0)
-	_bark_material = _make_material(Color(0.16, 0.105, 0.068), 0.98)
+	# Night foliage keeps a restrained moonlit edge so the woodland reads through the window.
+	_pine_material = _make_material(Color(0.085, 0.16, 0.10), 1.0)
+	_pine_material.emission_enabled = true
+	_pine_material.emission = Color(0.022, 0.044, 0.025)
+	_pine_material.emission_energy_multiplier = 0.85
+	_pine_light_material = _make_material(Color(0.13, 0.22, 0.13), 1.0)
+	_pine_light_material.emission_enabled = true
+	_pine_light_material.emission = Color(0.038, 0.068, 0.038)
+	_pine_light_material.emission_energy_multiplier = 0.9
+	_oak_material = _make_material(Color(0.10, 0.18, 0.11), 1.0)
+	_oak_material.emission_enabled = true
+	_oak_material.emission = Color(0.03, 0.056, 0.03)
+	_oak_material.emission_energy_multiplier = 0.85
+	_bark_material = _make_material(Color(0.18, 0.12, 0.075), 0.98)
 	_rail_material = _make_material(Color(0.19, 0.23, 0.25), 0.58, 0.42)
 	_lamp_metal_material = _make_material(Color(0.09, 0.105, 0.11), 0.55, 0.58)
 	_lamp_glow_material = _make_material(Color(0.82, 0.62, 0.34), 0.35)
@@ -425,7 +435,7 @@ func _build_forest(ground_y: float) -> void:
 			# full trees, not two floating balls.
 			var oak_lower_center := Vector3(
 				tree_x,
-				ground_y + trunk_height + tree_height * 0.34,
+				ground_y + trunk_height + tree_height * 0.10,
 				tree_z
 			)
 			var oak_upper_center := Vector3(
@@ -442,7 +452,7 @@ func _build_forest(ground_y: float) -> void:
 				)
 				oak_lower_transforms.append(_scaled_transform(
 					oak_lower_center + lobe_offset,
-					Vector3(tree_height * 0.43, tree_height * 0.34, tree_height * 0.43)
+					Vector3(tree_height * 0.43, tree_height * 0.60, tree_height * 0.43)
 				))
 				oak_upper_transforms.append(_scaled_transform(
 					oak_upper_center + lobe_offset * 0.52,
@@ -452,8 +462,8 @@ func _build_forest(ground_y: float) -> void:
 			var crown_width_factor := rng.randf_range(0.49, 0.58) if is_near_tree else rng.randf_range(0.60, 0.76)
 			var crown_width := tree_height * crown_width_factor
 			lower_canopy_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.18, tree_z),
-				Vector3(crown_width, tree_height * 0.45, crown_width)
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.05, tree_z),
+				Vector3(crown_width, tree_height * 0.48, crown_width)
 			))
 			middle_canopy_transforms.append(_scaled_transform(
 				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.44, tree_z),
@@ -495,6 +505,32 @@ func _build_forest(ground_y: float) -> void:
 		))
 		shrub_count += 1
 	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
+
+	# Add a visible mid-height layer inside the window's sightline. The tall tree crowns
+	# alone sit above the sill, so these low-poly bushes fill the spaces between trunks.
+	var understory_mesh := SphereMesh.new()
+	understory_mesh.radius = 0.5
+	understory_mesh.height = 1.0
+	understory_mesh.radial_segments = 8
+	understory_mesh.rings = 4
+	var understory_transforms: Array[Transform3D] = []
+	var understory_count := 0
+	var understory_attempts := 0
+	while understory_count < 360 and understory_attempts < 3600:
+		understory_attempts += 1
+		var understory_x := rng.randf_range(-24.0, 24.0)
+		var understory_z := rng.randf_range(7.9, 20.0)
+		if absf(understory_x - shelter_x) < 4.2 and absf(understory_z - shelter_z) < 3.3:
+			continue
+		var understory_size := rng.randf_range(0.80, 1.38)
+		understory_transforms.append(_scaled_transform(
+			Vector3(understory_x, ground_y + understory_size * 0.64, understory_z),
+			Vector3(understory_size * 1.35, understory_size * 1.10, understory_size * 1.15)
+		))
+		understory_count += 1
+	_add_multimesh("ForestWindowUnderstory", understory_mesh, understory_transforms, _pine_light_material)
+	if understory_count < 350:
+		push_error("Window-height forest understory placement was incomplete (%d / 360)." % understory_count)
 
 	# Thousands of crossed-blade tufts provide a continuous grassy forest floor.
 	# MultiMesh keeps this dense ground cover to two draw calls on mobile.
