@@ -100,7 +100,8 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
       state.mobile_world_tap_attempt_count === beforeRaise.mobile_world_tap_attempt_count + 1 &&
       state.window_blind_toggle_count === beforeRaise.window_blind_toggle_count + 1 &&
       state.mobile_world_tap_last_target === 'CurtainInteraction' &&
-      state.interaction_last_target_name === 'CurtainInteraction';
+      state.interaction_last_target_name === 'CurtainInteraction' &&
+      Math.abs(state.curtain_interaction_world_height - 0.30) < 0.02;
   }, {
     timeout: 15000,
     intervals: [100, 250, 500],
