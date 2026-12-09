@@ -990,6 +990,11 @@ function switchScene(scene){
   status.textContent=message||'';
   status.classList.toggle('show',!!message);
  }
+ window.addEventListener('nullroom:godot-startup-stage',event=>{
+  const stage=String(event.detail?.stage||'正在初始化 3D 卧室…');
+  const seconds=Math.max(0,Math.floor(Number(event.detail?.elapsedMs||0)/1000));
+  showTitleLoading(stage+(seconds>0?' · '+seconds+'s':''));
+ });
  window.addEventListener('nullroom:godot-world-ready',()=>{
   if(pendingRoomStart===null)return;
   const requestedNewGame=pendingRoomStart;
