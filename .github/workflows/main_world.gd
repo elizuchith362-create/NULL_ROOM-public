@@ -4453,7 +4453,7 @@ func _process_e2e_commands() -> void:
 
 
 func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> bool:
-	# E2E-only positioning lets automated checks exercise the real center-ray
+	# E2E-only positioning lets automated checks exercise the real centre-reticle
 	# interaction path without depending on a human finger/controller trajectory.
 	var target_node := get_node_or_null(target_path) as Node3D
 	if target_node == null:
@@ -4462,22 +4462,24 @@ func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> boo
 	player.velocity = Vector3.ZERO
 	player.global_position = target_node.global_position + approach_direction.normalized() * 2.1
 	player.global_position.y = saved_player_height
-	player.rotation.y = 0.0
-	# Clear every head-pivot axis as well as the camera's local rotation.
-	# Earlier E2E actions can leave head yaw/pitch behind; resetting only X
-	# makes the subsequent world-space aim calculation point off-centre.
+	player.rotation = Vector3.ZERO
+	# The camera is offset from the player's yaw pivot. Rotating the player moves
+	# the camera origin, so solve against the updated origin instead of reusing a
+	# direction calculated before the player turns.
 	head.rotation = Vector3.ZERO
 	view_camera.rotation = Vector3.ZERO
 	player.force_update_transform()
 	head.force_update_transform()
 	view_camera.force_update_transform()
-	var direction := (target_node.global_position - view_camera.global_position).normalized()
-	player.rotation.y = atan2(-direction.x, -direction.z)
-	pitch = asin(clampf(direction.y, -1.0, 1.0))
-	head.rotation.x = pitch
-	player.force_update_transform()
-	head.force_update_transform()
-	view_camera.force_update_transform()
+	for iteration in range(6):
+		var direction := (target_node.global_position - view_camera.global_position).normalized()
+		var horizontal_length := Vector2(direction.x, direction.z).length()
+		player.rotation.y = atan2(-direction.x, -direction.z)
+		pitch = atan2(direction.y, maxf(horizontal_length, 0.0001))
+		head.rotation.x = pitch
+		player.force_update_transform()
+		head.force_update_transform()
+		view_camera.force_update_transform()
 	cached_look_target = null
 	look_target_refresh_timer = 0.0
 	return true
