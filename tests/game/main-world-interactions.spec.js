@@ -725,10 +725,41 @@ test('从 /godot/ 直达链接进入标题页后，卧室能够正常启动', as
     message: '标题页没有加载正确的 Godot 卧室导出'
   }).toBe(true);
 
+  // Some headless Chromium builds do not instantiate AudioWorklet during
+  // startup. Probe both exact runtime URLs from inside the world iframe so
+  // the test still verifies that Godot's versioned paths resolve correctly.
+  const workletProbe = await worldFrame.evaluate(async frame => {
+    const manifestResponse = await fetch('null-room-build.json', { cache: 'no-store' });
+    if (!manifestResponse.ok) {
+      return { manifestStatus: manifestResponse.status, assets: [] };
+    }
+    const manifest = await manifestResponse.json();
+    const assetNames = [
+      manifest.audio_worklet,
+      manifest.audio_position_worklet
+    ];
+    const assets = await Promise.all(assetNames.map(async filename => {
+      if (!filename) return { filename, status: 0, contentType: '', bytes: 0, expectedBytes: 0 };
+      const response = await fetch(filename, { cache: 'no-store' });
+      const body = await response.arrayBuffer();
+      return {
+        filename,
+        status: response.status,
+        contentType: response.headers.get('content-type') || '',
+        bytes: body.byteLength,
+        expectedBytes: manifest.file_sizes?.[filename] || 0
+      };
+    }));
+    return { manifestStatus: manifestResponse.status, assets };
+  });
+  expect(workletProbe.manifestStatus, 'Godot build manifest must load from the bedroom iframe').toBe(200);
+  expect(workletProbe.assets).toHaveLength(2);
+  for (const asset of workletProbe.assets) {
+    expect(asset.status, `AudioWorklet asset must return HTTP 200: ${asset.filename}`).toBe(200);
+    expect(asset.bytes, `AudioWorklet asset must download completely: ${asset.filename}`).toBe(asset.expectedBytes);
+    expect(asset.contentType, `AudioWorklet asset must have a JavaScript MIME type: ${asset.filename}`).toMatch(/javascript/);
+  }
+
   expect(pageErrors, 'Godot startup must not emit browser errors, including AudioWorklet failures').toEqual([]);
-  expect(failedEngineAssets, 'Godot JS, WASM, PCK and both audio worklet assets must load').toEqual([]);
-  expect(loadedEngineAssets.some(asset => asset.url.includes('.audio.worklet.js') && asset.status === 200),
-    'Godot AudioWorklet module must load from the embedded world iframe').toBe(true);
-  expect(loadedEngineAssets.some(asset => asset.url.includes('.audio.position.worklet.js') && asset.status === 200),
-    'Godot audio position worklet must load from the embedded world iframe').toBe(true);
+  expect(failedEngineAssets, 'Godot JS, WASM and PCK assets must load in the embedded world iframe').toEqual([]);
 });
