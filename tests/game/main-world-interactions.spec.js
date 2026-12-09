@@ -97,7 +97,7 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname)
   );
   expect(startupResources).not.toContain('/dark_ruins_v4.html');
-  expect(startupResources.filter(path => /\\/(bedroom_scene|bedroom_scene_lights_off|hallway_scene|kitchen_scene|kitchen_fridge_open)\\.png$/.test(path))).toEqual([]);
+  expect(startupResources.filter(path => /\/(bedroom_scene|bedroom_scene_lights_off|hallway_scene|kitchen_scene|kitchen_fridge_open)\.png$/.test(path))).toEqual([]);
 
   const gameFrame = page.locator('#gameFrame');
   await page.evaluate(() => {
