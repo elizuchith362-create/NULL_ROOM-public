@@ -152,7 +152,8 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     const state = frame.contentWindow.__NULLROOM_E2E_STATE;
     return state?.window_blind_pbr_maps_loaded === true &&
       state.window_blind_emission_enabled === true &&
-      state.window_blind_emission_energy >= 0.20 &&
+      state.window_blind_emission_texture_loaded === true &&
+       state.window_blind_emission_energy >= 0.65 &&
       state.window_blind_collision_layer === 0 &&
       state.window_interaction_ready === true &&
       Array.isArray(state.window_blind_material_tint) &&
