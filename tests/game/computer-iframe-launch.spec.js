@@ -4,13 +4,14 @@ test('电脑启动后小游戏 iframe 可见、获得焦点并能实际响应移
   await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
 
   const frame = page.locator('#gameFrame');
-  await page.evaluate(() => {
-    const game = document.querySelector('#gameFrame');
-    game.src = 'dark_ruins_v4.html?autotest=1';
+  await expect(frame).not.toHaveAttribute('src', /.+/);
+  await page.locator('#gameFrame').evaluate(el => {
+    el.setAttribute('data-src', 'dark_ruins_v4.html?autotest=1');
   });
-  await expect.poll(() => frame.evaluate(el => !!el.contentWindow.__NULLROOM_TEST__)).toBe(true);
 
   const opened = await page.evaluate(() => window.NULLROOM_LEGACY_ROOM.openGame());
+  await expect(frame).toHaveAttribute('src', 'dark_ruins_v4.html?autotest=1');
+  await expect.poll(() => frame.evaluate(el => !!el.contentWindow.__NULLROOM_TEST__)).toBe(true);
   expect(opened).toBe(true);
   await expect(frame).toBeVisible();
   await expect(page.locator('#gameExit')).toBeVisible();
