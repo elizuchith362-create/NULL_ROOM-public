@@ -2551,9 +2551,13 @@ func _setup_imported_window_visual() -> void:
 		0.72,
 		true
 	)
+	# In the dark bedroom, ordinary PBR diffuse lighting crushed the cloth map
+	# toward the old near-black look. Feed the same fabric albedo into emission
+	# at a restrained level so its woven pattern and warm linen tone remain visible.
 	blind_material.emission_enabled = true
-	blind_material.emission = Color(0.16, 0.17, 0.16, 1.0)
-	blind_material.emission_energy_multiplier = 0.28
+	blind_material.emission_texture = blind_material.albedo_texture
+	blind_material.emission = Color(0.66, 0.63, 0.56, 1.0)
+	blind_material.emission_energy_multiplier = 0.72
 	blind.material_override = blind_material
 	blind.set_meta("uses_fabric030_pbr", true)
 	blind.visible = true
@@ -4489,6 +4493,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_blind_pbr_maps_loaded": blind_material != null and blind_material.albedo_texture != null and blind_material.normal_texture != null and blind_material.roughness_texture != null,
 		"window_blind_emission_enabled": blind_material != null and blind_material.emission_enabled,
 		"window_blind_emission_energy": blind_material.emission_energy_multiplier if blind_material != null else 0.0,
+		"window_blind_emission_texture_loaded": blind_material != null and blind_material.emission_texture != null and blind_material.emission_texture == blind_material.albedo_texture,
 		"window_blind_collision_layer": blind_body.collision_layer if blind_body != null else -1,
 		"window_interaction_ready": window_area != null and window_area.is_inside_tree() and window_area.monitoring and window_area.monitorable and window_area.input_ray_pickable and window_area.collision_layer == 2,
 		"player_seated": player_is_seated_at_computer,
@@ -5525,9 +5530,12 @@ func _setup_fallback_window_blind() -> void:
 		0.72,
 		true
 	)
+	# Match the live roller blind: preserve readable fabric detail in the
+	# low-light fallback instead of relying only on scene lighting.
 	fabric.emission_enabled = true
-	fabric.emission = Color(0.16, 0.17, 0.16, 1.0)
-	fabric.emission_energy_multiplier = 0.28
+	fabric.emission_texture = fabric.albedo_texture
+	fabric.emission = Color(0.66, 0.63, 0.56, 1.0)
+	fabric.emission_energy_multiplier = 0.72
 	var pleat_material := StandardMaterial3D.new()
 	pleat_material.albedo_color = Color(0.60, 0.58, 0.53, 1.0)
 	pleat_material.roughness = 0.96
