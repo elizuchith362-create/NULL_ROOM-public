@@ -5976,7 +5976,8 @@ func _configure_window_glass_interaction_area(
 	area.global_rotation = window_rotation
 	area.collision_mask = 0
 	area.collision_layer = 0 if not window_blind_is_raised else 2
-	area.input_ray_pickable = window_blind_is_raised
+	# Keep the original ray-pick contract; collision_layer gates physics queries.
+	area.input_ray_pickable = true
 	area.monitoring = window_blind_is_raised
 	area.monitorable = window_blind_is_raised
 	area.add_to_group("window_interaction")
@@ -6054,7 +6055,7 @@ func _sync_window_glass_interaction_availability() -> void:
 	# Disable the full-aperture glass target while cloth covers the pane so it
 	# cannot intercept the reticle before the separate CurtainInteraction area.
 	window_glass_interaction_area.collision_layer = 2 if can_interact_with_glass else 0
-	window_glass_interaction_area.input_ray_pickable = can_interact_with_glass
+	window_glass_interaction_area.input_ray_pickable = true
 	window_glass_interaction_area.monitoring = can_interact_with_glass
 	window_glass_interaction_area.monitorable = can_interact_with_glass
 
@@ -6175,7 +6176,6 @@ func _toggle_window_blind() -> void:
 	# ray-pickable only after the cloth has fully reached its raised position.
 	if window_glass_interaction_area != null and is_instance_valid(window_glass_interaction_area):
 		window_glass_interaction_area.collision_layer = 0
-		window_glass_interaction_area.input_ray_pickable = false
 		window_glass_interaction_area.monitoring = false
 		window_glass_interaction_area.monitorable = false
 	if window_blind_tween != null and is_instance_valid(window_blind_tween):
