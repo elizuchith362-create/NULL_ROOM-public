@@ -5968,37 +5968,29 @@ func _configure_window_glass_interaction_area(
 	if collision == null or not (collision.shape is BoxShape3D):
 		push_error("WindowInteraction requires a BoxShape3D ray-pick volume.")
 		return
-	# The old 1 m-deep box occupied the whole room-side space and swallowed rays
-	# before they could reach the glass. Keep this volume shallow and on the pane.
-	var global_scale := area.global_transform.basis.get_scale()
-	var glass_shape := (collision.shape as BoxShape3D).duplicate() as BoxShape3D
-	# Reserve a dedicated 30 cm strip around the roller for the rolled-up
-	# curtain's touch target. Keep the pane target lower so it can never swallow
-	# the roller tap when the cloth is raised.
-	glass_shape.size = Vector3(
-		opening_width * 0.92 / maxf(absf(global_scale.x), 0.0001),
-		opening_height * 0.76 / maxf(absf(global_scale.y), 0.0001),
-		0.14 / maxf(absf(global_scale.z), 0.0001)
-	)
-	collision.shape = glass_shape
-	collision.position = Vector3(
-		0.0,
-		-opening_height * 0.10 / maxf(absf(global_scale.y), 0.0001),
-		0.0
-	)
-	collision.rotation = Vector3.ZERO
-	collision.scale = Vector3.ONE
-	area.scale = Vector3.ONE
-	area.global_rotation = window_rotation
-	area.global_position = glass.global_position + Vector3(0.055, 0.0, 0.0)
-	area.collision_layer = 2
+
+	# WindowInteraction is the full-aperture glass target. Its BoxShape3D and
+	# room-side position are fitted from the measured wall supports by the
+	# imported-window or fallback setup above. Do not shrink or recenter it here:
+	# doing so breaks the aperture fit and moves the target back onto the pane.
+	# The moving cloth has its own CurtainInteraction Area3D, so the glass target
+	# can stay full-sized while it is temporarily removed from the ray layer.
+	area.collision_layer = 0 if not window_blind_is_raised else 2
 	area.collision_mask = 0
 	area.input_ray_pickable = true
-	area.monitoring = false
-	area.monitorable = false
+	area.monitoring = window_blind_is_raised
+	area.monitorable = window_blind_is_raised
 	area.add_to_group("window_interaction")
 	area.set_meta("max_interaction_distance", interaction_distance)
 	window_glass_interaction_area = area
+	print("Window glass target retained full aperture: world=%s depth=%.3f m active=%s" % [
+		Vector2(
+			(collision.shape as BoxShape3D).size.x * collision.global_transform.basis.x.length(),
+			(collision.shape as BoxShape3D).size.y * collision.global_transform.basis.y.length()
+		),
+		(collision.shape as BoxShape3D).size.z * collision.global_transform.basis.z.length(),
+		str(window_blind_is_raised)
+	])
 
 func _create_curtain_interaction_area(
 	parent: Node3D,
@@ -6044,6 +6036,11 @@ func _sync_window_glass_interaction_availability() -> void:
 		and window_blind_mesh != null
 		and is_instance_valid(window_blind_mesh)
 	)
+	# Physics ray queries use collision layers, not Area3D monitoring flags.
+	# Disable the full-aperture glass target while cloth covers the pane so it
+	# cannot intercept the reticle before the separate CurtainInteraction area.
+	window_glass_interaction_area.collision_layer = 2 if can_interact_with_glass else 0
+	window_glass_interaction_area.input_ray_pickable = can_interact_with_glass
 	window_glass_interaction_area.monitoring = can_interact_with_glass
 	window_glass_interaction_area.monitorable = can_interact_with_glass
 
@@ -6163,6 +6160,8 @@ func _toggle_window_blind() -> void:
 	# The glass must not overlap the fabric while the cloth moves. It becomes
 	# ray-pickable only after the cloth has fully reached its raised position.
 	if window_glass_interaction_area != null and is_instance_valid(window_glass_interaction_area):
+		window_glass_interaction_area.collision_layer = 0
+		window_glass_interaction_area.input_ray_pickable = false
 		window_glass_interaction_area.monitoring = false
 		window_glass_interaction_area.monitorable = false
 	if window_blind_tween != null and is_instance_valid(window_blind_tween):
