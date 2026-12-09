@@ -138,6 +138,7 @@ var pre_computer_seat_head_position := Vector3.ZERO
 var pre_computer_seat_pitch := 0.0
 var computer_chair: Node3D
 var computer_chair_visual: Node3D
+var computer_chair_motion_root: Node3D
 var computer_chair_pulled_position := Vector3.ZERO
 var computer_chair_stowed_position := Vector3.ZERO
 var computer_chair_visual_pulled_position := Vector3.ZERO
@@ -526,57 +527,151 @@ func _setup_imported_bookshelf_book_stack() -> void:
 	print("Imported antique book stack fitted to the original bookshelf body.")
 
 
-func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
-	# The uploaded GLB is a merged mesh: chair triangles occupy negative source-X,
-	# while desktop triangles occupy positive source-X. Split the triangles at
-	# import time so the chair can animate independently without moving the desk.
-	var mesh_nodes: Array[MeshInstance3D] = []
-	if imported_root is MeshInstance3D:
-		mesh_nodes.append(imported_root as MeshInstance3D)
-	for candidate in imported_root.find_children("*", "MeshInstance3D", true, false):
-		var mesh_instance := candidate as MeshInstance3D
-		if mesh_instance != null:
-			mesh_nodes.append(mesh_instance)
+func _transform_to_imported_root(node: Node3D, imported_root: Node3D) -> Transform3D:
+	var result := Transform3D.IDENTITY
+	var cursor: Node = node
+	while cursor != imported_root:
+		var cursor_3d := cursor as Node3D
+		if cursor_3d == null:
+			push_error("Desk/chair split encountered a non-Node3D ancestor.")
+			return Transform3D.IDENTITY
+		result = cursor_3d.transform * result
+		cursor = cursor.get_parent()
+		if cursor == null:
+			push_error("Desk/chair mesh is no longer beneath its imported root.")
+			return Transform3D.IDENTITY
+	return result
 
-	var desk_region_min := Vector2(INF, INF)
-	var desk_region_max := Vector2(-INF, -INF)
+
+func _transform_split_surface_arrays(
+	source_arrays: Array,
+	mesh_to_root: Transform3D,
+	root_edit_basis: Basis,
+	root_edit_origin: Vector3,
+	root_translation: Vector3
+) -> Array:
+	var result := source_arrays.duplicate(true)
+	var root_to_mesh := mesh_to_root.affine_inverse()
+	var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+	var transformed_vertices := PackedVector3Array()
+	transformed_vertices.resize(source_vertices.size())
+	for index in range(source_vertices.size()):
+		var root_vertex := mesh_to_root * source_vertices[index]
+		root_vertex = root_edit_origin + root_edit_basis * (root_vertex - root_edit_origin) + root_translation
+		transformed_vertices[index] = root_to_mesh * root_vertex
+	result[Mesh.ARRAY_VERTEX] = transformed_vertices
+
+	if source_arrays.size() > Mesh.ARRAY_NORMAL and source_arrays[Mesh.ARRAY_NORMAL] is PackedVector3Array:
+		var source_normals: PackedVector3Array = source_arrays[Mesh.ARRAY_NORMAL]
+		var transformed_normals := source_normals.duplicate()
+		var normal_transform := (
+			mesh_to_root.basis.transposed() *
+			root_edit_basis.inverse().transposed() *
+			mesh_to_root.basis.inverse().transposed()
+		)
+		for index in range(source_normals.size()):
+			var normal := normal_transform * source_normals[index]
+			if normal.length_squared() > 0.0001:
+				transformed_normals[index] = normal.normalized()
+		result[Mesh.ARRAY_NORMAL] = transformed_normals
+
+	if source_arrays.size() > Mesh.ARRAY_TANGENT and source_arrays[Mesh.ARRAY_TANGENT] is PackedFloat32Array:
+		var source_tangents: PackedFloat32Array = source_arrays[Mesh.ARRAY_TANGENT]
+		var transformed_tangents := source_tangents.duplicate()
+		var tangent_transform := mesh_to_root.basis.inverse() * root_edit_basis * mesh_to_root.basis
+		for index in range(source_tangents.size() / 4):
+			var offset := index * 4
+			var tangent := tangent_transform * Vector3(
+				source_tangents[offset],
+				source_tangents[offset + 1],
+				source_tangents[offset + 2]
+			)
+			if tangent.length_squared() > 0.0001:
+				tangent = tangent.normalized()
+			transformed_tangents[offset] = tangent.x
+			transformed_tangents[offset + 1] = tangent.y
+			transformed_tangents[offset + 2] = tangent.z
+		result[Mesh.ARRAY_TANGENT] = transformed_tangents
+	return result
+
+
+func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
+	# The merged GLB contains a desk and chair in one scene. Partition complete
+	# triangles in imported-root coordinates (not each mesh's local X axis).
+	# Each output receives its own full vertex array before any transform, so
+	# triangles shared at the split boundary cannot shear or twist chair legs.
+	var mesh_nodes: Array[MeshInstance3D] = []
+	mesh_nodes.append_array(imported_root.find_children("*", "MeshInstance3D", true, false))
+	if mesh_nodes.is_empty():
+		return false
+
+	var mesh_to_root_by_path: Dictionary = {}
 	var chair_vertex_count := 0
 	var desk_vertex_count := 0
 	var chair_region_min_y := INF
+	var desk_region_min := Vector2(INF, INF)
+	var desk_region_max := Vector2(-INF, -INF)
+
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
 		if source_mesh == null:
-			continue
+			push_error("Desk/chair split requires ArrayMesh data at " + str(imported_root.get_path_to(mesh_instance)))
+			return false
+		var mesh_to_root := _transform_to_imported_root(mesh_instance, imported_root)
+		if absf(mesh_to_root.basis.determinant()) < 0.000001:
+			push_error("Desk/chair source mesh has a singular transform.")
+			return false
+		mesh_to_root_by_path[str(imported_root.get_path_to(mesh_instance))] = mesh_to_root
+
 		for surface_index in range(source_mesh.get_surface_count()):
 			var arrays: Array = source_mesh.surface_get_arrays(surface_index)
-			if arrays.size() <= Mesh.ARRAY_VERTEX or typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
+			if arrays.size() <= Mesh.ARRAY_VERTEX or not (arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array):
 				continue
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			for vertex in vertices:
-				if vertex.x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
-					chair_vertex_count += 1
-					chair_region_min_y = minf(chair_region_min_y, vertex.y)
+			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			if indices.is_empty():
+				for vertex_index in range(vertices.size()):
+					indices.append(vertex_index)
+			var primitive_type := source_mesh.surface_get_primitive_type(surface_index)
+			if primitive_type != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var usable_count := indices.size() - indices.size() % 3
+			for triangle_start in range(0, usable_count, 3):
+				var triangle_center := Vector3.ZERO
+				for corner in range(3):
+					var vertex_index := indices[triangle_start + corner]
+					if vertex_index < 0 or vertex_index >= vertices.size():
+						return false
+					var root_vertex := mesh_to_root * vertices[vertex_index]
+					triangle_center += root_vertex / 3.0
+				if triangle_center.x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
+					chair_vertex_count += 3
+					for corner in range(3):
+						var root_vertex := mesh_to_root * vertices[indices[triangle_start + corner]]
+						chair_region_min_y = minf(chair_region_min_y, root_vertex.y)
 				else:
-					desk_vertex_count += 1
-					desk_region_min.x = minf(desk_region_min.x, vertex.x)
-					desk_region_min.y = minf(desk_region_min.y, vertex.z)
-					desk_region_max.x = maxf(desk_region_max.x, vertex.x)
-					desk_region_max.y = maxf(desk_region_max.y, vertex.z)
+					desk_vertex_count += 3
+					for corner in range(3):
+						var root_vertex := mesh_to_root * vertices[indices[triangle_start + corner]]
+						desk_region_min.x = minf(desk_region_min.x, root_vertex.x)
+						desk_region_min.y = minf(desk_region_min.y, root_vertex.z)
+						desk_region_max.x = maxf(desk_region_max.x, root_vertex.x)
+						desk_region_max.y = maxf(desk_region_max.y, root_vertex.z)
 
 	if chair_vertex_count <= 0 or desk_vertex_count <= 0 or not is_finite(chair_region_min_y):
+		push_error("Desk/chair GLB did not contain distinct chair and desktop triangle regions.")
 		return false
 
-	# Fit the chair to the room floor using the imported model's real lowest
-	# point. This moves the entire chair rigidly instead of bending its legs by
-	# lifting only their upper vertices.
 	var chair_ground_offset := -chair_region_min_y
-	var desk_region_center := (desk_region_min + desk_region_max) * 0.5
+	var desk_region_center := Vector3(
+		(desk_region_min.x + desk_region_max.x) * 0.5,
+		0.0,
+		(desk_region_min.y + desk_region_max.y) * 0.5
+	)
 	var chair_visual_root := imported_root.duplicate() as Node3D
 	if chair_visual_root == null:
 		return false
 	chair_visual_root.name = "AnimatedChairVisualRoot"
-	# This duplicate is parented beneath the original imported root. Reset only
-	# its root transform; all nested GLB node transforms remain identical.
 	chair_visual_root.transform = Transform3D.IDENTITY
 
 	var rebuilt_mesh_count := 0
@@ -584,131 +679,83 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var chair_triangle_count := 0
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
-		if source_mesh == null:
-			continue
+		var mesh_to_root: Transform3D = mesh_to_root_by_path[str(imported_root.get_path_to(mesh_instance))]
+		var inverse_transform := mesh_to_root.affine_inverse()
 		var desk_mesh := ArrayMesh.new()
 		var chair_mesh := ArrayMesh.new()
+
 		for surface_index in range(source_mesh.get_surface_count()):
-			var arrays: Array = source_mesh.surface_get_arrays(surface_index)
-			if arrays.size() <= Mesh.ARRAY_VERTEX or typeof(arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY:
+			var source_arrays: Array = source_mesh.surface_get_arrays(surface_index)
+			if source_arrays.size() <= Mesh.ARRAY_VERTEX or not (source_arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array):
 				continue
-			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var source_vertices := vertices.duplicate()
-			var primitive_type := source_mesh.surface_get_primitive_type(surface_index)
-			var source_indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			var vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
+			var source_indices: PackedInt32Array = source_arrays[Mesh.ARRAY_INDEX]
 			if source_indices.is_empty():
 				for vertex_index in range(vertices.size()):
 					source_indices.append(vertex_index)
-
+			var primitive_type := source_mesh.surface_get_primitive_type(surface_index)
 			var desk_indices := PackedInt32Array()
 			var chair_indices := PackedInt32Array()
+
 			if primitive_type == Mesh.PRIMITIVE_TRIANGLES:
-				var usable_index_count := source_indices.size() - (source_indices.size() % 3)
-				for triangle_start in range(0, usable_index_count, 3):
-					var index_a := source_indices[triangle_start]
-					var index_b := source_indices[triangle_start + 1]
-					var index_c := source_indices[triangle_start + 2]
-					if index_a >= source_vertices.size() or index_b >= source_vertices.size() or index_c >= source_vertices.size():
-						continue
-					var centroid_x := (
-						source_vertices[index_a].x +
-						source_vertices[index_b].x +
-						source_vertices[index_c].x
-					) / 3.0
-					if centroid_x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
-						chair_indices.append(index_a)
-						chair_indices.append(index_b)
-						chair_indices.append(index_c)
-					else:
-						desk_indices.append(index_a)
-						desk_indices.append(index_b)
-						desk_indices.append(index_c)
+				var usable_count := source_indices.size() - source_indices.size() % 3
+				for triangle_start in range(0, usable_count, 3):
+					var triangle_center := Vector3.ZERO
+					for corner in range(3):
+						triangle_center += mesh_to_root * vertices[source_indices[triangle_start + corner]] / 3.0
+					var destination := chair_indices if triangle_center.x <= DESK_CHAIR_REGION_MAX_SOURCE_X else desk_indices
+					for corner in range(3):
+						destination.append(source_indices[triangle_start + corner])
 			else:
-				# Non-triangle auxiliary surfaces are assigned by their average X.
 				var average_x := 0.0
-				for vertex in source_vertices:
-					average_x += vertex.x
-				average_x /= maxf(float(source_vertices.size()), 1.0)
+				for vertex in vertices:
+					average_x += (mesh_to_root * vertex).x
+				average_x /= maxf(float(vertices.size()), 1.0)
 				if average_x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
 					chair_indices = source_indices
 				else:
 					desk_indices = source_indices
 
-			var has_normals := arrays.size() > Mesh.ARRAY_NORMAL and typeof(arrays[Mesh.ARRAY_NORMAL]) == TYPE_PACKED_VECTOR3_ARRAY
-			var has_tangents := arrays.size() > Mesh.ARRAY_TANGENT and typeof(arrays[Mesh.ARRAY_TANGENT]) == TYPE_PACKED_FLOAT32_ARRAY
-			var normals: PackedVector3Array = arrays[Mesh.ARRAY_NORMAL] if has_normals else PackedVector3Array()
-			var tangents: PackedFloat32Array = arrays[Mesh.ARRAY_TANGENT] if has_tangents else PackedFloat32Array()
-			for vertex_index in range(vertices.size()):
-				var vertex := vertices[vertex_index]
-				var is_chair_vertex := vertex.x <= DESK_CHAIR_REGION_MAX_SOURCE_X
-				if is_chair_vertex:
-					# Preserve the uploaded chair geometry as a rigid shape. The full
-					# chair region is offset just enough to put its lowest point on the
-					# floor; no individual leg or caster vertices are stretched.
-					vertex.y += chair_ground_offset
-				else:
-					vertex.x = desk_region_center.x + (vertex.x - desk_region_center.x) * DESK_REGION_HORIZONTAL_SCALE
-					vertex.z = desk_region_center.y + (vertex.z - desk_region_center.y) * DESK_REGION_HORIZONTAL_SCALE
-				vertices[vertex_index] = vertex
-
-				if has_normals and vertex_index < normals.size():
-					var normal := normals[vertex_index]
-					if not is_chair_vertex:
-						normal.x /= DESK_REGION_HORIZONTAL_SCALE
-						normal.z /= DESK_REGION_HORIZONTAL_SCALE
-					if normal.length_squared() > 0.0001:
-						normals[vertex_index] = normal.normalized()
-
-				if has_tangents and tangents.size() >= (vertex_index + 1) * 4:
-					var tangent_offset := vertex_index * 4
-					var tangent := Vector3(
-						tangents[tangent_offset],
-						tangents[tangent_offset + 1],
-						tangents[tangent_offset + 2]
-					)
-					if not is_chair_vertex:
-						tangent.x *= DESK_REGION_HORIZONTAL_SCALE
-						tangent.z *= DESK_REGION_HORIZONTAL_SCALE
-					if tangent.length_squared() > 0.0001:
-						tangent = tangent.normalized()
-					tangents[tangent_offset] = tangent.x
-					tangents[tangent_offset + 1] = tangent.y
-					tangents[tangent_offset + 2] = tangent.z
-
-			arrays[Mesh.ARRAY_VERTEX] = vertices
-			if has_normals:
-				arrays[Mesh.ARRAY_NORMAL] = normals
-			if has_tangents:
-				arrays[Mesh.ARRAY_TANGENT] = tangents
-
-			var surface_material := source_mesh.surface_get_material(surface_index)
 			if not desk_indices.is_empty():
-				var desk_arrays := arrays.duplicate(true)
+				var desk_arrays := _transform_split_surface_arrays(
+					source_arrays,
+					mesh_to_root,
+					Basis.from_scale(Vector3(DESK_REGION_HORIZONTAL_SCALE, 1.0, DESK_REGION_HORIZONTAL_SCALE)),
+					desk_region_center,
+					Vector3.ZERO
+				)
 				desk_arrays[Mesh.ARRAY_INDEX] = desk_indices
 				desk_mesh.add_surface_from_arrays(primitive_type, desk_arrays)
+				var surface_material := source_mesh.surface_get_material(surface_index)
 				if surface_material != null:
 					desk_mesh.surface_set_material(desk_mesh.get_surface_count() - 1, surface_material)
 				desk_triangle_count += int(desk_indices.size() / 3)
+
 			if not chair_indices.is_empty():
-				var chair_arrays := arrays.duplicate(true)
+				var chair_arrays := _transform_split_surface_arrays(
+					source_arrays,
+					mesh_to_root,
+					Basis.IDENTITY,
+					Vector3.ZERO,
+					Vector3.UP * chair_ground_offset
+				)
 				chair_arrays[Mesh.ARRAY_INDEX] = chair_indices
 				chair_mesh.add_surface_from_arrays(primitive_type, chair_arrays)
+				var surface_material := source_mesh.surface_get_material(surface_index)
 				if surface_material != null:
 					chair_mesh.surface_set_material(chair_mesh.get_surface_count() - 1, surface_material)
 				chair_triangle_count += int(chair_indices.size() / 3)
 
 		var relative_path := imported_root.get_path_to(mesh_instance)
-		var chair_copy_node: Node = chair_visual_root
-		if str(relative_path) != ".":
-			chair_copy_node = chair_visual_root.get_node_or_null(relative_path)
-		var chair_copy_mesh_instance := chair_copy_node as MeshInstance3D
-		if chair_copy_mesh_instance == null:
+		var copied_node := chair_visual_root.get_node_or_null(relative_path)
+		var copied_mesh_instance := copied_node as MeshInstance3D
+		if copied_mesh_instance == null:
 			chair_visual_root.free()
-			push_error("Desk/chair mesh split could not mirror imported node path: " + str(relative_path))
+			push_error("Desk/chair split could not mirror imported node path: " + str(relative_path))
 			return false
 		mesh_instance.mesh = desk_mesh if desk_mesh.get_surface_count() > 0 else null
-		chair_copy_mesh_instance.mesh = chair_mesh if chair_mesh.get_surface_count() > 0 else null
-		if mesh_instance.mesh != null or chair_copy_mesh_instance.mesh != null:
+		copied_mesh_instance.mesh = chair_mesh if chair_mesh.get_surface_count() > 0 else null
+		if mesh_instance.mesh != null or copied_mesh_instance.mesh != null:
 			rebuilt_mesh_count += 1
 
 	if rebuilt_mesh_count <= 0 or desk_triangle_count <= 0 or chair_triangle_count <= 0:
@@ -726,7 +773,13 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	imported_root.set_meta("desk_region_vertex_count", desk_vertex_count)
 	imported_root.set_meta("chair_region_triangle_count", chair_triangle_count)
 	imported_root.set_meta("desk_region_triangle_count", desk_triangle_count)
-	imported_root.set_meta("animated_chair_visual_path", NodePath("AnimatedChairVisualRoot"))
+	imported_root.set_meta("chair_region_transform_aware", true)
+	print("Desk/chair triangle split: chair=%d triangles, desk=%d triangles, chair_ground_offset=%.4f, root-space split X=%.3f" % [
+		chair_triangle_count,
+		desk_triangle_count,
+		chair_ground_offset,
+		DESK_CHAIR_REGION_MAX_SOURCE_X
+	])
 	return true
 
 func _setup_imported_desk_chair_set_visual() -> void:
