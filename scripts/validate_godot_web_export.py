@@ -82,6 +82,14 @@ def validate_export() -> None:
     assert js_path.is_file() and js_path.stat().st_size > 0, "Versioned Godot engine JS is missing"
     assert wasm_path.is_file() and wasm_path.stat().st_size > 0, "Versioned Godot WASM is missing"
     assert pck_path.is_file() and pck_path.stat().st_size > 0, "Versioned Godot PCK is missing"
+    audio_worklet_path = ROOT / manifest.get("audio_worklet", f"{asset_base}.audio.worklet.js")
+    audio_position_worklet_path = ROOT / manifest.get("audio_position_worklet", f"{asset_base}.audio.position.worklet.js")
+    assert audio_worklet_path.is_file() and audio_worklet_path.stat().st_size > 0, (
+        "Versioned Godot AudioWorklet module is missing"
+    )
+    assert audio_position_worklet_path.is_file() and audio_position_worklet_path.stat().st_size > 0, (
+        "Versioned Godot audio position worklet module is missing"
+    )
     assert f'<script src="{asset_base}.js"></script>' in html, "Godot HTML does not load its versioned JS runtime"
     assert f'"{asset_base}.wasm"' in html and f'"{asset_base}.pck"' in html, "Godot config does not reference its versioned engine assets"
     assert "NULL_ROOM: route direct Godot launches through the title shell" in html, (
@@ -102,6 +110,12 @@ def validate_export() -> None:
     engine_js = js_path.read_text(encoding="utf-8")
     assert "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;" in engine_js, (
         "Godot Web runtime does not expose its actual AudioContext to the gesture unlock listener"
+    )
+    assert "${loadPath}.audio.worklet.js" in engine_js, (
+        "Godot Web loader no longer maps its AudioWorklet to the versioned engine path"
+    )
+    assert "${loadPath}.audio.position.worklet.js" in engine_js, (
+        "Godot Web loader no longer maps its audio position worklet to the versioned engine path"
     )
     assert "touch-action: none" in html and "overscroll-behavior: none" in html, (
         "Web canvas still allows browser-level touch or scroll gestures"
@@ -204,7 +218,8 @@ def validate_export() -> None:
     )
     print(
         f"Godot Web export verified: {file_count} PCK entries; "
-        f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes "
+        f"PCK {pck_size:,} bytes; JS {js_size:,} bytes; WASM {wasm_size:,} bytes; "
+        f"audio worklets {audio_worklet_path.stat().st_size:,} + {audio_position_worklet_path.stat().st_size:,} bytes "
         f"(build {asset_base})"
     )
     print("Largest PCK resources:")
