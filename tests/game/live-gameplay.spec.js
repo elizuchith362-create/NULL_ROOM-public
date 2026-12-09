@@ -212,25 +212,19 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     await waitForTouchRelease(page, 'Initial joystick drag');
 
     const afterJoystick = await latestState(page);
+    expect(afterJoystick.ambient_playing, 'Room ambience should remain active after the first touch').toBe(true);
+    expect(afterJoystick.clock_playing, 'Clock should remain quiet until the player inspects it').toBe(false);
+    expect(afterJoystick.audio_context_state).toBe('running');
+    expect(afterJoystick.room_audio_unlocked).toBe(true);
+    expect(afterJoystick.master_bus_muted).toBe(false);
     await expect.poll(
-      async () => (await latestState(page))?.ambient_playing,
-      { timeout: 5000, message: 'Room ambience AudioStreamPlayer did not remain active after the first touch' }
-    ).toBe(true);
-    await expect.poll(
-      async () => (await latestState(page))?.clock_playing,
-      { timeout: 5000, message: 'Clock should remain quiet until the player inspects it' }
-    ).toBe(false);
-    await expect.poll(
-      async () => {
-        const state = await latestState(page);
-        return state && state.audio_context_state === 'running' &&
-          state.room_audio_unlocked === true &&
-          state.master_bus_muted === false &&
-          state.ambient_playing === true &&
-          state.clock_playing === false;
-      },
-      { timeout: 8000, intervals: [250, 500], message: 'Godot WebAudio context and quiet ambience did not remain active after the mobile gesture' }
-    ).toBe(true);
+      () => page.url(),
+      {
+        timeout: 20000,
+        intervals: [250, 500, 1000],
+        message: 'Godot WebAudio and quiet room ambience state did not reach the host URL marker'
+      }
+    ).toContain('#nr-audio-running-a1-k0-u1-m0');
     expect(
       initial.position.z - afterJoystick.position.z,
       'The running character did not move forward from the virtual joystick'

@@ -26,6 +26,37 @@
   let startupStage = '等待创建 3D iframe';
   let startupElapsedMs = 0;
 
+  function publishHostUrlState() {
+    if (!E2E_MODE) return;
+    const state = e2eState;
+    const hostMarker = '-h' + (worldReady && !worldError ? '1' : '0') +
+      '-v' + (worldVisible ? '1' : '0') +
+      '-e' + (state && state.e2e_enabled === true ? '1' : '0');
+    let marker = '#nr-host' + hostMarker;
+    if (
+      state &&
+      typeof state.computer_panel_visible === 'boolean' &&
+      typeof state.player_seated === 'boolean' &&
+      typeof state.computer_transition_active === 'boolean' &&
+      typeof state.chair_stowed === 'boolean'
+    ) {
+      const targetMarker = state.look_target === 'WindowInteraction' ? '-w1' :
+        state.look_target === 'WardrobeInteraction' ? '-r1' :
+        state.look_target ? '-x1' : '-x0';
+      marker = '#nr-e2e-p' + (state.computer_panel_visible ? '1' : '0') +
+        '-s' + (state.player_seated ? '1' : '0') +
+        '-t' + (state.computer_transition_active ? '1' : '0') +
+        '-c' + (state.chair_stowed ? '1' : '0') + targetMarker + hostMarker;
+    }
+    if (window.location.hash !== marker) {
+      window.history.replaceState(
+        window.history.state,
+        '',
+        window.location.pathname + window.location.search + marker
+      );
+    }
+  }
+
   function readStartupDiagnostics() {
     const details = [];
     details.push('阶段=' + startupStage + (startupElapsedMs > 0 ? ' (' + (startupElapsedMs / 1000).toFixed(1) + 's)' : ''));
@@ -83,6 +114,7 @@
     worldError = String(message || 'Godot Web could not start').slice(0, 500);
     worldReady = false;
     worldVisible = false;
+    publishHostUrlState();
     if (readyTimeout) {
       window.clearTimeout(readyTimeout);
       readyTimeout = 0;
@@ -197,6 +229,7 @@
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
     worldVisible = true;
+    publishHostUrlState();
     if (legacyReturnPending) {
       legacyReturnPending = false;
       try {
@@ -247,6 +280,7 @@
     if (exit) exit.style.display = 'block';
     worldVisible = false;
     launchError = '';
+    publishHostUrlState();
     return true;
   }
 
@@ -259,32 +293,7 @@
       e2eState = data.detail || null;
       // Forward the iframe telemetry to page-level browser regression listeners.
       window.dispatchEvent(new CustomEvent('nullroom-e2e-state', { detail: e2eState }));
-      // Expose only the small set of state transitions needed by the browser
-      // regression through the URL. Playwright can read page.url() without
-      // evaluating JavaScript on a renderer that is busy resuming WebGL.
-      const state = e2eState;
-      if (
-        state &&
-        typeof state.computer_panel_visible === 'boolean' &&
-        typeof state.player_seated === 'boolean' &&
-        typeof state.computer_transition_active === 'boolean' &&
-        typeof state.chair_stowed === 'boolean'
-      ) {
-        const targetMarker = state.look_target === 'WindowInteraction' ? '-w1' :
-          state.look_target === 'WardrobeInteraction' ? '-r1' :
-          state.look_target ? '-x1' : '-x0';
-        const marker = '#nr-e2e-p' + (state.computer_panel_visible ? '1' : '0') +
-          '-s' + (state.player_seated ? '1' : '0') +
-          '-t' + (state.computer_transition_active ? '1' : '0') +
-          '-c' + (state.chair_stowed ? '1' : '0') + targetMarker;
-        if (window.location.hash !== marker) {
-          window.history.replaceState(
-            window.history.state,
-            '',
-            window.location.pathname + window.location.search + marker
-          );
-        }
-      }
+      publishHostUrlState();
       return;
     }
     if (data.type !== 'nullroom-godot') return;
@@ -309,6 +318,7 @@
         }, window.location.origin);
       }
       if (!worldVisible) showWorld();
+      publishHostUrlState();
       window.dispatchEvent(new CustomEvent('nullroom:godot-world-ready'));
     } else if (data.action === 'world-error') {
       reportWorldFailure(data.detail || 'Godot Web reported a startup error');

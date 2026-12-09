@@ -41,9 +41,18 @@ AUDIO_UNLOCK = """\n<script>
 /* NULL_ROOM: resume Godot WebAudio on a trusted gesture */
 (() => {
   let resumePending = false;
+  let latestGameplayAudioState = null;
+  const gameplayAudioMarker = () => {
+    const state = latestGameplayAudioState;
+    if (!state) return '';
+    return '-a' + (state.ambient_playing === true ? '1' : '0') +
+      '-k' + (state.clock_playing === true ? '1' : '0') +
+      '-u' + (state.room_audio_unlocked === true ? '1' : '0') +
+      '-m' + (state.master_bus_muted === true ? '1' : '0');
+  };
   const publishAudioState = (context, status) => {
     window.__NULLROOM_GODOT_AUDIO_STATE = context.state;
-    const marker = '#nr-audio-' + (status || context.state);
+    const marker = '#nr-audio-' + (status || context.state) + gameplayAudioMarker();
     if (window.location.hash !== marker) {
       window.history.replaceState(
         window.history.state,
@@ -52,6 +61,11 @@ AUDIO_UNLOCK = """\n<script>
       );
     }
   };
+  window.addEventListener('nullroom-e2e-state', event => {
+    latestGameplayAudioState = event.detail || null;
+    const context = window.__NULLROOM_GODOT_AUDIO_CONTEXT;
+    if (context) publishAudioState(context);
+  });
   const unlockGodotAudio = () => {
     const context = window.__NULLROOM_GODOT_AUDIO_CONTEXT;
     if (!context) return;

@@ -72,29 +72,20 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
     await expect(page.locator('#titleLoading')).toHaveClass(/show/);
     await expect(page.locator('#titleLoading')).toContainText(/正在(?:初始化|加载) 3D 卧室/);
   }
-  await expect.poll(() => page.evaluate(() => {
-    const hostReady = window.NULLROOM_GODOT_HOST?.ready === true;
-    const titleHidden = getComputedStyle(document.querySelector('#titleScreen')).display === 'none';
-    return hostReady && titleHidden;
-  }), { timeout: 120000, intervals: [500, 1000, 2000], message: 'Continue did not wait for the real 3D world and enter the room' }).toBe(true);
+  await expect.poll(() => page.url(), {
+    timeout: 120000,
+    intervals: [500, 1000, 2000],
+    message: 'Continue did not wait for the real 3D world and enter the room'
+  }).toContain('-h1-v1');
+  await expect(page.locator('#titleScreen')).toBeHidden({ timeout: 30000 });
 
   const worldFrame = page.locator('#godotWorldFrame');
-  await expect(worldFrame).toBeAttached();
-  // Continue's earlier gate already checked the same host-ready flag.
-  await expect.poll(() => page.evaluate(() =>
-    window.NULLROOM_GODOT_HOST.getStatus().visible === true
-  )).toBe(true);
-
-  // Read E2E readiness from the host's postMessage mirror. Directly evaluating
-  // a background WebGL iframe after the legacy iframe has loaded can stall in
-  // Chromium even while the same child state is already mirrored by the host.
-  await expect.poll(() => page.evaluate(() =>
-    window.NULLROOM_GODOT_HOST.getStatus().e2eState?.e2e_enabled === true
-  ), {
-    timeout: 15000,
+  await expect(worldFrame).toBeAttached({ timeout: 30000 });
+  await expect.poll(() => page.url(), {
+    timeout: 20000,
     intervals: [250, 500, 1000],
     message: 'Godot host did not mirror the enabled child E2E channel'
-  }).toBe(true);
+  }).toContain('-h1-v1-e1');
 
   const gameFrame = page.locator('#gameFrame');
   await page.evaluate(() => {
