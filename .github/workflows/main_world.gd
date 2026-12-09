@@ -52,6 +52,7 @@ const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 # The room floor is a 0.30 m box centred at Y=0; its walkable top is Y=0.15.
 const BEDROOM_FLOOR_TOP_Y: float = 0.15
 const DESK_CHAIR_REGION_MAX_SOURCE_X: float = -0.08
+const DESK_CHAIR_COMPONENT_X_TOLERANCE: float = 0.025
 const DESK_REGION_HORIZONTAL_SCALE: float = 1.18
 const COMPUTER_SET_MODEL_PATH: String = "res://assets/furniture/vintage_computer_set_20261206.glb"
 # New upload bounds: X[-0.4062, 0.5416], Y[0, 0.5415], Z[-0.2752, 0.3224].
@@ -595,11 +596,42 @@ func _transform_split_surface_arrays(
 	return result
 
 
+func _find_desk_chair_component_root(parents: PackedInt32Array, vertex_index: int) -> int:
+	var root_index := vertex_index
+	while int(parents[root_index]) != root_index:
+		root_index = int(parents[root_index])
+	var cursor := vertex_index
+	while int(parents[cursor]) != cursor:
+		var next_parent := int(parents[cursor])
+		parents[cursor] = root_index
+		cursor = next_parent
+	return root_index
+
+
+func _union_desk_chair_component_vertices(
+	parents: PackedInt32Array,
+	ranks: PackedInt32Array,
+	first_vertex: int,
+	second_vertex: int
+) -> void:
+	var first_root := _find_desk_chair_component_root(parents, first_vertex)
+	var second_root := _find_desk_chair_component_root(parents, second_vertex)
+	if first_root == second_root:
+		return
+	if ranks[first_root] < ranks[second_root]:
+		var swap_root := first_root
+		first_root = second_root
+		second_root = swap_root
+	parents[second_root] = first_root
+	if ranks[first_root] == ranks[second_root]:
+		ranks[first_root] += 1
+
+
 func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
-	# The merged GLB contains a desk and chair in one scene. Partition complete
-	# triangles in imported-root coordinates (not each mesh's local X axis).
-	# Each output receives its own full vertex array before any transform, so
-	# triangles shared at the split boundary cannot shear or twist chair legs.
+	# The merged GLB is a single optimized mesh. UV seams duplicate vertex
+	# records, so first weld coincident positions, then build triangle-connected
+	# components. Each complete component is assigned to desk OR chair; no leg
+	# can be sliced at the old fixed-X plane.
 	var mesh_nodes: Array[MeshInstance3D] = []
 	if imported_root is MeshInstance3D:
 		mesh_nodes.append(imported_root as MeshInstance3D)
@@ -608,11 +640,15 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 		return false
 
 	var mesh_to_root_by_path: Dictionary = {}
+	var surface_component_assignments: Dictionary = {}
 	var chair_vertex_count := 0
 	var desk_vertex_count := 0
 	var chair_region_min_y := INF
 	var desk_region_min := Vector2(INF, INF)
 	var desk_region_max := Vector2(-INF, -INF)
+	var connected_component_count := 0
+	const POSITION_WELD_SCALE: float = 100000.0
+	const COMPONENT_X_TOLERANCE: float = 0.025
 
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
@@ -623,45 +659,116 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 		if absf(mesh_to_root.basis.determinant()) < 0.000001:
 			push_error("Desk/chair source mesh has a singular transform.")
 			return false
-		mesh_to_root_by_path[str(imported_root.get_path_to(mesh_instance))] = mesh_to_root
+		var mesh_path := str(imported_root.get_path_to(mesh_instance))
+		mesh_to_root_by_path[mesh_path] = mesh_to_root
 
 		for surface_index in range(source_mesh.get_surface_count()):
 			var arrays: Array = source_mesh.surface_get_arrays(surface_index)
 			if arrays.size() <= Mesh.ARRAY_VERTEX or not (arrays[Mesh.ARRAY_VERTEX] is PackedVector3Array):
 				continue
 			var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-			var indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
-			if indices.is_empty():
+			var source_indices: PackedInt32Array = arrays[Mesh.ARRAY_INDEX]
+			if source_indices.is_empty():
 				for vertex_index in range(vertices.size()):
-					indices.append(vertex_index)
-			var primitive_type := source_mesh.surface_get_primitive_type(surface_index)
-			if primitive_type != Mesh.PRIMITIVE_TRIANGLES:
+					source_indices.append(vertex_index)
+			if source_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
 				continue
-			var usable_count := indices.size() - indices.size() % 3
-			for triangle_start in range(0, usable_count, 3):
-				var triangle_center := Vector3.ZERO
-				for corner in range(3):
-					var vertex_index := indices[triangle_start + corner]
-					if vertex_index < 0 or vertex_index >= vertices.size():
-						return false
-					var root_vertex := mesh_to_root * vertices[vertex_index]
-					triangle_center += root_vertex / 3.0
-				if triangle_center.x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
-					chair_vertex_count += 3
-					for corner in range(3):
-						var root_vertex := mesh_to_root * vertices[indices[triangle_start + corner]]
-						chair_region_min_y = minf(chair_region_min_y, root_vertex.y)
+			var usable_count := source_indices.size() - source_indices.size() % 3
+			var triangle_count := int(usable_count / 3)
+			if triangle_count <= 0:
+				continue
+
+			var component_parents := PackedInt32Array()
+			component_parents.resize(vertices.size())
+			var component_ranks := PackedInt32Array()
+			component_ranks.resize(vertices.size())
+			for vertex_index in range(vertices.size()):
+				component_parents[vertex_index] = vertex_index
+				component_ranks[vertex_index] = 0
+
+			# glTF optimization splits vertices at UV/normal seams. Weld only
+			# positions matching within 0.00001 m before connecting triangle edges.
+			var coincident_vertex_by_position: Dictionary = {}
+			for vertex_index in range(vertices.size()):
+				var vertex_position := vertices[vertex_index]
+				var position_key := Vector3i(
+					roundi(vertex_position.x * POSITION_WELD_SCALE),
+					roundi(vertex_position.y * POSITION_WELD_SCALE),
+					roundi(vertex_position.z * POSITION_WELD_SCALE)
+				)
+				if coincident_vertex_by_position.has(position_key):
+					_union_desk_chair_component_vertices(
+						component_parents,
+						component_ranks,
+						vertex_index,
+						int(coincident_vertex_by_position[position_key])
+					)
 				else:
-					desk_vertex_count += 3
-					for corner in range(3):
-						var root_vertex := mesh_to_root * vertices[indices[triangle_start + corner]]
+					coincident_vertex_by_position[position_key] = vertex_index
+
+			for triangle_start in range(0, usable_count, 3):
+				var first_vertex := int(source_indices[triangle_start])
+				var second_vertex := int(source_indices[triangle_start + 1])
+				var third_vertex := int(source_indices[triangle_start + 2])
+				if (
+					first_vertex < 0 or first_vertex >= vertices.size()
+					or second_vertex < 0 or second_vertex >= vertices.size()
+					or third_vertex < 0 or third_vertex >= vertices.size()
+				):
+					push_error("Desk/chair source mesh contains an out-of-range triangle index.")
+					return false
+				_union_desk_chair_component_vertices(component_parents, component_ranks, first_vertex, second_vertex)
+				_union_desk_chair_component_vertices(component_parents, component_ranks, second_vertex, third_vertex)
+
+			var triangle_component_roots := PackedInt32Array()
+			triangle_component_roots.resize(triangle_count)
+			var component_x_sums: Dictionary = {}
+			var component_triangle_counts: Dictionary = {}
+			for triangle_index in range(triangle_count):
+				var triangle_start := triangle_index * 3
+				var first_root_vertex := mesh_to_root * vertices[source_indices[triangle_start]]
+				var second_root_vertex := mesh_to_root * vertices[source_indices[triangle_start + 1]]
+				var third_root_vertex := mesh_to_root * vertices[source_indices[triangle_start + 2]]
+				var triangle_center_x := (first_root_vertex.x + second_root_vertex.x + third_root_vertex.x) / 3.0
+				var component_root := _find_desk_chair_component_root(
+					component_parents,
+					int(source_indices[triangle_start])
+				)
+				triangle_component_roots[triangle_index] = component_root
+				component_x_sums[component_root] = float(component_x_sums.get(component_root, 0.0)) + triangle_center_x
+				component_triangle_counts[component_root] = int(component_triangle_counts.get(component_root, 0)) + 1
+
+			var component_is_chair: Dictionary = {}
+			for component_key in component_x_sums.keys():
+				var component_root := int(component_key)
+				var component_center_x := float(component_x_sums[component_root]) / float(component_triangle_counts[component_root])
+				component_is_chair[component_root] = component_center_x <= (
+					DESK_CHAIR_REGION_MAX_SOURCE_X + COMPONENT_X_TOLERANCE
+				)
+			connected_component_count += component_is_chair.size()
+
+			var triangle_is_chair := PackedByteArray()
+			triangle_is_chair.resize(triangle_count)
+			for triangle_index in range(triangle_count):
+				var triangle_start := triangle_index * 3
+				var component_root := int(triangle_component_roots[triangle_index])
+				var is_chair_component := bool(component_is_chair[component_root])
+				triangle_is_chair[triangle_index] = 1 if is_chair_component else 0
+				for corner in range(3):
+					var root_vertex := mesh_to_root * vertices[source_indices[triangle_start + corner]]
+					if is_chair_component:
+						chair_region_min_y = minf(chair_region_min_y, root_vertex.y)
+						chair_vertex_count += 1
+					else:
 						desk_region_min.x = minf(desk_region_min.x, root_vertex.x)
 						desk_region_min.y = minf(desk_region_min.y, root_vertex.z)
 						desk_region_max.x = maxf(desk_region_max.x, root_vertex.x)
 						desk_region_max.y = maxf(desk_region_max.y, root_vertex.z)
+						desk_vertex_count += 1
+			surface_component_assignments[mesh_path + "::" + str(surface_index)] = triangle_is_chair
 
 	if chair_vertex_count <= 0 or desk_vertex_count <= 0 or not is_finite(chair_region_min_y):
-		push_error("Desk/chair GLB did not contain distinct chair and desktop triangle regions.")
+		push_error("Desk/chair GLB did not contain distinct connected chair and desktop components.")
 		return false
 
 	var chair_ground_offset := -chair_region_min_y
@@ -681,7 +788,8 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	var chair_triangle_count := 0
 	for mesh_instance in mesh_nodes:
 		var source_mesh := mesh_instance.mesh as ArrayMesh
-		var mesh_to_root: Transform3D = mesh_to_root_by_path[str(imported_root.get_path_to(mesh_instance))]
+		var mesh_path := str(imported_root.get_path_to(mesh_instance))
+		var mesh_to_root: Transform3D = mesh_to_root_by_path[mesh_path]
 		var desk_mesh := ArrayMesh.new()
 		var chair_mesh := ArrayMesh.new()
 
@@ -695,30 +803,29 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				for vertex_index in range(vertices.size()):
 					source_indices.append(vertex_index)
 			var primitive_type := source_mesh.surface_get_primitive_type(surface_index)
+			if primitive_type != Mesh.PRIMITIVE_TRIANGLES:
+				continue
+			var triangle_is_chair: PackedByteArray = surface_component_assignments.get(
+				mesh_path + "::" + str(surface_index),
+				PackedByteArray()
+			)
+			var usable_count := source_indices.size() - source_indices.size() % 3
+			var triangle_count := int(usable_count / 3)
+			if triangle_is_chair.size() != triangle_count:
+				chair_visual_root.free()
+				push_error("Desk/chair connected-component assignment did not match the source surface.")
+				return false
 			var desk_indices := PackedInt32Array()
 			var chair_indices := PackedInt32Array()
-
-			if primitive_type == Mesh.PRIMITIVE_TRIANGLES:
-				var usable_count := source_indices.size() - source_indices.size() % 3
-				for triangle_start in range(0, usable_count, 3):
-					var triangle_center := Vector3.ZERO
-					for corner in range(3):
-						triangle_center += mesh_to_root * vertices[source_indices[triangle_start + corner]] / 3.0
-					if triangle_center.x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
-						for corner in range(3):
-							chair_indices.append(source_indices[triangle_start + corner])
-					else:
-						for corner in range(3):
-							desk_indices.append(source_indices[triangle_start + corner])
-			else:
-				var average_x := 0.0
-				for vertex in vertices:
-					average_x += (mesh_to_root * vertex).x
-				average_x /= maxf(float(vertices.size()), 1.0)
-				if average_x <= DESK_CHAIR_REGION_MAX_SOURCE_X:
-					chair_indices = source_indices
+			for triangle_index in range(triangle_count):
+				var triangle_start := triangle_index * 3
+				var destination := chair_indices if triangle_is_chair[triangle_index] == 1 else desk_indices
+				for corner in range(3):
+					destination.append(source_indices[triangle_start + corner])
+				if triangle_is_chair[triangle_index] == 1:
+					chair_triangle_count += 1
 				else:
-					desk_indices = source_indices
+					desk_triangle_count += 1
 
 			if not desk_indices.is_empty():
 				var desk_arrays := _transform_split_surface_arrays(
@@ -730,10 +837,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				)
 				desk_arrays[Mesh.ARRAY_INDEX] = desk_indices
 				desk_mesh.add_surface_from_arrays(primitive_type, desk_arrays)
-				var surface_material := source_mesh.surface_get_material(surface_index)
-				if surface_material != null:
-					desk_mesh.surface_set_material(desk_mesh.get_surface_count() - 1, surface_material)
-				desk_triangle_count += int(desk_indices.size() / 3)
+				var desk_surface_material := source_mesh.surface_get_material(surface_index)
+				if desk_surface_material != null:
+					desk_mesh.surface_set_material(desk_mesh.get_surface_count() - 1, desk_surface_material)
 
 			if not chair_indices.is_empty():
 				var chair_arrays := _transform_split_surface_arrays(
@@ -745,10 +851,9 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 				)
 				chair_arrays[Mesh.ARRAY_INDEX] = chair_indices
 				chair_mesh.add_surface_from_arrays(primitive_type, chair_arrays)
-				var surface_material := source_mesh.surface_get_material(surface_index)
-				if surface_material != null:
-					chair_mesh.surface_set_material(chair_mesh.get_surface_count() - 1, surface_material)
-				chair_triangle_count += int(chair_indices.size() / 3)
+				var chair_surface_material := source_mesh.surface_get_material(surface_index)
+				if chair_surface_material != null:
+					chair_mesh.surface_set_material(chair_mesh.get_surface_count() - 1, chair_surface_material)
 
 		var relative_path := imported_root.get_path_to(mesh_instance)
 		var copied_node: Node = chair_visual_root
@@ -780,13 +885,18 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 	imported_root.set_meta("chair_region_triangle_count", chair_triangle_count)
 	imported_root.set_meta("desk_region_triangle_count", desk_triangle_count)
 	imported_root.set_meta("chair_region_transform_aware", true)
-	print("Desk/chair triangle split: chair=%d triangles, desk=%d triangles, chair_ground_offset=%.4f, root-space split X=%.3f" % [
+	imported_root.set_meta("desk_chair_component_aware", true)
+	imported_root.set_meta("desk_chair_connected_component_count", connected_component_count)
+	imported_root.set_meta("desk_chair_position_weld_tolerance", 0.00001)
+	imported_root.set_meta("desk_chair_component_x_tolerance", COMPONENT_X_TOLERANCE)
+	print("Desk/chair connected-component split: chair=%d triangles, desk=%d triangles, welded components=%d, chair_ground_offset=%.4f" % [
 		chair_triangle_count,
 		desk_triangle_count,
-		chair_ground_offset,
-		DESK_CHAIR_REGION_MAX_SOURCE_X
+		connected_component_count,
+		chair_ground_offset
 	])
 	return true
+
 
 func _setup_imported_desk_chair_set_visual() -> void:
 	# Never load the 402k-triangle desktop source on mobile/Web. A separate,
@@ -809,6 +919,11 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		var desk_visual := desk.get_node_or_null(desk_visual_name) as MeshInstance3D
 		if desk_visual != null:
 			desk_visual.visible = false
+	# Also hide all remaining direct procedural desk meshes (including the old front-edge trim).
+	# Computer widgets live under wrapper nodes and remain controlled by their own setup.
+	for desk_child in desk.get_children():
+		if desk_child is MeshInstance3D:
+			(desk_child as MeshInstance3D).visible = false
 	# Chair visuals are replaced by the combined desk/chair export. Keep the
 	# Seat marker hidden, but preserve all physics and interaction nodes.
 	for chair_visual in chair.find_children("*", "MeshInstance3D", true, false):
