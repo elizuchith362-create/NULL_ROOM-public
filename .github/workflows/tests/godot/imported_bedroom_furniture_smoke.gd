@@ -10,11 +10,11 @@ func _initialize() -> void:
 
 func _room_environment_source() -> String:
 	var scene_source := FileAccess.get_file_as_string("res://main_world.tscn")
-	var marker := "[sub_resource type=\\"Environment\\" id=\\"RoomEnvironment\\"]"
+	var marker := "[sub_resource type=\"Environment\" id=\"RoomEnvironment\"]"
 	var start := scene_source.find(marker)
 	if start < 0:
 		return ""
-	var end := scene_source.find("\\n[sub_resource", start + marker.length())
+	var end := scene_source.find("\n[sub_resource", start + marker.length())
 	if end < 0:
 		end = scene_source.length()
 	return scene_source.substr(start, end - start)
