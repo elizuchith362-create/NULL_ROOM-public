@@ -299,8 +299,9 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if not bool(desk_model.get_meta("desk_chair_component_aware", false)):
 		_fail("Desk/chair geometry was not split by complete welded mesh components")
 		return
-	if int(desk_model.get_meta("desk_chair_connected_component_count", 0)) <= 1:
-		_fail("Desk/chair connected-component analysis did not discover distinct mesh parts")
+	var connected_component_count := int(desk_model.get_meta("desk_chair_connected_component_count", 0))
+	if connected_component_count <= 1 or connected_component_count > 1000:
+		_fail("Desk/chair connected-component analysis did not weld the GLB into a sane number of intact mesh parts")
 		return
 	if not _validate_imported_geometry(desk_model, "Desk and chair"):
 		_fail("Imported desk/chair geometry/UV/material validation failed")
