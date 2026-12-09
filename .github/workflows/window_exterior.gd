@@ -242,7 +242,7 @@ func _build_terrain_and_road(ground_y: float) -> void:
 		_grass_material
 	)
 
-	var road_center_x := 7.5
+	var road_center_x := -7.5
 	var road_center_z := 17.0
 	_add_box(
 		"RoadSurface",
@@ -403,7 +403,7 @@ func _build_forest(ground_y: float) -> void:
 func _build_street_furniture(ground_y: float) -> void:
 	var road_center_x := 7.5
 	var road_center_z := 17.0
-	var lamp_positions := [-1.5, 8.5, 17.0]
+	var lamp_positions := [-1.5, -8.5, -17.0]
 	var pole_height := 5.0
 	var pole_mesh := CylinderMesh.new()
 	pole_mesh.top_radius = 0.035
@@ -450,7 +450,7 @@ func _build_street_furniture(ground_y: float) -> void:
 
 	# Small roadside bus shelter on the near shoulder, on the right side of the
 	# view. It is a real 3D shelter with glass panels, bench and route sign.
-	var shelter_x := 10.8
+	var shelter_x := -10.8
 	var shelter_z := road_center_z - ROAD_WIDTH * 0.5 - 1.55
 	var shelter_glass := _make_material(Color(0.42, 0.58, 0.63, 0.20), 0.22, 0.12)
 	shelter_glass.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
@@ -514,7 +514,7 @@ func _build_street_furniture(ground_y: float) -> void:
 			shelter_metal
 		)
 
-	var sign_x := shelter_x + 1.95
+	var sign_x := shelter_x - 1.95
 	var sign_z := shelter_z - 0.12
 	var sign_post := CylinderMesh.new()
 	sign_post.top_radius = 0.035
