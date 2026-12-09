@@ -51,7 +51,7 @@ const DESK_CHAIR_SET_SCALE := Vector3(2.60, 1.45, 2.68)
 const DESK_CHAIR_SET_TOP_ALIGNMENT_Z := 0.573
 # The room floor is a 0.30 m box centred at Y=0; its walkable top is Y=0.15.
 const BEDROOM_FLOOR_TOP_Y: float = 0.15
-const DESK_CHAIR_REGION_MAX_SOURCE_X: float = 0.20
+const DESK_CHAIR_REGION_MAX_SOURCE_X: float = -0.08
 const DESK_CHAIR_COMPONENT_X_TOLERANCE: float = 0.025
 const DESK_CHAIR_POSITION_WELD_SCALE: float = 100000.0
 const DESK_REGION_HORIZONTAL_SCALE: float = 1.18
