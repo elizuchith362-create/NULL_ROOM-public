@@ -17,6 +17,11 @@ signal computer_requested
 
 const LAMP_ON_ENERGY: float = 5.2
 const LAMP_GLOW_ON_ENERGY: float = 0.32
+const PLAYER_CHARACTER_MODEL_PATH: String = "res://assets/characters/Meshy_AI_Cloudgazer_Walk.glb"
+# The GLB's measured source height is 1.898 m; fit it to the existing 1.70 m capsule.
+const PLAYER_CHARACTER_MODEL_SCALE: float = 0.895
+const PLAYER_CAMERA_THIRD_PERSON_POSITION := Vector3(0.0, 0.55, 1.65)
+const PLAYER_CAMERA_SEATED_POSITION := Vector3(0.0, 0.50, 0.35)
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
 const BOOK_STACK_MAX_TRIANGLES: int = 110000
@@ -139,7 +144,9 @@ var computer_seated_pitch := 0.0
 var pre_computer_seat_position := Vector3.ZERO
 var pre_computer_seat_rotation := Vector3.ZERO
 var pre_computer_seat_head_position := Vector3.ZERO
+var pre_computer_seat_camera_position := PLAYER_CAMERA_THIRD_PERSON_POSITION
 var pre_computer_seat_pitch := 0.0
+var computer_seated_camera_position := PLAYER_CAMERA_SEATED_POSITION
 var computer_chair: Node3D
 var computer_chair_visual: Node3D
 var computer_chair_motion_root: Node3D
@@ -168,6 +175,10 @@ var pending_interaction_target: Node
 var interaction_attempt_count: int = 0
 var interaction_button_touch_count: int = 0
 var interaction_last_target_name := ""
+var player_character_root: Node3D
+var player_character_animation_player: AnimationPlayer
+var player_character_walk_animation_name: String = "Walk"
+var player_character_is_walking: bool = false
 var curtain_interaction_area: Area3D
 var window_glass_interaction_area: Area3D
 var window_interaction_count: int = 0
@@ -205,7 +216,7 @@ const ROOM_SFX_MAX_DURATION := {
 }
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
-var pitch := deg_to_rad(-3.0)
+var pitch := deg_to_rad(-13.0)
 var room_audio_players: Dictionary = {}
 var room_audio_unlocked := false
 var footstep_timer := 0.0
@@ -4179,8 +4190,110 @@ func _get_interaction_target_range(target: Node) -> float:
 	return interaction_distance
 
 
+func _setup_player_character_model() -> void:
+	if player_character_root != null and is_instance_valid(player_character_root):
+		return
+	if not ResourceLoader.exists(PLAYER_CHARACTER_MODEL_PATH):
+		push_warning("Player character GLB is not in the project yet: " + PLAYER_CHARACTER_MODEL_PATH)
+		return
+	var packed_character := load(PLAYER_CHARACTER_MODEL_PATH) as PackedScene
+	if packed_character == null:
+		push_error("Player character GLB could not be imported as a PackedScene: " + PLAYER_CHARACTER_MODEL_PATH)
+		return
+	var character := packed_character.instantiate() as Node3D
+	if character == null:
+		push_error("Player character GLB has no Node3D scene root.")
+		return
+	character.name = "CloudgazerCharacter"
+	character.position = Vector3.ZERO
+	character.scale = Vector3.ONE * PLAYER_CHARACTER_MODEL_SCALE
+	character.set_meta("is_player_character_visual", true)
+	player.add_child(character)
+	player_character_root = character
+
+	var mesh_count := 0
+	for mesh_node in character.find_children("*", "MeshInstance3D", true, false):
+		var mesh_instance := mesh_node as MeshInstance3D
+		if mesh_instance == null or mesh_instance.mesh == null:
+			continue
+		mesh_instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+		mesh_count += 1
+	var skeletons := character.find_children("*", "Skeleton3D", true, false)
+	if skeletons.is_empty():
+		push_warning("Cloudgazer character loaded without a Skeleton3D; the model will remain visible but cannot animate.")
+	var animation_players := character.find_children("*", "AnimationPlayer", true, false)
+	for candidate in animation_players:
+		var candidate_player := candidate as AnimationPlayer
+		if candidate_player == null:
+			continue
+		var animation_names := candidate_player.get_animation_list()
+		if animation_names.has("Walk"):
+			player_character_animation_player = candidate_player
+			break
+		if player_character_animation_player == null and not animation_names.is_empty():
+			player_character_animation_player = candidate_player
+	if player_character_animation_player != null:
+		var available_animations := player_character_animation_player.get_animation_list()
+		if available_animations.has("Walk"):
+			player_character_walk_animation_name = "Walk"
+		else:
+			for animation_name in available_animations:
+				if animation_name != "RESET":
+					player_character_walk_animation_name = str(animation_name)
+					break
+		var walk_animation := player_character_animation_player.get_animation(player_character_walk_animation_name)
+		if walk_animation != null:
+			walk_animation.loop_mode = Animation.LOOP_LINEAR
+		player_character_animation_player.speed_scale = 1.0
+		player_character_animation_player.stop()
+	else:
+		push_warning("Cloudgazer character loaded, but no AnimationPlayer/Walk clip was found.")
+	if mesh_count == 0:
+		push_error("Cloudgazer character scene contains no MeshInstance3D visuals.")
+		return
+	print("Player character loaded: meshes=%d skeletons=%d walk_clip=%s scale=%.3f." % [
+		mesh_count,
+		skeletons.size(),
+		player_character_walk_animation_name if player_character_animation_player != null else "missing",
+		PLAYER_CHARACTER_MODEL_SCALE
+	])
+
+
+func _set_player_locomotion_animation(should_walk: bool) -> void:
+	if player_character_animation_player == null or not is_instance_valid(player_character_animation_player):
+		return
+	var wants_walk := (
+		should_walk
+		and not player_is_seated_at_computer
+		and not computer_transition_active
+		and not _is_modal_open()
+	)
+	if wants_walk:
+		if (
+			not player_character_animation_player.is_playing()
+			or player_character_animation_player.current_animation != player_character_walk_animation_name
+		):
+			player_character_animation_player.play(player_character_walk_animation_name, 0.12)
+		player_character_is_walking = true
+	else:
+		if player_character_animation_player.is_playing():
+			player_character_animation_player.stop()
+		player_character_is_walking = false
+
+
+func _update_player_locomotion_animation() -> void:
+	if player_character_animation_player == null:
+		return
+	var real_velocity := player.get_real_velocity()
+	var horizontal_speed := Vector2(real_velocity.x, real_velocity.z).length()
+	_set_player_locomotion_animation(horizontal_speed > 0.12)
+
+
 func _ready() -> void:
 	_report_startup_stage("开始构建卧室场景")
+	_report_startup_stage("加载主角模型与走路动画")
+	_setup_player_character_model()
+	view_camera.position = PLAYER_CAMERA_THIRD_PERSON_POSITION
 	_report_startup_stage("加载床和床头柜模型")
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
@@ -4392,21 +4505,25 @@ func _physics_process(delta: float) -> void:
 		_stop_footstep_clip()
 		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
+		_set_player_locomotion_animation(false)
 		_clear_physics_interaction_target()
 		return
 	if player_is_seated_at_computer:
 		_stop_footstep_clip()
 		footstep_timer = 0.0
 		player.velocity = Vector3.ZERO
+		_set_player_locomotion_animation(false)
 		if not _is_modal_open():
 			var seated_input := Input.get_vector("move_left", "move_right", "move_forward", "move_back") + touch_move
 			if seated_input.length() > 0.12:
 				_stand_from_computer_chair()
+		_set_player_locomotion_animation(false)
 		_clear_physics_interaction_target()
 		return
 	if _is_modal_open():
 		_stop_footstep_clip()
 		footstep_timer = 0.0
+		_set_player_locomotion_animation(false)
 		player.velocity.x = 0.0
 		player.velocity.z = 0.0
 		if not player.is_on_floor():
@@ -4428,6 +4545,7 @@ func _physics_process(delta: float) -> void:
 	else:
 		player.velocity.y = -0.1
 	player.move_and_slide()
+	_update_player_locomotion_animation()
 	_update_footstep_audio(delta)
 	_refresh_look_target_from_physics(delta)
 
@@ -4511,6 +4629,7 @@ func _process_host_return_signal() -> void:
 		player.global_position = computer_seated_position
 		player.global_rotation = computer_seated_rotation
 		head.position = computer_seated_head_position
+		view_camera.position = computer_seated_camera_position
 		pitch = computer_seated_pitch
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = true
@@ -6346,6 +6465,7 @@ func _sit_at_computer_chair() -> void:
 	pre_computer_seat_position = player.global_position
 	pre_computer_seat_rotation = player.global_rotation
 	pre_computer_seat_head_position = head.position
+	pre_computer_seat_camera_position = view_camera.position
 	pre_computer_seat_pitch = pitch
 
 	# Pull one shared transform: the chair body, four collision legs and the
@@ -6419,12 +6539,14 @@ func _animate_player_into_computer_chair() -> void:
 	sit_tween.tween_property(head, "position:y", COMPUTER_SEATED_HEAD_Y, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	sit_tween.tween_property(head, "position:z", pre_computer_seat_head_position.z - 0.035, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	sit_tween.tween_property(head, "rotation:x", pre_computer_seat_pitch - deg_to_rad(2.5), COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	sit_tween.tween_property(view_camera, "position", PLAYER_CAMERA_SEATED_POSITION, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	sit_tween.finished.connect(func():
 		player.velocity = Vector3.ZERO
 		player_is_seated_at_computer = true
 		computer_seated_position = player.global_position
 		computer_seated_rotation = player.global_rotation
 		computer_seated_head_position = head.position
+		computer_seated_camera_position = view_camera.position
 		computer_seated_pitch = pitch
 		computer_seat_pose_valid = true
 		_set_computer_seat_phase("seated")
@@ -6450,6 +6572,7 @@ func _stand_from_computer_chair() -> void:
 	stand_tween.tween_property(player, "global_rotation", pre_computer_seat_rotation, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	stand_tween.tween_property(head, "position", pre_computer_seat_head_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	stand_tween.tween_property(head, "rotation:x", pre_computer_seat_pitch, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
+	stand_tween.tween_property(view_camera, "position", pre_computer_seat_camera_position, COMPUTER_SEAT_TRANSITION_SECONDS).set_trans(Tween.TRANS_CUBIC).set_ease(Tween.EASE_IN_OUT)
 	stand_tween.finished.connect(func():
 		pitch = pre_computer_seat_pitch
 		player.velocity = Vector3.ZERO
