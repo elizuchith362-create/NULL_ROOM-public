@@ -8,6 +8,17 @@ test('NULL ROOM title artwork loads and its four menu hotspots are wired', async
   expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.enabled)).toBe(false);
   await expect(page.locator('#titleArtwork')).toBeVisible();
 
+  // The title shell must not download the large room panoramas or boot the
+  // hidden legacy minigame iframe before the player enters the game.
+  const frame = page.locator('#gameFrame');
+  await expect(frame).not.toHaveAttribute('src', /.+/);
+  await expect(frame).toHaveAttribute('data-src', 'dark_ruins_v4.html');
+  const initialResources = await page.evaluate(() =>
+    performance.getEntriesByType('resource').map(entry => new URL(entry.name).pathname)
+  );
+  expect(initialResources).not.toContain('/dark_ruins_v4.html');
+  expect(initialResources.filter(path => /\\/(bedroom_scene|bedroom_scene_lights_off|hallway_scene|kitchen_scene|kitchen_fridge_open)\\.png$/.test(path))).toEqual([]);
+
   const background = await page.locator('#titleArtwork').evaluate(element =>
     getComputedStyle(element).backgroundImage
   );
