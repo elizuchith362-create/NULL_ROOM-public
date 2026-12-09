@@ -39,14 +39,15 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
   const page = await context.newPage();
   const pageErrors = [];
   const failedEngineAssets = [];
-  const loadedEngineAssets = new Set();
+  const loadedEngineAssetTypes = new Set();
 
   page.on('pageerror', error => pageErrors.push(error.message));
   page.on('response', response => {
     const pathname = new URL(response.url()).pathname;
     const assetName = pathname.split('/').pop();
-    if (!['index.js', 'index.wasm', 'index.pck'].includes(assetName)) return;
-    if (response.ok()) loadedEngineAssets.add(assetName);
+    const match = assetName.match(/^null-room-[a-f0-9]{12}\.(js|wasm|pck)$/);
+    if (!match) return;
+    if (response.ok()) loadedEngineAssetTypes.add(match[1]);
     else failedEngineAssets.push(`${assetName}: HTTP ${response.status()}`);
   });
 
@@ -119,9 +120,9 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     const initial = await latestState(page);
     expect(initial).toBeTruthy();
     expect(initial.on_floor).toBe(true);
-    expect(loadedEngineAssets.has('index.js')).toBe(true);
-    expect(loadedEngineAssets.has('index.wasm')).toBe(true);
-    expect(loadedEngineAssets.has('index.pck')).toBe(true);
+    expect(loadedEngineAssetTypes.has('js')).toBe(true);
+    expect(loadedEngineAssetTypes.has('wasm')).toBe(true);
+    expect(loadedEngineAssetTypes.has('pck')).toBe(true);
 
     // Drag only the movement joystick. The camera must remain stationary.
     await dispatchTouch('touchStart', [
