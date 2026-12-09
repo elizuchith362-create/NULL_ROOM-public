@@ -209,6 +209,13 @@ def version_engine_assets() -> None:
         raise RuntimeError("Godot Web export has no closing head tag for build metadata")
     HTML_PATH.write_text(html, encoding="utf-8")
 
+    runtime_assets = (
+        f"{asset_base}.js",
+        f"{asset_base}.wasm",
+        f"{asset_base}.pck",
+        f"{asset_base}.audio.worklet.js",
+        f"{asset_base}.audio.position.worklet.js",
+    )
     manifest = {
         "build_id": build_id.lower(),
         "executable": asset_base,
@@ -217,6 +224,10 @@ def version_engine_assets() -> None:
         "webassembly": f"{asset_base}.wasm",
         "audio_worklet": f"{asset_base}.audio.worklet.js",
         "audio_position_worklet": f"{asset_base}.audio.position.worklet.js",
+        "file_sizes": {
+            filename: (build_dir / filename).stat().st_size
+            for filename in runtime_assets
+        },
     }
     (build_dir / "null-room-build.json").write_text(
         json.dumps(manifest, indent=2) + "\n",
