@@ -13,7 +13,6 @@ signal computer_requested
 @onready var head: Node3D = $Player/Head
 @onready var door_hinge: Node3D = $BedroomFurniture/RearDoor/Hinge
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
-@onready var lamp_shade_material: StandardMaterial3D = $BedroomFurniture/LampShade.material_override as StandardMaterial3D
 
 const LAMP_ON_ENERGY: float = 5.2
 const LAMP_GLOW_ON_ENERGY: float = 0.32
@@ -5765,9 +5764,21 @@ func _update_footstep_audio(delta: float) -> void:
 		footstep_timer = 0.0
 		_stop_footstep_clip()
 
+func _disable_bedside_lamp_shadow_after_fade() -> void:
+	# Keep the shadow for the full fade-out, then release the mobile shadow map.
+	# A rapid re-toggle cancels the old tween and makes this callback harmless.
+	if bedside_lamp_is_on or not is_instance_valid(bedside_lamp_light):
+		return
+	if bedside_lamp_light.light_energy <= 0.001:
+		bedside_lamp_light.shadow_enabled = false
+
+
 func _toggle_bedside_lamp() -> void:
 	bedside_lamp_is_on = not bedside_lamp_is_on
 	_play_room_sound("lamp_switch")
+	if bedside_lamp_is_on:
+		# Restore the single dynamic shadow before the lamp fades back in.
+		bedside_lamp_light.shadow_enabled = true
 	if lamp_tween != null and lamp_tween.is_running():
 		lamp_tween.kill()
 	lamp_tween = create_tween()
@@ -5776,10 +5787,13 @@ func _toggle_bedside_lamp() -> void:
 	var target_energy := LAMP_ON_ENERGY if bedside_lamp_is_on else 0.0
 	var target_glow := LAMP_GLOW_ON_ENERGY if bedside_lamp_is_on else 0.0
 	lamp_tween.tween_property(bedside_lamp_light, "light_energy", target_energy, 0.22)
-	lamp_tween.parallel().tween_property(lamp_shade_material, "emission_energy_multiplier", target_glow, 0.22)
 	if imported_lamp_material != null:
 		lamp_tween.parallel().tween_property(imported_lamp_material, "emission_energy_multiplier", target_glow, 0.22)
+	if not bedside_lamp_is_on:
+		lamp_tween.tween_callback(_disable_bedside_lamp_shadow_after_fade)
 	_show_interaction_text("床头灯", "你" + ("打开" if bedside_lamp_is_on else "关闭") + "了床头灯。")
+
+
 func _get_cjk_ui_font() -> Font:
 	# The compact font is generated during CI/Web export and is intentionally
 	# not committed. Native Android projects therefore need a platform fallback.
