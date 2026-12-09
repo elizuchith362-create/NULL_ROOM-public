@@ -4879,17 +4879,26 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 	)
 	_release_mobile_screen_touch(event.index)
 	if is_world_tap:
-		# Resolve against the finger-up position. The camera remains still during
-		# the tap deadzone, so screen coordinates and the view transform stay in
-		# the same frame of reference even when the fingertip drifts slightly.
+		# Do not query PhysicsDirectSpaceState from the input callback. On touch
+		# devices this can race the physics-server transform flush; a stationary
+		# CharacterBody may then appear to need movement before Areas are hittable.
+		# Resolve the original finger-up position after the next physics frame.
 		mobile_world_tap_attempt_count += 1
 		mobile_world_tap_last_screen_position = event.position
 		mobile_world_tap_last_target_name = ""
-		var direct_target := _get_screen_interaction_target(event.position)
-		if direct_target != null:
-			mobile_world_tap_count += 1
-			mobile_world_tap_last_target_name = str(direct_target.name)
-			_interact_with_target(direct_target)
+		call_deferred("_resolve_mobile_world_tap", event.position)
+
+
+func _resolve_mobile_world_tap(screen_position: Vector2) -> void:
+	await get_tree().physics_frame
+	if not is_inside_tree() or _is_modal_open() or clock_event_active:
+		return
+	var direct_target := _get_screen_interaction_target(screen_position)
+	if direct_target == null:
+		return
+	mobile_world_tap_count += 1
+	mobile_world_tap_last_target_name = str(direct_target.name)
+	_interact_with_target(direct_target)
 
 
 func _release_mobile_screen_touch(touch_index: int) -> void:
@@ -4968,7 +4977,13 @@ func _rotate_view(delta: Vector2) -> void:
 	look_target_refresh_timer = 0.0
 
 func _interact() -> void:
-	_interact_with_target(_get_look_target())
+	# The contextual button is rendered from cached_look_target. Use that exact
+	# target when pressed instead of firing a second, potentially out-of-sync
+	# physics raycast during the button's release event.
+	var target := cached_look_target
+	if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not _is_interaction_target(target):
+		target = _get_look_target()
+	_interact_with_target(target)
 
 
 func _interact_with_target(target: Node) -> void:
