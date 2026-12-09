@@ -265,16 +265,20 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var desk := world.get_node_or_null("BedroomFurniture/Desk") as StaticBody3D
 	var desk_model := world.get_node_or_null("BedroomFurniture/Desk/ImportedDeskChairSet") as Node3D
 	var desk_collision := world.get_node_or_null("BedroomFurniture/Desk/CollisionShape3D") as CollisionShape3D
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as StaticBody3D
-	if desk == null or desk_model == null or desk_collision == null or desk_collision.shape == null or desk_collision.disabled or chair == null:
-		_fail("Imported desk/chair model or original desk/chair physics nodes are missing or disabled")
+	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as StaticBody3D
+	var chair_motion_root := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot") as Node3D
+	if desk == null or desk_model == null or desk_collision == null or desk_collision.shape == null or desk_collision.disabled or chair == null or chair_motion_root == null:
+		_fail("Imported desk/chair model or unified chair motion assembly is missing or disabled")
 		return
 	if desk_model.get_parent() != desk:
-		_fail("Combined desk/chair model is not attached beneath the original desk node")
+		_fail("Desk-only imported GLB is not attached beneath the original desk node")
 		return
-	var animated_chair_visual := desk_model.get_node_or_null("AnimatedChairVisualRoot") as Node3D
-	if animated_chair_visual == null:
-		_fail("Merged desk/chair GLB was not split into a separately animated chair visual")
+	var animated_chair_visual := chair_motion_root.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if animated_chair_visual == null or chair.get_parent() != chair_motion_root or animated_chair_visual.get_parent() != chair_motion_root:
+		_fail("Chair collision body and isolated mesh must share one rigid motion root")
+		return
+	if desk_model.get_node_or_null("AnimatedChairVisualRoot") != null:
+		_fail("A second static chair visual remains attached to the fixed desk model")
 		return
 	var animated_chair_meshes := animated_chair_visual.find_children("*", "MeshInstance3D", true, false)
 	var visible_chair_mesh_count := 0
@@ -308,18 +312,21 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		if leg_bounds == AABB() or absf(leg_bounds.position.y - 0.15) > 0.025:
 			_fail("Chair leg collider does not reach the floor: " + leg_path)
 			return
-	var chair_visual := desk_model.get_node_or_null("AnimatedChairVisualRoot") as Node3D
-	if chair_visual == null or absf(chair_visual.position.y) > 0.001:
-		_fail("Chair-only visual root must remain aligned with the imported assembly")
+	var chair_visual := chair_motion_root.get_node_or_null("AnimatedChairVisualRoot") as Node3D
+	if chair_visual == null or chair_visual.get_parent() != chair_motion_root:
+		_fail("Chair-only visual must remain attached to the shared motion root")
+		return
+	if not _validate_imported_geometry(chair_visual, "Animated chair only"):
+		_fail("Isolated chair mesh geometry/UV/material validation failed")
 		return
 	var stowed_body_position: Vector3 = world.get("computer_chair_stowed_position")
 	var pulled_body_position: Vector3 = world.get("computer_chair_pulled_position")
-	if chair.position.distance_to(stowed_body_position) > 0.002 or chair.position.distance_to(pulled_body_position) < 0.25:
-		_fail("Chair must start tucked beneath the desktop with a separate pull-out pose")
+	if chair_motion_root.global_position.distance_to(stowed_body_position) > 0.002 or chair_motion_root.global_position.distance_to(pulled_body_position) < 0.25:
+		_fail("Chair must start tucked beneath the desktop with a separate shared-root pull-out pose")
 		return
 	var stowed_visual_position: Vector3 = world.get("computer_chair_visual_stowed_position")
 	if chair_visual.position.distance_to(stowed_visual_position) > 0.002:
-		_fail("Imported chair mesh and chair physics body do not share the initial tucked pose")
+		_fail("Animated chair mesh must stay rigidly aligned beneath the shared motion root")
 		return
 	var seat_collision := chair.get_node_or_null("SeatCollision") as CollisionShape3D
 	if seat_collision == null or seat_collision.shape == null or seat_collision.disabled:
@@ -352,11 +359,11 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	var chair_stowed_position: Vector3 = world.get("computer_chair_stowed_position")
 	var chair_pulled_position: Vector3 = world.get("computer_chair_pulled_position")
 	var chair_stowed_visual_position: Vector3 = world.get("computer_chair_visual_stowed_position")
-	if chair.position.distance_to(chair_stowed_position) > 0.01 or chair_pulled_position.distance_to(chair_stowed_position) < 0.30:
-		_fail("Chair must start tucked under the desk and have a visible pull-out travel distance")
+	if chair_motion_root.global_position.distance_to(chair_stowed_position) > 0.01 or chair_pulled_position.distance_to(chair_stowed_position) < 0.30:
+		_fail("Chair motion root must start tucked under the desk and have a clear pull-out travel distance")
 		return
 	if animated_chair_visual.position.distance_to(chair_stowed_visual_position) > 0.01:
-		_fail("Chair-only GLB mesh does not start in the same tucked position as its collision body")
+		_fail("Chair-only GLB mesh must remain fixed relative to its shared motion root")
 		return
 	if not is_equal_approx(seat_collision.position.y, 0.547):
 		_fail("Chair seat collider is no longer aligned with the raised imported cushion")
@@ -525,44 +532,62 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Committed optimized book stack failed to instantiate")
 		return
 
-	# The window must look into an authored 3D suburban neighborhood, not
-	# opaque grey pane blocks, a city skyline, or a dense roadside forest.
+	# The view is a wooded suburban edge: keep the house out of the sightline,
+	# put the road to the right at a distance, and provide a small bus shelter.
 	var window_exterior := world.get_node_or_null("WindowExterior3D") as Node3D
 	if window_exterior == null:
-		_fail("Generated suburban 3D window exterior is missing")
+		_fail("Generated forest-edge 3D window exterior is missing")
 		return
 	var road_surface := window_exterior.get_node_or_null("RoadSurface") as MeshInstance3D
-	if road_surface == null or road_surface.mesh == null or road_surface.material_override == null:
-		_fail("Suburban road surface is missing 3D geometry or its asphalt material")
+	if road_surface == null or not (road_surface.mesh is BoxMesh) or road_surface.material_override == null:
+		_fail("Forest road is missing its real 3D asphalt surface")
 		return
-	var suburban_tree_trunks := window_exterior.get_node_or_null("SuburbanTreeTrunks") as MultiMeshInstance3D
-	var suburban_canopies := window_exterior.get_node_or_null("SuburbanTreeCanopies") as MultiMeshInstance3D
-	var canopy_accents := window_exterior.get_node_or_null("SuburbanTreeCanopyAccents") as MultiMeshInstance3D
-	var front_yard_hedges := window_exterior.get_node_or_null("FrontYardHedges") as MultiMeshInstance3D
-	if suburban_tree_trunks == null or suburban_tree_trunks.multimesh == null or suburban_tree_trunks.multimesh.instance_count < 12:
-		_fail("Suburban garden trees did not create enough batched 3D trunks")
+	if road_surface.position.x < 3.0 or road_surface.position.z < 10.0:
+		_fail("Road must sit to the right of the house at a visible distance beyond the window")
 		return
-	if suburban_canopies == null or suburban_canopies.multimesh == null or canopy_accents == null or canopy_accents.multimesh == null:
-		_fail("Suburban broadleaf tree canopy layers are incomplete")
+	if window_exterior.find_children("SuburbanHomeBody_*", "MeshInstance3D", true, false).size() != 0:
+		_fail("Dense detached houses must not appear in this forest-edge view")
 		return
-	if front_yard_hedges == null or front_yard_hedges.multimesh == null or front_yard_hedges.multimesh.instance_count < 8:
-		_fail("Suburban front-yard hedges are missing or incomplete")
+	var forest_trunks := window_exterior.get_node_or_null("ForestTreeTrunks") as MultiMeshInstance3D
+	var forest_lower := window_exterior.get_node_or_null("ForestPineCanopyLower") as MultiMeshInstance3D
+	var forest_middle := window_exterior.get_node_or_null("ForestPineCanopyMiddle") as MultiMeshInstance3D
+	var forest_upper := window_exterior.get_node_or_null("ForestPineCanopyUpper") as MultiMeshInstance3D
+	if forest_trunks == null or forest_trunks.multimesh == null or forest_trunks.multimesh.instance_count < 26:
+		_fail("Forest edge must contain enough individually placed 3D tree trunks")
 		return
-	if window_exterior.get_node_or_null("StreetLampPole") == null or window_exterior.get_node_or_null("MoonSphere3D") == null:
-		_fail("Suburban street lamp or 3D moon is missing")
+	if forest_lower == null or forest_middle == null or forest_upper == null:
+		_fail("Layered low-poly pine canopy geometry is incomplete")
+		return
+	for canopy in [forest_lower, forest_middle, forest_upper]:
+		if canopy.multimesh == null or canopy.multimesh.instance_count < 26:
+			_fail("A forest pine canopy layer has too few 3D instances")
+			return
+	var bus_roof := window_exterior.get_node_or_null("BusStopShelterRoof") as MeshInstance3D
+	var bus_glass := window_exterior.get_node_or_null("BusStopShelterBackGlass") as MeshInstance3D
+	var bus_bench := window_exterior.get_node_or_null("BusStopBenchSeat") as MeshInstance3D
+	var bus_sign := window_exterior.get_node_or_null("ForestBusStopSignBoard") as MeshInstance3D
+	if bus_roof == null or bus_glass == null or bus_bench == null or bus_sign == null:
+		_fail("Right-side roadside bus shelter is missing its roof, glass, bench or stop sign")
+		return
+	var lamps := window_exterior.find_children("ForestRoadStreetLampPole_*", "MeshInstance3D", true, false)
+	if lamps.size() < 3:
+		_fail("Distant forest road must have at least three street lamps")
+		return
+	if window_exterior.get_node_or_null("MoonSphere3D") == null:
+		_fail("Night-sky moon is missing beyond the forest")
 		return
 	var legacy_night_view := world.get_node_or_null("BedroomFurniture/Window/DistantNightView") as Node3D
 	if legacy_night_view != null and legacy_night_view.visible:
-		_fail("Legacy city and flat night backdrop must remain hidden behind the real 3D exterior")
+		_fail("Legacy flat night panorama must remain hidden behind the real 3D forest scene")
 		return
 	if world.get_node_or_null("TwoTallGreyWindowPanes") != null:
 		_fail("Opaque grey placeholder window panes were recreated")
 		return
 	var exterior_bounds := _subtree_world_bounds(window_exterior)
 	if exterior_bounds.size.x < 20.0 or exterior_bounds.size.z < 20.0:
-		_fail("3D suburban neighborhood does not extend far enough beyond the window")
+		_fail("Forest and road scene does not extend far enough beyond the window")
 		return
-	print("Suburban window exterior smoke passed: 3D asphalt road, detached homes, sidewalks, yard hedges, garden trees, street furniture, moon and legacy-grey removal.")
+	print("Forest-edge window smoke passed: distant right-side road, roadside bus shelter, street lamps, layered pine forest, moon and no detached-house rows.")
 
 	# Audio playback and source slicing are covered once by imported_furniture_smoke and audio_footstep_smoke.
 
