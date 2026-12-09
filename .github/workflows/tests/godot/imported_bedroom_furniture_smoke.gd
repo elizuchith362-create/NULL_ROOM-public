@@ -192,6 +192,29 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if room_environment == null or room_environment.environment == null:
 		_fail("Room environment is missing for lighting validation")
 		return
+	var environment := room_environment.environment
+	if not environment.glow_enabled or environment.glow_bloom <= 0.0 or environment.glow_bloom > 0.06:
+		_fail("Bedroom needs subtle, low-intensity glow rather than a disabled or blown-out bloom")
+		return
+	if environment.ambient_light_color.b <= environment.ambient_light_color.r or environment.ambient_light_energy > 0.24:
+		_fail("Night ambient light must retain a restrained cool tint without washing out the warm lamp")
+		return
+	var bedside_light := world.get_node_or_null("BedsideLampLight") as OmniLight3D
+	if bedside_light == null or not bedside_light.shadow_enabled or bedside_light.omni_shadow_mode != OmniLight3D.SHADOW_DUAL_PARABOLOID:
+		_fail("Bedside lamp must be the single fast dual-paraboloid shadow-casting light")
+		return
+	var moonlight := world.get_node_or_null("BedroomFurniture/Window/WindowMoonlightFill") as OmniLight3D
+	if moonlight == null or moonlight.shadow_enabled or moonlight.light_energy <= 0.0 or moonlight.light_color.b <= moonlight.light_color.r:
+		_fail("Window must provide a subtle cool non-shadowing moonlight fill")
+		return
+	var shadow_lights := 0
+	for light_node in world.find_children("*", "Light3D", true, false):
+		var light := light_node as Light3D
+		if light != null and light.shadow_enabled and light.light_energy > 0.01:
+			shadow_lights += 1
+	if shadow_lights != 1:
+		_fail("The room should have exactly one active shadow-casting light for mobile performance")
+		return
 	var wall_mesh := world.get_node_or_null("Room/LeftWall/Mesh") as MeshInstance3D
 	var wood_mesh := world.get_node_or_null("BedroomFurniture/Desk/Top") as MeshInstance3D
 	var fabric_mesh := world.get_node_or_null("BedroomFurniture/Bed/Mattress") as MeshInstance3D
