@@ -19,14 +19,16 @@ test('手机触控按钮可以直接拉起并放下窗帘', async ({ page }) => 
   });
   await page.goto('http://127.0.0.1:4173/index.html?e2e=1');
   await expect(page.locator('#continueBtn')).toBeEnabled();
+  // The integrated host intentionally creates the Godot iframe only after
+  // a user chooses Continue/New Game. Trigger that real startup gesture first.
+  await page.locator('#continueBtn').click();
   await expect.poll(() => page.evaluate(() =>
     window.NULLROOM_GODOT_HOST?.ready === true
   ), {
     timeout: 120000,
     intervals: [500, 1000, 2000],
-    message: 'Godot world did not finish loading for the touch regression'
+    message: 'Godot world did not finish loading after Continue for the touch regression'
   }).toBe(true);
-  await page.locator('#continueBtn').click();
   await expect.poll(() => page.evaluate(() =>
     getComputedStyle(document.querySelector('#titleScreen')).display === 'none'
   ), { timeout: 15000 }).toBe(true);
