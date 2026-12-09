@@ -42,6 +42,12 @@ test('portrait mobile can see and operate the title menu without a blocking rota
 
   await expect(page.locator('#titleScreen')).toBeVisible();
   await expect(page.locator('#titleArtwork')).toBeVisible();
+  await expect(page.locator('#titleBrand')).toBeVisible();
+  await expect(page.locator('#newGameBtn')).toBeVisible();
+  const menuBounds = await page.locator('#titleMenu').boundingBox();
+  expect(menuBounds).not.toBeNull();
+  expect(menuBounds.y).toBeGreaterThan(0);
+  expect(menuBounds.y + menuBounds.height).toBeLessThan(844);
   await expect(page.locator('#rotate')).toBeVisible();
   await expect(page.locator('#rotate')).toHaveCSS('pointer-events', 'none');
 
