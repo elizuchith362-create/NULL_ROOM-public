@@ -189,6 +189,8 @@ var mobile_touch_start_positions: Dictionary = {}
 var mobile_touch_started_at_msec: Dictionary = {}
 var mobile_world_tap_count: int = 0
 var mobile_world_tap_last_target_name: String = ""
+var mobile_pending_world_tap_positions: Array[Vector2] = []
+var mobile_world_tap_flush_scheduled := false
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
 var force_mobile_asset_budget_for_tests := false
@@ -4113,6 +4115,8 @@ func _ready() -> void:
 		_notify_web_host("world-ready")
 
 func _exit_tree() -> void:
+	mobile_pending_world_tap_positions.clear()
+	mobile_world_tap_flush_scheduled = false
 	# Stop looping ambience and any one-shot audio before the scene releases its
 	# AudioStreamPlayers. This also prevents deferred startup from reviving audio
 	# after the world has already left the SceneTree.
@@ -4886,21 +4890,31 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 		mobile_world_tap_attempt_count += 1
 		mobile_world_tap_last_screen_position = event.position
 		mobile_world_tap_last_target_name = ""
-		call_deferred("_resolve_mobile_world_tap", event.position)
+		mobile_pending_world_tap_positions.append(event.position)
+		if not mobile_world_tap_flush_scheduled:
+			mobile_world_tap_flush_scheduled = true
+			# process_frame runs after the physics step. Queueing one shared flush
+			# keeps same-frame taps ordered and avoids coroutine resumes against a
+			# world that may already have left the scene tree.
+			get_tree().process_frame.connect(_flush_mobile_world_tap_queue, CONNECT_ONE_SHOT)
 
 
-func _resolve_mobile_world_tap(screen_position: Vector2) -> void:
-	# process_frame fires after the physics step, so the query sees synchronized
-	# Area3D transforms without depending on CharacterBody movement to wake them.
-	await get_tree().process_frame
-	if not is_inside_tree() or _is_modal_open() or clock_event_active:
+func _flush_mobile_world_tap_queue() -> void:
+	mobile_world_tap_flush_scheduled = false
+	if not is_inside_tree():
+		mobile_pending_world_tap_positions.clear()
 		return
-	var direct_target := _get_screen_interaction_target(screen_position)
-	if direct_target == null:
+	var pending_taps := mobile_pending_world_tap_positions.duplicate()
+	mobile_pending_world_tap_positions.clear()
+	if _is_modal_open() or clock_event_active:
 		return
-	mobile_world_tap_count += 1
-	mobile_world_tap_last_target_name = str(direct_target.name)
-	_interact_with_target(direct_target)
+	for screen_position in pending_taps:
+		var direct_target := _get_screen_interaction_target(screen_position)
+		if direct_target == null:
+			continue
+		mobile_world_tap_count += 1
+		mobile_world_tap_last_target_name = str(direct_target.name)
+		_interact_with_target(direct_target)
 
 
 func _release_mobile_screen_touch(touch_index: int) -> void:
