@@ -4380,6 +4380,7 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"chair_visual_floor_clearance": _get_computer_chair_visual_lowest_world_y() - BEDROOM_FLOOR_TOP_Y,
 		"chair_body_position": [computer_chair.global_position.x, computer_chair.global_position.y, computer_chair.global_position.z] if computer_chair != null and is_instance_valid(computer_chair) else [],
 		"chair_motion_root_position": [computer_chair_motion_root.global_position.x, computer_chair_motion_root.global_position.y, computer_chair_motion_root.global_position.z] if computer_chair_motion_root != null and is_instance_valid(computer_chair_motion_root) else [],
+		"chair_visual_root_position": [computer_chair_visual.global_position.x, computer_chair_visual.global_position.y, computer_chair_visual.global_position.z] if computer_chair_visual != null and is_instance_valid(computer_chair_visual) else [],
 		"computer_screen_on": computer_screen_is_on,
 		"computer_model_loaded": get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") != null and (get_node("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D).visible,
 		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,
