@@ -133,10 +133,12 @@ jobs:
               raise SystemExit("::error::Export is missing index.html")
 
           html = html_path.read_text(encoding="utf-8")
-          match = re.search(r"const GODOT_CONFIG = (\\{.*?\\});", html)
-          if match is None:
+          config_marker = "const GODOT_CONFIG = "
+          config_start = html.find(config_marker)
+          config_end = html.find(";", config_start + len(config_marker)) if config_start >= 0 else -1
+          if config_start < 0 or config_end <= config_start:
               raise SystemExit("::error::Godot Web export is missing GODOT_CONFIG")
-          config = json.loads(match.group(1))
+          config = json.loads(html[config_start + len(config_marker):config_end])
           executable = config.get("executable", "")
           if not re.fullmatch(r"null-room-[a-f0-9]{12}", executable):
               raise SystemExit(f"::error::Godot Web assets are not versioned: {executable!r}")
