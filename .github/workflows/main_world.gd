@@ -747,11 +747,11 @@ func _adjust_imported_desk_chair_regions(imported_root: Node3D) -> bool:
 			for component_key in component_x_sums.keys():
 				var component_root := int(component_key)
 				var component_center_x := float(component_x_sums[component_root]) / float(component_triangle_counts[component_root])
-				var is_chair_component := component_center_x <= (
+				var component_belongs_to_chair := component_center_x <= (
 					DESK_CHAIR_REGION_MAX_SOURCE_X + DESK_CHAIR_COMPONENT_X_TOLERANCE
 				)
-				component_is_chair[component_root] = is_chair_component
-				if is_chair_component:
+				component_is_chair[component_root] = component_belongs_to_chair
+				if component_belongs_to_chair:
 					chair_connected_component_count += 1
 				else:
 					desk_connected_component_count += 1
