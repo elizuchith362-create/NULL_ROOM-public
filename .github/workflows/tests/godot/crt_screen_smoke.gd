@@ -200,7 +200,7 @@ func _run_crt_screen_smoke_test() -> void:
 
 	# Test the actual raycast/button path from in front of the desk chair.
 	# The smoke test must not bypass _get_look_target() or call the seat function directly.
-	var chair := world.get_node_or_null("BedroomFurniture/DeskChair") as Node3D
+	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
 	var computer_target := world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
 	var player_after_joystick := world.get_node("Player") as CharacterBody3D
 	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
@@ -264,7 +264,7 @@ func _run_crt_screen_smoke_test() -> void:
 	if not bool(world.get("player_is_seated_at_computer")) or str(world.get("computer_seat_phase")) != "seated":
 		_fail("Tapping the contextual mobile button did not complete the second seated transition")
 		return
-	if world.get("computer_chair").position.distance_to(world.get("computer_chair_pulled_position")) > 0.01:
+	if world.get("computer_chair_motion_root").global_position.distance_to(world.get("computer_chair_pulled_position")) > 0.01:
 		_fail("Chair was not fully pulled out before the player sat down")
 		return
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
