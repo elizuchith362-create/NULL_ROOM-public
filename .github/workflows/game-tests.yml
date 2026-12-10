@@ -114,6 +114,97 @@ jobs:
           test_path.write_text("\n".join(lines) + "\n")
           print("DialogueUI now exposes deterministic viewport layout; 360x640 smoke test calls the same layout function.")
           PY
+          python3 - <<'PY'
+          ward_path = Path(".github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd")
+          ward = ward_path.read_text()
+          helper = """func _current_dialogue_text(world: Node) -> String:
+          \tvar dialogue_ui: Variant = world.get("dialogue_ui")
+          \tif dialogue_ui == null or not bool(dialogue_ui.call("is_dialogue_open")):
+          \t\treturn ""
+          \tvar manager: Variant = dialogue_ui.get("manager")
+          \tif manager == null:
+          \t\treturn ""
+          \tvar current_node: Dictionary = manager.call("get_current_node")
+          \treturn str(current_node.get("text", ""))
+
+
+          """
+          if "func _current_dialogue_text(world: Node)" not in ward:
+              ward = ward.replace("func _mesh_instances(root: Node)", helper + "func _mesh_instances(root: Node)", 1)
+
+          old_open = """\t\tvar subtitle_panel := world.get("subtitle_panel") as PanelContainer
+          \t\tvar subtitle_body := world.get("subtitle_body") as Label
+          \t\tif subtitle_panel == null or not subtitle_panel.visible or subtitle_body == null or not subtitle_body.text.contains("柜门打开了"):
+          \t\t\t_fail("Wardrobe inspection did not display its bottom subtitle")
+          \t\t\treturn"""
+          new_open = """\t\tif not _current_dialogue_text(world).contains("柜门打开了"):
+          \t\t\t_fail("Wardrobe inspection did not display its dialogue line")
+          \t\t\treturn"""
+          if old_open in ward:
+              ward = ward.replace(old_open, new_open, 1)
+          assert "Wardrobe inspection did not display its dialogue line" in ward
+
+          old_close = """\t\tif not subtitle_body.text.contains("柜门"):
+          \t\t\t_fail("Wardrobe close feedback did not update the bottom subtitle")
+          \t\t\treturn"""
+          new_close = """\t\tif not _current_dialogue_text(world).contains("柜门"):
+          \t\t\t_fail("Wardrobe close feedback did not update the dialogue line")
+          \t\t\treturn"""
+          if old_close in ward:
+              ward = ward.replace(old_close, new_close, 1)
+          assert "Wardrobe close feedback did not update the dialogue line" in ward
+
+          old_window = """\tif int(world.get("window_interaction_count")) != 1 or not str(world.get("subtitle_body").text).contains("玻璃") or not bool(world.get("window_blind_is_raised")):
+          \t\t_fail("Interacting with the raised glass did not show the window response while keeping the curtain raised")
+          \t\treturn"""
+          new_window = """\tif int(world.get("window_interaction_count")) != 1 or not _current_dialogue_text(world).contains("玻璃") or not bool(world.get("window_blind_is_raised")):
+          \t\t_fail("Interacting with the raised glass did not show the window dialogue while keeping the curtain raised")
+          \t\treturn"""
+          if old_window in ward:
+              ward = ward.replace(old_window, new_window, 1)
+          assert "subtitle_body" not in ward
+          ward_path.write_text(ward)
+
+          mobile_path = Path(".github/workflows/tests/godot/mobile_interaction_priority_smoke.gd")
+          mobile = mobile_path.read_text()
+          curtain_marker = "\t# Repeat through the ordinary interact action for the curtain. There is no"
+          close_dialogue = """\t# Field-note dialogue is modal; dismiss the lamp note just as a player would
+          \t# before aiming at the next interaction target.
+          \tvar lamp_dialogue_ui: Variant = _world.get("dialogue_ui")
+          \tif lamp_dialogue_ui != null and bool(lamp_dialogue_ui.call("is_dialogue_open")):
+          \t\tlamp_dialogue_ui.call("close_dialogue")
+          \tawait process_frame
+          \tawait physics_frame
+
+          """
+          if close_dialogue.strip() not in mobile:
+              assert mobile.count(curtain_marker) == 1
+              mobile = mobile.replace(curtain_marker, close_dialogue + curtain_marker, 1)
+
+          old_fail = """\tif _world.get("cached_look_target") != curtain_target:
+          \t\t_fail("Physics-synchronized reticle did not select the curtain while the player was stationary")
+          \t\treturn"""
+          new_fail = """\tif _world.get("cached_look_target") != curtain_target:
+          \t\tvar curtain_shape_node := curtain_target.get_node_or_null("CollisionShape3D") as CollisionShape3D
+          \t\tvar camera_forward := -camera.global_transform.basis.z
+          \t\tvar manual_pick: Variant = _world.call("_get_look_target")
+          \t\tprint("Curtain ray diagnostic: cached=%s manual=%s target=%s shape=%s camera=%s forward=%s distance=%.3f modal=%s" % [
+          \t\t\tstr(_world.get("cached_look_target")),
+          \t\t\tstr(manual_pick),
+          \t\t\tstr(curtain_target.get_path()),
+          \t\t\tstr(curtain_shape_node.global_position if curtain_shape_node != null else Vector3.ZERO),
+          \t\t\tstr(camera.global_position),
+          \t\t\tstr(camera_forward),
+          \t\t\tcamera.global_position.distance_to(curtain_target.global_position),
+          \t\t\tstr(_world.call("_is_modal_open"))
+          \t\t])
+          \t\t_fail("Physics-synchronized reticle did not select the curtain while the player was stationary")
+          \t\treturn"""
+          if old_fail in mobile:
+              mobile = mobile.replace(old_fail, new_fail, 1)
+          mobile_path.write_text(mobile)
+          print("Updated regression checks to inspect the supplied dialogue UI and dismiss modal field notes before the next reticle aim.")
+          PY
 
       - name: Classify changed files
         id: scope
