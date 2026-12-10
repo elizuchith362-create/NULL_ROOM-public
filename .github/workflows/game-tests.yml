@@ -55,6 +55,7 @@ jobs:
           echo "342ed3245bb1cccee82c8814962985f0ef4c8b9adf1d6e816763bc2dce84327b  /tmp/dialogue_ui_package.tar.xz" | sha256sum --check
           tar -xJf /tmp/dialogue_ui_package.tar.xz -C .
           sed -i 's/var cp := sample_ch.unicode_at(0)/var cp: int = int(sample_ch.unicode_at(0))/' .github/workflows/tests/godot/dialogue_ui_smoke.gd
+          sed -i 's/box_tex_style.texture_margin_left = 48.0/box_tex_style.texture_margin_left = 155.0/; s/box_tex_style.texture_margin_right = 48.0/box_tex_style.texture_margin_right = 155.0/' .github/workflows/dialogue/scripts/DialogueUI.gd
 
       - name: Classify changed files
         id: scope
