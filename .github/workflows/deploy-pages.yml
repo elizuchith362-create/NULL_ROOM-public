@@ -63,9 +63,25 @@ jobs:
           tar -xJf /tmp/dialogue_ui_package.tar.xz -C .
           sed -i 's/var cp := sample_ch.unicode_at(0)/var cp: int = int(sample_ch.unicode_at(0))/' .github/workflows/tests/godot/dialogue_ui_smoke.gd
           sed -i '/var box := ui.get_node("DialogueRoot\\/DialogueBox") as Control/a\\tprint("Dialogue layout diagnostic: viewport=%s size=%s position=%s custom_min=%s combined_min=%s panel_min=%s" % [get_viewport().get_visible_rect().size, box.size, box.position, box.custom_minimum_size, box.get_combined_minimum_size(), box.get_theme_stylebox("panel").get_minimum_size()])' .github/workflows/tests/godot/dialogue_ui_smoke.gd
-          sed -i 's/box_tex_style.texture_margin_left = 48.0/box_tex_style.texture_margin_left = 155.0/; s/box_tex_style.texture_margin_right = 48.0/box_tex_style.texture_margin_right = 155.0/' .github/workflows/dialogue/scripts/DialogueUI.gd
-          echo "Dialogue nine-slice margins after patch:"
-          grep -n "texture_margin_\\(left\\|right\\)" .github/workflows/dialogue/scripts/DialogueUI.gd
+          python3 - <<'PY'
+          from pathlib import Path
+
+          ui_path = Path(".github/workflows/dialogue/scripts/DialogueUI.gd")
+          ui = ui_path.read_text()
+          ui = ui.replace("box_tex_style.texture_margin_left = 48.0", "box_tex_style.texture_margin_left = 155.0", 1)
+          ui = ui.replace("box_tex_style.texture_margin_right = 48.0", "box_tex_style.texture_margin_right = 155.0", 1)
+          assert "box_tex_style.texture_margin_left = 155.0" in ui
+          assert "box_tex_style.texture_margin_right = 155.0" in ui
+          ui_path.write_text(ui)
+
+          test_path = Path(".github/workflows/tests/godot/dialogue_ui_smoke.gd")
+          test = test_path.read_text()
+          needle = '\\tvar box := ui.get_node("DialogueRoot/DialogueBox") as Control'
+          diagnostic = needle + '\\n\\tprint("Dialogue layout diagnostic: viewport=%s size=%s position=%s custom_min=%s combined_min=%s panel_min=%s" % [get_viewport().get_visible_rect().size, box.size, box.position, box.custom_minimum_size, box.get_combined_minimum_size(), box.get_theme_stylebox("panel").get_minimum_size()])'
+          assert test.count(needle) == 1
+          test_path.write_text(test.replace(needle, diagnostic, 1))
+          print("Patched DialogueUI.gd nine-slice margins and inserted 360px layout diagnostics.")
+          PY
 
       - name: Resolve latest successful 3D release for main-site updates
         if: github.event_name == 'push'
