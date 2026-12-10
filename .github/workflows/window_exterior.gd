@@ -308,7 +308,7 @@ func _make_broadleaf_crown_mesh() -> ArrayMesh:
 	for core_index in core_indices:
 		indices.append(core_index)
 
-	var leaf_count := 36
+	var leaf_count := 24
 	for leaf_index in range(leaf_count):
 		var vertical := 1.0 - 2.0 * (float(leaf_index) + 0.5) / float(leaf_count)
 		var ring_radius := sqrt(maxf(0.0, 1.0 - vertical * vertical))
@@ -323,8 +323,8 @@ func _make_broadleaf_crown_mesh() -> ArrayMesh:
 		var leaf_axis := (tangent * cos(roll) + vertical_tangent * sin(roll) + Vector3.UP * 0.24).normalized()
 		var side_axis := outward.cross(leaf_axis).normalized()
 		var origin := outward * 0.345
-		var length := 0.105 + float(leaf_index % 3) * 0.012
-		var width := 0.052 + float(leaf_index % 4) * 0.004
+		var length := 0.072 + float(leaf_index % 3) * 0.008
+		var width := 0.030 + float(leaf_index % 4) * 0.003
 		var base_left := origin - side_axis * width * 0.34
 		var base_right := origin + side_axis * width * 0.34
 		var middle_center := origin + leaf_axis * length * 0.52 + outward * 0.012
@@ -495,217 +495,245 @@ func _build_sidewalks(ground_y: float) -> void:
 
 
 func _build_forest(ground_y: float) -> void:
-	# Pull the woodland edge up to the road verge and build overlapping layers,
-	# rather than scattering a thin row of isolated trees across the horizon.
+	# A readable roadside woodland: separated trunks, a clear window sightline,
+	# and staggered depth bands. The old 1,100-tree scatter caused overlapping
+	# trunks/crowns and turned the view into a continuous wall of geometry.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
 	var shelter_x := -10.8
 	var shelter_z := ROAD_CENTER_Z + ROAD_WIDTH * 0.5 + 1.55
 	var trunk_transforms: Array[Transform3D] = []
+	var branch_transforms: Array[Transform3D] = []
 	var lower_canopy_transforms: Array[Transform3D] = []
 	var middle_canopy_transforms: Array[Transform3D] = []
 	var upper_canopy_transforms: Array[Transform3D] = []
-	var oak_lower_transforms: Array[Transform3D] = []
-	var oak_upper_transforms: Array[Transform3D] = []
-	var near_pine_overhang_transforms: Array[Transform3D] = []
-	var near_oak_overhang_transforms: Array[Transform3D] = []
+	var broadleaf_lower_transforms: Array[Transform3D] = []
+	var broadleaf_upper_transforms: Array[Transform3D] = []
+	var tree_positions: Array[Vector2] = []
 
 	var trunk_mesh := CylinderMesh.new()
-	trunk_mesh.top_radius = 0.055
-	trunk_mesh.bottom_radius = 0.105
+	trunk_mesh.top_radius = 0.052
+	trunk_mesh.bottom_radius = 0.095
 	trunk_mesh.height = 1.0
-	trunk_mesh.radial_segments = 8
+	trunk_mesh.radial_segments = 9
+
+	var branch_mesh := CylinderMesh.new()
+	branch_mesh.top_radius = 0.016
+	branch_mesh.bottom_radius = 0.038
+	branch_mesh.height = 1.0
+	branch_mesh.radial_segments = 6
 
 	var pine_mesh := CylinderMesh.new()
-	pine_mesh.top_radius = 0.018
+	pine_mesh.top_radius = 0.015
 	pine_mesh.bottom_radius = 0.5
 	pine_mesh.height = 1.0
-	pine_mesh.radial_segments = 8
-
-	var oak_mesh := _make_broadleaf_crown_mesh()
+	pine_mesh.radial_segments = 9
+	var broadleaf_mesh := _make_broadleaf_crown_mesh()
 
 	var tree_count := 0
 	var tree_attempts := 0
-	# Concentrate most trunks in the actual window sightline while retaining
-	# a peripheral fringe so the woodland extends naturally beyond the frame.
-	while tree_count < 1100 and tree_attempts < 13200:
+	while tree_count < 82 and tree_attempts < 16000:
 		tree_attempts += 1
-		var tree_x := rng.randf_range(-27.5, 27.5)
-		if rng.randf() < 0.80:
-			tree_x = rng.randf_range(-11.5, 11.5)
+		var tree_x := rng.randf_range(-26.0, 26.0)
+		var depth_roll := rng.randf()
 		var tree_z := 0.0
-		if tree_count < 420:
-			# Keep trunks 0.28 m beyond the far sidewalk; low crowns do the foreground overhang.
-			tree_z = rng.randf_range(7.55, 13.8)
-		elif tree_count < 850:
-			# Bring the dense middle wall forward and overlap it with the near tree band.
-			tree_z = rng.randf_range(9.6, 23.5)
+		if depth_roll < 0.34:
+			tree_z = rng.randf_range(11.0, 17.0)
+		elif depth_roll < 0.78:
+			tree_z = rng.randf_range(17.0, 30.0)
 		else:
-			tree_z = rng.randf_range(21.5, 39.5)
+			tree_z = rng.randf_range(30.0, 43.0)
 
-		if tree_count < 850 and absf(tree_x) < 5.0:
-			# Preserve a clear centre view through the window while the trees stay
-			# dense along both sides of the sightline. The farther forest band still
-			# fills the horizon, and trunks remain well clear of the roadside.
-			var frame_side := -1.0 if rng.randf() < 0.5 else 1.0
-			tree_x = frame_side * rng.randf_range(5.2, 7.6)
-
-		# Keep the shelter, bench and stop sign legible; the rest of the verge
-		# is allowed to feel overgrown instead of leaving a wide empty strip.
-		if absf(tree_x - shelter_x) < 4.2 and absf(tree_z - shelter_z) < 3.3:
+		# Keep a genuine open corridor through the middle of the window. Trees
+		# frame the view from both sides rather than standing directly in front of it.
+		if tree_z < 30.0 and absf(tree_x) < 5.0:
+			continue
+		if absf(tree_x - shelter_x) < 4.0 and absf(tree_z - shelter_z) < 3.0:
 			continue
 
-		var is_near_tree := tree_count < 420
-		var tree_height := rng.randf_range(5.0, 6.8) if is_near_tree else rng.randf_range(6.1, 9.4)
-		var trunk_height := tree_height * rng.randf_range(0.34, 0.42)
+		var candidate := Vector2(tree_x, tree_z)
+		var too_close := false
+		for existing_position in tree_positions:
+			if candidate.distance_to(existing_position) < 4.15:
+				too_close = true
+				break
+		if too_close:
+			continue
+		tree_positions.append(candidate)
+
+		var is_near_tree := tree_z < 17.0
+		var tree_height := rng.randf_range(4.7, 5.8) if is_near_tree else rng.randf_range(5.6, 7.2)
+		var trunk_height := tree_height * rng.randf_range(0.43, 0.50)
+		var trunk_width := rng.randf_range(0.86, 1.12)
 		trunk_transforms.append(_scaled_transform(
 			Vector3(tree_x, ground_y + trunk_height * 0.5, tree_z),
-			Vector3(1.0, trunk_height, 1.0)
+			Vector3(trunk_width, trunk_height, trunk_width)
 		))
 
-		if tree_count % 4 == 0:
-			# Two overlapping, leaf-covered crown masses form one continuous
-			# canopy silhouette instead of a cluster of separate round lobes.
-			var oak_lower_center := Vector3(
+		# Two short angled limbs make the trunk read as a branching tree.
+		for branch_index in range(2):
+			var branch_angle := rng.randf_range(0.0, TAU)
+			var branch_direction := Vector3(
+				cos(branch_angle) * 0.56,
+				0.78,
+				sin(branch_angle) * 0.56
+			).normalized()
+			var branch_length := tree_height * rng.randf_range(0.16, 0.22)
+			var branch_start := Vector3(
 				tree_x,
-				ground_y + trunk_height + tree_height * 0.24,
+				ground_y + trunk_height * rng.randf_range(0.69, 0.84),
 				tree_z
 			)
-			var oak_upper_center := Vector3(
-				tree_x + rng.randf_range(-0.10, 0.10) * tree_height,
-				ground_y + trunk_height + tree_height * 0.57,
-				tree_z + rng.randf_range(-0.08, 0.08) * tree_height
-			)
-			oak_lower_transforms.append(_scaled_transform(
-				oak_lower_center,
-				Vector3(tree_height * 0.62, tree_height * 0.58, tree_height * 0.62)
+			var branch_center := branch_start + branch_direction * branch_length * 0.5
+			var branch_x := branch_direction.cross(Vector3.UP).normalized()
+			if branch_x.length_squared() < 0.001:
+				branch_x = Vector3.RIGHT
+			var branch_z := branch_x.cross(branch_direction).normalized()
+			var branch_basis := Basis(branch_x, branch_direction, branch_z)
+			branch_transforms.append(Transform3D(
+				branch_basis.scaled(Vector3(1.0, branch_length, 1.0)),
+				branch_center
 			))
-			oak_upper_transforms.append(_scaled_transform(
-				oak_upper_center,
-				Vector3(tree_height * 0.48, tree_height * 0.48, tree_height * 0.48)
-			))
-			if is_near_tree:
-				# Keep the close branch fringe on both sides of the window sightline; the centre corridor remains open.
-				var oak_overhang_center := Vector3(
-					tree_x,
-					ground_y + trunk_height + tree_height * 0.28,
-					tree_z - 2.4
-				)
-				near_oak_overhang_transforms.append(_scaled_transform(
-					oak_overhang_center,
-					Vector3(tree_height * 0.54, tree_height * 0.36, tree_height * 0.58)
-				))
-		else:
-			var crown_width_factor := rng.randf_range(0.49, 0.58) if is_near_tree else rng.randf_range(0.60, 0.76)
-			var crown_width := tree_height * crown_width_factor
+
+		if tree_count % 5 == 0:
+			# A small share of conifers gives the skyline variety without letting
+			# giant overlapping cones dominate the whole view.
 			lower_canopy_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.05, tree_z),
-				Vector3(crown_width, tree_height * 0.48, crown_width)
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.17, tree_z),
+				Vector3(tree_height * 0.43, tree_height * 0.39, tree_height * 0.43)
 			))
 			middle_canopy_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.44, tree_z),
-				Vector3(crown_width * 0.78, tree_height * 0.39, crown_width * 0.78)
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.43, tree_z),
+				Vector3(tree_height * 0.33, tree_height * 0.34, tree_height * 0.33)
 			))
 			upper_canopy_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.68, tree_z),
-				Vector3(crown_width * 0.58, tree_height * 0.33, crown_width * 0.58)
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.66, tree_z),
+				Vector3(tree_height * 0.23, tree_height * 0.29, tree_height * 0.23)
 			))
-			if is_near_tree:
-				# A close foreground crown layer frames the window edges while leaving a clear central view.
-				var pine_overhang_center := Vector3(
-					tree_x,
-					ground_y + trunk_height + tree_height * 0.24,
-					tree_z - 2.4
-				)
-				near_pine_overhang_transforms.append(_scaled_transform(
-					pine_overhang_center,
-					Vector3(crown_width * 0.78, tree_height * 0.34, crown_width * 0.82)
-				))
+		else:
+			# Broadleaf trees have one full crown and a smaller offset upper crown,
+			# keeping the silhouette irregular but connected to the visible trunk.
+			var crown_center := Vector3(
+				tree_x,
+				ground_y + trunk_height + tree_height * 0.17,
+				tree_z
+			)
+			var crown_scale := Vector3(
+				tree_height * 0.56,
+				tree_height * 0.47,
+				tree_height * 0.56
+			)
+			var crown_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(crown_scale)
+			broadleaf_lower_transforms.append(Transform3D(crown_basis, crown_center))
+			var upper_offset := Vector3(
+				rng.randf_range(-0.12, 0.12) * tree_height,
+				tree_height * 0.26,
+				rng.randf_range(-0.10, 0.10) * tree_height
+			)
+			var upper_scale := crown_scale * Vector3(0.66, 0.62, 0.66)
+			var upper_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(upper_scale)
+			broadleaf_upper_transforms.append(Transform3D(upper_basis, crown_center + upper_offset))
 		tree_count += 1
 
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
+	_add_multimesh("ForestTreeBranches", branch_mesh, branch_transforms, _bark_material)
 	_add_multimesh("ForestPineCanopyLower", pine_mesh, lower_canopy_transforms, _pine_material)
 	_add_multimesh("ForestPineCanopyMiddle", pine_mesh, middle_canopy_transforms, _pine_light_material)
 	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
-	_add_multimesh("ForestOakCanopyLower", oak_mesh, oak_lower_transforms, _oak_material)
-	_add_multimesh("ForestOakCanopyUpper", oak_mesh, oak_upper_transforms, _pine_light_material)
-	_add_multimesh("ForestNearCanopyOverhangPine", pine_mesh, near_pine_overhang_transforms, _pine_light_material)
-	_add_multimesh("ForestNearCanopyOverhangOak", oak_mesh, near_oak_overhang_transforms, _oak_material)
-	if tree_count < 1000:
-		push_error("Forest placement failed to create the required dense tree line (%d / 1,100)." % tree_count)
+	_add_multimesh("ForestBroadleafCanopies", broadleaf_mesh, broadleaf_lower_transforms, _pine_material)
+	_add_multimesh("ForestBroadleafUpperCanopies", broadleaf_mesh, broadleaf_upper_transforms, _pine_light_material)
+	if tree_count < 76:
+		push_error("Forest placement failed to create enough separated trees (%d / 82)." % tree_count)
 
-	var shrub_transforms: Array[Transform3D] = []
-	var shrub_mesh := _make_broadleaf_crown_mesh()
+	# Sparse low shrubs and understory preserve the ground cover without filling
+	# every gap between trunks with intersecting leaf balls.
+	var shrub_dark: Array[Transform3D] = []
+	var shrub_light: Array[Transform3D] = []
+	var shrub_positions: Array[Vector2] = []
 	var shrub_count := 0
 	var shrub_attempts := 0
-	while shrub_count < 1300 and shrub_attempts < 15600:
+	while shrub_count < 160 and shrub_attempts < 5000:
 		shrub_attempts += 1
-		var shrub_x := rng.randf_range(-27.2, 27.2)
-		if rng.randf() < 0.80:
-			shrub_x = rng.randf_range(-11.5, 11.5)
-		var shrub_z := rng.randf_range(7.35, 42.0)
-		if absf(shrub_x - shelter_x) < 3.8 and absf(shrub_z - shelter_z) < 3.1:
+		var shrub_x := rng.randf_range(-26.0, 26.0)
+		var shrub_z := rng.randf_range(10.0, 43.0)
+		if absf(shrub_x - shelter_x) < 3.6 and absf(shrub_z - shelter_z) < 2.8:
 			continue
-		var shrub_size := rng.randf_range(0.36, 0.98)
-		shrub_transforms.append(_scaled_transform(
-			Vector3(shrub_x, ground_y + shrub_size * 0.23, shrub_z),
-			Vector3(shrub_size * 1.25, shrub_size * 0.72, shrub_size)
-		))
+		var shrub_position := Vector2(shrub_x, shrub_z)
+		var shrub_overlap := false
+		for existing_shrub in shrub_positions:
+			if shrub_position.distance_to(existing_shrub) < 1.35:
+				shrub_overlap = true
+				break
+		if shrub_overlap:
+			continue
+		shrub_positions.append(shrub_position)
+		var shrub_size := rng.randf_range(0.42, 0.72)
+		var shrub_scale := Vector3(shrub_size * 1.20, shrub_size * 0.76, shrub_size * 1.14)
+		var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(shrub_scale)
+		var shrub_transform := Transform3D(
+			shrub_basis, Vector3(shrub_x, ground_y + shrub_size * 0.20, shrub_z)
+		)
+		if shrub_count % 5 == 0:
+			shrub_light.append(shrub_transform)
+		else:
+			shrub_dark.append(shrub_transform)
 		shrub_count += 1
-	_add_multimesh("ForestUnderbrush", shrub_mesh, shrub_transforms, _pine_material)
-	if shrub_count < 1200:
-		push_error("Forest roadside underbrush placement was incomplete (%d / 1,300)." % shrub_count)
+	_add_multimesh("ForestUnderbrushDark", broadleaf_mesh, shrub_dark, _pine_material)
+	_add_multimesh("ForestUnderbrushLight", broadleaf_mesh, shrub_light, _pine_light_material)
+	if shrub_count < 145:
+		push_error("Forest roadside underbrush placement was incomplete (%d / 160)." % shrub_count)
 
-	# Add a visible mid-height layer inside the window's sightline. The tall tree crowns
-	# alone sit above the sill, so these low-poly bushes fill the spaces between trunks.
-	var understory_mesh := _make_broadleaf_crown_mesh()
-	var understory_transforms: Array[Transform3D] = []
+	var understory_dark: Array[Transform3D] = []
+	var understory_light: Array[Transform3D] = []
 	var understory_count := 0
 	var understory_attempts := 0
-	while understory_count < 1000 and understory_attempts < 12000:
+	while understory_count < 72 and understory_attempts < 3500:
 		understory_attempts += 1
-		var understory_x := rng.randf_range(-22.0, 22.0)
-		if rng.randf() < 0.82:
-			understory_x = rng.randf_range(-11.0, 11.0)
-		var understory_z := rng.randf_range(7.5, 22.5)
-		if absf(understory_x - shelter_x) < 4.2 and absf(understory_z - shelter_z) < 3.3:
+		var understory_x := rng.randf_range(-21.0, 21.0)
+		var understory_z := rng.randf_range(12.0, 28.0)
+		if absf(understory_x) < 5.0:
 			continue
-		var understory_size := rng.randf_range(0.85, 1.48)
-		understory_transforms.append(_scaled_transform(
-			Vector3(understory_x, ground_y + understory_size * 0.64, understory_z),
-			Vector3(understory_size * 1.35, understory_size * 1.10, understory_size * 1.15)
-		))
+		if absf(understory_x - shelter_x) < 3.8 and absf(understory_z - shelter_z) < 2.8:
+			continue
+		var understory_size := rng.randf_range(0.56, 0.82)
+		var understory_scale := Vector3(understory_size * 1.20, understory_size * 0.88, understory_size * 1.16)
+		var understory_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(understory_scale)
+		var understory_transform := Transform3D(
+			understory_basis,
+			Vector3(understory_x, ground_y + understory_size * 0.28, understory_z)
+		)
+		if understory_count % 4 == 0:
+			understory_light.append(understory_transform)
+		else:
+			understory_dark.append(understory_transform)
 		understory_count += 1
-	_add_multimesh("ForestWindowUnderstory", understory_mesh, understory_transforms, _pine_light_material)
-	if understory_count < 950:
-		push_error("Window-height forest understory placement was incomplete (%d / 1,000)." % understory_count)
+	_add_multimesh("ForestWindowUnderstoryDark", broadleaf_mesh, understory_dark, _pine_material)
+	_add_multimesh("ForestWindowUnderstoryLight", broadleaf_mesh, understory_light, _pine_light_material)
+	if understory_count < 68:
+		push_error("Window-height forest understory placement was incomplete (%d / 72)." % understory_count)
 
-	# Thousands of crossed-blade tufts provide a continuous grassy forest floor.
-	# MultiMesh keeps this dense ground cover to two draw calls on mobile.
+	# Ground tufts are accents above the textured grass plane, not a continuous wall.
 	var grass_mesh := _make_grass_tuft_mesh()
 	var grass_dark: Array[Transform3D] = []
 	var grass_light: Array[Transform3D] = []
-	for index in range(11000):
-		var grass_x := rng.randf_range(-27.0, 27.0)
-		if rng.randf() < 0.80:
-			grass_x = rng.randf_range(-21.0, 21.0)
-		var grass_z := rng.randf_range(7.35, 42.5)
+	for index in range(3600):
+		var grass_x := rng.randf_range(-26.0, 26.0)
+		var grass_z := rng.randf_range(8.5, 43.0)
 		if absf(grass_x - ROAD_CENTER_X) < 14.45 and absf(grass_z - ROAD_CENTER_Z) < 4.0:
 			continue
 		if absf(grass_x - shelter_x) < 2.15 and absf(grass_z - shelter_z) < 1.7:
 			continue
-		var width_scale := rng.randf_range(0.78, 1.24)
-		var height_scale := rng.randf_range(0.78, 1.34)
+		var width_scale := rng.randf_range(0.72, 1.12)
+		var height_scale := rng.randf_range(0.68, 1.18)
 		var yaw := rng.randf_range(0.0, TAU)
 		var grass_basis := Basis(Vector3.UP, yaw).scaled(Vector3(width_scale, height_scale, width_scale))
 		var grass_transform := Transform3D(grass_basis, Vector3(grass_x, ground_y + 0.012, grass_z))
-		if index % 4 == 0:
+		if index % 5 == 0:
 			grass_light.append(grass_transform)
 		else:
 			grass_dark.append(grass_transform)
 	_add_multimesh("ForestGrassTuftsDeep", grass_mesh, grass_dark, _grass_blade_material)
 	_add_multimesh("ForestGrassTuftsFresh", grass_mesh, grass_light, _grass_blade_accent_material)
-
 
 func _build_street_furniture(ground_y: float) -> void:
 	var road_center_x := ROAD_CENTER_X
