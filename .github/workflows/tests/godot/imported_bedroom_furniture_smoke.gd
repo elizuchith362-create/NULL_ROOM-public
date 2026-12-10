@@ -503,8 +503,12 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 	if _valid_interaction("BedroomFurniture/LampInteraction", "lamp_interaction") == null:
 		_fail("Original lamp interaction area was lost")
 		return
-	if not bool(world.get("bedside_lamp_is_on")) or lamp_light.light_energy <= 0.0 or imported_lamp_material.emission_energy_multiplier <= 0.0:
-		_fail("Bedside lamp did not start in its powered-on state")
+	if (
+		not bool(world.get("bedside_lamp_is_on"))
+		or not is_equal_approx(lamp_light.light_energy, 0.94)
+		or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.32)
+	):
+		_fail("Bedside lamp did not start at its restrained opening brightness")
 		return
 
 	world.call("_toggle_bedside_lamp")
@@ -522,8 +526,12 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		_fail("Bedside lamp switch-on did not create an animation tween")
 		return
 	await lamp_on_tween.finished
-	if not bool(world.get("bedside_lamp_is_on")) or lamp_light.light_energy <= 0.0 or imported_lamp_material.emission_energy_multiplier <= 0.0:
-		_fail("Imported bedside lamp did not restore its warm emission and light energy")
+	if (
+		not bool(world.get("bedside_lamp_is_on"))
+		or not is_equal_approx(lamp_light.light_energy, 0.94)
+		or not is_equal_approx(imported_lamp_material.emission_energy_multiplier, 0.32)
+	):
+		_fail("Imported bedside lamp did not restore its restrained opening brightness")
 		return
 
 	# Every legacy procedural book must stay hidden; the optimized book GLB is committed.
