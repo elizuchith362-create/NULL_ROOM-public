@@ -61,34 +61,36 @@ jobs:
           from pathlib import Path
 
           test_path = Path(".github/workflows/tests/godot/dialogue_ui_smoke.gd")
-          test = test_path.read_text()
+          lines = test_path.read_text().splitlines()
 
           old_font = "var cp := sample_ch.unicode_at(0)"
           new_font = "var cp: int = int(sample_ch.unicode_at(0))"
-          if old_font in test:
-              test = test.replace(old_font, new_font, 1)
-          assert new_font in test
+          for i, line in enumerate(lines):
+              if old_font in line:
+                  lines[i] = line.replace(old_font, new_font, 1)
+          assert any(new_font in line for line in lines)
 
-          old_resize = (
-              "get_root().size = Vector2i(360, 640)\\n"
-              "\\tui._update_responsive_layout()\\n"
-              "\\tawait process_frame"
-          )
-          new_resize = (
-              "get_root().size = Vector2i(360, 640)\\n"
-              "\\tawait process_frame\\n"
-              "\\tui._update_responsive_layout()\\n"
-              "\\tawait process_frame"
-          )
-          if old_resize in test:
-              test = test.replace(old_resize, new_resize, 1)
-          assert new_resize in test
+          resize_index = next((i for i, line in enumerate(lines) if "get_root().size = Vector2i(360, 640)" in line), -1)
+          assert resize_index >= 0 and resize_index + 2 < len(lines)
+          indent = lines[resize_index][:len(lines[resize_index]) - len(lines[resize_index].lstrip())]
+          if "ui._update_responsive_layout()" in lines[resize_index + 1] and "await process_frame" in lines[resize_index + 2]:
+              lines[resize_index + 1:resize_index + 3] = [
+                  indent + "await process_frame",
+                  indent + "ui._update_responsive_layout()",
+                  indent + "await process_frame",
+              ]
+          else:
+              assert "await process_frame" in lines[resize_index + 1]
+              assert "ui._update_responsive_layout()" in lines[resize_index + 2]
 
-          needle = '\\tvar box := ui.get_node("DialogueRoot/DialogueBox") as Control'
-          diagnostic = needle + '\\n\\tprint("Dialogue 360px layout: viewport=%s position=%s size=%s min=%s" % [get_viewport().get_visible_rect().size, box.position, box.size, box.get_combined_minimum_size()])'
-          assert test.count(needle) == 1
-          test_path.write_text(test.replace(needle, diagnostic, 1))
-          print("Dialogue package extracted; font typing and post-resize layout test patched.")
+          box_index = next((i for i, line in enumerate(lines) if 'var box := ui.get_node("DialogueRoot/DialogueBox") as Control' in line), -1)
+          assert box_index >= 0
+          if box_index + 1 >= len(lines) or "Dialogue 360px layout:" not in lines[box_index + 1]:
+              box_indent = lines[box_index][:len(lines[box_index]) - len(lines[box_index].lstrip())]
+              lines.insert(box_index + 1, box_indent + 'print("Dialogue 360px layout: viewport=%s position=%s size=%s min=%s" % [get_viewport().get_visible_rect().size, box.position, box.size, box.get_combined_minimum_size()])')
+
+          test_path.write_text("\n".join(lines) + "\n")
+          print("Dialogue package extracted; CJK type and resize-test ordering patched.")
           PY
 
       - name: Classify changed files
