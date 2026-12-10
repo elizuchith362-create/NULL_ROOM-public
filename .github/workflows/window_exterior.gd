@@ -229,36 +229,49 @@ func _scaled_transform(local_position: Vector3, local_scale: Vector3) -> Transfo
 
 
 func _make_grass_tuft_mesh() -> ArrayMesh:
+	# Seven broad, curved blades form a compact rosette rather than a spiky star.
 	var grass_mesh := ArrayMesh.new()
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
 
-	for blade_index in range(5):
-		var angle := TAU * float(blade_index) / 5.0
+	for blade_index in range(7):
+		var angle := TAU * float(blade_index) / 7.0 + float(blade_index % 2) * 0.16
 		var blade_direction := Vector3(cos(angle), 0.0, sin(angle))
 		var side_direction := Vector3(-blade_direction.z, 0.0, blade_direction.x)
-		var blade_height := 0.26 + float(blade_index % 3) * 0.035
-		var blade_width := 0.026 + float(blade_index % 2) * 0.006
-		var left_foot := -side_direction * blade_width
-		var right_foot := side_direction * blade_width
-		var blade_tip := blade_direction * 0.035 + Vector3.UP * blade_height
-
-		# Emit both windings so the thin blades remain readable from either side.
-		for reverse_winding in [false, true]:
-			var first_vertex := right_foot if reverse_winding else left_foot
-			var last_vertex := left_foot if reverse_winding else right_foot
-			var face_normal := (blade_tip - first_vertex).cross(last_vertex - first_vertex).normalized()
-			var first_index := vertices.size()
-			vertices.append(first_vertex)
-			vertices.append(blade_tip)
-			vertices.append(last_vertex)
-			normals.append(face_normal)
-			normals.append(face_normal)
-			normals.append(face_normal)
-			indices.append(first_index)
-			indices.append(first_index + 1)
-			indices.append(first_index + 2)
+		var blade_height := 0.24 + float(blade_index % 3) * 0.035
+		var blade_width := 0.044 + float(blade_index % 2) * 0.012
+		var base_center := Vector3.ZERO
+		var middle_center := blade_direction * 0.028 + Vector3.UP * blade_height * 0.52
+		var tip_center := blade_direction * 0.075 + Vector3.UP * blade_height
+		var base_left := base_center - side_direction * blade_width * 0.42
+		var base_right := base_center + side_direction * blade_width * 0.42
+		var middle_left := middle_center - side_direction * blade_width * 0.50
+		var middle_right := middle_center + side_direction * blade_width * 0.50
+		var tip_left := tip_center - side_direction * 0.002
+		var tip_right := tip_center + side_direction * 0.002
+		var blade_triangles: Array = [
+			[base_left, base_right, middle_right],
+			[base_left, middle_right, middle_left],
+			[middle_left, middle_right, tip_right],
+			[middle_left, tip_right, tip_left]
+		]
+		for triangle_points in blade_triangles:
+			for reverse_winding in [false, true]:
+				var first_point: Vector3 = triangle_points[0] if not reverse_winding else triangle_points[2]
+				var middle_point: Vector3 = triangle_points[1]
+				var last_point: Vector3 = triangle_points[2] if not reverse_winding else triangle_points[0]
+				var face_normal := (middle_point - first_point).cross(last_point - first_point).normalized()
+				var first_vertex := vertices.size()
+				vertices.append(first_point)
+				vertices.append(middle_point)
+				vertices.append(last_point)
+				normals.append(face_normal)
+				normals.append(face_normal)
+				normals.append(face_normal)
+				indices.append(first_vertex)
+				indices.append(first_vertex + 1)
+				indices.append(first_vertex + 2)
 
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
@@ -268,6 +281,85 @@ func _make_grass_tuft_mesh() -> ArrayMesh:
 	grass_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return grass_mesh
 
+
+func _make_broadleaf_crown_mesh() -> ArrayMesh:
+	# A compact foliage core covered with short overlapping leaves. The blades
+	# follow the crown surface instead of pointing radially out like spikes.
+	var crown_mesh := ArrayMesh.new()
+	var vertices := PackedVector3Array()
+	var normals := PackedVector3Array()
+	var indices := PackedInt32Array()
+
+	var core := SphereMesh.new()
+	core.radius = 0.5
+	core.height = 0.96
+	core.radial_segments = 12
+	core.rings = 7
+	var core_arrays := core.get_mesh_arrays()
+	var core_vertices: PackedVector3Array = core_arrays[Mesh.ARRAY_VERTEX]
+	var core_normals: PackedVector3Array = core_arrays[Mesh.ARRAY_NORMAL]
+	var core_indices: PackedInt32Array = core_arrays[Mesh.ARRAY_INDEX]
+	var core_scale := Vector3(0.72, 0.66, 0.72)
+	for vertex_index in range(core_vertices.size()):
+		var vertex := core_vertices[vertex_index]
+		vertices.append(Vector3(vertex.x * core_scale.x, vertex.y * core_scale.y, vertex.z * core_scale.z))
+		var normal := core_normals[vertex_index]
+		normals.append(Vector3(normal.x / core_scale.x, normal.y / core_scale.y, normal.z / core_scale.z).normalized())
+	for core_index in core_indices:
+		indices.append(core_index)
+
+	var leaf_count := 36
+	for leaf_index in range(leaf_count):
+		var vertical := 1.0 - 2.0 * (float(leaf_index) + 0.5) / float(leaf_count)
+		var ring_radius := sqrt(maxf(0.0, 1.0 - vertical * vertical))
+		var azimuth := float(leaf_index) * 2.399963229728653
+		var outward := Vector3(cos(azimuth) * ring_radius, vertical, sin(azimuth) * ring_radius).normalized()
+		var reference_axis := Vector3.UP
+		if absf(outward.dot(reference_axis)) > 0.92:
+			reference_axis = Vector3.FORWARD
+		var tangent := reference_axis.cross(outward).normalized()
+		var vertical_tangent := outward.cross(tangent).normalized()
+		var roll := sin(float(leaf_index) * 1.37) * 0.48
+		var leaf_axis := (tangent * cos(roll) + vertical_tangent * sin(roll) + Vector3.UP * 0.24).normalized()
+		var side_axis := outward.cross(leaf_axis).normalized()
+		var origin := outward * 0.345
+		var length := 0.105 + float(leaf_index % 3) * 0.012
+		var width := 0.052 + float(leaf_index % 4) * 0.004
+		var base_left := origin - side_axis * width * 0.34
+		var base_right := origin + side_axis * width * 0.34
+		var middle_center := origin + leaf_axis * length * 0.52 + outward * 0.012
+		var middle_left := middle_center - side_axis * width * 0.50
+		var middle_right := middle_center + side_axis * width * 0.50
+		var tip := origin + leaf_axis * length + outward * 0.018
+		var triangles: Array = [
+			[base_left, base_right, middle_right],
+			[base_left, middle_right, middle_left],
+			[middle_left, middle_right, tip]
+		]
+		for triangle_points in triangles:
+			for reverse_winding in [false, true]:
+				var first_point: Vector3 = triangle_points[0] if not reverse_winding else triangle_points[2]
+				var middle_point: Vector3 = triangle_points[1]
+				var last_point: Vector3 = triangle_points[2] if not reverse_winding else triangle_points[0]
+				var face_normal := (middle_point - first_point).cross(last_point - first_point).normalized()
+				var first_vertex := vertices.size()
+				vertices.append(first_point)
+				vertices.append(middle_point)
+				vertices.append(last_point)
+				normals.append(face_normal)
+				normals.append(face_normal)
+				normals.append(face_normal)
+				indices.append(first_vertex)
+				indices.append(first_vertex + 1)
+				indices.append(first_vertex + 2)
+
+	var arrays: Array = []
+	arrays.resize(Mesh.ARRAY_MAX)
+	arrays[Mesh.ARRAY_VERTEX] = vertices
+	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_INDEX] = indices
+	crown_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
+	return crown_mesh
 
 func _add_multimesh(
 	node_name: String,
@@ -296,17 +388,19 @@ func _add_multimesh(
 	for index in range(transforms.size()):
 		var instance_transform := transforms[index]
 		var offset := index * 12
+		# Godot MultiMesh buffers are row-major: each row stores one world axis
+		# component followed by the matching origin component.
 		transform_buffer[offset] = instance_transform.basis.x.x
-		transform_buffer[offset + 1] = instance_transform.basis.x.y
-		transform_buffer[offset + 2] = instance_transform.basis.x.z
-		transform_buffer[offset + 3] = instance_transform.basis.y.x
-		transform_buffer[offset + 4] = instance_transform.basis.y.y
-		transform_buffer[offset + 5] = instance_transform.basis.y.z
-		transform_buffer[offset + 6] = instance_transform.basis.z.x
-		transform_buffer[offset + 7] = instance_transform.basis.z.y
-		transform_buffer[offset + 8] = instance_transform.basis.z.z
-		transform_buffer[offset + 9] = instance_transform.origin.x
-		transform_buffer[offset + 10] = instance_transform.origin.y
+		transform_buffer[offset + 1] = instance_transform.basis.y.x
+		transform_buffer[offset + 2] = instance_transform.basis.z.x
+		transform_buffer[offset + 3] = instance_transform.origin.x
+		transform_buffer[offset + 4] = instance_transform.basis.x.y
+		transform_buffer[offset + 5] = instance_transform.basis.y.y
+		transform_buffer[offset + 6] = instance_transform.basis.z.y
+		transform_buffer[offset + 7] = instance_transform.origin.y
+		transform_buffer[offset + 8] = instance_transform.basis.x.z
+		transform_buffer[offset + 9] = instance_transform.basis.y.z
+		transform_buffer[offset + 10] = instance_transform.basis.z.z
 		transform_buffer[offset + 11] = instance_transform.origin.z
 	multimesh.set_buffer(transform_buffer)
 
@@ -428,11 +522,7 @@ func _build_forest(ground_y: float) -> void:
 	pine_mesh.height = 1.0
 	pine_mesh.radial_segments = 8
 
-	var oak_mesh := SphereMesh.new()
-	oak_mesh.radius = 0.5
-	oak_mesh.height = 1.0
-	oak_mesh.radial_segments = 10
-	oak_mesh.rings = 5
+	var oak_mesh := _make_broadleaf_crown_mesh()
 
 	var tree_count := 0
 	var tree_attempts := 0
@@ -474,33 +564,26 @@ func _build_forest(ground_y: float) -> void:
 		))
 
 		if tree_count % 4 == 0:
-			# Four overlapping low-poly lobes make broadleaf crowns read as
-			# full trees, not two floating balls.
+			# Two overlapping, leaf-covered crown masses form one continuous
+			# canopy silhouette instead of a cluster of separate round lobes.
 			var oak_lower_center := Vector3(
 				tree_x,
-				ground_y + trunk_height + tree_height * 0.10,
+				ground_y + trunk_height + tree_height * 0.24,
 				tree_z
 			)
 			var oak_upper_center := Vector3(
-				tree_x,
-				ground_y + trunk_height + tree_height * 0.64,
-				tree_z
+				tree_x + rng.randf_range(-0.10, 0.10) * tree_height,
+				ground_y + trunk_height + tree_height * 0.57,
+				tree_z + rng.randf_range(-0.08, 0.08) * tree_height
 			)
-			for lobe_index in range(4):
-				var angle := float(lobe_index) * TAU / 4.0 + rng.randf_range(-0.22, 0.22)
-				var lobe_offset := Vector3(
-					cos(angle) * tree_height * 0.14,
-					rng.randf_range(-0.05, 0.08) * tree_height,
-					sin(angle) * tree_height * 0.14
-				)
-				oak_lower_transforms.append(_scaled_transform(
-					oak_lower_center + lobe_offset,
-					Vector3(tree_height * 0.43, tree_height * 0.60, tree_height * 0.43)
-				))
-				oak_upper_transforms.append(_scaled_transform(
-					oak_upper_center + lobe_offset * 0.52,
-					Vector3(tree_height * 0.35, tree_height * 0.28, tree_height * 0.35)
-				))
+			oak_lower_transforms.append(_scaled_transform(
+				oak_lower_center,
+				Vector3(tree_height * 0.62, tree_height * 0.58, tree_height * 0.62)
+			))
+			oak_upper_transforms.append(_scaled_transform(
+				oak_upper_center,
+				Vector3(tree_height * 0.48, tree_height * 0.48, tree_height * 0.48)
+			))
 			if is_near_tree:
 				# Keep the close branch fringe on both sides of the window sightline; the centre corridor remains open.
 				var oak_overhang_center := Vector3(
@@ -552,11 +635,7 @@ func _build_forest(ground_y: float) -> void:
 		push_error("Forest placement failed to create the required dense tree line (%d / 1,100)." % tree_count)
 
 	var shrub_transforms: Array[Transform3D] = []
-	var shrub_mesh := SphereMesh.new()
-	shrub_mesh.radius = 0.5
-	shrub_mesh.height = 0.62
-	shrub_mesh.radial_segments = 8
-	shrub_mesh.rings = 4
+	var shrub_mesh := _make_broadleaf_crown_mesh()
 	var shrub_count := 0
 	var shrub_attempts := 0
 	while shrub_count < 1300 and shrub_attempts < 15600:
@@ -579,11 +658,7 @@ func _build_forest(ground_y: float) -> void:
 
 	# Add a visible mid-height layer inside the window's sightline. The tall tree crowns
 	# alone sit above the sill, so these low-poly bushes fill the spaces between trunks.
-	var understory_mesh := SphereMesh.new()
-	understory_mesh.radius = 0.5
-	understory_mesh.height = 1.0
-	understory_mesh.radial_segments = 8
-	understory_mesh.rings = 4
+	var understory_mesh := _make_broadleaf_crown_mesh()
 	var understory_transforms: Array[Transform3D] = []
 	var understory_count := 0
 	var understory_attempts := 0
@@ -610,7 +685,7 @@ func _build_forest(ground_y: float) -> void:
 	var grass_mesh := _make_grass_tuft_mesh()
 	var grass_dark: Array[Transform3D] = []
 	var grass_light: Array[Transform3D] = []
-	for index in range(22000):
+	for index in range(11000):
 		var grass_x := rng.randf_range(-27.0, 27.0)
 		if rng.randf() < 0.80:
 			grass_x = rng.randf_range(-21.0, 21.0)
@@ -619,8 +694,8 @@ func _build_forest(ground_y: float) -> void:
 			continue
 		if absf(grass_x - shelter_x) < 2.15 and absf(grass_z - shelter_z) < 1.7:
 			continue
-		var width_scale := rng.randf_range(0.88, 1.58)
-		var height_scale := rng.randf_range(0.92, 1.82)
+		var width_scale := rng.randf_range(0.78, 1.24)
+		var height_scale := rng.randf_range(0.78, 1.34)
 		var yaw := rng.randf_range(0.0, TAU)
 		var grass_basis := Basis(Vector3.UP, yaw).scaled(Vector3(width_scale, height_scale, width_scale))
 		var grass_transform := Transform3D(grass_basis, Vector3(grass_x, ground_y + 0.012, grass_z))
