@@ -78,7 +78,7 @@ jobs:
           echo "Reusing validated 3D export from run $run_id at $head_sha."
 
       - name: Resolve current smoke-tested 3D preview for immediate visual review
-        if: github.event_name == 'push'
+        if: github.event_name == 'push' && steps.latest_3d.outputs.available != 'true'
         id: latest_3d_preview
         env:
           GH_TOKEN: ${{ github.token }}
