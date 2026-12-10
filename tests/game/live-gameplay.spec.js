@@ -289,16 +289,23 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
       console.log('[interaction button tap diagnostic]', JSON.stringify(await latestState(page)));
       throw error;
     }
-    await expect.poll(async () => {
-      const state = await latestState(page);
-      return state?.interaction_last_target_name === 'BedInteraction' &&
-        (state?.interaction_attempt_count ?? 0) > (aimedState.interaction_attempt_count ?? 0);
-    }, {
-      timeout: 8000,
-      message: 'The mobile interaction tap did not dispatch the freshly synchronized BedInteraction target'
-    }).toBe(true);
+    try {
+      await expect.poll(async () => {
+        const state = await latestState(page);
+        return state?.interaction_last_target_name === 'BedInteraction' &&
+          (state?.interaction_attempt_count ?? 0) > (aimedState.interaction_attempt_count ?? 0);
+      }, {
+        timeout: 30000,
+        intervals: [250, 500, 1000],
+        message: 'The mobile interaction tap did not dispatch the freshly synchronized BedInteraction target'
+      }).toBe(true);
+    } catch (error) {
+      console.log('[bed interaction dispatch diagnostic]', JSON.stringify(await latestState(page)));
+      throw error;
+    }
     await expect.poll(async () => (await latestState(page))?.interaction_text_visible, {
-      timeout: 8000,
+      timeout: 30000,
+      intervals: [250, 500, 1000],
       message: 'Tapping the contextual in-game button did not show the bottom interaction subtitle'
     }).toBe(true);
     const afterBedInteraction = await latestState(page);

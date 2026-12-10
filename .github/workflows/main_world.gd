@@ -4774,7 +4774,19 @@ func _process_e2e_commands() -> void:
 			if not wardrobe_aimed:
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Centre ray could not acquire WardrobeInteraction after physics sync';", true)
 		"interact":
+			# Resolve the queued production interaction before acknowledging the E2E
+			# command. Browser WebGL can briefly suspend the next physics callback
+			# after returning from the legacy iframe; use the same physics refresh
+			# function as _physics_process if the queue has not drained naturally.
 			_interact()
+			for resolve_attempt in range(4):
+				await get_tree().physics_frame
+				if interaction_request_pending:
+					_refresh_look_target_from_physics(0.0)
+				if not interaction_request_pending:
+					break
+			if interaction_request_pending:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Interaction request was not consumed by the physics refresh';", true)
 		_:
 			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';", true)
 	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + "; window.__NULLROOM_E2E_COMMAND_TOKEN_RESULT = " + JSON.stringify(command_token) + ";", true)
