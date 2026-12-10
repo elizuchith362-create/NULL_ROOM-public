@@ -14,8 +14,8 @@ signal computer_requested
 @onready var door_hinge: Node3D = $BedroomFurniture/RearDoor/Hinge
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 
-const LAMP_ON_ENERGY: float = 5.2
-const LAMP_GLOW_ON_ENERGY: float = 0.32
+const LAMP_ON_ENERGY: float = 7.6
+const LAMP_GLOW_ON_ENERGY: float = 0.70
 const PLAYER_CHARACTER_MODEL_PATH: String = "res://assets/characters/Meshy_AI_Cloudgazer_Walk.glb"
 # The GLB's measured source height is 1.898 m; fit it to the existing 1.70 m capsule.
 const PLAYER_CHARACTER_MODEL_SCALE: float = 0.895
@@ -160,6 +160,9 @@ var computer_seat_phase := "idle"
 var computer_seat_phase_history: Array[String] = []
 var joystick_touch_index := -1
 var look_touch_index := -1
+var mobile_touch_release_count := 0
+var mobile_last_touch_release_index := -1
+var mobile_last_touch_release_role := ""
 var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
 var mobile_controls_active := false
@@ -4755,12 +4758,25 @@ func _process_e2e_commands() -> void:
 		"toggle-wardrobe":
 			_toggle_wardrobe_interaction()
 		"aim-curtain":
-			var curtain_target_path := "BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction"
-			if get_node_or_null(curtain_target_path) == null:
-				curtain_target_path = "FallbackAnimatedCurtain/CurtainInteraction"
-			var curtain_aimed: bool = await _e2e_aim_at_target(curtain_target_path, Vector3.RIGHT)
+			var curtain_target: Node3D = null
+			if (
+				curtain_interaction_area != null
+				and is_instance_valid(curtain_interaction_area)
+				and curtain_interaction_area.is_inside_tree()
+			):
+				curtain_target = curtain_interaction_area
+			if curtain_target == null:
+				for curtain_target_path in [
+					"BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction",
+					"FallbackAnimatedCurtain/CurtainInteraction"
+				]:
+					curtain_target = get_node_or_null(curtain_target_path) as Node3D
+					if curtain_target != null:
+						break
+			var curtain_aimed: bool = await _e2e_aim_at_target_node(curtain_target, Vector3.RIGHT)
 			if not curtain_aimed:
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Centre ray could not acquire CurtainInteraction after physics sync';", true)
+				var curtain_target_debug := str(curtain_target.get_path()) if curtain_target != null else "missing"
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = " + JSON.stringify("Centre ray could not acquire CurtainInteraction after physics sync: " + curtain_target_debug) + ";", true)
 		"aim-window":
 			var window_aimed: bool = await _e2e_aim_at_target("BedroomFurniture/WindowInteraction", Vector3.RIGHT)
 			if not window_aimed:
@@ -4804,10 +4820,13 @@ func _process_e2e_commands() -> void:
 
 
 func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> bool:
+	return await _e2e_aim_at_target_node(get_node_or_null(target_path) as Node3D, approach_direction)
+
+
+func _e2e_aim_at_target_node(target_node: Node3D, approach_direction: Vector3) -> bool:
 	# E2E-only positioning still uses the production centre ray. Wait for the
 	# physics server to ingest the moved player/camera before acknowledging aim.
-	var target_node := get_node_or_null(target_path) as Node3D
-	if target_node == null:
+	if target_node == null or not is_instance_valid(target_node) or not target_node.is_inside_tree():
 		return false
 	var saved_player_height := player.global_position.y
 	player.velocity = Vector3.ZERO
@@ -4980,6 +4999,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"e2e_command_token_result": str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_TOKEN_RESULT || ''", true)) if e2e_telemetry_enabled else "",
 		"joystick_touch_index": joystick_touch_index,
 		"look_touch_index": look_touch_index,
+		"mobile_touch_release_count": mobile_touch_release_count,
+		"mobile_last_touch_release_index": mobile_last_touch_release_index,
+		"mobile_last_touch_release_role": mobile_last_touch_release_role,
 		"active_touch_indices": mobile_touch_roles.keys(),
 		"active_touch_role_count": mobile_touch_roles.size(),
 		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
@@ -5005,6 +5027,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"window_blind_toggle_count": window_blind_toggle_count,
 		"window_interaction_count": window_interaction_count,
 		"curtain_interaction_ready": curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and curtain_interaction_area.monitoring and curtain_interaction_area.input_ray_pickable and curtain_interaction_area.collision_layer == 2,
+		"curtain_target_path": str(curtain_interaction_area.get_path()) if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and curtain_interaction_area.is_inside_tree() else "",
+		"curtain_target_parent": str(curtain_interaction_area.get_parent().get_path()) if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and curtain_interaction_area.get_parent() != null else "",
+		"curtain_target_in_tree": curtain_interaction_area != null and is_instance_valid(curtain_interaction_area) and curtain_interaction_area.is_inside_tree(),
 		"window_interaction_enabled": window_glass_interaction_area != null and is_instance_valid(window_glass_interaction_area) and window_glass_interaction_area.monitoring and window_glass_interaction_area.monitorable,
 		"window_interaction_ready": window_glass_interaction_area != null and is_instance_valid(window_glass_interaction_area) and window_glass_interaction_area.input_ray_pickable and window_glass_interaction_area.collision_layer == 2,
 		"window_blind_exists": window_blind_mesh != null and is_instance_valid(window_blind_mesh),
@@ -5203,6 +5228,9 @@ func _release_mobile_screen_touch(
 	if role.is_empty():
 		return
 	mobile_touch_roles.erase(touch_index)
+	mobile_touch_release_count += 1
+	mobile_last_touch_release_index = touch_index
+	mobile_last_touch_release_role = role
 	if role == "move" and touch_index == joystick_touch_index:
 		joystick_touch_index = -1
 		_reset_virtual_joystick()
@@ -6413,6 +6441,9 @@ func _toggle_window_blind() -> void:
 	if window_blind_tween != null and is_instance_valid(window_blind_tween):
 		window_blind_tween.kill()
 	window_blind_tween = create_tween()
+	# Curtain motion must finish even if the room's parent pauses gameplay while
+	# switching between the bedroom and the embedded legacy game.
+	window_blind_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)
 	window_blind_tween.set_parallel(true)
 	window_blind_tween.set_trans(Tween.TRANS_CUBIC)
 	window_blind_tween.set_ease(Tween.EASE_IN_OUT)
