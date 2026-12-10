@@ -27,9 +27,9 @@ concurrency:
   # Pages lock or cancel a queued main push. Actual main pushes and successful
   # 3D-release restores still share one serialized publisher.
   group: ${{ github.event_name == 'workflow_run' && github.event.workflow_run.head_branch != 'release/3d-latest' && 'null-room-pages-noop' || 'null-room-pages-publisher-recovery' }}
-  # Prefer the newest main snapshot; stale publishers must not block a repaired mobile build.
-  # Never interrupt an active Pages deployment; newer snapshots wait their turn.
-  cancel-in-progress: false
+  # Prefer the newest main snapshot. A new main push supersedes any older
+  # publisher already holding the Pages lock; 3D release restores still queue safely.
+  cancel-in-progress: ${{ github.event_name == 'push' }}
 
 jobs:
   deploy:
