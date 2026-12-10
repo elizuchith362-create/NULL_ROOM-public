@@ -5109,14 +5109,10 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		var touch_role := str(mobile_touch_roles.get(touch.index, ""))
-		# Let Godot's Button receive interaction taps through its native GUI path.
-		# The old raw-touch interception marked these events handled before the
-		# Button could process them, stranding taps when browser touch IDs differed.
-		var allow_gui := false
-		if touch.pressed:
-			allow_gui = _is_modal_open() or _is_over_interaction_button(touch.position)
-		else:
-			allow_gui = touch_role == "ui"
+		# Only modal panels use Godot's native GUI touch routing. The contextual
+		# world interaction button is handled explicitly on touch release below,
+		# avoiding browser/WebGL differences in synthesized Button.pressed events.
+		var allow_gui := touch_role == "ui" or (touch.pressed and _is_modal_open())
 		_handle_mobile_screen_touch(touch)
 		if not allow_gui:
 			get_viewport().set_input_as_handled()
@@ -5167,8 +5163,11 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
 		if mobile_touch_roles.has(event.index):
 			_release_mobile_screen_touch(event.index)
-		if _is_modal_open() or _is_over_interaction_button(event.position):
+		if _is_modal_open():
 			mobile_touch_roles[event.index] = "ui"
+			return
+		if _is_over_interaction_button(event.position):
+			mobile_touch_roles[event.index] = "interaction_button"
 			return
 		if joystick_base != null and joystick_base.get_global_rect().has_point(event.position):
 			if joystick_touch_index == -1:
@@ -5185,20 +5184,36 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 			return
 		mobile_touch_roles[event.index] = "blocked"
 		return
-	_release_mobile_screen_touch(event.index)
+	_release_mobile_screen_touch(event.index, event.position)
 
 
-func _release_mobile_screen_touch(touch_index: int) -> void:
+func _release_mobile_screen_touch(
+	touch_index: int,
+	release_position: Vector2 = Vector2(-1.0, -1.0)
+) -> void:
 	var role := str(mobile_touch_roles.get(touch_index, ""))
+	# Android/WebView may report the final touch with an empty or recycled
+	# index. Recover only when exactly one movement/button contact is active.
+	if role.is_empty() and mobile_touch_roles.size() == 1:
+		var only_touch_index := int(mobile_touch_roles.keys()[0])
+		var only_role := str(mobile_touch_roles.get(only_touch_index, ""))
+		if only_role == "move" or only_role == "interaction_button":
+			touch_index = only_touch_index
+			role = only_role
+	if role.is_empty():
+		return
 	mobile_touch_roles.erase(touch_index)
 	if role == "move" and touch_index == joystick_touch_index:
 		joystick_touch_index = -1
-		touch_move = Vector2.ZERO
 		_reset_virtual_joystick()
 	elif role == "look" and touch_index == look_touch_index:
 		look_touch_index = -1
 		look_last_position = Vector2.ZERO
-
+	elif role == "interaction_button":
+		# A tap is valid only when the same finger is released over the visible
+		# button. Drags away from the button never dispatch an interaction.
+		if release_position.x >= 0.0 and _is_over_interaction_button(release_position):
+			_activate_mobile_interaction_button()
 
 func _clear_mobile_touch_state() -> void:
 	mobile_touch_roles.clear()
@@ -6403,8 +6418,10 @@ func _toggle_window_blind() -> void:
 	window_blind_tween.set_ease(Tween.EASE_IN_OUT)
 	var target_position := window_blind_raised_position if window_blind_is_raised else window_blind_lowered_position
 	var target_scale_y := 0.07 if window_blind_is_raised else 1.0
+	var target_blind_scale := window_blind_mesh.scale
+	target_blind_scale.y = target_scale_y
 	window_blind_tween.tween_property(window_blind_mesh, "position", target_position, 0.82)
-	window_blind_tween.tween_property(window_blind_mesh, "scale:y", target_scale_y, 0.82)
+	window_blind_tween.tween_property(window_blind_mesh, "scale", target_blind_scale, 0.82)
 	if curtain_interaction_area != null and is_instance_valid(curtain_interaction_area):
 		window_blind_tween.tween_property(curtain_interaction_area, "position", target_position, 0.82)
 		var interaction_collision := curtain_interaction_area.get_node_or_null("CollisionShape3D") as CollisionShape3D
@@ -6426,11 +6443,17 @@ func _toggle_window_blind() -> void:
 				)
 			var animated_interaction_box := current_interaction_box.duplicate() as BoxShape3D
 			interaction_collision.shape = animated_interaction_box
-			window_blind_tween.tween_property(animated_interaction_box, "size:y", target_hitbox_height, 0.82)
+			var target_interaction_box_size := animated_interaction_box.size
+			target_interaction_box_size.y = target_hitbox_height
+			window_blind_tween.tween_property(animated_interaction_box, "size", target_interaction_box_size, 0.82)
 	if window_blind_collision != null and is_instance_valid(window_blind_collision) and window_blind_collision.shape is BoxShape3D:
 		var collider_box := window_blind_collision.shape as BoxShape3D
-		window_blind_tween.tween_property(collider_box, "size:y", window_blind_collision_full_height * target_scale_y, 0.82)
-		window_blind_tween.tween_property(window_blind_collision, "position:y", target_position.y, 0.82)
+		var target_collider_size := collider_box.size
+		target_collider_size.y = window_blind_collision_full_height * target_scale_y
+		var target_collider_position := window_blind_collision.position
+		target_collider_position.y = target_position.y
+		window_blind_tween.tween_property(collider_box, "size", target_collider_size, 0.82)
+		window_blind_tween.tween_property(window_blind_collision, "position", target_collider_position, 0.82)
 	window_blind_tween.finished.connect(_sync_window_glass_interaction_availability, CONNECT_ONE_SHOT)
 	_show_interaction_text("窗帘", "你把窗帘拉了起来。" if window_blind_is_raised else "你把窗帘放了下来。")
 
@@ -7171,6 +7194,9 @@ func _update_virtual_joystick(screen_position: Vector2) -> void:
 	joystick_knob.position = joystick_base.size * 0.5 - joystick_knob.size * 0.5 + displacement
 
 func _reset_virtual_joystick() -> void:
+	# Clear gameplay input first, even if the HUD nodes were removed during a
+	# scene transition. The visual knob is only a presentation detail.
+	touch_move = Vector2.ZERO
 	if joystick_base == null or joystick_knob == null:
 		return
 	joystick_knob.position = joystick_base.size * 0.5 - joystick_knob.size * 0.5
