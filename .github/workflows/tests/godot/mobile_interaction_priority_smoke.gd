@@ -184,7 +184,8 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 
 	# Stationary reticle selection must survive an intentionally poisoned cache.
 	var lamp_state_before := bool(_world.get("bedside_lamp_is_on"))
-	if not bool(_world.call("_e2e_aim_at_target", "BedroomFurniture/LampInteraction", Vector3.BACK)):
+	var lamp_aimed: bool = await _world.call("_e2e_aim_at_target", "BedroomFurniture/LampInteraction", Vector3.BACK)
+	if not lamp_aimed:
 		_fail("Could not establish a stationary approach to the bedside lamp")
 		return
 	await physics_frame
@@ -207,7 +208,10 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	var curtain_target := _world.get("curtain_interaction_area") as Area3D
 	var window_target := _world.get_node_or_null("BedroomFurniture/WindowInteraction") as Area3D
 	var blind_state_before := bool(_world.get("window_blind_is_raised"))
-	if curtain_target == null or window_target == null or not bool(_world.call("_e2e_aim_at_target", str(curtain_target.get_path()), Vector3.RIGHT)):
+	var curtain_aimed := false
+	if curtain_target != null and window_target != null:
+		curtain_aimed = await _world.call("_e2e_aim_at_target", str(curtain_target.get_path()), Vector3.RIGHT)
+	if not curtain_aimed:
 		_fail("Could not establish a stationary approach to the independent curtain target")
 		return
 	await physics_frame
@@ -230,7 +234,8 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	if bool(_world.get("window_blind_is_raised")) == blind_state_before or str(_world.get("interaction_last_target_name")) != "CurtainInteraction":
 		_fail("Stationary curtain interaction used a stale target or failed to toggle the cloth")
 		return
-	if not bool(_world.call("_e2e_aim_at_target", "BedroomFurniture/WindowInteraction", Vector3.RIGHT)):
+	var window_aimed: bool = await _world.call("_e2e_aim_at_target", "BedroomFurniture/WindowInteraction", Vector3.RIGHT)
+	if not window_aimed:
 		_fail("Could not establish a stationary approach to the exposed window glass")
 		return
 	await physics_frame
