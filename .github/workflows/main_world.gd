@@ -156,6 +156,10 @@ var subtitle_progress_fill: ColorRect
 var subtitle_time_total: float = 0.0
 var subtitle_typewriter_elapsed: float = 0.0
 var subtitle_typewriter_active: bool = false
+var subtitle_choice_container: Container
+var subtitle_choice_buttons: Array[Button] = []
+var dialogue_choice_active: bool = false
+var mirror_dialogue_choice: String = ""
 var interaction_hint_tween: Tween
 var current_hint_key := ""
 var prompt_label: Label
@@ -5216,10 +5220,13 @@ func _process(delta: float) -> void:
 			if revealed_characters >= subtitle_body.text.length():
 				subtitle_body.visible_characters = -1
 				subtitle_typewriter_active = false
+				if dialogue_choice_active:
+					for choice_button in subtitle_choice_buttons:
+						choice_button.disabled = false
 		if subtitle_progress_fill != null and is_instance_valid(subtitle_progress_fill):
 			var progress_ratio := clampf(subtitle_time_remaining / maxf(subtitle_time_total, 0.001), 0.0, 1.0)
 			subtitle_progress_fill.anchor_right = progress_ratio
-		if subtitle_time_remaining > 0.0:
+		if subtitle_time_remaining > 0.0 and not dialogue_choice_active:
 			subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
 			if subtitle_time_remaining <= 0.0:
 				_hide_interaction_text()
@@ -5462,6 +5469,16 @@ func _e2e_aim_at_mirror() -> bool:
 
 
 func _handle_escape_input() -> bool:
+	if dialogue_choice_active:
+		dialogue_choice_active = false
+		if subtitle_choice_container != null and is_instance_valid(subtitle_choice_container):
+			subtitle_choice_container.visible = false
+		if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
+			joystick_base.visible = true
+		_hide_interaction_text()
+		if not mobile_controls_active:
+			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+		return true
 	if not _is_modal_open():
 		return false
 	_close_computer_terminal()
@@ -5980,7 +5997,7 @@ func _interact_with_target(target: Node) -> void:
 			_call_legacy_story("startWardrobeChapterEvent")
 	elif target.is_in_group("mirror_interaction"):
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
-			_show_interaction_text("镜子", "镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。")
+			_show_mirror_choice_dialogue()
 	elif target.is_in_group("clock_interaction"):
 		_play_room_sound("clock")
 		if _legacy_story_flag("dark_ruins_level3_complete") and not _legacy_story_flag("clock_ch3_event_seen"):
@@ -6673,6 +6690,54 @@ func _build_hud() -> void:
 	_apply_ui_theme(subtitle_body)
 	dialogue_text_column.add_child(subtitle_body)
 
+	subtitle_choice_buttons.clear()
+	subtitle_choice_container = VBoxContainer.new() if mobile_controls_active else HBoxContainer.new()
+	subtitle_choice_container.name = "DialogueChoices"
+	subtitle_choice_container.visible = false
+	subtitle_choice_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	subtitle_choice_container.add_theme_constant_override("separation", 7 if mobile_controls_active else 9)
+	subtitle_choice_container.mouse_filter = Control.MOUSE_FILTER_PASS
+	dialogue_column.add_child(subtitle_choice_container)
+
+	var mirror_choice_labels := [
+		"01   我刚才动了吗？",
+		"02   只是光线的问题。",
+		"03   别再看了。"
+	]
+	for choice_index in range(mirror_choice_labels.size()):
+		var choice_button := Button.new()
+		choice_button.text = mirror_choice_labels[choice_index]
+		choice_button.custom_minimum_size = Vector2(0.0, 38.0 if mobile_controls_active else 42.0)
+		choice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+		choice_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
+		choice_button.focus_mode = Control.FOCUS_NONE
+		choice_button.mouse_filter = Control.MOUSE_FILTER_STOP
+		choice_button.disabled = true
+		choice_button.add_theme_font_size_override("font_size", 14 if mobile_controls_active else 13)
+		choice_button.add_theme_color_override("font_color", Color(0.83, 0.87, 0.85, 1.0))
+		choice_button.add_theme_color_override("font_hover_color", Color(0.97, 0.94, 0.85, 1.0))
+		var choice_normal := StyleBoxFlat.new()
+		choice_normal.bg_color = Color(0.055, 0.075, 0.082, 0.92)
+		choice_normal.border_color = Color(0.36, 0.46, 0.48, 0.54)
+		choice_normal.set_border_width_all(1)
+		choice_normal.set_corner_radius_all(3)
+		choice_normal.content_margin_left = 12.0
+		choice_normal.content_margin_right = 10.0
+		var choice_hover := choice_normal.duplicate() as StyleBoxFlat
+		choice_hover.bg_color = Color(0.10, 0.14, 0.15, 0.98)
+		choice_hover.border_color = Color(0.60, 0.72, 0.70, 0.90)
+		var choice_pressed := choice_normal.duplicate() as StyleBoxFlat
+		choice_pressed.bg_color = Color(0.15, 0.19, 0.19, 1.0)
+		var choice_disabled := choice_normal.duplicate() as StyleBoxFlat
+		choice_disabled.bg_color = Color(0.045, 0.055, 0.06, 0.74)
+		choice_button.add_theme_stylebox_override("normal", choice_normal)
+		choice_button.add_theme_stylebox_override("hover", choice_hover)
+		choice_button.add_theme_stylebox_override("pressed", choice_pressed)
+		choice_button.add_theme_stylebox_override("disabled", choice_disabled)
+		choice_button.pressed.connect(_on_mirror_choice_selected.bind(choice_index))
+		subtitle_choice_container.add_child(choice_button)
+		subtitle_choice_buttons.append(choice_button)
+
 	var footer_row := HBoxContainer.new()
 	footer_row.add_theme_constant_override("separation", 8)
 	footer_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
@@ -6775,6 +6840,9 @@ func _dialogue_status_for(heading_text: String) -> String:
 func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0) -> void:
 	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
 		return
+	dialogue_choice_active = false
+	if subtitle_choice_container != null and is_instance_valid(subtitle_choice_container):
+		subtitle_choice_container.visible = false
 	var accent := _dialogue_accent_for(heading_text)
 	subtitle_heading.text = heading_text
 	subtitle_body.text = body_text
@@ -6831,16 +6899,65 @@ func _layout_interaction_text() -> void:
 	var panel_width := maxf(220.0, minf(820.0, viewport_size.x - 28.0))
 	var panel_height := 162.0 if mobile_controls_active else 150.0
 	var panel_bottom_offset := 236.0 if mobile_controls_active else 34.0
+	if dialogue_choice_active:
+		panel_height = 302.0 if mobile_controls_active else 236.0
+		panel_bottom_offset = 34.0
 	subtitle_panel.anchor_left = 0.5
 	subtitle_panel.anchor_right = 0.5
 	subtitle_panel.offset_left = -panel_width * 0.5
 	subtitle_panel.offset_right = panel_width * 0.5
-	# Mobile action buttons and joystick occupy the last 220 px of the screen.
-	# Lift the dialogue card above that zone instead of covering the controls.
+	# Choice state is raised above the mobile controls, while ordinary field notes
+	# retain the low-profile subtitle position.
 	subtitle_panel.anchor_top = 1.0
 	subtitle_panel.anchor_bottom = 1.0
 	subtitle_panel.offset_top = -(panel_height + panel_bottom_offset)
 	subtitle_panel.offset_bottom = -panel_bottom_offset
+
+
+func _show_mirror_choice_dialogue() -> void:
+	if not mirror_dialogue_choice.is_empty():
+		match mirror_dialogue_choice:
+			"question":
+				_show_interaction_text("镜子", "你试着回想刚才的动作。倒影仍然看着你，像是在等你先承认某件事。")
+			"deny":
+				_show_interaction_text("镜子", "你把异常归咎于昏暗的光线。可当你移开视线，镜面里的轮廓似乎还停在原处。")
+			"avoid":
+				_show_interaction_text("镜子", "你转过身。背后没有声音，但你仍能感觉到那道视线没有离开。")
+		return
+
+	_show_interaction_text("镜子", "镜面里的你维持着相同的姿势。可你无法确定，刚才究竟是谁先迟疑了一瞬。", 0.0)
+	dialogue_choice_active = true
+	subtitle_time_remaining = 0.0
+	subtitle_time_total = 0.001
+	subtitle_progress_fill.anchor_right = 0.0
+	subtitle_choice_container.visible = true
+	for choice_button in subtitle_choice_buttons:
+		choice_button.disabled = true
+	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
+		joystick_base.visible = false
+	if not mobile_controls_active:
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_layout_interaction_text()
+
+
+func _on_mirror_choice_selected(choice_index: int) -> void:
+	if not dialogue_choice_active or choice_index < 0 or choice_index >= 3:
+		return
+	var response_by_choice := [
+		["question", "你试着回想刚才的动作。倒影仍然看着你，像是在等你先承认某件事。"],
+		["deny", "你把异常归咎于昏暗的光线。可当你移开视线，镜面里的轮廓似乎还停在原处。"],
+		["avoid", "你转过身。背后没有声音，但你仍能感觉到那道视线没有离开。"]
+	]
+	var selected_response: Array = response_by_choice[choice_index]
+	mirror_dialogue_choice = str(selected_response[0])
+	dialogue_choice_active = false
+	subtitle_choice_container.visible = false
+	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
+		joystick_base.visible = true
+	_show_interaction_text("镜子", str(selected_response[1]), 6.2)
+	subtitle_status.text = "RESPONSE / " + str(choice_index + 1).pad_zeros(2)
+	if not mobile_controls_active:
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _show_wardrobe_panel() -> void:
@@ -7126,8 +7243,8 @@ func _toggle_wardrobe_interaction() -> void:
 	_show_wardrobe_panel()
 
 func _is_modal_open() -> bool:
-	# Only the dedicated computer desktop is modal. Object descriptions no longer block play.
-	return computer_panel != null and computer_panel.visible
+	# The computer desktop and explicit dialogue choices both temporarily own input.
+	return dialogue_choice_active or (computer_panel != null and computer_panel.visible)
 func _start_clock_chapter_event() -> void:
 	if clock_event_active:
 		return
