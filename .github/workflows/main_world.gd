@@ -1401,6 +1401,15 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		imported_mirror.free()
 		push_error("Mirror surface material could not be duplicated; original mirror visuals remain visible.")
 		return
+	# The original wall-glass material was too dark to read as a mirror once
+	# the ornate replacement frame was installed. Use a bright, low-roughness
+	# metallic surface so the live room reflection is visible on mobile.
+	fitted_mirror_material.albedo_color = Color(0.78, 0.82, 0.86, 1.0)
+	fitted_mirror_material.metallic = 0.98
+	fitted_mirror_material.roughness = 0.025
+	fitted_mirror_material.clearcoat_enabled = true
+	fitted_mirror_material.clearcoat = 1.0
+	fitted_mirror_material.clearcoat_roughness = 0.03
 
 	# Some supplied mirror GLBs contain only the ornate frame. In that case,
 	# generate a shallow glass pane from the measured frame envelope instead of
@@ -1443,6 +1452,16 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	mirror_surface.material_override = fitted_mirror_material
 	mirror_surface.layers = 2
 	mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	var mirror_probe := get_node_or_null("BedroomReflectionProbe") as ReflectionProbe
+	if mirror_probe != null:
+		# The mirror sits at x=4.725 m; the previous 9 m probe ended at x=4.5 m.
+		# Keep it inside the box and continuously capture the room plus avatar
+		# (layer 4), while excluding the reflective pane itself (layer 2).
+		mirror_probe.size = Vector3(11.5, 3.6, 9.0)
+		mirror_probe.cull_mask = 5
+		mirror_probe.reflection_mask = 2
+		mirror_probe.intensity = 1.35
+		mirror_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
 	legacy_frame.visible = false
 	legacy_glass.visible = false
 
