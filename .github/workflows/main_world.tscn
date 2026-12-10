@@ -497,7 +497,6 @@ adjustment_saturation = 0.88
 # Restrained glow: keep highlights on the lamp and monitor without washing out the room.
 glow_enabled = true
 glow_bloom = 0.035
-# Mobile needs a sub-1.0 threshold; restrained bloom keeps highlights localized.
 glow_hdr_threshold = 0.90
 glow_hdr_scale = 1.0
 glow_intensity = 1.10
@@ -1571,9 +1570,9 @@ fov = 70.0
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
 position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.72, 0.52, 1)
-light_energy = 5.2
-omni_range = 6.0
-omni_attenuation = 0.88
+light_energy = 7.6
+omni_range = 7.0
+omni_attenuation = 0.82
 # This is the only shadow-casting light in the bedroom. Dual paraboloid is the faster omni mode.
 shadow_enabled = true
 shadow_bias = 0.045
