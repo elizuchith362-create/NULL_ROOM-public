@@ -275,12 +275,6 @@ const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 550000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 200000
 const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
-const ROOM_SFX_MAX_DURATION := {
-	"wardrobe": 0.95,
-	"door_lock": 0.75,
-	"lamp_switch": 0.22,
-	"clock": 0.22
-}
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
@@ -296,12 +290,11 @@ const FALL_RECOVERY_Y := -3.0
 # Runtime effects use short clips matched to their interactions. The original
 # long MP3 recordings remain in the project as source material, not one-shot SFX.
 const ROOM_AUDIO_FILES := {
-	# Keep the long room recording as ambience, but use the two supplied short
-	# wooden-step recordings as alternating one-shots. Slicing a long MP3 at
-	# fixed offsets made every step sound clipped and mechanically repetitive.
+	# Restore the original recordings from the project's source audio set.
+	# Footsteps are a continuous wooden-floor recording, looped only while the
+	# player is grounded and moving; do not replace it with synthetic short WAVs.
 	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
-	"footsteps_a": "res://footstep_wood_01.wav",
-	"footsteps_b": "res://footstep_wood_02.wav",
+	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
 	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
 	"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3",
 	"lamp_switch": "res://lamp_switch_soft.wav",
@@ -4970,8 +4963,102 @@ func _restore_computer_chair_pulled_pose() -> void:
 	computer_chair_motion_active = false
 	_set_computer_seat_phase("seated")
 
+func _append_floor_plank_vertex(surface: SurfaceTool, position: Vector3, uv: Vector2, tint: Color) -> void:
+	surface.set_normal(Vector3.UP)
+	surface.set_color(tint)
+	surface.set_uv(uv)
+	surface.add_vertex(position)
+
+
+func _setup_floor_planks() -> void:
+	# Keep the original collision slab, but give its visible surface real board
+	# joints, staggered end seams and PBR grain. One combined mesh keeps this
+	# inexpensive on Android instead of spawning a node for every plank.
+	var floor_body := get_node_or_null("Room/Floor") as StaticBody3D
+	if floor_body == null:
+		push_error("Floor plank setup failed: Room/Floor is missing.")
+		return
+	if floor_body.get_node_or_null("DetailedWoodPlanks") != null:
+		return
+	var color_texture := load("res://Wood036_2K-JPG_Color.jpg") as Texture2D
+	var normal_texture := load("res://Wood036_2K-JPG_NormalGL.jpg") as Texture2D
+	var roughness_texture := load("res://Wood036_2K-JPG_Roughness.jpg") as Texture2D
+	if color_texture == null or normal_texture == null or roughness_texture == null:
+		push_error("Floor plank setup failed: one or more Wood036 PBR maps are missing.")
+		return
+
+	var plank_material := StandardMaterial3D.new()
+	plank_material.albedo_texture = color_texture
+	plank_material.albedo_color = Color(0.94, 0.87, 0.77, 1.0)
+	plank_material.vertex_color_use_as_albedo = true
+	plank_material.normal_enabled = true
+	plank_material.normal_texture = normal_texture
+	plank_material.normal_scale = 0.62
+	plank_material.roughness_texture = roughness_texture
+	plank_material.roughness = 0.88
+	plank_material.metallic = 0.0
+
+	var surface := SurfaceTool.new()
+	surface.begin(Mesh.PRIMITIVE_TRIANGLES)
+	surface.set_material(plank_material)
+	var rng := RandomNumberGenerator.new()
+	rng.seed = 20261211
+	var floor_min_x := -6.0
+	var floor_max_x := 6.0
+	var floor_min_z := -5.0
+	var floor_max_z := 5.0
+	var row_width := 0.625
+	var seam_gap := 0.018
+	var row_z := floor_min_z
+	var row_index := 0
+	while row_z < floor_max_z - 0.001:
+		var row_end_z := minf(row_z + row_width, floor_max_z)
+		var z0 := row_z + seam_gap * 0.5
+		var z1 := row_end_z - seam_gap * 0.5
+		var x := floor_min_x - rng.randf_range(0.25, 2.4)
+		while x < floor_max_x:
+			var plank_length := rng.randf_range(1.75, 2.85)
+			var plank_start := maxf(x, floor_min_x)
+			var plank_end := minf(x + plank_length, floor_max_x)
+			if plank_end - plank_start > 0.12 and z1 > z0:
+				var x0 := plank_start + seam_gap * 0.5
+				var x1 := plank_end - seam_gap * 0.5
+				var shade := rng.randf_range(0.86, 1.0)
+				var tint := Color(
+					shade,
+					shade * rng.randf_range(0.91, 0.98),
+					shade * rng.randf_range(0.82, 0.91),
+					1.0
+				)
+				var uv_start := rng.randf_range(0.0, 4.0)
+				var uv_end := uv_start + (plank_end - plank_start) * 0.82
+				# Winding is counter-clockwise when viewed from above so normals
+				# face upward. Small dark gaps reveal the finished subfloor below.
+				_append_floor_plank_vertex(surface, Vector3(x0, 0.154, z0), Vector2(uv_start, 0.0), tint)
+				_append_floor_plank_vertex(surface, Vector3(x1, 0.154, z1), Vector2(uv_end, 1.0), tint)
+				_append_floor_plank_vertex(surface, Vector3(x1, 0.154, z0), Vector2(uv_end, 0.0), tint)
+				_append_floor_plank_vertex(surface, Vector3(x0, 0.154, z0), Vector2(uv_start, 0.0), tint)
+				_append_floor_plank_vertex(surface, Vector3(x0, 0.154, z1), Vector2(uv_start, 1.0), tint)
+				_append_floor_plank_vertex(surface, Vector3(x1, 0.154, z1), Vector2(uv_end, 1.0), tint)
+			x += plank_length
+		row_z += row_width
+		row_index += 1
+
+	var plank_mesh := surface.commit()
+	if plank_mesh == null or plank_mesh.get_surface_count() == 0:
+		push_error("Floor plank setup failed: generated board mesh is empty.")
+		return
+	var plank_visual := MeshInstance3D.new()
+	plank_visual.name = "DetailedWoodPlanks"
+	plank_visual.mesh = plank_mesh
+	plank_visual.material_override = plank_material
+	plank_visual.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	floor_body.add_child(plank_visual)
+
+
 func _ready() -> void:
 	_report_startup_stage("开始构建卧室场景")
+	_setup_floor_planks()
 	_report_startup_stage("加载床和床头柜")
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
@@ -6348,13 +6435,12 @@ func _init_room_audio() -> void:
 		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
 
 	var volume_by_name := {
-		"ambient": -22.0,
-		"footsteps_a": -10.0,
-		"footsteps_b": -10.0,
-		"wardrobe": -12.0,
-		"door_lock": -14.0,
-		"lamp_switch": -15.0,
-		"clock": -24.0
+		"ambient": -10.0,
+		"footsteps": -8.0,
+		"wardrobe": -6.0,
+		"door_lock": -8.0,
+		"lamp_switch": -8.0,
+		"clock": -18.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -6366,7 +6452,7 @@ func _init_room_audio() -> void:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
 		if stream is AudioStreamMP3:
-			(stream as AudioStreamMP3).loop = audio_name == "ambient"
+			(stream as AudioStreamMP3).loop = audio_name in ["ambient", "footsteps", "clock"]
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
@@ -6408,9 +6494,9 @@ func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 func _start_room_ambience() -> void:
 	if not is_inside_tree():
 		return
-	# Only the quiet room tone is continuous. The clock recording is a one-shot
-	# inspection effect, not a second full-volume background loop.
-	for loop_name in ["ambient"]:
+	# Start the original room tone and mechanical clock bed after the first
+	# trusted browser gesture. Footsteps remain movement-gated.
+	for loop_name in ["ambient", "clock"]:
 		var loop_player: AudioStreamPlayer = room_audio_players.get(loop_name)
 		if loop_player == null or not is_instance_valid(loop_player) or loop_player.stream == null:
 			push_warning("Room loop could not start (" + loop_name + "): player or stream is missing.")
@@ -6476,32 +6562,23 @@ func _stop_room_sound(audio_name: String) -> void:
 func _play_footstep() -> void:
 	if not room_audio_unlocked and OS.has_feature("web"):
 		return
-	footstep_variant = (footstep_variant + 1) % 2
-	var audio_key := "footsteps_a" if footstep_variant == 1 else "footsteps_b"
-	var previous_key := "footsteps_b" if audio_key == "footsteps_a" else "footsteps_a"
-	_stop_room_sound(previous_key)
-	var footsteps_player := room_audio_players.get(audio_key) as AudioStreamPlayer
+	var footsteps_player := room_audio_players.get("footsteps") as AudioStreamPlayer
 	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
-		push_warning("Wooden footstep clip is unavailable: " + audio_key)
+		push_warning("Original wooden-floor footsteps recording is unavailable.")
 		return
 	footsteps_player.stream_paused = false
-	footsteps_player.play()
+	if not footsteps_player.playing:
+		footsteps_player.play()
 
 func _stop_footstep_clip() -> void:
-	for audio_key in ["footsteps_a", "footsteps_b"]:
-		_stop_room_sound(audio_key)
+	_stop_room_sound("footsteps")
 
-func _update_footstep_audio(delta: float) -> void:
+func _update_footstep_audio(_delta: float) -> void:
 	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
 	var should_play_footsteps := player.is_on_floor() and horizontal_speed >= 0.35 and not _is_modal_open() and not player_is_seated_at_computer
 	if should_play_footsteps:
-		footstep_timer = maxf(0.0, footstep_timer - delta)
-		if footstep_timer <= 0.0:
-			_play_footstep()
-			var speed_ratio := clampf(horizontal_speed / maxf(walk_speed, 0.1), 0.0, 1.0)
-			footstep_timer = lerpf(FOOTSTEP_INTERVAL_MAX, FOOTSTEP_INTERVAL_MIN, speed_ratio)
+		_play_footstep()
 	else:
-		footstep_timer = 0.0
 		_stop_footstep_clip()
 
 func _toggle_bedside_lamp() -> void:

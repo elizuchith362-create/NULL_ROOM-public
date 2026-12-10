@@ -14,10 +14,14 @@
 [ext_resource type="Texture2D" path="res://Fabric030_1K-JPG_AmbientOcclusion.jpg" id="fabric_ao"]
 
 [sub_resource type="StandardMaterial3D" id="FloorMaterial"]
-albedo_texture = ExtResource("1_floor")
-albedo_color = Color(0.98, 0.96, 0.92, 1)
-uv1_scale = Vector3(2, 2, 1)
-roughness = 0.85
+albedo_texture = ExtResource("wood_color")
+albedo_color = Color(0.78, 0.70, 0.60, 1)
+normal_enabled = true
+normal_texture = ExtResource("wood_normal")
+normal_scale = 0.62
+roughness_texture = ExtResource("wood_rough")
+uv1_scale = Vector3(2.8, 2.8, 1)
+roughness = 0.90
 
 [sub_resource type="StandardMaterial3D" id="WallMaterial"]
 albedo_texture = ExtResource("wall_color")

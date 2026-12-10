@@ -24,36 +24,54 @@ func _run() -> void:
 	await process_frame
 
 	var players: Dictionary = _world.get("room_audio_players")
-	var step_a := players.get("footsteps_a") as AudioStreamPlayer
-	var step_b := players.get("footsteps_b") as AudioStreamPlayer
-	if step_a == null or step_a.stream == null or step_b == null or step_b.stream == null:
-		_fail("Both supplied short wooden-floor footstep recordings must load")
+	var footsteps := players.get("footsteps") as AudioStreamPlayer
+	if footsteps == null or footsteps.stream == null:
+		_fail("The original wooden-floor MP3 recording must load")
 		return
+	var original_stream := footsteps.stream as AudioStreamMP3
+	if original_stream == null or not original_stream.loop:
+		_fail("Footsteps must use the original looping wooden-floor MP3, not short modified WAV clips")
+		return
+	if not is_equal_approx(footsteps.volume_db, -8.0):
+		_fail("Footstep mix must be restored to the original -8 dB level")
+		return
+
+	var expected_volumes := {
+		"ambient": -10.0,
+		"footsteps": -8.0,
+		"wardrobe": -6.0,
+		"door_lock": -8.0,
+		"lamp_switch": -8.0,
+		"clock": -18.0
+	}
+	for audio_name in expected_volumes:
+		var audio_player := players.get(audio_name) as AudioStreamPlayer
+		if audio_player == null or not is_equal_approx(audio_player.volume_db, float(expected_volumes[audio_name])):
+			_fail("Unexpected or missing restored volume for " + audio_name)
+			return
 
 	_world.set("room_audio_unlocked", true)
-	_world.call("_play_footstep")
-	var first_variant := int(_world.get("footstep_variant"))
-	var first_player := step_a if first_variant == 1 else step_b
-	var second_player := step_b if first_variant == 1 else step_a
-	if not first_player.playing:
-		_fail("First wooden footstep one-shot did not start")
+	_world.call("_start_room_ambience")
+	var ambience := players.get("ambient") as AudioStreamPlayer
+	var clock := players.get("clock") as AudioStreamPlayer
+	if ambience == null or not ambience.playing or clock == null or not clock.playing:
+		_fail("Original ambience and clock layers must start after audio unlock")
 		return
 
 	_world.call("_play_footstep")
-	var second_variant := int(_world.get("footstep_variant"))
-	if second_variant == first_variant:
-		_fail("Consecutive steps did not alternate their source recordings")
+	if not footsteps.playing:
+		_fail("Original wooden-floor footsteps did not start")
 		return
-	if not second_player.playing or first_player.playing:
-		_fail("Alternating footstep playback overlapped or failed to replace the previous step")
+	_world.call("_play_footstep")
+	if not footsteps.playing:
+		_fail("Continuous footsteps stopped or restarted into silence")
 		return
-
 	_world.call("_stop_footstep_clip")
-	if step_a.playing or step_b.playing:
-		_fail("Stopping movement did not immediately silence both footstep players")
+	if footsteps.playing:
+		_fail("Footsteps did not stop when movement ended")
 		return
 
-	print("Footstep audio smoke test passed: both supplied WAVs load, alternate without overlap, and stop immediately.")
+	print("Footstep audio smoke test passed: original wooden-floor MP3 loops during movement, stops at rest, and original room mix levels are restored.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
