@@ -228,7 +228,8 @@ func _make_foliage_billboard_mesh(crossed: bool, species_index: int) -> ArrayMes
 	var normals := PackedVector3Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
-	var atlas_origin := Vector2(float(species_index % 2) * 0.5, float(species_index / 2) * 0.5)
+	var atlas_row := floori(float(species_index) / 2.0)
+	var atlas_origin := Vector2(float(species_index % 2) * 0.5, float(atlas_row) * 0.5)
 	var uv_min := atlas_origin + Vector2(0.006, 0.006)
 	var uv_max := atlas_origin + Vector2(0.494, 0.494)
 	var uv_points := PackedVector2Array([
