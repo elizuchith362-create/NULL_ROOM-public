@@ -898,6 +898,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if world.call("_get_look_target") != window_area:
 		_fail("Raised window did not become the actual centre-ray interaction target")
 		return
+	# The curtain interaction's field-note is intentionally modal. Dismiss it before
+	# exercising the separate glass target, just as a player would tap to continue.
+	var previous_dialogue: Variant = world.get("dialogue_ui")
+	if previous_dialogue != null and bool(previous_dialogue.call("is_dialogue_open")):
+		previous_dialogue.call("close_dialogue")
+		await process_frame
 	world.call("_interact_with_target", window_area)
 	if int(world.get("window_interaction_count")) != 1 or not str(world.get("subtitle_body").text).contains("玻璃") or not bool(world.get("window_blind_is_raised")):
 		_fail("Interacting with the raised glass did not show the window response while keeping the curtain raised")
