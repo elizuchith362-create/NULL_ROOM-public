@@ -281,7 +281,7 @@ func _add_multimesh(
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
 	multimesh.instance_count = transforms.size()
-	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 20.0, 46.0))
+	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 20.0, 56.0))
 	instance.multimesh = multimesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -404,8 +404,8 @@ func _build_sidewalks(ground_y: float) -> void:
 
 
 func _build_forest(ground_y: float) -> void:
-	# Pull the woodland edge up to the road verge and build overlapping layers,
-	# rather than scattering a thin row of isolated trees across the horizon.
+	# Keep the tree line well behind the far sidewalk. The road verge stays open,
+	# and the forest begins deep enough outside the window to avoid visual intrusion.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
 	var shelter_x := -10.8
@@ -446,13 +446,13 @@ func _build_forest(ground_y: float) -> void:
 			tree_x = rng.randf_range(-11.5, 11.5)
 		var tree_z := 0.0
 		if tree_count < 420:
-			# Keep trunks 0.28 m beyond the far sidewalk; low crowns do the foreground overhang.
-			tree_z = rng.randf_range(7.55, 13.8)
+			# Leave a wide clear strip beyond the sidewalk; the full crown envelope stays far outside.
+			tree_z = rng.randf_range(15.5, 21.0)
 		elif tree_count < 850:
-			# Bring the dense middle wall forward and overlap it with the near tree band.
-			tree_z = rng.randf_range(9.6, 23.5)
+			# Layer the middle forest behind the open near verge.
+			tree_z = rng.randf_range(21.0, 35.0)
 		else:
-			tree_z = rng.randf_range(21.5, 39.5)
+			tree_z = rng.randf_range(34.0, 50.0)
 
 		if tree_count < 850 and absf(tree_x) < 5.0:
 			# Preserve a clear centre view through the window while the trees stay
@@ -541,7 +541,7 @@ func _build_forest(ground_y: float) -> void:
 		var shrub_x := rng.randf_range(-27.2, 27.2)
 		if rng.randf() < 0.80:
 			shrub_x = rng.randf_range(-11.5, 11.5)
-		var shrub_z := rng.randf_range(7.35, 42.0)
+		var shrub_z := rng.randf_range(13.0, 50.5)
 		if absf(shrub_x - shelter_x) < 3.8 and absf(shrub_z - shelter_z) < 3.1:
 			continue
 		var shrub_size := rng.randf_range(0.36, 0.98)
@@ -569,7 +569,7 @@ func _build_forest(ground_y: float) -> void:
 		var understory_x := rng.randf_range(-22.0, 22.0)
 		if rng.randf() < 0.82:
 			understory_x = rng.randf_range(-11.0, 11.0)
-		var understory_z := rng.randf_range(7.5, 22.5)
+		var understory_z := rng.randf_range(13.5, 29.0)
 		if absf(understory_x - shelter_x) < 4.2 and absf(understory_z - shelter_z) < 3.3:
 			continue
 		var understory_size := rng.randf_range(0.85, 1.48)
