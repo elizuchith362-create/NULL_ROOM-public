@@ -67,6 +67,14 @@ jobs:
           python3 - <<'PY'
           from pathlib import Path
 
+          ui_path = Path(".github/workflows/dialogue/scripts/DialogueUI.gd")
+          ui_code = ui_path.read_text()
+          ui_code = ui_code.replace("box_tex_style.texture_margin_left = 48.0", "box_tex_style.texture_margin_left = 155.0", 1)
+          ui_code = ui_code.replace("box_tex_style.texture_margin_right = 48.0", "box_tex_style.texture_margin_right = 155.0", 1)
+          assert "box_tex_style.texture_margin_left = 155.0" in ui_code
+          assert "box_tex_style.texture_margin_right = 155.0" in ui_code
+          ui_path.write_text(ui_code)
+
           test_path = Path(".github/workflows/tests/godot/dialogue_ui_smoke.gd")
           lines = test_path.read_text().splitlines()
 
@@ -94,7 +102,7 @@ jobs:
           assert box_index >= 0
           if box_index + 1 >= len(lines) or "Dialogue 360px layout:" not in lines[box_index + 1]:
               box_indent = lines[box_index][:len(lines[box_index]) - len(lines[box_index].lstrip())]
-              lines.insert(box_index + 1, box_indent + 'print("Dialogue 360px layout: viewport=%s position=%s size=%s min=%s" % [get_viewport().get_visible_rect().size, box.position, box.size, box.get_combined_minimum_size()])')
+              lines.insert(box_index + 1, box_indent + 'print("Dialogue 360px layout: viewport=%s position=%s size=%s min=%s" % [ui.get_viewport().get_visible_rect().size, box.position, box.size, box.get_combined_minimum_size(), box.get_theme_stylebox("panel").get_minimum_size()])')
 
           test_path.write_text("\n".join(lines) + "\n")
           print("Dialogue package extracted; CJK type and resize-test ordering patched.")
