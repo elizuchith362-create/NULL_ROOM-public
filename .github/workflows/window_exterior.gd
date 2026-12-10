@@ -8,6 +8,9 @@ const ROAD_START: float = 0.8
 const ROAD_CENTER_X: float = -7.5
 const ROAD_CENTER_Z: float = 3.5
 const TREE_SEED: int = 20261209
+# Explicit preload is required by the Web preset's export_filter="resources".
+# Runtime load(path) is not a dependable export dependency for this atlas.
+const TREE_CANOPY_ATLAS: Texture2D = preload("res://assets/window_exterior/tree_canopy_atlas.svg")
 
 
 func configure(
@@ -184,13 +187,62 @@ func _build_materials() -> void:
 	_moon_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
 
-func _make_foliage_cutout_material(texture_path: String, tint: Color, threshold: float) -> StandardMaterial3D:
-	var texture := load(texture_path) as Texture2D
-	if texture == null:
-		push_error("Window exterior foliage texture failed to load: " + texture_path)
-		return _make_material(tint, 1.0)
+func _make_invisible_foliage_material() -> StandardMaterial3D:
+	# Fail closed: a missing texture must never turn each canopy card into a
+	# large opaque square. This one-pixel texture is fully transparent.
+	var empty_image := Image.create(2, 2, false, Image.FORMAT_RGBA8)
+	empty_image.fill(Color(0.0, 0.0, 0.0, 0.0))
+	var empty_texture := ImageTexture.create_from_image(empty_image)
 	var material := StandardMaterial3D.new()
-	material.albedo_texture = texture
+	material.albedo_texture = empty_texture
+	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
+	material.alpha_scissor_threshold = 0.5
+	material.cull_mode = BaseMaterial3D.CULL_DISABLED
+	return material
+
+
+func _make_foliage_cutout_material(
+	texture_source: Texture2D,
+	tint: Color,
+	threshold: float
+) -> StandardMaterial3D:
+	if texture_source == null:
+		push_error("Window exterior foliage atlas preload is missing.")
+		return _make_invisible_foliage_material()
+
+	# Convert the imported SVG into a runtime RGBA image texture. This makes the
+	# alpha channel explicit for WebGL Compatibility instead of relying on an
+	# imported SVG texture's backend-specific upload/compression path.
+	var atlas_image := texture_source.get_image()
+	if atlas_image == null or atlas_image.is_empty():
+		push_error("Window exterior foliage atlas imported as an empty image.")
+		return _make_invisible_foliage_material()
+	if atlas_image.get_width() < 512 or atlas_image.get_height() < 512:
+		push_error("Window exterior foliage atlas has an unexpected size: %s x %s." % [
+			atlas_image.get_width(),
+			atlas_image.get_height()
+		])
+		return _make_invisible_foliage_material()
+
+	atlas_image.convert(Image.FORMAT_RGBA8)
+	var transparent_corner_alpha := atlas_image.get_pixel(0, 0).a
+	var canopy_centre_alpha := atlas_image.get_pixel(128, 128).a
+	if transparent_corner_alpha > 0.08 or canopy_centre_alpha < 0.15:
+		push_error("Window exterior foliage atlas alpha validation failed (corner=%.3f, canopy=%.3f)." % [
+			transparent_corner_alpha,
+			canopy_centre_alpha
+		])
+		return _make_invisible_foliage_material()
+
+	if not atlas_image.has_mipmaps():
+		atlas_image.generate_mipmaps()
+	var rasterized_atlas := ImageTexture.create_from_image(atlas_image)
+	if rasterized_atlas == null:
+		push_error("Window exterior foliage atlas could not create an RGBA runtime texture.")
+		return _make_invisible_foliage_material()
+
+	var material := StandardMaterial3D.new()
+	material.albedo_texture = rasterized_atlas
 	material.albedo_color = tint
 	material.roughness = 1.0
 	material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA_SCISSOR
@@ -200,16 +252,21 @@ func _make_foliage_cutout_material(texture_path: String, tint: Color, threshold:
 	material.emission_enabled = true
 	material.emission = Color(0.045, 0.070, 0.045)
 	material.emission_energy_multiplier = 0.62
+	print("Window exterior foliage atlas ready: %dx%d, RGBA alpha preserved (corner=%.2f, canopy=%.2f)." % [
+		atlas_image.get_width(),
+		atlas_image.get_height(),
+		transparent_corner_alpha,
+		canopy_centre_alpha
+	])
 	return material
 
 
 func _build_foliage_materials() -> void:
 	_tree_foliage_material = _make_foliage_cutout_material(
-		"res://assets/window_exterior/tree_canopy_atlas.svg",
+		TREE_CANOPY_ATLAS,
 		Color(0.96, 0.98, 0.92, 1.0),
 		0.34
 	)
-
 
 
 func _make_foliage_billboard_mesh(crossed: bool, species_index: int) -> ArrayMesh:
