@@ -16,6 +16,25 @@ func _fail(message: String) -> void:
 	quit(1)
 
 
+func _current_dialogue_text(world: Node) -> String:
+	var dialogue_ui: Variant = world.get("dialogue_ui")
+	if dialogue_ui == null or not bool(dialogue_ui.call("is_dialogue_open")):
+		return ""
+	var manager: Variant = dialogue_ui.get("manager")
+	if manager == null:
+		return ""
+	var current_node: Dictionary = manager.call("get_current_node")
+	return str(current_node.get("text", ""))
+
+
+func _dismiss_room_dialogue() -> void:
+	var dialogue_ui: Variant = _world.get("dialogue_ui")
+	if dialogue_ui != null and bool(dialogue_ui.call("is_dialogue_open")):
+		dialogue_ui.call("close_dialogue")
+		await process_frame
+		await physics_frame
+
+
 func _touch(position: Vector2, pressed: bool, index: int) -> InputEventScreenTouch:
 	var event := InputEventScreenTouch.new()
 	event.index = index
@@ -141,6 +160,7 @@ func _run_window_interaction_touch_smoke_test() -> void:
 		_fail("Raised state must expose glass below a stable 30 cm roller hotspot")
 		return
 
+	await _dismiss_room_dialogue()
 	var glass_target := await _aim_at("BedroomFurniture/WindowInteraction")
 	if glass_target == null:
 		return
@@ -158,11 +178,11 @@ func _run_window_interaction_touch_smoke_test() -> void:
 	if not bool(_world.get("window_blind_is_raised")) or int(_world.get("window_blind_toggle_count")) != toggles_before_glass:
 		_fail("Using the glass unexpectedly toggled the curtain")
 		return
-	var subtitle := _world.get("subtitle_body") as Label
-	if subtitle == null or not subtitle.text.contains("玻璃"):
-		_fail("Glass interaction did not display its distinct window response")
+	if not _current_dialogue_text(_world).contains("玻璃"):
+		_fail("Glass interaction did not display its distinct window dialogue")
 		return
 
+	await _dismiss_room_dialogue()
 	var raised_curtain := await _aim_at("BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction")
 	if raised_curtain == null:
 		return
