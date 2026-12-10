@@ -641,8 +641,8 @@ func _build_forest(ground_y: float) -> void:
 	# like a row of city buildings. Their narrow trunks still provide depth cues.
 	var far_trunk_transforms: Array[Transform3D] = []
 	var far_tree_count := 0
-	for index in range(20):
-		var far_x := -27.0 + float(index) * 2.82 + rng.randf_range(-0.55, 0.55)
+	for index in range(16):
+		var far_x := -27.0 + float(index) * 3.55 + rng.randf_range(-0.18, 0.18)
 		var far_z := rng.randf_range(34.0, 41.0)
 		var far_crown_height := rng.randf_range(2.65, 3.35)
 		var far_crown_width := rng.randf_range(2.20, 3.10)
@@ -674,8 +674,8 @@ func _build_forest(ground_y: float) -> void:
 				far_group,
 				_tree_foliage_material
 			)
-	if far_tree_count < 18:
-		push_error("Distant forest tree-card band was incomplete (%d / 20)." % far_tree_count)
+	if far_tree_count < 15:
+		push_error("Distant forest tree-card band was incomplete (%d / 16)." % far_tree_count)
 
 	# Low shrubs are compact crossed cutouts, not overlapping leaf balls.
 	var shrub_groups: Array = []
