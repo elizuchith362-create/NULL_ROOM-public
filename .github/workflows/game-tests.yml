@@ -54,6 +54,7 @@ jobs:
           GODOT_CHECKS=false
           FULL_BROWSER=false
           TITLE_BROWSER=false
+          MANUAL_MOBILE_CHECK=false
           if [ "${GITHUB_EVENT_NAME}" != "push" ]; then
             GODOT_CHECKS=true
             FULL_BROWSER=true
@@ -130,9 +131,17 @@ jobs:
             FULL_BROWSER=true
             echo "3D latest release: forcing the full browser gameplay regression."
           fi
+          if git log -1 --format=%B | grep -Fq "[manual-mobile-check]"; then
+            MANUAL_MOBILE_CHECK=true
+            GODOT_CHECKS=false
+            FULL_BROWSER=false
+            TITLE_BROWSER=false
+            echo "Manual mobile review requested: keep resource import and Web export, skip automated regression tests. [manual-mobile-check]"
+          fi
           echo "godot_checks=$GODOT_CHECKS" >> "$GITHUB_OUTPUT"
           echo "full_browser=$FULL_BROWSER" >> "$GITHUB_OUTPUT"
           echo "title_browser=$TITLE_BROWSER" >> "$GITHUB_OUTPUT"
+          echo "manual_mobile_check=$MANUAL_MOBILE_CHECK" >> "$GITHUB_OUTPUT"
 
       - name: Compute Godot build fingerprint
         id: fingerprint
@@ -190,7 +199,7 @@ jobs:
         run: npm install --no-audit --no-fund
 
       - name: Install Playwright Chromium
-        if: steps.scope.outputs.full_browser == 'true' || steps.scope.outputs.title_browser == 'true'
+        if: steps.scope.outputs.full_browser == 'true' && steps.scope.outputs.manual_mobile_check != 'true' || steps.scope.outputs.title_browser == 'true'
         run: npx playwright install chromium
 
       - name: Install build dependencies only when a Godot build is needed
@@ -299,7 +308,7 @@ jobs:
         run: godot --headless --path .github/workflows --editor --import
 
       - name: Run parallel Godot 3D smoke-test groups
-        if: steps.scope.outputs.godot_checks == 'true' || steps.build_mode.outputs.build == 'true'
+        if: (steps.scope.outputs.godot_checks == 'true' || steps.build_mode.outputs.build == 'true') && steps.scope.outputs.manual_mobile_check != 'true'
         run: |
           set -uo pipefail
           run_group() {
