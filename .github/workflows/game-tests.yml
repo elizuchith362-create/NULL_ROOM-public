@@ -115,6 +115,8 @@ jobs:
           print("DialogueUI now exposes deterministic viewport layout; 360x640 smoke test calls the same layout function.")
           PY
           python3 - <<'PY'
+          from pathlib import Path
+
           ward_path = Path(".github/workflows/tests/godot/imported_wardrobe_curtains_smoke.gd")
           ward = ward_path.read_text()
           helper = """func _current_dialogue_text(world: Node) -> String:
