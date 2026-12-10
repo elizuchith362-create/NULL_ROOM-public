@@ -47,32 +47,48 @@ jobs:
         with:
           fetch-depth: 2
 
-      - name: Unpack NULL ROOM dialogue UI package
+      - name: Unpack uploaded NULL ROOM dialogue UI package
         shell: bash
         run: |
           set -euo pipefail
-          cat scripts/dialogue_ui_package/00.b64 scripts/dialogue_ui_package/01.b64 scripts/dialogue_ui_package/02.b64 scripts/dialogue_ui_package/03.b64 scripts/dialogue_ui_package/04.b64 scripts/dialogue_ui_package/05.b64 scripts/dialogue_ui_package/06.b64 scripts/dialogue_ui_package/07a.b64 scripts/dialogue_ui_package/07b.b64 scripts/dialogue_ui_package/07c.b64 scripts/dialogue_ui_package/07d.b64 scripts/dialogue_ui_package/08.b64 | base64 --decode > /tmp/dialogue_ui_package.tar.xz
-          echo "342ed3245bb1cccee82c8814962985f0ef4c8b9adf1d6e816763bc2dce84327b  /tmp/dialogue_ui_package.tar.xz" | sha256sum --check
-          tar -xJf /tmp/dialogue_ui_package.tar.xz -C .
-          sed -i 's/var cp := sample_ch.unicode_at(0)/var cp: int = int(sample_ch.unicode_at(0))/' .github/workflows/tests/godot/dialogue_ui_smoke.gd
+          PACKAGE_ZIP=".github/workflows/NULL_ROOM_Dialogue_UI_System.zip"
+          test -s "$PACKAGE_ZIP"
+          unzip -q -o "$PACKAGE_ZIP" -d .github/workflows
+          test -s .github/workflows/dialogue/scenes/DialogueUI.tscn
+          test -s .github/workflows/assets/ui/dialogue_backdrop.png
+          test -s .github/workflows/assets/audio/dialogue/blip_default.wav
           python3 - <<'PY'
           from pathlib import Path
 
-          ui_path = Path(".github/workflows/dialogue/scripts/DialogueUI.gd")
-          ui = ui_path.read_text()
-          ui = ui.replace("box_tex_style.texture_margin_left = 48.0", "box_tex_style.texture_margin_left = 155.0", 1)
-          ui = ui.replace("box_tex_style.texture_margin_right = 48.0", "box_tex_style.texture_margin_right = 155.0", 1)
-          assert "box_tex_style.texture_margin_left = 155.0" in ui
-          assert "box_tex_style.texture_margin_right = 155.0" in ui
-          ui_path.write_text(ui)
-
           test_path = Path(".github/workflows/tests/godot/dialogue_ui_smoke.gd")
           test = test_path.read_text()
-          needle = 'var box := ui.get_node("DialogueRoot/DialogueBox") as Control'
-          diagnostic = needle + chr(10) + chr(9) + 'print("Dialogue layout diagnostic: viewport=%s size=%s position=%s custom_min=%s combined_min=%s panel_min=%s" % [ui.get_viewport().get_visible_rect().size, box.size, box.position, box.custom_minimum_size, box.get_combined_minimum_size(), box.get_theme_stylebox("panel").get_minimum_size()])'
+
+          old_font = "var cp := sample_ch.unicode_at(0)"
+          new_font = "var cp: int = int(sample_ch.unicode_at(0))"
+          if old_font in test:
+              test = test.replace(old_font, new_font, 1)
+          assert new_font in test
+
+          old_resize = (
+              "get_root().size = Vector2i(360, 640)\\n"
+              "\\tui._update_responsive_layout()\\n"
+              "\\tawait process_frame"
+          )
+          new_resize = (
+              "get_root().size = Vector2i(360, 640)\\n"
+              "\\tawait process_frame\\n"
+              "\\tui._update_responsive_layout()\\n"
+              "\\tawait process_frame"
+          )
+          if old_resize in test:
+              test = test.replace(old_resize, new_resize, 1)
+          assert new_resize in test
+
+          needle = '\\tvar box := ui.get_node("DialogueRoot/DialogueBox") as Control'
+          diagnostic = needle + '\\n\\tprint("Dialogue 360px layout: viewport=%s position=%s size=%s min=%s" % [get_viewport().get_visible_rect().size, box.position, box.size, box.get_combined_minimum_size()])'
           assert test.count(needle) == 1
           test_path.write_text(test.replace(needle, diagnostic, 1))
-          print("Patched DialogueUI.gd nine-slice margins and inserted 360px layout diagnostics.")
+          print("Dialogue package extracted; font typing and post-resize layout test patched.")
           PY
 
       - name: Classify changed files

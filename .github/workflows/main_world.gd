@@ -6880,7 +6880,7 @@ func _show_interaction_text(heading_text: String, body_text: String, duration: f
 			"room": {
 				"display_name": heading_text,
 				"accent_color": accent,
-				"blip_sound": "res://assets/audio/dialogue/blip_default.ogg",
+				"blip_sound": "res://assets/audio/dialogue/blip_default.wav",
 				"base_pitch": 0.96,
 				"pitch_jitter": 0.035
 			}
@@ -7007,7 +7007,7 @@ func _show_mirror_choice_dialogue() -> void:
 			"mirror": {
 				"display_name": "镜子",
 				"accent_color": "#93B2BF",
-				"blip_sound": "res://assets/audio/dialogue/blip_default.ogg",
+				"blip_sound": "res://assets/audio/dialogue/blip_default.wav",
 				"base_pitch": 0.90,
 				"pitch_jitter": 0.025
 			}
