@@ -626,7 +626,7 @@ func _build_forest(ground_y: float) -> void:
 			ground_y + trunk_height + canopy_height * 0.42,
 			tree_z
 		)
-		var canopy_yaw := rng.randf_range(0.0, TAU)
+		var canopy_yaw := rng.randf_range(-0.10, 0.10) if tree_z >= 29.0 else rng.randf_range(0.0, TAU)
 		var canopy_basis := Basis(Vector3.UP, canopy_yaw).scaled(
 			Vector3(canopy_width, canopy_height, canopy_width)
 		)
