@@ -289,6 +289,10 @@ const FALL_RECOVERY_Y := -3.0
 
 # Runtime effects use short clips matched to their interactions. The original
 # long MP3 recordings remain in the project as source material, not one-shot SFX.
+# Add 6.0206 dB to double the original linear signal amplitude while
+# preserving the relative balance between the room's audio tracks.
+const ROOM_AUDIO_GAIN_DOUBLING_DB: float = 6.0206
+
 const ROOM_AUDIO_FILES := {
 	# Restore the original recordings from the project's source audio set.
 	# Footsteps are a continuous wooden-floor recording, looped only while the
@@ -6434,7 +6438,7 @@ func _init_room_audio() -> void:
 		AudioServer.set_bus_mute(master_bus_index, false)
 		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
 
-	var volume_by_name := {
+	var original_volume_by_name := {
 		"ambient": -10.0,
 		"footsteps": -8.0,
 		"wardrobe": -6.0,
@@ -6456,7 +6460,7 @@ func _init_room_audio() -> void:
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
-		player_audio.volume_db = volume_by_name.get(audio_name, -10.0)
+		player_audio.volume_db = float(original_volume_by_name.get(audio_name, -10.0)) + ROOM_AUDIO_GAIN_DOUBLING_DB
 		player_audio.bus = "Master"
 		player_audio.process_mode = Node.PROCESS_MODE_ALWAYS
 		player_audio.stream_paused = false
