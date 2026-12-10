@@ -136,7 +136,7 @@ jobs:
             GODOT_CHECKS=false
             FULL_BROWSER=false
             TITLE_BROWSER=false
-            echo "Manual mobile review requested: keep resource import and Web export, skip automated regression tests."
+            echo "Manual mobile review requested: keep resource import and Web export, skip automated regression tests. [manual-mobile-check]"
           fi
           echo "godot_checks=$GODOT_CHECKS" >> "$GITHUB_OUTPUT"
           echo "full_browser=$FULL_BROWSER" >> "$GITHUB_OUTPUT"
