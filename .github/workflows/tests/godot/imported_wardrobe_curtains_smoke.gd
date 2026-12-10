@@ -793,6 +793,23 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	if curtain_surface.get_surface_count() != 1 or curtain_surface.get_aabb().size.z < 0.035:
 		_fail("Curtain mesh has no real alternating depth folds; a flat panel is not acceptable")
 		return
+	var curtain_arrays: Array = curtain_surface.surface_get_arrays(0)
+	if curtain_arrays.size() <= Mesh.ARRAY_TANGENT:
+		_fail("Curved curtain surface is missing its tangent array for correct normal-map lighting")
+		return
+	if typeof(curtain_arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY or typeof(curtain_arrays[Mesh.ARRAY_NORMAL]) != TYPE_PACKED_VECTOR3_ARRAY or typeof(curtain_arrays[Mesh.ARRAY_TANGENT]) != TYPE_PACKED_FLOAT32_ARRAY:
+		_fail("Curtain vertex, normal or tangent arrays have unexpected types")
+		return
+	var curtain_vertices: PackedVector3Array = curtain_arrays[Mesh.ARRAY_VERTEX]
+	var curtain_normals: PackedVector3Array = curtain_arrays[Mesh.ARRAY_NORMAL]
+	var curtain_tangents: PackedFloat32Array = curtain_arrays[Mesh.ARRAY_TANGENT]
+	if curtain_vertices.is_empty() or curtain_normals.size() != curtain_vertices.size() or curtain_tangents.size() != curtain_vertices.size() * 4:
+		_fail("Curtain normal/tangent attributes do not match the curved surface vertices")
+		return
+	var sample_tangent := Vector3(curtain_tangents[0], curtain_tangents[1], curtain_tangents[2])
+	if sample_tangent.length() < 0.95 or absf(curtain_tangents[3]) < 0.95:
+		_fail("Curtain tangent frame is invalid for the OpenGL normal-map basis")
+		return
 	var blind_lowered_position := blind.position
 	var blind_lowered_scale := blind.scale
 	var blind_collision := roller_root.get_node_or_null("AnimatedCurtainCollision/CurtainClothCollider") as CollisionShape3D
