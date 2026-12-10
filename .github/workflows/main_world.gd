@@ -5725,8 +5725,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 	var has_target := not hint_key.is_empty()
 	var subtitle_visible := subtitle_panel != null and subtitle_panel.visible
-	# Keep the touch action clear of the dialogue card while a description is visible.
-	var should_show := has_target and not _is_modal_open() and not clock_event_active and not subtitle_visible
+	# The mobile action button sits below the lifted dialogue card and stays available.
+	# Desktop has no action button, so hide its text prompt while the card is visible.
+	var should_show := has_target and not _is_modal_open() and not clock_event_active
 	var show_prompt_text := should_show and interaction_button == null and not subtitle_visible
 	var display_text := hint_text if has_target else "对准物品后按 E 交互"
 	var button_text := hint_text.replace("E / ", "") if has_target else "交互"
