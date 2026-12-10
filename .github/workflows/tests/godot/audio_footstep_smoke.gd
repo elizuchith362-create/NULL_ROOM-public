@@ -1,5 +1,8 @@
 extends SceneTree
 
+const ROOM_AUDIO_GAIN_DOUBLING_DB: float = 6.0206
+const ORIGINAL_WOOD_FOOTSTEP_PATH: String = "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3"
+
 var _world: Node3D
 
 func _initialize() -> void:
@@ -32,11 +35,14 @@ func _run() -> void:
 	if original_stream == null or not original_stream.loop:
 		_fail("Footsteps must use the original looping wooden-floor MP3, not short modified WAV clips")
 		return
-	if not is_equal_approx(footsteps.volume_db, -8.0):
-		_fail("Footstep mix must be restored to the original -8 dB level")
+	if original_stream.resource_path != ORIGINAL_WOOD_FOOTSTEP_PATH:
+		_fail("Footsteps loaded the wrong source file: " + original_stream.resource_path)
+		return
+	if not is_equal_approx(footsteps.volume_db, -8.0 + ROOM_AUDIO_GAIN_DOUBLING_DB):
+		_fail("Footstep mix must be exactly twice the original linear amplitude")
 		return
 
-	var expected_volumes := {
+	var original_volumes := {
 		"ambient": -10.0,
 		"footsteps": -8.0,
 		"wardrobe": -6.0,
@@ -44,10 +50,11 @@ func _run() -> void:
 		"lamp_switch": -8.0,
 		"clock": -18.0
 	}
-	for audio_name in expected_volumes:
+	for audio_name in original_volumes:
 		var audio_player := players.get(audio_name) as AudioStreamPlayer
-		if audio_player == null or not is_equal_approx(audio_player.volume_db, float(expected_volumes[audio_name])):
-			_fail("Unexpected or missing restored volume for " + audio_name)
+		var expected_volume_db := float(original_volumes[audio_name]) + ROOM_AUDIO_GAIN_DOUBLING_DB
+		if audio_player == null or not is_equal_approx(audio_player.volume_db, expected_volume_db):
+			_fail("Unexpected or missing doubled volume for " + audio_name)
 			return
 
 	_world.set("room_audio_unlocked", true)
@@ -71,7 +78,7 @@ func _run() -> void:
 		_fail("Footsteps did not stop when movement ended")
 		return
 
-	print("Footstep audio smoke test passed: original wooden-floor MP3 loops during movement, stops at rest, and original room mix levels are restored.")
+	print("Footstep audio smoke test passed: original wooden-floor MP3 loops during movement, stops at rest, and every room audio track is at twice its original linear amplitude.")
 	_world.queue_free()
 	await process_frame
 	quit(0)
