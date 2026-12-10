@@ -1460,7 +1460,7 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		mirror_probe.size = Vector3(11.5, 3.6, 9.0)
 		mirror_probe.cull_mask = 5
 		mirror_probe.reflection_mask = 2
-		mirror_probe.intensity = 1.25
+		mirror_probe.intensity = 1.35
 		mirror_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
 	legacy_frame.visible = false
 	legacy_glass.visible = false
