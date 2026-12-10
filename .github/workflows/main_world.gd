@@ -14,6 +14,22 @@ signal computer_requested
 @onready var door_hinge: Node3D = $BedroomFurniture/RearDoor/Hinge
 @onready var bedside_lamp_light: OmniLight3D = $BedsideLampLight
 
+var mirror_reflection_surface: MeshInstance3D
+var mirror_reflection_viewport: SubViewport
+var mirror_reflection_camera: Camera3D
+var mirror_reflection_material: ShaderMaterial
+var mirror_reflection_local_plane_normal := Vector3.ZERO
+var mirror_reflection_plane_normal := Vector3.ZERO
+var mirror_reflection_plane_point := Vector3.ZERO
+var mirror_reflection_update_accumulator: float = 0.0
+var mirror_reflection_render_pending_frames: int = 0
+var mirror_reflection_updates_requested: int = 0
+const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 45.0
+const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 60.0
+const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
+const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
+const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1024
+
 const LAMP_ON_ENERGY: float = 7.6
 const LAMP_GLOW_ON_ENERGY: float = 0.70
 const PLAYER_CHARACTER_MODEL_PATH: String = "res://assets/characters/Meshy_AI_Cloudgazer_Walk.glb"
@@ -1363,6 +1379,8 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	if mirror_root == null or legacy_frame == null or legacy_glass == null:
 		push_error("Optimized mirror integration requires the original mirror root, frame and glass nodes.")
 		return
+	# Keep the live reflection available even when the optimized model is rejected by the mobile asset budget.
+	mirror_reflection_surface = legacy_glass
 	# Keep the original mirror visible until the replacement has passed every
 	# load/budget/geometry check. A mobile-budget rejection must never leave a
 	# blank wall where the mirror used to be.
@@ -1401,15 +1419,6 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		imported_mirror.free()
 		push_error("Mirror surface material could not be duplicated; original mirror visuals remain visible.")
 		return
-	# The original wall-glass material was too dark to read as a mirror once
-	# the ornate replacement frame was installed. Use a bright, low-roughness
-	# metallic surface so the live room reflection is visible on mobile.
-	fitted_mirror_material.albedo_color = Color(0.78, 0.82, 0.86, 1.0)
-	fitted_mirror_material.metallic = 0.98
-	fitted_mirror_material.roughness = 0.025
-	fitted_mirror_material.clearcoat_enabled = true
-	fitted_mirror_material.clearcoat = 1.0
-	fitted_mirror_material.clearcoat_roughness = 0.03
 
 	# Some supplied mirror GLBs contain only the ornate frame. In that case,
 	# generate a shallow glass pane from the measured frame envelope instead of
@@ -1452,16 +1461,7 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	mirror_surface.material_override = fitted_mirror_material
 	mirror_surface.layers = 2
 	mirror_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	var mirror_probe := get_node_or_null("BedroomReflectionProbe") as ReflectionProbe
-	if mirror_probe != null:
-		# The mirror sits at x=4.725 m; the previous 9 m probe ended at x=4.5 m.
-		# Keep it inside the box and continuously capture the room plus avatar
-		# (layer 4), while excluding the reflective pane itself (layer 2).
-		mirror_probe.size = Vector3(11.5, 3.6, 9.0)
-		mirror_probe.cull_mask = 5
-		mirror_probe.reflection_mask = 2
-		mirror_probe.intensity = 1.35
-		mirror_probe.update_mode = ReflectionProbe.UPDATE_ALWAYS
+	mirror_reflection_surface = mirror_surface
 	legacy_frame.visible = false
 	legacy_glass.visible = false
 
@@ -1472,6 +1472,320 @@ func _setup_imported_full_length_mirror_visual() -> void:
 		mirror_surface.mesh.get_faces().size() / 3,
 		str(mirror_surface.name == "GeneratedMirrorGlassSurface")
 	])
+
+
+func _set_geometry_layer_recursive(node: Node, layer_mask: int) -> void:
+	if node is GeometryInstance3D:
+		(node as GeometryInstance3D).layers = layer_mask
+	for child in node.get_children():
+		_set_geometry_layer_recursive(child, layer_mask)
+
+
+func _mirror_reflect_vector(vector: Vector3, plane_normal: Vector3) -> Vector3:
+	return vector - 2.0 * plane_normal * vector.dot(plane_normal)
+
+
+func _cache_mirror_reflection_plane() -> bool:
+	if mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface) or mirror_reflection_surface.mesh == null:
+		return false
+	var faces := mirror_reflection_surface.mesh.get_faces()
+	if faces.size() < 3:
+		return false
+
+	# Imported GLBs do not always store the glass in local +Z. Find the broad
+	# planar face from the mesh triangles, then transform its normal correctly.
+	# Assuming global_basis.z here makes some rotated GLB panes use a tangent
+	# direction as their reflection plane normal.
+	var best_local_normal := Vector3.ZERO
+	var best_face_area_squared := 0.0
+	for face_index in range(0, faces.size() - 2, 3):
+		var face_normal := (faces[face_index + 1] - faces[face_index]).cross(
+			faces[face_index + 2] - faces[face_index]
+		)
+		var face_area_squared := face_normal.length_squared()
+		if face_area_squared > best_face_area_squared:
+			best_face_area_squared = face_area_squared
+			best_local_normal = face_normal.normalized()
+	if best_local_normal.length_squared() < 0.99:
+		return false
+
+	var normal_transform := mirror_reflection_surface.global_transform.basis.inverse().transposed()
+	var world_normal := (normal_transform * best_local_normal).normalized()
+	var mirror_root := get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	if mirror_root == null or world_normal.length_squared() < 0.99:
+		return false
+	var intended_front := mirror_root.global_basis.z.normalized()
+	if absf(world_normal.dot(intended_front)) < 0.85:
+		push_error("Mirror glass mesh normal does not align with the mirror's intended front direction.")
+		return false
+	if world_normal.dot(intended_front) < 0.0:
+		best_local_normal = -best_local_normal
+		world_normal = -world_normal
+
+	mirror_reflection_local_plane_normal = best_local_normal
+	mirror_reflection_plane_normal = world_normal
+	mirror_reflection_plane_point = mirror_reflection_surface.global_transform * mirror_reflection_surface.get_aabb().get_center()
+	print("Mirror plane cached from glass geometry: point=%s normal=%s" % [
+		str(mirror_reflection_plane_point), str(mirror_reflection_plane_normal)
+	])
+	return true
+
+
+func _get_mirror_reflection_plane_normal() -> Vector3:
+	return mirror_reflection_plane_normal
+
+
+func _get_mirror_reflection_plane_point() -> Vector3:
+	return mirror_reflection_plane_point
+
+
+func _setup_live_mirror_reflection() -> void:
+	if mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface) or mirror_reflection_surface.mesh == null:
+		push_warning("Live mirror reflection was skipped because no valid mirror glass surface is available.")
+		return
+	if not _cache_mirror_reflection_plane():
+		push_error("Live mirror reflection was skipped because its physical glass plane could not be derived from mesh geometry.")
+		return
+	var mirror_root := get_node_or_null("BedroomFurniture/FullLengthMirror") as Node3D
+	if mirror_root == null:
+		push_warning("Live mirror reflection was skipped because the full-length mirror root is missing.")
+		return
+	var main_viewport := get_viewport()
+	if main_viewport == null or main_viewport.world_3d == null:
+		push_warning("Live mirror reflection was skipped because the main World3D is not ready.")
+		return
+
+	# Keep every mirror mesh visible to the player camera, but exclude the entire mirror from its own reflection camera.
+	_set_geometry_layer_recursive(mirror_root, 2)
+	mirror_reflection_surface.layers = 2
+	mirror_reflection_surface.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+	mirror_reflection_surface.set_meta("uses_live_planar_reflection", true)
+
+	# The mirror is mounted on the right wall. The reflected camera sits behind the mirror plane, so
+	# the backing wall must be excluded from that camera or it would completely occlude the room.
+	var right_wall_visual := get_node_or_null("Room/RightWall/Mesh") as MeshInstance3D
+	if right_wall_visual != null:
+		right_wall_visual.layers = 8
+
+	# The projector viewport must use the player's viewport aspect ratio. The
+	# mirror aperture is mapped into this image by projected world coordinates,
+	# not by stretching the entire camera image over fixed 0..1 UVs.
+	var main_view_size := main_viewport.get_visible_rect().size
+	var viewport_aspect := maxf(0.25, main_view_size.x / maxf(1.0, main_view_size.y))
+	var resolution_height := MIRROR_REFLECTION_MOBILE_HEIGHT if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_HEIGHT
+	var resolution_width := clampi(roundi(float(resolution_height) * viewport_aspect), 192, 2048)
+
+	mirror_reflection_viewport = SubViewport.new()
+	mirror_reflection_viewport.name = "MirrorReflectionViewport"
+	mirror_reflection_viewport.size = Vector2i(resolution_width, resolution_height)
+	mirror_reflection_viewport.own_world_3d = false
+	mirror_reflection_viewport.world_3d = main_viewport.world_3d
+	mirror_reflection_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	add_child(mirror_reflection_viewport)
+	main_viewport.size_changed.connect(_sync_mirror_reflection_viewport_size)
+	call_deferred("_sync_mirror_reflection_viewport_size")
+
+	mirror_reflection_camera = Camera3D.new()
+	mirror_reflection_camera.name = "MirrorReflectionCamera"
+	mirror_reflection_camera.current = true
+	mirror_reflection_camera.projection = view_camera.projection
+	mirror_reflection_camera.fov = view_camera.fov
+	mirror_reflection_camera.size = view_camera.size
+	mirror_reflection_camera.keep_aspect = view_camera.keep_aspect
+	mirror_reflection_camera.frustum_offset = view_camera.frustum_offset
+	mirror_reflection_camera.h_offset = view_camera.h_offset
+	mirror_reflection_camera.v_offset = view_camera.v_offset
+	mirror_reflection_camera.near = 0.05
+	mirror_reflection_camera.far = maxf(view_camera.far, MIRROR_REFLECTION_MAX_DISTANCE + 4.0)
+	# Exclude layer 2 (the mirror itself) and layer 4 (the wall directly behind it).
+	mirror_reflection_camera.cull_mask = 0xFFFFF & ~((1 << 1) | (1 << 3))
+	mirror_reflection_viewport.add_child(mirror_reflection_camera)
+	# Register the camera after it enters its own viewport; each Viewport has a separate active-camera slot.
+	mirror_reflection_camera.make_current()
+	if mirror_reflection_viewport.get_camera_3d() != mirror_reflection_camera:
+		push_error("Live mirror camera failed to become active for its SubViewport.")
+		mirror_reflection_viewport.queue_free()
+		mirror_reflection_viewport = null
+		mirror_reflection_camera = null
+		return
+
+	# Project every mirror fragment through the reflected camera. This keeps a
+	# fixed point on the physical mirror tied to the same reflected world point
+	# when the player only turns their head or camera in place.
+	var reflection_shader := Shader.new()
+	reflection_shader.code = """
+shader_type spatial;
+render_mode unshaded, cull_disabled, depth_draw_opaque;
+
+uniform sampler2D reflection_texture : filter_linear, repeat_disable;
+uniform mat4 reflection_projection;
+uniform mat4 reflection_view;
+uniform vec3 outside_frustum_color = vec3(0.008, 0.006, 0.005);
+
+varying vec4 reflection_clip_position;
+
+void vertex() {
+	vec4 world_position = MODEL_MATRIX * vec4(VERTEX, 1.0);
+	reflection_clip_position = reflection_projection * reflection_view * world_position;
+}
+
+void fragment() {
+	if (reflection_clip_position.w <= 0.00001) {
+		ALBEDO = outside_frustum_color;
+	} else {
+		vec2 ndc = reflection_clip_position.xy / reflection_clip_position.w;
+		// The reflected camera basis already reverses the horizontal axis.
+		// Do not flip U again here: that would cancel the physical mirror reversal.
+		vec2 reflection_uv = vec2(ndc.x * 0.5 + 0.5, 0.5 - ndc.y * 0.5);
+		if (reflection_uv.x < 0.0 || reflection_uv.x > 1.0 || reflection_uv.y < 0.0 || reflection_uv.y > 1.0) {
+			ALBEDO = outside_frustum_color;
+		} else {
+			ALBEDO = texture(reflection_texture, reflection_uv).rgb;
+		}
+	}
+}
+"""
+	mirror_reflection_material = ShaderMaterial.new()
+	mirror_reflection_material.shader = reflection_shader
+	mirror_reflection_material.set_shader_parameter("reflection_texture", mirror_reflection_viewport.get_texture())
+	# Seed valid matrices immediately. The normal per-frame update replaces
+	# these with the reflected camera pose whenever the mirror enters view.
+	# This also keeps the material fully initialized before the first render.
+	mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
+	mirror_reflection_material.set_shader_parameter("reflection_view", mirror_reflection_camera.global_transform.affine_inverse())
+	mirror_reflection_surface.material_override = mirror_reflection_material
+	mirror_reflection_surface.set_meta("uses_projective_reflection", true)
+	mirror_reflection_surface.set_meta("mirror_horizontal_uv_flip", false)
+	mirror_reflection_surface.set_meta("mirror_camera_reverses_horizontal_axis", true)
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	print("Live projective mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
+
+
+func _sync_mirror_reflection_viewport_size() -> void:
+	if mirror_reflection_viewport == null or not is_instance_valid(mirror_reflection_viewport):
+		return
+	var main_viewport := get_viewport()
+	if main_viewport == null:
+		return
+	var main_size := main_viewport.get_visible_rect().size
+	if main_size.x < 2.0 or main_size.y < 2.0:
+		return
+	var resolution_height := MIRROR_REFLECTION_MOBILE_HEIGHT if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_HEIGHT
+	var aspect := main_size.x / main_size.y
+	var resolution_width := clampi(roundi(float(resolution_height) * aspect), 192, 2048)
+	var target_size := Vector2i(resolution_width, resolution_height)
+	if mirror_reflection_viewport.size != target_size:
+		mirror_reflection_viewport.size = target_size
+		if mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera):
+			mirror_reflection_camera.force_update_transform()
+		if mirror_reflection_material != null and is_instance_valid(mirror_reflection_material):
+			mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
+
+
+func _is_mirror_reflection_surface_in_view() -> bool:
+	if view_camera == null or mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface):
+		return false
+	# The mirror is a large vertical surface. Checking only its centre can
+	# switch reflection rendering off while one side of the glass is still
+	# visible near the edge of the player's frustum.
+	if view_camera.is_position_in_frustum(mirror_reflection_plane_point):
+		return true
+	var mirror_bounds := mirror_reflection_surface.get_aabb()
+	for corner_index in range(8):
+		var world_corner := mirror_reflection_surface.global_transform * mirror_bounds.get_endpoint(corner_index)
+		if view_camera.is_position_in_frustum(world_corner):
+			return true
+	return false
+
+
+func _update_mirror_reflection_camera(delta: float, force_render: bool = false) -> bool:
+	if mirror_reflection_viewport == null or mirror_reflection_camera == null or mirror_reflection_surface == null:
+		return false
+	if not is_instance_valid(mirror_reflection_viewport) or not is_instance_valid(mirror_reflection_camera) or not is_instance_valid(mirror_reflection_surface):
+		return false
+
+	var plane_point := mirror_reflection_plane_point
+	var plane_normal := mirror_reflection_plane_normal
+	if plane_normal.length_squared() < 0.99:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
+
+	var source_position := view_camera.global_position
+	var signed_distance := (source_position - plane_point).dot(plane_normal)
+	var source_to_mirror_distance := source_position.distance_to(plane_point)
+	var mirror_is_in_view := force_render or _is_mirror_reflection_surface_in_view()
+	if not mirror_is_in_view or signed_distance <= 0.05 or source_to_mirror_distance > MIRROR_REFLECTION_MAX_DISTANCE:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
+
+	# A physical mirror uses the exact reflected eye position and viewing
+	# direction. Do not aim the virtual camera at a synthetic player model:
+	# the reflection must remain a projection of the live room scene.
+	var reflected_position := source_position - 2.0 * signed_distance * plane_normal
+	var source_basis := view_camera.global_basis.orthonormalized()
+	var source_forward := (-source_basis.z).normalized()
+	var source_up := source_basis.y.normalized()
+	var reflected_forward := _mirror_reflect_vector(source_forward, plane_normal).normalized()
+	var reflected_up_from_plane := _mirror_reflect_vector(source_up, plane_normal).normalized()
+
+	# Reflection reverses handedness. Reverse the camera's horizontal axis
+	# exactly once so the physical left/right mirror reversal is preserved.
+	var reflected_right := -_mirror_reflect_vector(source_basis.x, plane_normal).normalized()
+	if reflected_right.length_squared() < 0.99 or reflected_up_from_plane.length_squared() < 0.99:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
+
+	var reflected_up := reflected_right.cross(reflected_forward).normalized()
+	if reflected_up.length_squared() < 0.99 or reflected_up.dot(reflected_up_from_plane) < 0.999:
+		mirror_reflection_update_accumulator = 0.0
+		mirror_reflection_render_pending_frames = 0
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		return false
+
+	var reflected_basis := Basis(reflected_right, reflected_up, -reflected_forward).orthonormalized()
+	var reflected_transform := Transform3D(reflected_basis, reflected_position)
+	mirror_reflection_camera.global_transform = reflected_transform
+
+	# Keep the player's lens unchanged at every distance. The projective shader
+	# maps the mirror through this same fixed-lens camera, avoiding artificial zoom.
+	mirror_reflection_camera.projection = view_camera.projection
+	mirror_reflection_camera.fov = view_camera.fov
+	mirror_reflection_camera.size = view_camera.size
+	mirror_reflection_camera.keep_aspect = view_camera.keep_aspect
+	mirror_reflection_camera.frustum_offset = view_camera.frustum_offset
+	mirror_reflection_camera.h_offset = view_camera.h_offset
+	mirror_reflection_camera.v_offset = view_camera.v_offset
+	var reflection_view := reflected_transform.affine_inverse()
+	if mirror_reflection_material != null and is_instance_valid(mirror_reflection_material):
+		mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
+		mirror_reflection_material.set_shader_parameter("reflection_view", reflection_view)
+
+	# Render at a stable cadence instead of forcing a second full scene pass
+	# on every game frame. A 45 Hz mobile / 60 Hz desktop target is smoother
+	# than the old 30 Hz cap, while UPDATE_ONCE avoids continuous GPU work.
+	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
+	var update_interval := 1.0 / maxf(target_update_fps, 1.0)
+	mirror_reflection_update_accumulator += maxf(delta, 0.0)
+	if force_render or mirror_reflection_update_accumulator >= update_interval:
+		mirror_reflection_update_accumulator = fposmod(mirror_reflection_update_accumulator, update_interval)
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+		mirror_reflection_render_pending_frames = 3
+		mirror_reflection_updates_requested += 1
+	elif mirror_reflection_render_pending_frames > 0:
+		mirror_reflection_render_pending_frames -= 1
+		if mirror_reflection_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED or mirror_reflection_render_pending_frames <= 0:
+			mirror_reflection_render_pending_frames = 0
+			mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	else:
+		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	return true
 
 
 func _bake_imported_mesh_to_root_space(
@@ -2852,8 +3166,8 @@ func _setup_imported_window_visual() -> void:
 	# as a full-height invisible wall after the blind is raised.
 	var blind_body := StaticBody3D.new()
 	blind_body.name = "AnimatedCurtainCollision"
-	blind_body.collision_layer = 1
-	blind_body.collision_mask = 1
+	blind_body.collision_layer = 0
+	blind_body.collision_mask = 0
 	roller_root.add_child(blind_body)
 	var blind_collision := CollisionShape3D.new()
 	blind_collision.name = "CurtainClothCollider"
@@ -4370,9 +4684,8 @@ func _ready() -> void:
 	# Keep the camera at eye level in first-person mode whether or not the GLB is present.
 	view_camera.position = PLAYER_CAMERA_FIRST_PERSON_POSITION
 	if player_character_root != null:
-		# Render the room (layer 1), not the animated full-body avatar (layer 2).
-		# The rig still moves and casts shadows; it simply cannot obstruct the first-person view.
-		view_camera.cull_mask = 1
+		# Keep the avatar out of first-person view while preserving mirror geometry (layer 2).
+		view_camera.cull_mask = view_camera.cull_mask & ~4
 	_report_startup_stage("加载床和床头柜模型")
 	_setup_imported_bed_visual()
 	_setup_imported_nightstand_visual()
@@ -4396,6 +4709,8 @@ func _ready() -> void:
 	_ensure_cinematic_window_fill_lights()
 	_report_startup_stage("加载全身镜模型")
 	_setup_imported_full_length_mirror_visual()
+	_report_startup_stage("初始化实时镜面反射")
+	_setup_live_mirror_reflection()
 	_report_startup_stage("初始化电脑屏幕")
 	_setup_legacy_computer_screen()
 	_report_startup_stage("加载电脑主机、显示器和材质")
@@ -4553,8 +4868,9 @@ func _clear_physics_interaction_target() -> void:
 
 
 func _refresh_look_target_from_physics(delta: float) -> void:
-	# PhysicsDirectSpaceState queries are authoritative after the physics server
-	# synchronizes transforms. Refresh here so stationary reticle aiming is stable.
+	# PhysicsDirectSpaceState queries are only authoritative after the physics
+	# server has synchronized collision transforms. Refresh the reticle target
+	# here, not from idle _process(), so an unmoving player can aim reliably.
 	look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
 	if (
 		look_target_refresh_timer <= 0.0
@@ -4563,33 +4879,15 @@ func _refresh_look_target_from_physics(delta: float) -> void:
 		or not cached_look_target.is_inside_tree()
 		or interaction_request_pending
 	):
+		# A button/key press always requests a fresh physics-space reticle query.
+		# Never execute a stale cached target just because the refresh interval
+		# has not elapsed yet.
 		view_camera.force_update_transform()
 		cached_look_target = _get_look_target()
 		look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
 	if interaction_request_pending:
-		# A touch/control click belongs to the object whose prompt was visible
-		# when the click began. Re-querying is still mandatory, but a one-frame
-		# physics miss must not silently discard that intentional target.
-		var target: Node = null
-		var queued_target := pending_interaction_target
-		if (
-			queued_target != null
-			and is_instance_valid(queued_target)
-			and queued_target.is_inside_tree()
-			and queued_target is Node3D
-			and _is_interaction_target(queued_target)
-		):
-			var queued_node := queued_target as Node3D
-			var ray_origin := view_camera.global_position
-			var ray_direction := (-view_camera.global_transform.basis.z).normalized()
-			var queued_depth := _get_interaction_area_ray_depth(queued_node, ray_origin, ray_direction)
-			if (
-				is_finite(queued_depth)
-				and queued_depth <= _get_interaction_target_range(queued_node)
-				and _has_clear_interaction_line(ray_origin, queued_node.global_position, queued_node)
-			):
-				target = queued_node
-		if target == null:
+		var target := pending_interaction_target
+		if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not _is_interaction_target(target):
 			target = cached_look_target
 		interaction_request_pending = false
 		pending_interaction_target = null
@@ -4651,6 +4949,7 @@ func _physics_process(delta: float) -> void:
 	_refresh_look_target_from_physics(delta)
 
 func _process(delta: float) -> void:
+	_update_mirror_reflection_camera(delta)
 	if computer_return_pending:
 		_process_host_return_signal()
 	if e2e_telemetry_enabled:
@@ -6159,8 +6458,8 @@ func _setup_fallback_window_blind() -> void:
 
 	var fallback_blind_body := StaticBody3D.new()
 	fallback_blind_body.name = "FallbackCurtainCollision"
-	fallback_blind_body.collision_layer = 1
-	fallback_blind_body.collision_mask = 1
+	fallback_blind_body.collision_layer = 0
+	fallback_blind_body.collision_mask = 0
 	curtain_root.add_child(fallback_blind_body)
 	var fallback_blind_collision := CollisionShape3D.new()
 	fallback_blind_collision.name = "CurtainClothCollider"
@@ -6247,44 +6546,37 @@ func _configure_window_glass_interaction_area(
 	if collision == null or not (collision.shape is BoxShape3D):
 		push_error("WindowInteraction requires a BoxShape3D ray-pick volume.")
 		return
-
-	# WindowInteraction is the full-aperture glass target. Its BoxShape3D and
-	# room-side position are fitted from the measured wall supports by the
-	# imported-window or fallback setup above. Do not shrink, rescale or recenter
-	# it here; the cloth already has its own CurtainInteraction Area3D.
+	# The old 1 m-deep box occupied the whole room-side space and swallowed rays
+	# before they could reach the glass. Keep this volume shallow and on the pane.
+	var global_scale := area.global_transform.basis.get_scale()
+	var glass_shape := (collision.shape as BoxShape3D).duplicate() as BoxShape3D
+	# Reserve a dedicated 30 cm strip around the roller for the rolled-up
+	# curtain's touch target. Keep the pane target lower so it can never swallow
+	# the roller tap when the cloth is raised.
+	glass_shape.size = Vector3(
+		opening_width * 0.92 / maxf(absf(global_scale.x), 0.0001),
+		opening_height * 0.76 / maxf(absf(global_scale.y), 0.0001),
+		0.14 / maxf(absf(global_scale.z), 0.0001)
+	)
+	collision.shape = glass_shape
+	collision.position = Vector3(
+		0.0,
+		-opening_height * 0.10 / maxf(absf(global_scale.y), 0.0001),
+		0.0
+	)
+	collision.rotation = Vector3.ZERO
+	collision.scale = Vector3.ONE
+	area.scale = Vector3.ONE
 	area.global_rotation = window_rotation
+	area.global_position = glass.global_position + Vector3(0.055, 0.0, 0.0)
+	area.collision_layer = 2 if window_blind_is_raised else 0
 	area.collision_mask = 0
-	area.collision_layer = 0 if not window_blind_is_raised else 2
-	# Keep the original ray-pick contract; collision_layer gates physics queries.
 	area.input_ray_pickable = true
-	area.monitoring = window_blind_is_raised
-	area.monitorable = window_blind_is_raised
+	area.monitoring = false
+	area.monitorable = false
 	area.add_to_group("window_interaction")
 	area.set_meta("max_interaction_distance", interaction_distance)
 	window_glass_interaction_area = area
-	var fitted_box := collision.shape as BoxShape3D
-	var fitted_world_size := Vector2(
-		fitted_box.size.x * collision.global_transform.basis.x.length(),
-		fitted_box.size.y * collision.global_transform.basis.y.length()
-	)
-	var fitted_world_depth := fitted_box.size.z * collision.global_transform.basis.z.length()
-	print("Window glass target retained full aperture: actual=%s expected=%s depth=%.3f m active=%s position=%s" % [
-		fitted_world_size,
-		Vector2(opening_width, opening_height),
-		fitted_world_depth,
-		str(window_blind_is_raised),
-		str(area.global_position)
-	])
-	if (
-		not is_equal_approx(fitted_world_size.x, opening_width)
-		or not is_equal_approx(fitted_world_size.y, opening_height)
-		or fitted_world_depth < 0.50
-	):
-		push_error("WindowInteraction full-aperture fit mismatch: actual=%s expected=%s depth=%.3f m" % [
-			fitted_world_size,
-			Vector2(opening_width, opening_height),
-			fitted_world_depth
-		])
 
 func _create_curtain_interaction_area(
 	parent: Node3D,
