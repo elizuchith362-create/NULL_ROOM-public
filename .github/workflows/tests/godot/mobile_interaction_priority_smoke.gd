@@ -35,6 +35,19 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	await physics_frame
 	await physics_frame
 
+	# Mobile button taps are cancelled during drag, not by touchend coordinates.
+	# Some WebViews report touchend([]) with a zeroed final position.
+	var button_press_rect := Rect2(Vector2(100.0, 100.0), Vector2(120.0, 80.0))
+	if bool(_world.call("_should_cancel_mobile_interaction_button_drag", button_press_rect, Vector2(160.0, 140.0))):
+		_fail("A stationary touch at the button centre was incorrectly cancelled")
+		return
+	if bool(_world.call("_should_cancel_mobile_interaction_button_drag", button_press_rect, Vector2(230.0, 140.0))):
+		_fail("A drag within the 12 px WebView tolerance was incorrectly cancelled")
+		return
+	if not bool(_world.call("_should_cancel_mobile_interaction_button_drag", button_press_rect, Vector2(236.0, 140.0))):
+		_fail("A drag beyond the original button hit region was not cancelled")
+		return
+
 	# Fallback selection must prefer the target nearer the reticle axis,
 	# even when an off-centre interaction Area has a slightly nearer front face.
 	if not bool(_world.call("_is_better_interaction_candidate", 0.04, 2.2, 0.12, 1.7)):
@@ -194,6 +207,18 @@ func _run_mobile_interaction_priority_smoke_test() -> void:
 	if _world.get("cached_look_target") != lamp:
 		_fail("Physics-synchronized reticle did not select the lamp while the player was stationary")
 		return
+	# A fresh physics reticle must beat an intentionally stale pending target.
+	var fresh_target := _world.call("_resolve_interaction_request_target", nightstand, lamp) as Node3D
+	if fresh_target != lamp:
+		_fail("A fresh LampInteraction reticle did not override the stale queued NightstandInteraction")
+		return
+	# If physics has a one-frame miss, keep the prompted target only while its
+	# current ray depth and clear line still pass.
+	var transient_fallback := _world.call("_resolve_interaction_request_target", lamp, null) as Node3D
+	if transient_fallback != lamp:
+		_fail("A one-frame physics miss did not preserve a still-visible, reachable lamp prompt")
+		return
+
 	_world.set("cached_look_target", nightstand)
 	_world.set("look_target_refresh_timer", 10.0)
 	_world.call("_interact")

@@ -186,6 +186,9 @@ var mobile_last_touch_release_index := -1
 var mobile_last_touch_release_role := ""
 var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
+var mobile_touch_last_positions: Dictionary = {}
+var mobile_touch_button_start_rects: Dictionary = {}
+var mobile_touch_button_drag_cancelled: Dictionary = {}
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
 var force_mobile_asset_budget_for_tests := false
@@ -216,6 +219,7 @@ const JOYSTICK_RADIUS: float = 58.0
 const INTERACTION_AIM_DISTANCE: float = 4.1
 const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
+const MOBILE_BUTTON_RELEASE_TOLERANCE: float = 12.0
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_UI_BASE := Color(0.0, 0.502, 0.502, 1.0)      # desktop teal
 const COMPUTER_UI_BAR := Color(0.753, 0.753, 0.753, 1.0)     # button face / window silver
@@ -4887,6 +4891,36 @@ func _clear_physics_interaction_target() -> void:
 	pending_interaction_target = null
 
 
+func _resolve_interaction_request_target(pending_target: Node, refreshed_target: Node) -> Node:
+	# A freshly synchronized reticle result wins over an older cached/pending
+	# target. The pending target is retained only when physics briefly misses it
+	# for one frame and its current near-face depth and line of sight still pass.
+	if (
+		refreshed_target != null
+		and is_instance_valid(refreshed_target)
+		and refreshed_target.is_inside_tree()
+		and _is_interaction_target(refreshed_target)
+	):
+		return refreshed_target
+	if (
+		pending_target == null
+		or not is_instance_valid(pending_target)
+		or not pending_target.is_inside_tree()
+		or not _is_interaction_target(pending_target)
+		or not (pending_target is Node3D)
+	):
+		return null
+	var pending_node := pending_target as Node3D
+	var ray_origin := view_camera.global_position
+	var ray_direction := (-view_camera.global_transform.basis.z).normalized()
+	var ray_depth := _get_interaction_area_ray_depth(pending_node, ray_origin, ray_direction)
+	if not is_finite(ray_depth) or ray_depth > _get_interaction_target_range(pending_node):
+		return null
+	if not _has_clear_interaction_line(ray_origin, pending_node.global_position, pending_node):
+		return null
+	return pending_node
+
+
 func _refresh_look_target_from_physics(delta: float) -> void:
 	# PhysicsDirectSpaceState queries are only authoritative after the physics
 	# server has synchronized collision transforms. Refresh the reticle target
@@ -4906,9 +4940,7 @@ func _refresh_look_target_from_physics(delta: float) -> void:
 		cached_look_target = _get_look_target()
 		look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
 	if interaction_request_pending:
-		var target := pending_interaction_target
-		if target == null or not is_instance_valid(target) or not target.is_inside_tree() or not _is_interaction_target(target):
-			target = cached_look_target
+		var target := _resolve_interaction_request_target(pending_interaction_target, cached_look_target)
 		interaction_request_pending = false
 		pending_interaction_target = null
 		_interact_with_target(target)
@@ -4970,6 +5002,7 @@ func _physics_process(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_mirror_reflection_camera(delta)
+	_sync_completed_window_blind_animation()
 	if computer_return_pending:
 		_process_host_return_signal()
 	if e2e_telemetry_enabled:
@@ -5522,15 +5555,28 @@ func _unhandled_input(event: InputEvent) -> void:
 	if event is InputEventScreenDrag:
 		_handle_mobile_screen_drag(event)
 		return
+func _should_cancel_mobile_interaction_button_drag(press_rect: Rect2, drag_position: Vector2) -> bool:
+	if press_rect.size.x <= 0.0 or press_rect.size.y <= 0.0:
+		return true
+	return not press_rect.grow(MOBILE_BUTTON_RELEASE_TOLERANCE).has_point(drag_position)
+
+
 func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 	if event.pressed:
 		if mobile_touch_roles.has(event.index):
 			_release_mobile_screen_touch(event.index)
+		# Keep the last valid coordinate for browsers/WebViews whose touchend
+		# arrives with an empty changedTouches list and a zeroed event position.
+		mobile_touch_last_positions[event.index] = event.position
 		if _is_modal_open():
 			mobile_touch_roles[event.index] = "ui"
 			return
 		if _is_over_interaction_button(event.position):
 			mobile_touch_roles[event.index] = "interaction_button"
+			# Capture the hit region at press time. Hint/button scale tweens can
+			# slightly change Control.get_global_rect() before the finger lifts.
+			mobile_touch_button_start_rects[event.index] = interaction_button.get_global_rect()
+			mobile_touch_button_drag_cancelled[event.index] = false
 			return
 		if joystick_base != null and joystick_base.get_global_rect().has_point(event.position):
 			if joystick_touch_index == -1:
@@ -5555,6 +5601,7 @@ func _release_mobile_screen_touch(
 	release_position: Vector2 = Vector2(-1.0, -1.0)
 ) -> void:
 	var role := str(mobile_touch_roles.get(touch_index, ""))
+	var last_known_position := Vector2(-1.0, -1.0)
 	# Android/WebView may report the final touch with an empty or recycled
 	# index. Recover only when exactly one movement/button contact is active.
 	if role.is_empty() and mobile_touch_roles.size() == 1:
@@ -5565,7 +5612,20 @@ func _release_mobile_screen_touch(
 			role = only_role
 	if role.is_empty():
 		return
+	# Resolve the press hitbox only after possible index recovery as well.
+	var button_was_tracked := mobile_touch_button_start_rects.has(touch_index)
+	var button_drag_was_cancelled := bool(mobile_touch_button_drag_cancelled.get(touch_index, true))
+	# Resolve after possible index recovery so recycled touch IDs still retain
+	# the original finger's last known coordinate.
+	last_known_position = mobile_touch_last_positions.get(touch_index, Vector2(-1.0, -1.0))
+	# A real non-zero release coordinate supersedes the press/last-drag point.
+	# CDP and some embedded browsers encode touchend([]) as Vector2.ZERO.
+	if release_position != Vector2(-1.0, -1.0) and release_position != Vector2.ZERO:
+		last_known_position = release_position
 	mobile_touch_roles.erase(touch_index)
+	mobile_touch_last_positions.erase(touch_index)
+	mobile_touch_button_start_rects.erase(touch_index)
+	mobile_touch_button_drag_cancelled.erase(touch_index)
 	mobile_touch_release_count += 1
 	mobile_last_touch_release_index = touch_index
 	mobile_last_touch_release_role = role
@@ -5576,13 +5636,17 @@ func _release_mobile_screen_touch(
 		look_touch_index = -1
 		look_last_position = Vector2.ZERO
 	elif role == "interaction_button":
-		# A tap is valid only when the same finger is released over the visible
-		# button. Drags away from the button never dispatch an interaction.
-		if release_position.x >= 0.0 and _is_over_interaction_button(release_position):
+		# Release position is frequently zeroed by browser touchend([]). Track
+		# cancellation during drag instead: a stationary tap always activates,
+		# while leaving the original button hit region cancels the gesture.
+		if button_was_tracked and not button_drag_was_cancelled:
 			_activate_mobile_interaction_button()
 
 func _clear_mobile_touch_state() -> void:
 	mobile_touch_roles.clear()
+	mobile_touch_last_positions.clear()
+	mobile_touch_button_start_rects.clear()
+	mobile_touch_button_drag_cancelled.clear()
 	joystick_touch_index = -1
 	look_touch_index = -1
 	touch_move = Vector2.ZERO
@@ -5592,6 +5656,13 @@ func _clear_mobile_touch_state() -> void:
 
 func _handle_mobile_screen_drag(event: InputEventScreenDrag) -> void:
 	var role := str(mobile_touch_roles.get(event.index, ""))
+	if not role.is_empty():
+		mobile_touch_last_positions[event.index] = event.position
+	if role == "interaction_button":
+		var press_rect: Rect2 = mobile_touch_button_start_rects.get(event.index, Rect2())
+		if _should_cancel_mobile_interaction_button_drag(press_rect, event.position):
+			mobile_touch_button_drag_cancelled[event.index] = true
+		return
 	if role == "move" and event.index == joystick_touch_index:
 		_update_virtual_joystick(event.position)
 		return
@@ -6631,6 +6702,27 @@ func _create_curtain_interaction_area(
 	# resized independently to a fixed world-space hotspot.
 	area.scale = Vector3(cloth.scale.x, 1.0, cloth.scale.z)
 	return area
+
+func _sync_completed_window_blind_animation() -> void:
+	if window_glass_interaction_area == null or not is_instance_valid(window_glass_interaction_area):
+		return
+	# Tween.finished is the primary handoff. This cheap state check is a fallback
+	# for Web builds where the signal can arrive between throttled frame updates.
+	if window_blind_tween != null and is_instance_valid(window_blind_tween) and window_blind_tween.is_running():
+		return
+	var should_enable_glass := (
+		window_blind_is_raised
+		and window_blind_mesh != null
+		and is_instance_valid(window_blind_mesh)
+	)
+	var expected_layer := 2 if should_enable_glass else 0
+	if (
+		window_glass_interaction_area.collision_layer != expected_layer
+		or window_glass_interaction_area.monitoring != should_enable_glass
+		or window_glass_interaction_area.monitorable != should_enable_glass
+	):
+		_sync_window_glass_interaction_availability()
+
 
 func _sync_window_glass_interaction_availability() -> void:
 	if window_glass_interaction_area == null or not is_instance_valid(window_glass_interaction_area):
