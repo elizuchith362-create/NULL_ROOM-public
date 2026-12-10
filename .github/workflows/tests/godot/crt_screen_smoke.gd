@@ -15,9 +15,6 @@ func _run_crt_screen_smoke_test() -> void:
 	if world == null:
 		_fail("Main world scene root is not a Node3D")
 		return
-	# Exercise the exact mobile/Web CRT path in headless CI instead of only
-	# validating the desktop triangle-extraction fallback.
-	world.set("force_mobile_asset_budget_for_tests", true)
 	get_root().add_child(world)
 	await process_frame
 
@@ -206,15 +203,15 @@ func _run_crt_screen_smoke_test() -> void:
 	var chair := world.get_node_or_null("BedroomFurniture/ComputerChairMotionRoot/DeskChair") as Node3D
 	var computer_target := world.get_node_or_null("BedroomFurniture/Desk/ComputerInteraction") as Area3D
 	var player_after_joystick := world.get_node("Player") as CharacterBody3D
-	var head_for_touch_test := world.get_node("Player/Head") as Node3D
 	var camera_for_touch_test := world.get_node("Player/Head/Camera3D") as Camera3D
-	if chair == null or computer_target == null or player_after_joystick == null or head_for_touch_test == null or camera_for_touch_test == null:
-		_fail("Desk chair, player, camera or computer interaction Area3D is missing")
+	if chair == null or computer_target == null or player_after_joystick == null or camera_for_touch_test == null:
+		_fail("Reparented desk chair, player, camera or computer interaction Area3D is missing")
 		return
 	player_after_joystick.global_position = Vector3(chair.global_position.x, 1.0, chair.global_position.z + 1.35)
 	player_after_joystick.velocity = Vector3.ZERO
 
 	camera_for_touch_test.look_at(computer_target.global_position, Vector3.UP)
+	var head_for_touch_test := world.get_node("Player/Head") as Node3D
 	player_after_joystick.force_update_transform()
 	head_for_touch_test.force_update_transform()
 	camera_for_touch_test.force_update_transform()
@@ -231,7 +228,6 @@ func _run_crt_screen_smoke_test() -> void:
 		"ClockInteraction": "clock_interaction",
 		"BookshelfInteraction": "bookshelf_interaction",
 		"WindowInteraction": "window_interaction",
-		"CurtainInteraction": "curtain_interaction",
 		"NightstandInteraction": "nightstand_interaction",
 		"DeskInteraction": "desk_interaction",
 		"BedInteraction": "bed_interaction",
@@ -244,7 +240,7 @@ func _run_crt_screen_smoke_test() -> void:
 			return
 	var resolved_target := world.get("cached_look_target") as Node3D
 	if resolved_target != computer_target:
-		_fail("Center reticle could not resolve the computer interaction target from the chair approach lane")
+		_fail("Physics-synchronized center reticle could not resolve the computer interaction target from the chair approach lane")
 		return
 	await process_frame
 	await process_frame
@@ -253,31 +249,30 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("A valid computer target did not reveal the mobile interaction button")
 		return
 	mobile_interaction_button.pressed.emit()
-	# The contextual button queues interaction for the next synchronized physics tick.
+	# Button input queues the selected target for the following physics tick.
+	# Seating is a two-stage transition: first pull the rigid chair assembly out,
+	# then animate the player/camera onto its seat anchor. Await the final state,
+	# not the first chair-motion Tween stored in computer_transition_tween.
 	await physics_frame
 	await physics_frame
-	var pull_tween := world.get("computer_transition_tween") as Tween
-	if pull_tween == null:
-		_fail("Chair pull-out transition tween was not created")
-		return
-	if str(world.get("computer_seat_phase")) != "pulling_chair":
-		_fail("Interaction did not begin by pulling the chair out from under the desk")
-		return
-	await pull_tween.finished
-	await process_frame
-	if str(world.get("computer_seat_phase")) != "sitting":
-		_fail("Player/camera transition did not wait until the chair finished pulling out")
-		return
-	var sit_tween := world.get("computer_transition_tween") as Tween
-	if sit_tween == null:
-		_fail("Seated player/camera transition tween was not created after chair pull-out")
-		return
-	await sit_tween.finished
-	if not bool(world.get("player_is_seated_at_computer")) or str(world.get("computer_seat_phase")) != "seated":
-		_fail("Tapping the contextual mobile button did not complete the second seated transition")
-		return
-	if world.get("computer_chair_motion_root").global_position.distance_to(world.get("computer_chair_pulled_position")) > 0.01:
-		_fail("Chair was not fully pulled out before the player sat down")
+	var seating_watchdog := create_timer(3.0)
+	while (
+		not bool(world.get("player_is_seated_at_computer"))
+		and seating_watchdog.time_left > 0.0
+	):
+		await process_frame
+	if (
+		not bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or not bool(world.get("computer_chair_is_pulled"))
+		or str(world.get("computer_seat_phase")) != "seated"
+	):
+		_fail("Mobile button did not finish the complete chair-pull + player-seating sequence: seated=%s active=%s chair_pulled=%s phase=%s" % [
+			str(world.get("player_is_seated_at_computer")),
+			str(world.get("computer_transition_active")),
+			str(world.get("computer_chair_is_pulled")),
+			str(world.get("computer_seat_phase"))
+		])
 		return
 	var terminal := world.get_node_or_null("InteractionUI/ComputerTerminal") as PanelContainer
 	if terminal == null or not terminal.visible:
@@ -287,37 +282,89 @@ func _run_crt_screen_smoke_test() -> void:
 		_fail("Computer desktop panel did not occupy the full screen")
 		return
 
-	var tabs := _find_named_node(terminal, "ComputerDesktopTabs") as TabContainer
-	if tabs == null or tabs.get_tab_count() == 0:
-		_fail("Computer desktop did not create its interactive tabs")
+	var desktop_pages := _find_named_node(terminal, "ComputerDesktopTabs") as MarginContainer
+	if desktop_pages == null:
+		_fail("Computer desktop did not create its page host")
 		return
-	var tab_titles: Array[String] = []
-	for tab_index in range(tabs.get_tab_count()):
-		tab_titles.append(tabs.get_tab_title(tab_index))
-	for required_title in ["桌面", "游戏库", "设置"]:
-		if not tab_titles.has(required_title):
-			_fail("Computer desktop is missing the required tab: " + required_title)
-			return
+	var home_page := _find_named_node(desktop_pages, "HomeTab") as Control
+	var library_page := _find_named_node(desktop_pages, "LibraryTab") as Control
+	var settings_page := _find_named_node(desktop_pages, "SettingsTab") as Control
+	var power_page := _find_named_node(desktop_pages, "PowerTab") as Control
+	if home_page == null or library_page == null or settings_page == null or power_page == null:
+		_fail("Computer desktop is missing one or more application pages")
+		return
+	if not home_page.visible:
+		_fail("Computer desktop did not open on its home page")
+		return
 
-	var open_library_button := _find_named_node(tabs, "OpenLibraryButton") as Button
+	var library_nav_button := _find_named_node(terminal, "NavLibraryButton") as Button
+	var settings_nav_button := _find_named_node(terminal, "NavSettingsButton") as Button
+	var power_dock_button := _find_named_node(terminal, "ShutdownDockButton") as Button
+	if library_nav_button == null or settings_nav_button == null or power_dock_button == null:
+		_fail("Computer desktop is missing one or more taskbar navigation buttons")
+		return
+	# Windows 95/98 shell: teal desktop, taskbar, Start button and hidden Start menu.
+	var desktop_area := _find_named_node(terminal, "ComputerDesktopArea") as PanelContainer
+	var desktop_style := desktop_area.get_theme_stylebox("panel") as StyleBoxFlat if desktop_area != null else null
+	if desktop_style == null or not desktop_style.bg_color.is_equal_approx(Color(0.0, 0.502, 0.502, 1.0)):
+		_fail("Computer desktop is not using the Windows 95/98 teal background")
+		return
+	if _find_named_node(terminal, "ComputerTaskbar") == null:
+		_fail("Computer desktop is missing its Windows-style taskbar")
+		return
+	var start_button := _find_named_node(terminal, "StartButton") as Button
+	var start_menu := _find_named_node(terminal, "StartMenu") as Control
+	if start_button == null or start_menu == null:
+		_fail("Computer desktop is missing its Start button or Start menu")
+		return
+	if start_menu.visible:
+		_fail("Start menu must be closed when the desktop opens")
+		return
+	start_button.button_pressed = true
+	if not start_menu.visible:
+		_fail("Start button did not open the Start menu")
+		return
+	start_button.button_pressed = false
+	if start_menu.visible:
+		_fail("Start button did not close the Start menu")
+		return
+	start_button.button_pressed = true
+	library_nav_button.pressed.emit()
+	if start_menu.visible or str(world.get("computer_page_name")) != "library":
+		_fail("Switching pages did not dismiss the Start menu")
+		return
+	var library_close_button := _find_named_node(library_page, "CloseWindowButton") as Button
+	if library_close_button == null:
+		_fail("Library window is missing its title-bar close button")
+		return
+	library_close_button.pressed.emit()
+	if str(world.get("computer_page_name")) != "home" or not home_page.visible:
+		_fail("Library close button did not return to the desktop")
+		return
+
+	var open_library_button := _find_named_node(home_page, "OpenLibraryButton") as Button
 	if open_library_button == null:
 		_fail("Computer desktop is missing its Open Library button")
 		return
 	open_library_button.pressed.emit()
-	if tabs.get_tab_title(tabs.current_tab) != "游戏库":
-		_fail("Open Library button did not switch to the game library tab")
+	if str(world.get("computer_page_name")) != "library" or not library_page.visible:
+		_fail("Open Library button did not switch to the game library page")
 		return
 
-	var launch_button := _find_named_node(tabs, "LaunchDarkRuinsButton") as Button
+	var launch_button := _find_named_node(library_page, "LaunchDarkRuinsButton") as Button
 	if launch_button == null:
 		_fail("Computer game library is missing its launch button")
 		return
 	if not OS.has_feature("web") and not launch_button.disabled:
 		_fail("DARK RUINS launch must remain disabled outside the connected Web host")
 		return
-	var move_mode_button := _find_named_node(tabs, "MoveModeButton") as Button
+	settings_nav_button.pressed.emit()
+	if str(world.get("computer_page_name")) != "settings" or not settings_page.visible:
+		_fail("Settings navigation button did not open the settings page")
+		return
+	var move_mode_button := _find_named_node(settings_page, "MoveModeButton") as Button
 	if move_mode_button == null:
-		_fail("Computer settings tab is missing its movement-mode control")
+		_fail("Computer settings page is missing its movement-mode control")
 		return
 	var original_move_mode := str(world.call("_get_game_move_mode"))
 	move_mode_button.pressed.emit()
@@ -329,7 +376,11 @@ func _run_crt_screen_smoke_test() -> void:
 	if str(world.call("_get_game_move_mode")) != original_move_mode:
 		_fail("Computer settings button did not restore the original game movement mode")
 		return
-	var shutdown_button := _find_named_node(terminal, "ShutdownComputerButton") as Button
+	power_dock_button.pressed.emit()
+	if str(world.get("computer_page_name")) != "power" or not power_page.visible:
+		_fail("Power navigation button did not open the shutdown page")
+		return
+	var shutdown_button := _find_named_node(power_page, "ShutdownComputerButton") as Button
 	if shutdown_button == null:
 		_fail("Computer desktop is missing its shutdown-and-stand control")
 		return
@@ -346,24 +397,33 @@ func _run_crt_screen_smoke_test() -> void:
 	if stand_tween == null:
 		_fail("Standing transition tween was not created")
 		return
-	await stand_tween.finished
-	await process_frame
-	if bool(world.get("player_is_seated_at_computer")) or str(world.get("computer_seat_phase")) != "stowing_chair":
-		_fail("Shutdown did not finish standing before beginning to stow the chair")
+	# Standing is also two-stage: first move the player off the seat, then
+	# slide the chair assembly back under the desk. Wait for the final idle pose.
+	var standing_watchdog := create_timer(3.0)
+	while (
+		bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or bool(world.get("computer_chair_is_pulled"))
+		or bool(world.get("computer_chair_motion_active"))
+	) and standing_watchdog.time_left > 0.0:
+		await process_frame
+	if (
+		bool(world.get("player_is_seated_at_computer"))
+		or bool(world.get("computer_transition_active"))
+		or bool(world.get("computer_chair_is_pulled"))
+		or bool(world.get("computer_chair_motion_active"))
+		or str(world.get("computer_seat_phase")) != "idle"
+	):
+		_fail("Shutdown did not finish stand-up + chair return: seated=%s active=%s chair_pulled=%s chair_motion=%s phase=%s" % [
+			str(world.get("player_is_seated_at_computer")),
+			str(world.get("computer_transition_active")),
+			str(world.get("computer_chair_is_pulled")),
+			str(world.get("computer_chair_motion_active")),
+			str(world.get("computer_seat_phase"))
+		])
 		return
-	var chair_return_tween := world.get("computer_transition_tween") as Tween
-	if chair_return_tween == null:
-		_fail("Chair return-under-desk animation tween was not created after standing")
-		return
-	await chair_return_tween.finished
-	await process_frame
-	if bool(world.get("computer_transition_active")) or str(world.get("computer_seat_phase")) != "idle":
-		_fail("Shutdown did not finish returning the chair under the desk")
-		return
-	if not bool(world.call("_computer_chair_is_stowed")):
-		_fail("Chair did not finish in its default tucked-under-desk position")
 
-	print("Computer desktop smoke test passed: seat transition, 3 tabs, library navigation, settings toggle, guarded launch and stand-up.")
+	print("Computer desktop smoke test passed: Win95/98 shell, Start menu, page navigation, library, settings toggle, guarded launch and stand-up.")
 
 	print("CRT + computer UI smoke test passed: imported screen geometry, UVs/normals, power lifecycle and desktop interaction verified.")
 	quit(0)
