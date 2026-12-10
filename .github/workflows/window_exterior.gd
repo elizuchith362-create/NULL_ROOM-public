@@ -221,7 +221,7 @@ func _build_foliage_materials() -> void:
 
 
 func _make_foliage_billboard_mesh(crossed: bool, species_index: int) -> ArrayMesh:
-	# Each canopy is a single alpha-cutout photograph on one or two crossed
+	# Each canopy is an alpha-cutout foliage texture on one or two crossed
 	# vertical cards. Two planes preserve useful parallax without leaf geometry.
 	var mesh := ArrayMesh.new()
 	var vertices := PackedVector3Array()
