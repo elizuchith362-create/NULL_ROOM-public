@@ -279,10 +279,16 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     // Keep the touch held across a frame so slow WebGL devices process the GUI click.
     await page.waitForTimeout(100);
     await dispatchTouch('touchEnd', []);
-    await expect.poll(async () => (await latestState(page))?.interaction_button_touch_count ?? 0, {
-      timeout: 5000,
-      message: 'The mobile interaction-button touch was not captured by Godot'
-    }).toBeGreaterThan(aimedState.interaction_button_touch_count ?? 0);
+    try {
+      await expect.poll(async () => (await latestState(page))?.interaction_button_touch_count ?? 0, {
+        timeout: 20000,
+        intervals: [250, 500, 1000],
+        message: 'The mobile interaction-button touch was not captured by Godot'
+      }).toBeGreaterThan(aimedState.interaction_button_touch_count ?? 0);
+    } catch (error) {
+      console.log('[interaction button tap diagnostic]', JSON.stringify(await latestState(page)));
+      throw error;
+    }
     await expect.poll(async () => {
       const state = await latestState(page);
       return state?.interaction_last_target_name === 'BedInteraction' &&

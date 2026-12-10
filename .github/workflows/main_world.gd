@@ -162,8 +162,6 @@ var joystick_touch_index := -1
 var look_touch_index := -1
 var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
-var mobile_interaction_touch_start_positions: Dictionary = {}
-var mobile_interaction_touch_last_positions: Dictionary = {}
 var mobile_controls_active := false
 var e2e_telemetry_enabled := false
 var force_mobile_asset_budget_for_tests := false
@@ -205,7 +203,6 @@ const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 550000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 200000
 const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
-const MOBILE_TAP_MAX_DRIFT_PIXELS: float = 32.0
 const CURTAIN_RAISED_HOTSPOT_HEIGHT: float = 0.30
 const ROOM_SFX_MAX_DURATION := {
 	"wardrobe": 0.95,
@@ -4761,22 +4758,28 @@ func _process_e2e_commands() -> void:
 			var curtain_target_path := "BedroomFurniture/Curtains/NewRollerBlind/CurtainInteraction"
 			if get_node_or_null(curtain_target_path) == null:
 				curtain_target_path = "FallbackAnimatedCurtain/CurtainInteraction"
-			if not _e2e_aim_at_target(curtain_target_path, Vector3.RIGHT):
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'CurtainInteraction target is missing';", true)
+			var curtain_aimed: bool = await _e2e_aim_at_target(curtain_target_path, Vector3.RIGHT)
+			if not curtain_aimed:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Centre ray could not acquire CurtainInteraction after physics sync';", true)
 		"aim-window":
-			if not _e2e_aim_at_target("BedroomFurniture/WindowInteraction", Vector3.RIGHT):
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WindowInteraction target is missing';", true)
+			var window_aimed: bool = await _e2e_aim_at_target("BedroomFurniture/WindowInteraction", Vector3.RIGHT)
+			if not window_aimed:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Centre ray could not acquire WindowInteraction after physics sync';", true)
 		"aim-bed":
-			if not _e2e_aim_at_target("BedroomFurniture/BedInteraction", Vector3.RIGHT):
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'BedInteraction target is missing';", true)
+			var bed_aimed: bool = await _e2e_aim_at_target("BedroomFurniture/BedInteraction", Vector3.RIGHT)
+			if not bed_aimed:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Centre ray could not acquire BedInteraction after physics sync';", true)
 		"aim-wardrobe":
-			if not _e2e_aim_at_target("BedroomFurniture/WardrobeInteraction", Vector3.LEFT):
-				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WardrobeInteraction target is missing';", true)
+			var wardrobe_aimed: bool = await _e2e_aim_at_target("BedroomFurniture/WardrobeInteraction", Vector3.LEFT)
+			if not wardrobe_aimed:
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Centre ray could not acquire WardrobeInteraction after physics sync';", true)
 		"interact":
 			_interact()
 		_:
 			JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'Unknown E2E command';", true)
 	JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_RESULT = " + JSON.stringify(command) + "; window.__NULLROOM_E2E_COMMAND_TOKEN_RESULT = " + JSON.stringify(command_token) + ";", true)
+	if e2e_telemetry_enabled:
+		_emit_e2e_telemetry(cached_look_target, _is_modal_open())
 	var command_error := str(JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR || ''", true))
 	var command_ack := {
 		"type": "nullroom-e2e-command-ack",
@@ -4789,8 +4792,8 @@ func _process_e2e_commands() -> void:
 
 
 func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> bool:
-	# E2E-only positioning lets automated checks exercise the real centre-reticle
-	# interaction path without depending on a human finger/controller trajectory.
+	# E2E-only positioning still uses the production centre ray. Wait for the
+	# physics server to ingest the moved player/camera before acknowledging aim.
 	var target_node := get_node_or_null(target_path) as Node3D
 	if target_node == null:
 		return false
@@ -4799,9 +4802,7 @@ func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> boo
 	player.global_position = target_node.global_position + approach_direction.normalized() * 2.1
 	player.global_position.y = saved_player_height
 	player.rotation = Vector3.ZERO
-	# The camera is offset from the player's yaw pivot. Rotating the player moves
-	# the camera origin, so solve against the updated origin instead of reusing a
-	# direction calculated before the player turns.
+	# Re-solve against the updated camera origin, not the previous transform.
 	head.rotation = Vector3.ZERO
 	view_camera.rotation = Vector3.ZERO
 	player.force_update_transform()
@@ -4816,9 +4817,17 @@ func _e2e_aim_at_target(target_path: String, approach_direction: Vector3) -> boo
 		player.force_update_transform()
 		head.force_update_transform()
 		view_camera.force_update_transform()
-	cached_look_target = null
-	look_target_refresh_timer = 0.0
-	return true
+	for sync_attempt in range(2):
+		await get_tree().physics_frame
+		await get_tree().physics_frame
+		player.force_update_transform()
+		head.force_update_transform()
+		view_camera.force_update_transform()
+		cached_look_target = _get_look_target()
+		look_target_refresh_timer = LOOK_TARGET_REFRESH_INTERVAL
+		if cached_look_target == target_node:
+			return true
+	return false
 
 func _handle_escape_input() -> bool:
 	if not _is_modal_open():
@@ -5088,30 +5097,9 @@ func _input(event: InputEvent) -> void:
 	if event is InputEventScreenTouch:
 		var touch := event as InputEventScreenTouch
 		var touch_role := str(mobile_touch_roles.get(touch.index, ""))
-		# Do not rely on Button.pressed for Android/WebGL. Some embedded browsers
-		# deliver the finger stream before Godot's GUI mouse emulation, so a visible
-		# prompt can appear clickable but never activate. Capture this gesture and
-		# invoke the same centre-reticle interaction path exactly once on release.
-		if touch.pressed and _is_over_interaction_button(touch.position):
-			mobile_touch_roles[touch.index] = "interaction"
-			mobile_interaction_touch_start_positions[touch.index] = touch.position
-			mobile_interaction_touch_last_positions[touch.index] = touch.position
-			get_viewport().set_input_as_handled()
-			return
-		if not touch.pressed and touch_role == "interaction":
-			mobile_touch_roles.erase(touch.index)
-			var start_position: Vector2 = mobile_interaction_touch_start_positions.get(touch.index, Vector2(-1.0, -1.0))
-			var last_position: Vector2 = mobile_interaction_touch_last_positions.get(touch.index, start_position)
-			mobile_interaction_touch_start_positions.erase(touch.index)
-			mobile_interaction_touch_last_positions.erase(touch.index)
-			# Do not use touch.position here: browsers can deliver touchEnd with
-			# no active touch points, which Godot exposes as (0, 0).
-			var is_tap := start_position.x >= 0.0 and last_position.distance_to(start_position) <= MOBILE_TAP_MAX_DRIFT_PIXELS
-			if is_tap and _is_over_interaction_button(last_position) and not _is_modal_open():
-				interaction_button_touch_count += 1
-				_interact()
-			get_viewport().set_input_as_handled()
-			return
+		# Let Godot's Button receive interaction taps through its native GUI path.
+		# The old raw-touch interception marked these events handled before the
+		# Button could process them, stranding taps when browser touch IDs differed.
 		var allow_gui := false
 		if touch.pressed:
 			allow_gui = _is_modal_open() or _is_over_interaction_button(touch.position)
@@ -5123,10 +5111,6 @@ func _input(event: InputEvent) -> void:
 		return
 	if event is InputEventScreenDrag:
 		var drag := event as InputEventScreenDrag
-		if str(mobile_touch_roles.get(drag.index, "")) == "interaction":
-			mobile_interaction_touch_last_positions[drag.index] = drag.position
-			get_viewport().set_input_as_handled()
-			return
 		var allow_gui := str(mobile_touch_roles.get(drag.index, "")) == "ui"
 		_handle_mobile_screen_drag(drag)
 		if not allow_gui:
@@ -5206,8 +5190,6 @@ func _release_mobile_screen_touch(touch_index: int) -> void:
 
 func _clear_mobile_touch_state() -> void:
 	mobile_touch_roles.clear()
-	mobile_interaction_touch_start_positions.clear()
-	mobile_interaction_touch_last_positions.clear()
 	joystick_touch_index = -1
 	look_touch_index = -1
 	touch_move = Vector2.ZERO
@@ -7138,7 +7120,7 @@ func _build_mobile_controls() -> void:
 	interaction_button.add_theme_font_size_override("font_size", 24)
 	interaction_button.modulate = Color(1, 1, 1, 0.9)
 	layer.add_child(interaction_button)
-	interaction_button.pressed.connect(_interact)
+	interaction_button.pressed.connect(_activate_mobile_interaction_button)
 
 	var hint := Label.new()
 	_apply_ui_theme(hint)
@@ -7157,6 +7139,13 @@ func _build_mobile_controls() -> void:
 
 func _is_over_interaction_button(screen_position: Vector2) -> bool:
 	return interaction_button != null and interaction_button.visible and interaction_button.get_global_rect().has_point(screen_position)
+
+
+func _activate_mobile_interaction_button() -> void:
+	# Count a real Godot GUI activation, then use the same queued centre-ray path.
+	interaction_button_touch_count += 1
+	_interact()
+
 
 func _update_virtual_joystick(screen_position: Vector2) -> void:
 	if joystick_base == null or joystick_knob == null:
