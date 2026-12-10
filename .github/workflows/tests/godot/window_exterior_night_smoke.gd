@@ -36,7 +36,7 @@ func _assert_canopy_meets_trunk(
 
 	for canopy_index in range(canopies.multimesh.instance_count):
 		var canopy := _buffer_transform(canopy_buffer, canopy_index)
-		var canopy_bottom := canopy.y + canopy.scale_y * canopy_mesh_min_y
+		var canopy_bottom: float = float(canopy["y"]) + float(canopy["scale_y"]) * canopy_mesh_min_y
 		var nearest_trunk_top := -INF
 		var nearest_distance := INF
 		for trunk_index in range(trunks.multimesh.instance_count):
@@ -48,7 +48,7 @@ func _assert_canopy_meets_trunk(
 		if nearest_distance > 0.001:
 			_fail("%s instance %d has no matching trunk." % [label, canopy_index])
 			return checked
-		var vertical_gap := canopy_bottom - nearest_trunk_top
+		var vertical_gap: float = canopy_bottom - nearest_trunk_top
 		if vertical_gap > 0.025:
 			_fail("%s instance %d floats %.3f m above its trunk." % [label, canopy_index, vertical_gap])
 			return checked
