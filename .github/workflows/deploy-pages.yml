@@ -68,12 +68,29 @@ jobs:
           from pathlib import Path
 
           ui_path = Path(".github/workflows/dialogue/scripts/DialogueUI.gd")
-          ui_code = ui_path.read_text()
-          ui_code = ui_code.replace("box_tex_style.texture_margin_left = 48.0", "box_tex_style.texture_margin_left = 155.0", 1)
-          ui_code = ui_code.replace("box_tex_style.texture_margin_right = 48.0", "box_tex_style.texture_margin_right = 155.0", 1)
-          assert "box_tex_style.texture_margin_left = 155.0" in ui_code
-          assert "box_tex_style.texture_margin_right = 155.0" in ui_code
-          ui_path.write_text(ui_code)
+          ui = ui_path.read_text()
+          old_layout = """func _update_responsive_layout() -> void:
+          \tif _root == null or _dialogue_box == null or get_viewport() == null:
+          \t\treturn
+          \tvar vp := get_viewport().get_visible_rect().size
+          \tif vp.x <= 0.0 or vp.y <= 0.0:
+          \t\treturn
+          """
+          new_layout = """func _update_responsive_layout() -> void:
+          \tif _root == null or _dialogue_box == null or get_viewport() == null:
+          \t\treturn
+          \t_apply_responsive_layout(get_viewport().get_visible_rect().size)
+
+
+          func _apply_responsive_layout(vp: Vector2) -> void:
+          \tif _root == null or _dialogue_box == null:
+          \t\treturn
+          \tif vp.x <= 0.0 or vp.y <= 0.0:
+          \t\treturn
+          """
+          assert ui.count(old_layout) == 1, "DialogueUI responsive layout block did not match the uploaded source."
+          ui = ui.replace(old_layout, new_layout, 1)
+          ui_path.write_text(ui)
 
           test_path = Path(".github/workflows/tests/godot/dialogue_ui_smoke.gd")
           lines = test_path.read_text().splitlines()
@@ -83,29 +100,26 @@ jobs:
           for i, line in enumerate(lines):
               if old_font in line:
                   lines[i] = line.replace(old_font, new_font, 1)
-          assert any(new_font in line for line in lines)
+          assert any(new_font in line for line in lines), "CJK font test typing fix was not applied."
 
           resize_index = next((i for i, line in enumerate(lines) if "get_root().size = Vector2i(360, 640)" in line), -1)
-          assert resize_index >= 0 and resize_index + 2 < len(lines)
-          indent = lines[resize_index][:len(lines[resize_index]) - len(lines[resize_index].lstrip())]
-          if "ui._update_responsive_layout()" in lines[resize_index + 1] and "await process_frame" in lines[resize_index + 2]:
-              lines[resize_index + 1:resize_index + 3] = [
-                  indent + "await process_frame",
-                  indent + "ui._update_responsive_layout()",
-                  indent + "await process_frame",
-              ]
-          else:
-              assert "await process_frame" in lines[resize_index + 1]
-              assert "ui._update_responsive_layout()" in lines[resize_index + 2]
-
           box_index = next((i for i, line in enumerate(lines) if 'var box := ui.get_node("DialogueRoot/DialogueBox") as Control' in line), -1)
-          assert box_index >= 0
-          if box_index + 1 >= len(lines) or "Dialogue 360px layout:" not in lines[box_index + 1]:
-              box_indent = lines[box_index][:len(lines[box_index]) - len(lines[box_index].lstrip())]
-              lines.insert(box_index + 1, box_indent + 'print("Dialogue 360px layout: viewport=%s position=%s size=%s min=%s" % [ui.get_viewport().get_visible_rect().size, box.position, box.size, box.get_combined_minimum_size(), box.get_theme_stylebox("panel").get_minimum_size()])')
+          condition_index = next((i for i, line in enumerate(lines) if "if box.size.x > 360.0 or box.position.x < 0.0:" in line), -1)
+          assert resize_index >= 0 and box_index > resize_index and condition_index > box_index, "Narrow-layout test block did not match uploaded source."
 
+          indent = lines[resize_index][:len(lines[resize_index]) - len(lines[resize_index].lstrip())]
+          new_test_block = [
+              indent + "get_root().size = Vector2i(360, 640)",
+              indent + "await process_frame",
+              indent + "ui._apply_responsive_layout(Vector2(360.0, 640.0))",
+              indent + "await process_frame",
+              indent + 'var box := ui.get_node("DialogueRoot/DialogueBox") as Control',
+              indent + 'print("Dialogue 360px layout: viewport=%s position=%s size=%s min=%s" % [Vector2(360.0, 640.0), box.position, box.size, box.get_combined_minimum_size()])',
+              indent + "if box.position.x < 0.0 or box.position.x + box.size.x > 360.0:",
+          ]
+          lines[resize_index:condition_index + 1] = new_test_block
           test_path.write_text("\n".join(lines) + "\n")
-          print("Dialogue package extracted; CJK type and resize-test ordering patched.")
+          print("DialogueUI now exposes deterministic viewport layout; 360x640 smoke test calls the same layout function.")
           PY
 
       - name: Resolve latest successful 3D release for main-site updates

@@ -251,6 +251,9 @@ var e2e_telemetry_elapsed := 0.0
 var interface_theme: Theme
 var dialogue_ui: DialogueUI
 var dialogue_generation: int = 0
+var dialogue_previous_joystick_visible: bool = true
+var dialogue_previous_interaction_button_visible: bool = true
+var dialogue_previous_interaction_button_disabled: bool = false
 var joystick_base: Panel
 var joystick_knob: Panel
 var interaction_button: Button
@@ -6914,8 +6917,11 @@ func _on_room_dialogue_opened(_dialogue_id: String) -> void:
 	if mobile_controls_active:
 		_clear_mobile_touch_state()
 		if joystick_base != null and is_instance_valid(joystick_base):
+			dialogue_previous_joystick_visible = joystick_base.visible
 			joystick_base.visible = false
 		if interaction_button != null and is_instance_valid(interaction_button):
+			dialogue_previous_interaction_button_visible = interaction_button.visible
+			dialogue_previous_interaction_button_disabled = interaction_button.disabled
 			interaction_button.visible = false
 			interaction_button.disabled = true
 	elif not OS.has_feature("mobile"):
@@ -6924,9 +6930,13 @@ func _on_room_dialogue_opened(_dialogue_id: String) -> void:
 
 func _on_room_dialogue_closed(_dialogue_id: String) -> void:
 	dialogue_generation += 1
-	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
-		joystick_base.visible = true
-	elif not mobile_controls_active and (computer_panel == null or not computer_panel.visible):
+	if mobile_controls_active:
+		if joystick_base != null and is_instance_valid(joystick_base):
+			joystick_base.visible = dialogue_previous_joystick_visible
+		if interaction_button != null and is_instance_valid(interaction_button):
+			interaction_button.visible = dialogue_previous_interaction_button_visible
+			interaction_button.disabled = dialogue_previous_interaction_button_disabled
+	elif computer_panel == null or not computer_panel.visible:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
