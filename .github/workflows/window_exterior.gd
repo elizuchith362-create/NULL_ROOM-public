@@ -189,7 +189,7 @@ func _build_materials() -> void:
 
 func _make_invisible_foliage_material() -> StandardMaterial3D:
 	# Fail closed: a missing texture must never turn each canopy card into a
-	# large opaque square. This one-pixel texture is fully transparent.
+	# large opaque square. This small RGBA texture is fully transparent.
 	var empty_image := Image.create(2, 2, false, Image.FORMAT_RGBA8)
 	empty_image.fill(Color(0.0, 0.0, 0.0, 0.0))
 	var empty_texture := ImageTexture.create_from_image(empty_image)
