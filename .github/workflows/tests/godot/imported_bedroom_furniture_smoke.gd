@@ -266,7 +266,8 @@ func _run_imported_bedroom_furniture_smoke_test() -> void:
 		return
 	for required_setting in [
 		"light_color = Color(1, 0.72, 0.52, 1)",
-		"light_energy = 5.2",
+		"light_energy = 7.6",
+		"omni_range = 7.0",
 		"shadow_enabled = true",
 		"omni_shadow_mode = 0"
 	]:
