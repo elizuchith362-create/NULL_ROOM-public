@@ -6462,12 +6462,6 @@ func _init_room_audio() -> void:
 		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
-	room_sfx_cutoff_timer = Timer.new()
-	room_sfx_cutoff_timer.name = "RoomSfxCutoffTimer"
-	room_sfx_cutoff_timer.one_shot = true
-	room_sfx_cutoff_timer.process_mode = Node.PROCESS_MODE_ALWAYS
-	room_sfx_cutoff_timer.timeout.connect(_stop_active_room_sfx)
-	add_child(room_sfx_cutoff_timer)
 	if OS.has_feature("web"):
 		# Do not consume the browser's autoplay attempt during scene startup.
 		room_audio_unlocked = false
@@ -6528,8 +6522,6 @@ func _play_room_sound(audio_name: String) -> void:
 		# Keep foreground effects distinct: footsteps and an earlier interaction
 		# sound must not continue underneath a new door/wardrobe/clock effect.
 		_stop_footstep_clip()
-		if room_sfx_cutoff_timer != null and is_instance_valid(room_sfx_cutoff_timer):
-			room_sfx_cutoff_timer.stop()
 		for active_name in room_audio_players:
 			if active_name == "ambient":
 				continue
@@ -6538,9 +6530,6 @@ func _play_room_sound(audio_name: String) -> void:
 				active_player.stop()
 		active_room_sfx_name = audio_name
 	audio_player.play()
-	if audio_name != "ambient" and room_sfx_cutoff_timer != null and is_instance_valid(room_sfx_cutoff_timer):
-		var maximum_duration := float(ROOM_SFX_MAX_DURATION.get(audio_name, 0.8))
-		room_sfx_cutoff_timer.start(maximum_duration)
 	if not audio_player.playing:
 		push_warning("Room sound did not start playback: " + audio_name)
 
