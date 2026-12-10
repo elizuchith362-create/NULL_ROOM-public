@@ -69,7 +69,8 @@ func _run_lighting_smoke_test() -> void:
 		return
 	for required_setting in [
 		"light_color = Color(1, 0.72, 0.52, 1)",
-		"light_energy = 5.2",
+		"light_energy = 7.6",
+		"omni_range = 7.0",
 		"shadow_enabled = true",
 		"omni_shadow_mode = 0"
 	]:
@@ -99,6 +100,15 @@ func _run_lighting_smoke_test() -> void:
 	var script_source := FileAccess.get_file_as_string("res://main_world.gd")
 	if not script_source.contains("computer_screen_light.shadow_enabled = false"):
 		_fail("Computer screen light must be configured without shadows")
+	if not script_source.contains("const LAMP_ON_ENERGY: float = 7.6"):
+		_fail("Bedside lamp on-state must be bright enough to read as the room's primary practical light.")
+		return
+	if not script_source.contains("const LAMP_GLOW_ON_ENERGY: float = 0.70"):
+		_fail("Bedside lamp bulb glow must remain visible without making the whole shade emissive.")
+		return
+	if not script_source.contains("window_blind_tween.set_pause_mode(Tween.TWEEN_PAUSE_PROCESS)"):
+		_fail("Curtain animation must continue when gameplay is paused or the legacy game is foregrounded.")
+		return
 	if script_source.contains("bedside_lamp_light.shadow_enabled"):
 		_fail("Runtime script must not add or toggle a dynamic bedside-lamp shadow caster.")
 		return
