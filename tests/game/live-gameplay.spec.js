@@ -12,19 +12,32 @@ async function latestState(page) {
   });
 }
 
-async function waitForTouchRelease(page, context) {
+async function waitForTouchRelease(page, context, previousReleaseCount) {
   try {
     await expect.poll(
-      async () => (await latestState(page))?.touch_move ?? null,
+      async () => {
+        const state = await latestState(page);
+        if (!state) return null;
+        return {
+          movement: state.touch_move ?? null,
+          activeRoles: state.active_touch_role_count ?? null,
+          joystickIndex: state.joystick_touch_index ?? null,
+          releaseCount: state.mobile_touch_release_count ?? null
+        };
+      },
       {
-        // GitHub's software WebGL renderer can take multiple seconds per frame.
-        // Wait for a fresh neutral-state telemetry sample without weakening the
-        // actual input assertion.
+        // Require a confirmed release event as well as neutral input. This
+        // catches WebView streams whose touchEnd arrives with an empty index.
         timeout: 15000,
         intervals: [100, 200, 350, 500],
-        message: `${context}: joystick movement input did not reset after touch release`
+        message: `${context}: joystick release was not reflected in fresh telemetry`
       }
-    ).toEqual([0, 0]);
+    ).toEqual({
+      movement: [0, 0],
+      activeRoles: 0,
+      joystickIndex: -1,
+      releaseCount: previousReleaseCount + 1
+    });
   } catch (error) {
     console.log('[Godot touch-release diagnostic]', context, JSON.stringify(await latestState(page)));
     throw error;
@@ -208,7 +221,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await page.waitForTimeout(600);
     await dispatchTouch('touchEnd', []);
-    await waitForTouchRelease(page, 'Initial joystick drag');
+    await waitForTouchRelease(page, 'Initial joystick drag', initialState.mobile_touch_release_count ?? 0);
 
     const afterJoystick = await latestState(page);
     expect(afterJoystick.ambient_playing, 'Room ambience should remain active after the first touch').toBe(true);
@@ -322,7 +335,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await page.waitForTimeout(380);
     await dispatchTouch('touchEnd', []);
-    await waitForTouchRelease(page, 'Movement during bottom subtitle');
+    await waitForTouchRelease(page, 'Movement during bottom subtitle', subtitleMoveStart.mobile_touch_release_count ?? 0);
     const subtitleMoveEnd = await latestState(page);
     const movementDuringSubtitle = Math.hypot(
       subtitleMoveEnd.position.x - subtitleMoveStart.position.x,
@@ -365,7 +378,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await page.waitForTimeout(500);
     await dispatchTouch('touchEnd', []);
-    await waitForTouchRelease(page, 'Two-finger movement gesture');
+    await waitForTouchRelease(page, 'Two-finger movement gesture', beforeMultiTouch.mobile_touch_release_count ?? 0);
 
     const afterMultiTouch = await latestState(page);
     const multiTouchMovement = Math.hypot(
