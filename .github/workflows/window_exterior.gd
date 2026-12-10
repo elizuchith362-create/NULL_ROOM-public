@@ -538,15 +538,15 @@ func _build_forest(ground_y: float) -> void:
 		var depth_roll := rng.randf()
 		var tree_z := 0.0
 		if depth_roll < 0.34:
-			tree_z = rng.randf_range(11.0, 17.0)
+			tree_z = rng.randf_range(13.0, 19.0)
 		elif depth_roll < 0.78:
-			tree_z = rng.randf_range(17.0, 30.0)
+			tree_z = rng.randf_range(19.0, 31.0)
 		else:
 			tree_z = rng.randf_range(30.0, 43.0)
 
 		# Keep a genuine open corridor through the middle of the window. Trees
 		# frame the view from both sides rather than standing directly in front of it.
-		if tree_z < 30.0 and absf(tree_x) < 5.0:
+		if tree_z < 30.0 and absf(tree_x) < 6.0:
 			continue
 		if absf(tree_x - shelter_x) < 4.0 and absf(tree_z - shelter_z) < 3.0:
 			continue
@@ -554,15 +554,15 @@ func _build_forest(ground_y: float) -> void:
 		var candidate := Vector2(tree_x, tree_z)
 		var too_close := false
 		for existing_position in tree_positions:
-			if candidate.distance_to(existing_position) < 3.95:
+			if candidate.distance_to(existing_position) < 4.0:
 				too_close = true
 				break
 		if too_close:
 			continue
 		tree_positions.append(candidate)
 
-		var is_near_tree := tree_z < 17.0
-		var tree_height := rng.randf_range(4.7, 5.8) if is_near_tree else rng.randf_range(5.6, 7.2)
+		var is_near_tree := tree_z < 19.0
+		var tree_height := rng.randf_range(4.6, 5.4) if is_near_tree else rng.randf_range(5.2, 6.6)
 		var trunk_height := tree_height * rng.randf_range(0.43, 0.50)
 		var trunk_width := rng.randf_range(0.86, 1.12)
 		trunk_transforms.append(_scaled_transform(
