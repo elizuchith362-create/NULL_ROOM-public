@@ -1563,7 +1563,7 @@ fov = 70.0
 [node name="BedsideLampLight" type="OmniLight3D" parent="."]
 position = Vector3(-1.33, 1.01, -0.25)
 light_color = Color(1, 0.72, 0.52, 1)
-light_energy = 5.2
+light_energy = 0.94
 omni_range = 6.0
 omni_attenuation = 0.88
 # This is the only shadow-casting light in the bedroom. Dual paraboloid is the faster omni mode.
