@@ -66,7 +66,6 @@ var _lamp_metal_material: StandardMaterial3D
 var _lamp_glow_material: StandardMaterial3D
 var _moon_material: StandardMaterial3D
 var _tree_foliage_material: StandardMaterial3D
-var _far_forest_material: StandardMaterial3D
 
 
 func _build_materials() -> void:
@@ -199,25 +198,18 @@ func _make_foliage_cutout_material(texture_path: String, tint: Color, threshold:
 	material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	material.shading_mode = BaseMaterial3D.SHADING_MODE_PER_PIXEL
 	material.emission_enabled = true
-	material.emission = Color(0.012, 0.026, 0.018)
-	material.emission_energy_multiplier = 0.42
+	material.emission = Color(0.045, 0.070, 0.045)
+	material.emission_energy_multiplier = 0.62
 	return material
 
 
 func _build_foliage_materials() -> void:
 	_tree_foliage_material = _make_foliage_cutout_material(
 		"res://assets/window_exterior/tree_canopy_atlas.svg",
-		Color(0.78, 0.86, 0.82, 1.0),
+		Color(0.96, 0.98, 0.92, 1.0),
 		0.34
 	)
-	_far_forest_material = _make_foliage_cutout_material(
-		"res://assets/window_exterior/distant_forest_strip.svg",
-		Color(0.88, 0.94, 1.0, 1.0),
-		0.20
-	)
-	_far_forest_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
-	_far_forest_material.emission = Color(0.012, 0.020, 0.030)
-	_far_forest_material.emission_energy_multiplier = 0.34
+
 
 
 func _make_foliage_billboard_mesh(crossed: bool, species_index: int) -> ArrayMesh:
@@ -263,16 +255,7 @@ func _make_foliage_billboard_mesh(crossed: bool, species_index: int) -> ArrayMes
 	return mesh
 
 
-func _add_distant_forest_impostor(ground_y: float) -> void:
-	var quad := QuadMesh.new()
-	quad.size = Vector2(56.0, 10.0)
-	var forest := MeshInstance3D.new()
-	forest.name = "ForestDistantTreeLineImpostor"
-	forest.mesh = quad
-	forest.material_override = _far_forest_material
-	forest.position = Vector3(0.0, ground_y + 4.6, 36.8)
-	forest.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(forest)
+
 
 
 func _make_material(color: Color, roughness_value: float, metallic_value: float = 0.0) -> StandardMaterial3D:
@@ -389,7 +372,7 @@ func _add_multimesh(
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
 	multimesh.instance_count = transforms.size()
-	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 22.0, 46.0))
+	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 22.0, 50.0))
 	instance.multimesh = multimesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
@@ -511,9 +494,9 @@ func _build_sidewalks(ground_y: float) -> void:
 
 
 func _build_forest(ground_y: float) -> void:
-	# Keep the nearest silhouettes spatial: real trunks and sparse branches
-	# support two crossed canopy cards. Mid trees use the same textured cards,
-	# while the horizon is a single layered forest impostor.
+	# Real tree silhouettes are built from low-poly trunks plus transparent
+	# leaf-card impostors. Every visible band remains individual trees: no flat
+	# skyline strip, repeated building-like blobs or stacked leaf balls.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
 	var shelter_x := -10.8
@@ -521,14 +504,17 @@ func _build_forest(ground_y: float) -> void:
 
 	var trunk_transforms: Array[Transform3D] = []
 	var branch_transforms: Array[Transform3D] = []
-	var cross_canopy_groups: Array = []
-	var flat_canopy_groups: Array = []
+	var near_canopy_groups: Array = []
+	var middle_canopy_groups: Array = []
+	var far_canopy_groups: Array = []
 	var tree_positions: Array[Vector2] = []
 	for species_index in range(4):
-		var cross_group: Array[Transform3D] = []
-		var flat_group: Array[Transform3D] = []
-		cross_canopy_groups.append(cross_group)
-		flat_canopy_groups.append(flat_group)
+		var near_group: Array[Transform3D] = []
+		var middle_group: Array[Transform3D] = []
+		var far_group: Array[Transform3D] = []
+		near_canopy_groups.append(near_group)
+		middle_canopy_groups.append(middle_group)
+		far_canopy_groups.append(far_group)
 
 	var trunk_mesh := CylinderMesh.new()
 	trunk_mesh.top_radius = 0.052
@@ -536,71 +522,65 @@ func _build_forest(ground_y: float) -> void:
 	trunk_mesh.height = 1.0
 	trunk_mesh.radial_segments = 9
 	var branch_mesh := CylinderMesh.new()
-	branch_mesh.top_radius = 0.016
-	branch_mesh.bottom_radius = 0.038
+	branch_mesh.top_radius = 0.014
+	branch_mesh.bottom_radius = 0.030
 	branch_mesh.height = 1.0
 	branch_mesh.radial_segments = 6
 
-	var cross_meshes: Array[ArrayMesh] = []
+	var crossed_meshes: Array[ArrayMesh] = []
 	var flat_meshes: Array[ArrayMesh] = []
 	for species_index in range(4):
-		cross_meshes.append(_make_foliage_billboard_mesh(true, species_index))
+		crossed_meshes.append(_make_foliage_billboard_mesh(true, species_index))
 		flat_meshes.append(_make_foliage_billboard_mesh(false, species_index))
 
+	# Foreground and middle-distance trunks are spaced so trunks and leaf cards
+	# do not collide into a continuous, unnatural wall.
 	var tree_count := 0
 	var tree_attempts := 0
-	while tree_count < 40 and tree_attempts < 14000:
+	while tree_count < 38 and tree_attempts < 16000:
 		tree_attempts += 1
 		var tree_x := rng.randf_range(-26.0, 26.0)
-		var depth_roll := rng.randf()
-		var tree_z := 0.0
-		if depth_roll < 0.36:
-			tree_z = rng.randf_range(13.0, 18.5)
-		elif depth_roll < 0.86:
-			tree_z = rng.randf_range(18.5, 28.5)
-		else:
-			tree_z = rng.randf_range(28.5, 34.0)
-
-		# Preserve an open view through the central window and around the shelter.
-		if tree_z < 29.0 and absf(tree_x) < 6.0:
+		var tree_z := rng.randf_range(13.0, 30.0)
+		if tree_z < 27.0 and absf(tree_x) < 5.7:
 			continue
 		if absf(tree_x - shelter_x) < 4.0 and absf(tree_z - shelter_z) < 3.0:
 			continue
 		var candidate := Vector2(tree_x, tree_z)
 		var too_close := false
 		for existing_position in tree_positions:
-			if candidate.distance_to(existing_position) < 4.25:
+			if candidate.distance_to(existing_position) < 4.35:
 				too_close = true
 				break
 		if too_close:
 			continue
 		tree_positions.append(candidate)
 
-		var is_near_tree := tree_z < 19.0
-		var tree_height := rng.randf_range(4.7, 5.4) if is_near_tree else rng.randf_range(5.0, 6.2)
-		if tree_z >= 29.0:
-			tree_height = rng.randf_range(4.4, 5.2)
-		var trunk_height := tree_height * rng.randf_range(0.44, 0.50)
-		var trunk_width := rng.randf_range(0.86, 1.06)
+		var is_near_tree := tree_z < 20.5
+		var crown_height := rng.randf_range(2.25, 2.70) if is_near_tree else rng.randf_range(2.10, 2.55)
+		var crown_width := rng.randf_range(2.30, 2.95) if is_near_tree else rng.randf_range(2.15, 2.75)
+		# The opening is about 2.5 m tall. Place the foliage in the actual window
+		# sightline so the camera no longer sees a bare trunk under a hidden crown.
+		var crown_center_y := rng.randf_range(1.82, 2.12) if is_near_tree else rng.randf_range(1.88, 2.20)
+		var trunk_height := crown_center_y - crown_height * 0.18
+		var trunk_width := rng.randf_range(0.82, 1.12)
 		trunk_transforms.append(_scaled_transform(
 			Vector3(tree_x, ground_y + trunk_height * 0.5, tree_z),
 			Vector3(trunk_width, trunk_height, trunk_width)
 		))
 
-		# Branch geometry is kept only on the nearest trees; the middle and far
-		# bands are resolved by a better tree silhouette rather than more cylinders.
+		# A small number of short limbs connect visibly into the lower crown.
 		if is_near_tree:
 			for branch_index in range(2):
 				var branch_angle := rng.randf_range(0.0, TAU)
 				var branch_direction := Vector3(
-					cos(branch_angle) * 0.56,
-					0.78,
-					sin(branch_angle) * 0.56
+					cos(branch_angle) * 0.62,
+					0.72,
+					sin(branch_angle) * 0.62
 				).normalized()
-				var branch_length := tree_height * rng.randf_range(0.16, 0.22)
+				var branch_length := rng.randf_range(0.42, 0.72)
 				var branch_start := Vector3(
 					tree_x,
-					ground_y + trunk_height * rng.randf_range(0.69, 0.84),
+					ground_y + trunk_height * rng.randf_range(0.70, 0.84),
 					tree_z
 				)
 				var branch_center := branch_start + branch_direction * branch_length * 0.5
@@ -614,57 +594,90 @@ func _build_forest(ground_y: float) -> void:
 					branch_center
 				))
 
-		# Use the conifer image occasionally; broadleaf variants dominate the
-		# roadside, with small scale and yaw changes to break repeated silhouettes.
 		var species_index := rng.randi_range(0, 2)
 		if rng.randf() < 0.18:
 			species_index = 3
-		var canopy_width := tree_height * (0.40 if is_near_tree else 0.37)
-		var canopy_height := tree_height * 0.76
-		var canopy_center := Vector3(
-			tree_x,
-			ground_y + trunk_height + canopy_height * 0.42,
-			tree_z
+		var canopy_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(
+			Vector3(crown_width, crown_height, crown_width)
 		)
-		var canopy_yaw := rng.randf_range(-0.10, 0.10) if tree_z >= 29.0 else rng.randf_range(0.0, TAU)
-		var canopy_basis := Basis(Vector3.UP, canopy_yaw).scaled(
-			Vector3(canopy_width, canopy_height, canopy_width)
+		var canopy_transform := Transform3D(
+			canopy_basis,
+			Vector3(tree_x, ground_y + crown_center_y, tree_z)
 		)
-		var canopy_transform := Transform3D(canopy_basis, canopy_center)
-		if tree_z >= 29.0:
-			var flat_group: Array[Transform3D] = flat_canopy_groups[species_index]
-			flat_group.append(canopy_transform)
-			flat_canopy_groups[species_index] = flat_group
+		var target_group: Array[Transform3D]
+		if is_near_tree:
+			target_group = near_canopy_groups[species_index]
+			target_group.append(canopy_transform)
+			near_canopy_groups[species_index] = target_group
 		else:
-			var cross_group: Array[Transform3D] = cross_canopy_groups[species_index]
-			cross_group.append(canopy_transform)
-			cross_canopy_groups[species_index] = cross_group
+			target_group = middle_canopy_groups[species_index]
+			target_group.append(canopy_transform)
+			middle_canopy_groups[species_index] = target_group
 		tree_count += 1
 
 	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
 	_add_multimesh("ForestTreeBranchesNear", branch_mesh, branch_transforms, _bark_material)
 	for species_index in range(4):
-		var cross_group: Array[Transform3D] = cross_canopy_groups[species_index]
-		if not cross_group.is_empty():
+		var near_group: Array[Transform3D] = near_canopy_groups[species_index]
+		if not near_group.is_empty():
 			_add_multimesh(
-				"ForestTreeCanopyCross_%02d" % species_index,
-				cross_meshes[species_index],
-				cross_group,
+				"ForestTreeCanopyNear_%02d" % species_index,
+				crossed_meshes[species_index],
+				near_group,
 				_tree_foliage_material
 			)
-		var flat_group: Array[Transform3D] = flat_canopy_groups[species_index]
-		if not flat_group.is_empty():
+		var middle_group: Array[Transform3D] = middle_canopy_groups[species_index]
+		if not middle_group.is_empty():
 			_add_multimesh(
-				"ForestTreeCanopyFlat_%02d" % species_index,
-				flat_meshes[species_index],
-				flat_group,
+				"ForestTreeCanopyMid_%02d" % species_index,
+				crossed_meshes[species_index],
+				middle_group,
 				_tree_foliage_material
 			)
-	if tree_count < 37:
-		push_error("Forest placement failed to create enough separated trees (%d / 40)." % tree_count)
+	if tree_count < 35:
+		push_error("Forest placement failed to create enough separated trees (%d / 38)." % tree_count)
 
-	# Low shrubs and window-height undergrowth also use crossed cutout cards,
-	# never stacked spheres or hundreds of leaf meshes.
+	# Far trees remain individual tree cards instead of a flat image that reads
+	# like a row of city buildings. Their narrow trunks still provide depth cues.
+	var far_trunk_transforms: Array[Transform3D] = []
+	var far_tree_count := 0
+	for index in range(20):
+		var far_x := -27.0 + float(index) * 2.82 + rng.randf_range(-0.55, 0.55)
+		var far_z := rng.randf_range(34.0, 41.0)
+		var far_crown_height := rng.randf_range(2.65, 3.35)
+		var far_crown_width := rng.randf_range(2.20, 3.10)
+		var far_crown_y := rng.randf_range(2.05, 2.36)
+		var far_trunk_height := far_crown_y - far_crown_height * 0.16
+		far_trunk_transforms.append(_scaled_transform(
+			Vector3(far_x, ground_y + far_trunk_height * 0.5, far_z),
+			Vector3(0.66, far_trunk_height, 0.66)
+		))
+		var species_index := rng.randi_range(0, 3)
+		var far_basis := Basis(Vector3.UP, rng.randf_range(-0.10, 0.10)).scaled(
+			Vector3(far_crown_width, far_crown_height, far_crown_width)
+		)
+		var far_transform := Transform3D(
+			far_basis,
+			Vector3(far_x, ground_y + far_crown_y, far_z)
+		)
+		var far_group: Array[Transform3D] = far_canopy_groups[species_index]
+		far_group.append(far_transform)
+		far_canopy_groups[species_index] = far_group
+		far_tree_count += 1
+	_add_multimesh("ForestDistantTreeTrunks", trunk_mesh, far_trunk_transforms, _bark_material)
+	for species_index in range(4):
+		var far_group: Array[Transform3D] = far_canopy_groups[species_index]
+		if not far_group.is_empty():
+			_add_multimesh(
+				"ForestDistantTreeCanopies_%02d" % species_index,
+				flat_meshes[species_index],
+				far_group,
+				_tree_foliage_material
+			)
+	if far_tree_count < 18:
+		push_error("Distant forest tree-card band was incomplete (%d / 20)." % far_tree_count)
+
+	# Low shrubs are compact crossed cutouts, not overlapping leaf balls.
 	var shrub_groups: Array = []
 	var shrub_positions: Array[Vector2] = []
 	for species_index in range(4):
@@ -672,110 +685,60 @@ func _build_forest(ground_y: float) -> void:
 		shrub_groups.append(group)
 	var shrub_count := 0
 	var shrub_attempts := 0
-	while shrub_count < 84 and shrub_attempts < 7000:
+	while shrub_count < 64 and shrub_attempts < 5000:
 		shrub_attempts += 1
 		var shrub_x := rng.randf_range(-26.0, 26.0)
-		var shrub_z := rng.randf_range(9.5, 34.0)
+		var shrub_z := rng.randf_range(9.5, 31.0)
 		if absf(shrub_x - shelter_x) < 3.6 and absf(shrub_z - shelter_z) < 2.8:
 			continue
 		var shrub_position := Vector2(shrub_x, shrub_z)
-		var shrub_overlaps_tree := false
+		var overlaps_tree := false
 		for tree_position in tree_positions:
-			if shrub_position.distance_to(tree_position) < 1.95:
-				shrub_overlaps_tree = true
+			if shrub_position.distance_to(tree_position) < 2.25:
+				overlaps_tree = true
 				break
-		if shrub_overlaps_tree:
+		if overlaps_tree:
 			continue
-		var shrub_overlap := false
+		var overlaps_shrub := false
 		for existing_shrub in shrub_positions:
-			if shrub_position.distance_to(existing_shrub) < 1.50:
-				shrub_overlap = true
+			if shrub_position.distance_to(existing_shrub) < 1.7:
+				overlaps_shrub = true
 				break
-		if shrub_overlap:
+		if overlaps_shrub:
 			continue
 		shrub_positions.append(shrub_position)
-		var shrub_size := rng.randf_range(0.62, 0.92)
-		var shrub_variant := rng.randi_range(0, 3)
+		var shrub_size := rng.randf_range(0.62, 0.88)
+		var species_index := rng.randi_range(0, 3)
 		var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(
-			Vector3(shrub_size * 1.12, shrub_size * 0.78, shrub_size * 1.12)
+			Vector3(shrub_size * 1.18, shrub_size * 0.82, shrub_size * 1.18)
 		)
 		var shrub_transform := Transform3D(
 			shrub_basis,
-			Vector3(shrub_x, ground_y + shrub_size * 0.34, shrub_z)
+			Vector3(shrub_x, ground_y + shrub_size * 0.38, shrub_z)
 		)
-		var shrub_group: Array[Transform3D] = shrub_groups[shrub_variant]
+		var shrub_group: Array[Transform3D] = shrub_groups[species_index]
 		shrub_group.append(shrub_transform)
-		shrub_groups[shrub_variant] = shrub_group
+		shrub_groups[species_index] = shrub_group
 		shrub_count += 1
 	for species_index in range(4):
 		var shrub_group: Array[Transform3D] = shrub_groups[species_index]
 		if not shrub_group.is_empty():
 			_add_multimesh(
 				"ForestUnderbrushCutout_%02d" % species_index,
-				cross_meshes[species_index],
+				crossed_meshes[species_index],
 				shrub_group,
 				_tree_foliage_material
 			)
-	if shrub_count < 76:
-		push_error("Forest roadside underbrush placement was incomplete (%d / 84)." % shrub_count)
+	if shrub_count < 58:
+		push_error("Forest roadside underbrush placement was incomplete (%d / 64)." % shrub_count)
 
-	var understory_groups: Array = []
-	for species_index in range(4):
-		var group: Array[Transform3D] = []
-		understory_groups.append(group)
-	var understory_count := 0
-	var understory_attempts := 0
-	while understory_count < 42 and understory_attempts < 3500:
-		understory_attempts += 1
-		var understory_x := rng.randf_range(-21.0, 21.0)
-		var understory_z := rng.randf_range(12.0, 27.0)
-		if absf(understory_x) < 5.0:
-			continue
-		if absf(understory_x - shelter_x) < 3.8 and absf(understory_z - shelter_z) < 2.8:
-			continue
-		var understory_position := Vector2(understory_x, understory_z)
-		var understory_overlaps_tree := false
-		for tree_position in tree_positions:
-			if understory_position.distance_to(tree_position) < 2.15:
-				understory_overlaps_tree = true
-				break
-		if understory_overlaps_tree:
-			continue
-		var understory_size := rng.randf_range(0.50, 0.72)
-		var species_index := rng.randi_range(0, 3)
-		var understory_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(
-			Vector3(understory_size * 0.92, understory_size * 0.76, understory_size * 0.92)
-		)
-		var understory_transform := Transform3D(
-			understory_basis,
-			Vector3(understory_x, ground_y + understory_size * 0.33, understory_z)
-		)
-		var understory_group: Array[Transform3D] = understory_groups[species_index]
-		understory_group.append(understory_transform)
-		understory_groups[species_index] = understory_group
-		understory_count += 1
-	for species_index in range(4):
-		var understory_group: Array[Transform3D] = understory_groups[species_index]
-		if not understory_group.is_empty():
-			_add_multimesh(
-				"ForestWindowUnderstoryCutout_%02d" % species_index,
-				cross_meshes[species_index],
-				understory_group,
-				_tree_foliage_material
-			)
-	if understory_count < 38:
-		push_error("Window-height forest understory placement was incomplete (%d / 42)." % understory_count)
-
-	_add_distant_forest_impostor(ground_y)
-
-	# The textured grass plane stays 3D. Only a reduced number of low-poly tufts
-	# is retained as local foreground accents.
+	# Keep the grass plane, but cut the old dense tuft count to a mobile accent layer.
 	var grass_mesh := _make_grass_tuft_mesh()
 	var grass_dark: Array[Transform3D] = []
 	var grass_light: Array[Transform3D] = []
-	for index in range(1800):
+	for index in range(1000):
 		var grass_x := rng.randf_range(-26.0, 26.0)
-		var grass_z := rng.randf_range(8.5, 34.0)
+		var grass_z := rng.randf_range(8.5, 31.0)
 		if absf(grass_x - ROAD_CENTER_X) < 14.45 and absf(grass_z - ROAD_CENTER_Z) < 4.0:
 			continue
 		if absf(grass_x - shelter_x) < 2.15 and absf(grass_z - shelter_z) < 1.7:
@@ -940,7 +903,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	_add_box(
 		"NightSkyBackdrop",
 		Vector3(48.0, 13.0, 0.12),
-		Vector3(0.0, ground_y + 4.8, 43.8),
+		Vector3(0.0, ground_y + 4.8, 44.0),
 		sky_material
 	)
 
@@ -955,7 +918,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 		var cloud := _add_mesh(
 			"NightCloud_%02d" % index,
 			cloud_mesh,
-			Vector3(side * (1.0 + float(index % 3) * 2.1), ground_y + 2.8 + float(index % 2) * 0.48, 25.0 + float(index) * 1.1),
+			Vector3(side * (1.0 + float(index % 3) * 2.1), ground_y + 2.8 + float(index % 2) * 0.48, 42.1 + float(index) * 0.10),
 			cloud_material
 		)
 		cloud.scale = Vector3(2.0 + float(index % 3) * 0.65, 0.42, 0.68)
@@ -968,7 +931,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	var moon := _add_mesh(
 		"MoonSphere3D",
 		moon_mesh,
-		Vector3(aperture_width * 0.22, ground_y + 1.65, 42.4),
+		Vector3(aperture_width * 0.22, ground_y + 1.65, 43.25),
 		_moon_material
 	)
 	moon.scale = Vector3.ONE * clampf(aperture_height / 1.8, 0.85, 1.15)
@@ -987,7 +950,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	for index in range(10):
 		var x := -8.0 + float((index * 7) % 16)
 		var y := ground_y + 2.0 + float((index * 5) % 4) * 0.54
-		var z := 40.5 + float((index * 3) % 3) * 0.7
+		var z := 43.40 + float((index * 3) % 3) * 0.10
 		_add_mesh("NightStar_%02d" % index, star_mesh, Vector3(x, y, z), star_material)
 
 	var mist_material := _make_material(Color(0.22, 0.27, 0.34, 0.14), 1.0)
@@ -996,7 +959,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	mist_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 	_add_box(
 		"DistantForestNightMist",
-		Vector3(28.0, 0.46, 0.025),
-		Vector3(0.0, ground_y + 0.82, 19.5),
+		Vector3(38.0, 0.46, 0.025),
+		Vector3(0.0, ground_y + 0.82, 42.25),
 		mist_material
 	)
