@@ -153,6 +153,7 @@ var subtitle_status: Label
 var subtitle_mark_label: Label
 var subtitle_accent_bar: ColorRect
 var subtitle_progress_fill: ColorRect
+var subtitle_footer_right: Label
 var subtitle_time_total: float = 0.0
 var subtitle_typewriter_elapsed: float = 0.0
 var subtitle_typewriter_active: bool = false
@@ -6753,14 +6754,14 @@ func _build_hud() -> void:
 	_apply_ui_theme(footer_left)
 	footer_row.add_child(footer_left)
 
-	var footer_right := Label.new()
-	footer_right.text = "自动收束"
-	footer_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	footer_right.add_theme_font_size_override("font_size", 9)
-	footer_right.add_theme_color_override("font_color", Color(0.58, 0.65, 0.65, 0.66))
-	footer_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(footer_right)
-	footer_row.add_child(footer_right)
+	subtitle_footer_right = Label.new()
+	subtitle_footer_right.text = "自动收束"
+	subtitle_footer_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	subtitle_footer_right.add_theme_font_size_override("font_size", 9)
+	subtitle_footer_right.add_theme_color_override("font_color", Color(0.58, 0.65, 0.65, 0.66))
+	subtitle_footer_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(subtitle_footer_right)
+	footer_row.add_child(subtitle_footer_right)
 
 	var progress_track := ColorRect.new()
 	progress_track.custom_minimum_size = Vector2(0.0, 2.0)
@@ -6843,6 +6844,8 @@ func _show_interaction_text(heading_text: String, body_text: String, duration: f
 	dialogue_choice_active = false
 	if subtitle_choice_container != null and is_instance_valid(subtitle_choice_container):
 		subtitle_choice_container.visible = false
+	if subtitle_footer_right != null and is_instance_valid(subtitle_footer_right):
+		subtitle_footer_right.text = "自动收束"
 	var accent := _dialogue_accent_for(heading_text)
 	subtitle_heading.text = heading_text
 	subtitle_body.text = body_text
@@ -6900,7 +6903,7 @@ func _layout_interaction_text() -> void:
 	var panel_height := 162.0 if mobile_controls_active else 150.0
 	var panel_bottom_offset := 236.0 if mobile_controls_active else 34.0
 	if dialogue_choice_active:
-		panel_height = 302.0 if mobile_controls_active else 236.0
+		panel_height = 318.0 if mobile_controls_active else 236.0
 		panel_bottom_offset = 34.0
 	subtitle_panel.anchor_left = 0.5
 	subtitle_panel.anchor_right = 0.5
@@ -6931,6 +6934,7 @@ func _show_mirror_choice_dialogue() -> void:
 	subtitle_time_total = 0.001
 	subtitle_progress_fill.anchor_right = 0.0
 	subtitle_choice_container.visible = true
+	subtitle_footer_right.text = "选择回应  /  点击选项" if mobile_controls_active else "选择回应  /  ESC 返回"
 	for choice_button in subtitle_choice_buttons:
 		choice_button.disabled = true
 	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
@@ -6955,7 +6959,7 @@ func _on_mirror_choice_selected(choice_index: int) -> void:
 	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
 		joystick_base.visible = true
 	_show_interaction_text("镜子", str(selected_response[1]), 6.2)
-	subtitle_status.text = "RESPONSE / " + str(choice_index + 1).pad_zeros(2)
+	subtitle_status.text = "RESPONSE / %02d" % (choice_index + 1)
 	if not mobile_controls_active:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
