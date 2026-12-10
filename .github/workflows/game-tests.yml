@@ -54,6 +54,7 @@ jobs:
           cat scripts/dialogue_ui_package/00.b64 scripts/dialogue_ui_package/01.b64 scripts/dialogue_ui_package/02.b64 scripts/dialogue_ui_package/03.b64 scripts/dialogue_ui_package/04.b64 scripts/dialogue_ui_package/05.b64 scripts/dialogue_ui_package/06.b64 scripts/dialogue_ui_package/07a.b64 scripts/dialogue_ui_package/07b.b64 scripts/dialogue_ui_package/07c.b64 scripts/dialogue_ui_package/07d.b64 scripts/dialogue_ui_package/08.b64 | base64 --decode > /tmp/dialogue_ui_package.tar.xz
           echo "342ed3245bb1cccee82c8814962985f0ef4c8b9adf1d6e816763bc2dce84327b  /tmp/dialogue_ui_package.tar.xz" | sha256sum --check
           tar -xJf /tmp/dialogue_ui_package.tar.xz -C .
+          sed -i 's/var cp := sample_ch.unicode_at(0)/var cp: int = int(sample_ch.unicode_at(0))/' .github/workflows/tests/godot/dialogue_ui_smoke.gd
 
       - name: Classify changed files
         id: scope
