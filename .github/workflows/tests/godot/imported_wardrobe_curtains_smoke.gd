@@ -367,11 +367,21 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			])
 			return
 		var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
-		# The complete door panel is recessed 80 mm behind the carcass front.
+		var wardrobe_world_x_scale := wardrobe_model.global_transform.basis.x.length()
+		var wardrobe_world_z_scale := wardrobe_model.global_transform.basis.z.length()
+		var expected_outer_reveal_model := 0.024 / maxf(wardrobe_world_x_scale, 0.001)
+		var expected_seam_gap_model := 0.012 / maxf(wardrobe_world_x_scale, 0.001)
+		var expected_front_recess_model := 0.018 / maxf(wardrobe_world_z_scale, 0.001)
+		if absf(closed_seam_gap - expected_seam_gap_model) > 0.0015:
+			_fail("Wardrobe centre seam must retain the 12 mm world-space reveal: actual=%.4f expected=%.4f model units" % [
+				closed_seam_gap, expected_seam_gap_model
+			])
+			return
+		# Keep the door faces close to the carcass front instead of burying them 80 mm deep.
 		var left_front_alignment := closed_left_model_bounds.end.z - closed_carcass_model_bounds.end.z
 		var right_front_alignment := closed_right_model_bounds.end.z - closed_carcass_model_bounds.end.z
-		if absf(left_front_alignment + 0.080) > 0.0015 or absf(right_front_alignment + 0.080) > 0.0015:
-			_fail("Closed wardrobe outer faces are not recessed 80 mm into the carcass: %.4f / %.4f m" % [
+		if absf(left_front_alignment + expected_front_recess_model) > 0.0015 or absf(right_front_alignment + expected_front_recess_model) > 0.0015:
+			_fail("Closed wardrobe outer faces do not keep the new 18 mm front recess: %.4f / %.4f m" % [
 				left_front_alignment, right_front_alignment
 			])
 			return
@@ -391,9 +401,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				left_top_reveal, right_top_reveal
 			])
 			return
-		if absf(left_outer_gap) > 0.0015 or absf(right_outer_gap) > 0.0015:
-			_fail("Closed wardrobe leaves do not cover both carcass outer edges: %.4f / %.4f m" % [
-				left_outer_gap, right_outer_gap
+		if (
+			absf(left_outer_gap - expected_outer_reveal_model) > 0.0015
+			or absf(right_outer_gap - expected_outer_reveal_model) > 0.0015
+		):
+			_fail("Closed wardrobe leaves must keep a 24 mm world-space reveal at both outer edges: %.4f / %.4f expected %.4f model units" % [
+				left_outer_gap, right_outer_gap, expected_outer_reveal_model
 			])
 			return
 
@@ -779,6 +792,23 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 	var curtain_surface := blind.mesh as ArrayMesh
 	if curtain_surface.get_surface_count() != 1 or curtain_surface.get_aabb().size.z < 0.035:
 		_fail("Curtain mesh has no real alternating depth folds; a flat panel is not acceptable")
+		return
+	var curtain_arrays: Array = curtain_surface.surface_get_arrays(0)
+	if curtain_arrays.size() <= Mesh.ARRAY_TANGENT:
+		_fail("Curved curtain surface is missing its tangent array for correct normal-map lighting")
+		return
+	if typeof(curtain_arrays[Mesh.ARRAY_VERTEX]) != TYPE_PACKED_VECTOR3_ARRAY or typeof(curtain_arrays[Mesh.ARRAY_NORMAL]) != TYPE_PACKED_VECTOR3_ARRAY or typeof(curtain_arrays[Mesh.ARRAY_TANGENT]) != TYPE_PACKED_FLOAT32_ARRAY:
+		_fail("Curtain vertex, normal or tangent arrays have unexpected types")
+		return
+	var curtain_vertices: PackedVector3Array = curtain_arrays[Mesh.ARRAY_VERTEX]
+	var curtain_normals: PackedVector3Array = curtain_arrays[Mesh.ARRAY_NORMAL]
+	var curtain_tangents: PackedFloat32Array = curtain_arrays[Mesh.ARRAY_TANGENT]
+	if curtain_vertices.is_empty() or curtain_normals.size() != curtain_vertices.size() or curtain_tangents.size() != curtain_vertices.size() * 4:
+		_fail("Curtain normal/tangent attributes do not match the curved surface vertices")
+		return
+	var sample_tangent := Vector3(curtain_tangents[0], curtain_tangents[1], curtain_tangents[2])
+	if sample_tangent.length() < 0.95 or absf(curtain_tangents[3]) < 0.95:
+		_fail("Curtain tangent frame is invalid for the OpenGL normal-map basis")
 		return
 	var blind_lowered_position := blind.position
 	var blind_lowered_scale := blind.scale

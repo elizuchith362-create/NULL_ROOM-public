@@ -26,6 +26,7 @@ var mirror_reflection_render_pending_frames: int = 0
 var mirror_reflection_updates_requested: int = 0
 const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 45.0
 const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 60.0
+const MIRROR_REFLECTION_E2E_UPDATE_FPS: float = 8.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
 const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1024
@@ -55,6 +56,9 @@ const WARDROBE_MODEL_PATH: String = "res://assets/furniture/Operable_Double_Door
 const WARDROBE_MODEL_SCALE := Vector3(1.90, 2.0193, 1.70)
 # Door leaves occupy 1.70 m of the measured 1.96 m carcass, leaving 60 mm below and 200 mm above.
 const WARDROBE_DOOR_HEIGHT_RATIO: float = 1.70 / 1.96
+const WARDROBE_DOOR_OUTER_REVEAL_WORLD: float = 0.024
+const WARDROBE_DOOR_SEAM_GAP_WORLD: float = 0.012
+const WARDROBE_DOOR_FRONT_RECESS_WORLD: float = 0.018
 const NIGHTSTAND_MODEL_PATH: String = "res://assets/furniture/bedside_cabinet.glb"
 # Source model is about 100 x 96 x 93 units. Under BedroomFurniture's 0.8 scale,
 # this gives a compact bedside cabinet of roughly 0.60 x 0.58 x 0.53 metres.
@@ -186,6 +190,7 @@ var mobile_last_touch_release_index := -1
 var mobile_last_touch_release_role := ""
 var look_last_position := Vector2.ZERO
 var mobile_touch_roles: Dictionary = {}
+var mobile_touch_start_positions: Dictionary = {}
 var mobile_touch_last_positions: Dictionary = {}
 var mobile_touch_button_start_rects: Dictionary = {}
 var mobile_touch_button_drag_cancelled: Dictionary = {}
@@ -220,6 +225,7 @@ const INTERACTION_AIM_DISTANCE: float = 4.1
 const MOBILE_COMPUTER_AIM_DISTANCE: float = 3.6
 const MAX_MOBILE_LOOK_STEP_PIXELS: float = 112.0
 const MOBILE_BUTTON_RELEASE_TOLERANCE: float = 12.0
+const MOBILE_TAP_MAX_DRIFT_PIXELS: float = 32.0
 const CJK_UI_FONT_PATH: String = "res://assets/fonts/null_room_cjk_ui_subset.ttf"
 const COMPUTER_UI_BASE := Color(0.0, 0.502, 0.502, 1.0)      # desktop teal
 const COMPUTER_UI_BAR := Color(0.753, 0.753, 0.753, 1.0)     # button face / window silver
@@ -1723,6 +1729,11 @@ func _is_mirror_reflection_surface_in_view() -> bool:
 	return false
 
 
+func _get_mirror_reflection_target_fps() -> float:
+	var production_target := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
+	return minf(production_target, MIRROR_REFLECTION_E2E_UPDATE_FPS) if e2e_telemetry_enabled else production_target
+
+
 func _update_mirror_reflection_camera(delta: float, force_render: bool = false) -> bool:
 	if mirror_reflection_viewport == null or mirror_reflection_camera == null or mirror_reflection_surface == null:
 		return false
@@ -1794,7 +1805,7 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	# Render at a stable cadence instead of forcing a second full scene pass
 	# on every game frame. A 45 Hz mobile / 60 Hz desktop target is smoother
 	# than the old 30 Hz cap, while UPDATE_ONCE avoids continuous GPU work.
-	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
+	var target_update_fps := _get_mirror_reflection_target_fps()
 	var update_interval := 1.0 / maxf(target_update_fps, 1.0)
 	mirror_reflection_update_accumulator += maxf(delta, 0.0)
 	if force_render or mirror_reflection_update_accumulator >= update_interval:
@@ -2034,7 +2045,9 @@ func _fit_wardrobe_doors_to_carcass(
 	carcass_bounds: AABB,
 	left_pivot: Node3D,
 	right_pivot: Node3D,
-	world_y_scale: float
+	world_x_scale: float,
+	world_y_scale: float,
+	world_z_scale: float
 ) -> bool:
 	# Fitting deltas are measured in model-root space. Keep both hinges directly
 	# under that root so local offsets cannot be misinterpreted through a parent.
@@ -2067,11 +2080,14 @@ func _fit_wardrobe_doors_to_carcass(
 		push_error("Wardrobe door model-space Y axes must be parallel to model-root Y before height fitting.")
 		return false
 
-	# The source leaves are narrower than the carcass. Fit each complete leaf
-	# to one half of the carcass before closing the centre seam; the old code
-	# only closed the seam and left a 27.5 mm uncovered strip on each outer side.
-	var target_seam_gap := -0.012
-	var target_leaf_width := (carcass_bounds.size.x - target_seam_gap) * 0.5
+	# Keep a real reveal at both outer edges and a small centre gap. The prior
+	# -12 mm seam overlapped the leaves and pushed their side edges into the
+	# carcass trim. Convert visible-world clearances back to model-root units.
+	var target_outer_reveal_model := WARDROBE_DOOR_OUTER_REVEAL_WORLD / maxf(world_x_scale, 0.001)
+	var target_seam_gap_model := WARDROBE_DOOR_SEAM_GAP_WORLD / maxf(world_x_scale, 0.001)
+	var target_leaf_width := (
+		carcass_bounds.size.x - 2.0 * target_outer_reveal_model - target_seam_gap_model
+	) * 0.5
 	var left_width_ratio := target_leaf_width / left_bounds.size.x
 	var right_width_ratio := target_leaf_width / right_bounds.size.x
 	if left_width_ratio < 0.85 or left_width_ratio > 1.20 or right_width_ratio < 0.85 or right_width_ratio > 1.20:
@@ -2096,17 +2112,26 @@ func _fit_wardrobe_doors_to_carcass(
 	# keeps both doors centred on the carcass even when imported pivots differ.
 	var scaled_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var scaled_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
-	var left_model_delta := Vector3(carcass_bounds.position.x - scaled_left.position.x, 0.0, 0.0)
-	var right_model_delta := Vector3(carcass_bounds.end.x - scaled_right.end.x, 0.0, 0.0)
+	var left_model_delta := Vector3(
+		carcass_bounds.position.x + target_outer_reveal_model - scaled_left.position.x,
+		0.0,
+		0.0
+	)
+	var right_model_delta := Vector3(
+		carcass_bounds.end.x - target_outer_reveal_model - scaled_right.end.x,
+		0.0,
+		0.0
+	)
 	left_leaf.position += left_pivot.transform.basis.inverse() * left_model_delta
 	right_leaf.position += right_pivot.transform.basis.inverse() * right_model_delta
 
-	# Positive Z is the cabinet front. Recess the complete door panel 80 mm
-	# behind the carcass front plane so it reads as part of the cabinet body.
+	# Positive Z is the cabinet front. Keep the outer door face only 18 mm
+	# behind the carcass front plane; the previous 80 mm recess buried the doors.
 	var fitted_left := _wardrobe_mesh_bounds_in_model(model_root, left_leaf)
 	var fitted_right := _wardrobe_mesh_bounds_in_model(model_root, right_leaf)
-	var target_door_back_z_left := carcass_bounds.end.z - fitted_left.size.z - 0.080
-	var target_door_back_z_right := carcass_bounds.end.z - fitted_right.size.z - 0.080
+	var target_front_recess_model := WARDROBE_DOOR_FRONT_RECESS_WORLD / maxf(world_z_scale, 0.001)
+	var target_door_back_z_left := carcass_bounds.end.z - fitted_left.size.z - target_front_recess_model
+	var target_door_back_z_right := carcass_bounds.end.z - fitted_right.size.z - target_front_recess_model
 	left_leaf.position += left_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_left - fitted_left.position.z)
 	right_leaf.position += right_pivot.transform.basis.inverse() * Vector3(0.0, 0.0, target_door_back_z_right - fitted_right.position.z)
 
@@ -2156,7 +2181,7 @@ func _fit_wardrobe_doors_to_carcass(
 	var left_top_reveal := carcass_bounds.end.y - fitted_left_bounds.end.y
 	var right_top_reveal := carcass_bounds.end.y - fitted_right_bounds.end.y
 	var expected_top_reveal := carcass_bounds.size.y - target_bottom_reveal_model - target_leaf_height
-	# Require the complete door panel to sit 80 mm behind the carcass front.
+	# Require the complete door panel to retain the new shallow 18 mm recess.
 	var fitted_front_alignment_left := fitted_left_bounds.end.z - carcass_bounds.end.z
 	var fitted_front_alignment_right := fitted_right_bounds.end.z - carcass_bounds.end.z
 	print("Wardrobe fit: seam=%.4f outer_gaps=%.4f/%.4f vertical_reveals bottom=%.4f/%.4f top=%.4f/%.4f front_alignment=%.4f/%.4f scale=%.4f/%.4f" % [
@@ -2166,17 +2191,17 @@ func _fit_wardrobe_doors_to_carcass(
 		left_width_ratio, right_width_ratio
 	])
 	return (
-		absf(fitted_gap - target_seam_gap) <= 0.0015
-		and absf(left_outer_gap) <= 0.0015
-		and absf(right_outer_gap) <= 0.0015
+		absf(fitted_gap - target_seam_gap_model) <= 0.0015
+		and absf(left_outer_gap - target_outer_reveal_model) <= 0.0015
+		and absf(right_outer_gap - target_outer_reveal_model) <= 0.0015
 		and absf(left_bottom_reveal - target_bottom_reveal_model) <= 0.0015
 		and absf(right_bottom_reveal - target_bottom_reveal_model) <= 0.0015
 		and absf(left_top_reveal - right_top_reveal) <= 0.0015
 		and absf(left_top_reveal - expected_top_reveal) <= 0.002
 		and absf(right_top_reveal - expected_top_reveal) <= 0.002
 		and left_top_reveal > 0.08
-		and absf(fitted_front_alignment_left + 0.080) <= 0.0015
-		and absf(fitted_front_alignment_right + 0.080) <= 0.0015
+		and absf(fitted_front_alignment_left + target_front_recess_model) <= 0.0015
+		and absf(fitted_front_alignment_right + target_front_recess_model) <= 0.0015
 	)
 
 func _replace_native_wardrobe_hinge(
@@ -2354,8 +2379,18 @@ func _setup_native_wardrobe_model(wardrobe: StaticBody3D) -> bool:
 		push_error("Operable wardrobe GLB has an invalid left or right hinge mesh.")
 		imported_root.free()
 		return false
+	var wardrobe_world_x_scale := WARDROBE_MODEL_SCALE.x * wardrobe.global_transform.basis.x.length()
 	var wardrobe_world_y_scale := WARDROBE_MODEL_SCALE.y * wardrobe.global_transform.basis.y.length()
-	if not _fit_wardrobe_doors_to_carcass(imported_root, carcass_model_bounds, left_pivot, right_pivot, wardrobe_world_y_scale):
+	var wardrobe_world_z_scale := WARDROBE_MODEL_SCALE.z * wardrobe.global_transform.basis.z.length()
+	if not _fit_wardrobe_doors_to_carcass(
+		imported_root,
+		carcass_model_bounds,
+		left_pivot,
+		right_pivot,
+		wardrobe_world_x_scale,
+		wardrobe_world_y_scale,
+		wardrobe_world_z_scale
+	):
 		push_error("Operable wardrobe door leaves could not be fitted flush to the carcass.")
 		imported_root.free()
 		return false
@@ -2709,28 +2744,47 @@ func _ensure_cinematic_window_fill_lights() -> void:
 		print("Restored cool window omni fill without changing the window frame or curtains.")
 
 
-func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, fold_count: int = 14) -> ArrayMesh:
+func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, fold_count: int = 16) -> ArrayMesh:
 	var cloth_mesh := ArrayMesh.new()
 	if width <= 0.01 or height <= 0.01 or amplitude <= 0.0:
 		return cloth_mesh
 
-	const HORIZONTAL_SEGMENTS := 84
-	const VERTICAL_SEGMENTS := 18
+	const HORIZONTAL_SEGMENTS := 120
+	const VERTICAL_SEGMENTS := 36
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
+	var tangents := PackedFloat32Array()
 	var uvs := PackedVector2Array()
 	var indices := PackedInt32Array()
 	for row in range(VERTICAL_SEGMENTS + 1):
 		var v := float(row) / float(VERTICAL_SEGMENTS)
-		var edge_envelope := 0.94 + 0.06 * sin(PI * v)
+		# The wave fades into the top and bottom hems, but a small residual fold
+		# remains so the silhouette never becomes a perfectly rigid rectangle.
+		var edge_envelope := 0.18 + 0.82 * sin(PI * v)
+		var edge_derivative := 0.82 * PI * cos(PI * v)
 		var y := (0.5 - v) * height
 		for column in range(HORIZONTAL_SEGMENTS + 1):
 			var u := float(column) / float(HORIZONTAL_SEGMENTS)
 			var phase := u * TAU * float(fold_count)
-			var z := cos(phase) * amplitude * edge_envelope
-			var slope := -sin(phase) * TAU * float(fold_count) * amplitude * edge_envelope / width
+			# A restrained secondary ridge breaks the perfectly sinusoidal,
+			# corrugated-paper look while keeping the main vertical pleats readable.
+			var secondary_phase := phase * 2.0 + 0.35
+			var fold_profile := cos(phase) + 0.12 * cos(secondary_phase)
+			var fold_derivative := -sin(phase) - 0.24 * sin(secondary_phase)
+			var z := fold_profile * amplitude * edge_envelope
+			var slope_u := fold_derivative * TAU * float(fold_count) * amplitude * edge_envelope / width
+			var slope_v := fold_profile * amplitude * edge_derivative / height
 			vertices.append(Vector3((u - 0.5) * width, y, z))
-			normals.append(Vector3(-slope, 0.0, 1.0).normalized())
+			# Include the vertical derivative of the edge envelope. Omitting it
+			# made the top/bottom lighting inconsistent with the curved surface.
+			normals.append(Vector3(-slope_u, slope_v, 1.0).normalized())
+			# UV V runs from top to bottom while local Y runs upward. The -1
+			# handedness preserves that orientation for the OpenGL normal map.
+			var tangent := Vector3(1.0, 0.0, slope_u).normalized()
+			tangents.append(tangent.x)
+			tangents.append(tangent.y)
+			tangents.append(tangent.z)
+			tangents.append(-1.0)
 			uvs.append(Vector2(u, v))
 
 	for row in range(VERTICAL_SEGMENTS):
@@ -2749,6 +2803,7 @@ func _build_pleated_curtain_mesh(width: float, height: float, amplitude: float, 
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
 	arrays[Mesh.ARRAY_NORMAL] = normals
+	arrays[Mesh.ARRAY_TANGENT] = tangents
 	arrays[Mesh.ARRAY_TEX_UV] = uvs
 	arrays[Mesh.ARRAY_INDEX] = indices
 	cloth_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -4809,6 +4864,13 @@ func _exit_tree() -> void:
 		var audio_player := audio_value as AudioStreamPlayer
 		if is_instance_valid(audio_player):
 			audio_player.stop()
+	if computer_clock_timer != null and is_instance_valid(computer_clock_timer):
+		computer_clock_timer.stop()
+	if computer_open_tween != null and is_instance_valid(computer_open_tween):
+		computer_open_tween.kill()
+	computer_clock_timer = null
+	computer_open_tween = null
+	computer_ui.clear()
 	room_audio_players.clear()
 
 	# Explicitly end tweens that can hold references to scene nodes or materials.
@@ -5091,6 +5153,8 @@ func _process_host_return_signal() -> void:
 	else:
 		computer_panel.visible = true
 		_set_computer_screen_power(true)
+		_computer_set_start_menu(false)
+		_refresh_computer_desktop_state()
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 	print("Computer session restored after returning from legacy game: seated=%s panel=%s" % [
 		player_is_seated_at_computer,
@@ -5431,10 +5495,13 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"computer_screen_on": computer_screen_is_on,
 		"computer_model_loaded": get_node_or_null("BedroomFurniture/Desk/ImportedVintageComputerSet") != null and (get_node("BedroomFurniture/Desk/ImportedVintageComputerSet") as Node3D).visible,
 		"computer_panel_visible": computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible,
+		"computer_ui_ready": computer_ui.has("pages") and computer_ui.has("nav") and computer_ui.has("start_button"),
+		"computer_page_name": computer_page_name,
 		"computer_bridge_enabled": _is_web_game_bridge_enabled(),
 		"computer_launch_available": computer_launch_button != null and is_instance_valid(computer_launch_button) and not computer_launch_button.disabled,
 		# Monotonic heartbeat lets browser tests distinguish fresh telemetry from
 		# stale state retained while the Godot iframe is hidden behind DARK RUINS.
+		"mirror_reflection_target_fps": _get_mirror_reflection_target_fps(),
 		"timestamp_msec": Time.get_ticks_msec(),
 		"on_floor": player.is_on_floor()
 	}
@@ -5568,6 +5635,7 @@ func _handle_mobile_screen_touch(event: InputEventScreenTouch) -> void:
 		# Keep the last valid coordinate for browsers/WebViews whose touchend
 		# arrives with an empty changedTouches list and a zeroed event position.
 		mobile_touch_last_positions[event.index] = event.position
+		mobile_touch_start_positions[event.index] = event.position
 		if _is_modal_open():
 			mobile_touch_roles[event.index] = "ui"
 			return
@@ -5624,6 +5692,7 @@ func _release_mobile_screen_touch(
 		last_known_position = release_position
 	mobile_touch_roles.erase(touch_index)
 	mobile_touch_last_positions.erase(touch_index)
+	mobile_touch_start_positions.erase(touch_index)
 	mobile_touch_button_start_rects.erase(touch_index)
 	mobile_touch_button_drag_cancelled.erase(touch_index)
 	mobile_touch_release_count += 1
@@ -5645,6 +5714,7 @@ func _release_mobile_screen_touch(
 func _clear_mobile_touch_state() -> void:
 	mobile_touch_roles.clear()
 	mobile_touch_last_positions.clear()
+	mobile_touch_start_positions.clear()
 	mobile_touch_button_start_rects.clear()
 	mobile_touch_button_drag_cancelled.clear()
 	joystick_touch_index = -1
@@ -5667,6 +5737,13 @@ func _handle_mobile_screen_drag(event: InputEventScreenDrag) -> void:
 		_update_virtual_joystick(event.position)
 		return
 	if role != "look" or event.index != look_touch_index or _is_modal_open():
+		return
+	var start_position: Vector2 = mobile_touch_start_positions.get(event.index, event.position)
+	var total_drag_distance := start_position.distance_to(event.position)
+	# Finger settling and short taps should not nudge the first-person camera.
+	# Once the gesture is clearly a drag, the normal look delta is applied.
+	if total_drag_distance <= MOBILE_TAP_MAX_DRIFT_PIXELS:
+		look_last_position = event.position
 		return
 	var look_delta := event.position - look_last_position
 	look_last_position = event.position
@@ -5964,7 +6041,12 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	var owning_body: Node = null
 	if target.is_in_group("computer_interaction"):
 		var desk_assembly := get_node_or_null("BedroomFurniture/Desk")
+		# The animated chair is reparented into ComputerChairMotionRoot during
+		# setup. Resolve that live assembly first; fall back to the scene's original
+		# path only while the setup has not completed.
 		var chair_assembly := get_node_or_null("BedroomFurniture/ComputerChairMotionRoot")
+		if chair_assembly == null:
+			chair_assembly = get_node_or_null("BedroomFurniture/DeskChair")
 		if desk_assembly != null:
 			_append_collision_rids_recursive(desk_assembly, exclusions)
 		if chair_assembly != null:
@@ -5987,9 +6069,9 @@ func _has_clear_interaction_line(origin: Vector3, target_position: Vector3, targ
 	elif target.is_in_group("nightstand_interaction") or target.is_in_group("lamp_interaction"):
 		owning_body = get_node_or_null("BedroomFurniture/BedsideTableCollision")
 	elif target.is_in_group("window_interaction") or target.is_in_group("curtain_interaction"):
-		# Glass and moving cloth share the aperture. Ignore only its wall supports
-		# and the curtain's own physical blocker; unrelated room geometry remains
-		# a valid obstruction.
+		# Glass and moving cloth share the aperture. Ignore its wall supports
+		# and the curtain body while retaining unrelated geometry blockers:
+		# the cloth is a visual/physical curtain, not an occluder for its own control.
 		for wall_path in [
 			"Room/LeftWall",
 			"Room/LeftWallFront",
@@ -8352,13 +8434,20 @@ func _is_web_game_bridge_enabled() -> bool:
 	return bool(JavaScriptBridge.eval("!!(window.parent && window.parent.NULLROOM_GODOT_HOST && window.parent.NULLROOM_GODOT_HOST.enabled && window.parent.NULLROOM_GODOT_HOST.ready)"))
 
 func _start_legacy_game() -> void:
-	if not OS.has_feature("web"):
+	if not _is_web_game_bridge_enabled():
 		return
-	# The button is enabled only after the host bridge has been validated while
-	# the computer panel is built. Do not synchronously re-read parent JS here:
-	# send the launch request as a one-way message from the user's click handler.
-	computer_return_pending = true
-	_notify_web_host("computer")
+	# Call the host API directly from the same-origin Godot iframe first. This
+	# avoids relying exclusively on a postMessage event being delivered while the
+	# parent page is also handling focus/input. Keep the versioned message as a
+	# compatibility fallback for older host shells.
+	var host_opened := bool(JavaScriptBridge.eval(
+		"(function(){try{var host=window.parent&&window.parent.NULLROOM_GODOT_HOST;return !!(host&&host.openLegacyGame&&host.openLegacyGame());}catch(e){return false;}})()",
+		true
+	))
+	if host_opened:
+		computer_return_pending = true
+	else:
+		_notify_web_host("computer")
 
 func _get_game_move_mode() -> String:
 	if OS.has_feature("web"):
