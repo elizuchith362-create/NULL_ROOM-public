@@ -523,11 +523,14 @@ environment = SubResource("RoomEnvironment")
 
 [node name="BedroomReflectionProbe" type="ReflectionProbe" parent="."]
 position = Vector3(0, 1.35, 0)
-size = Vector3(9, 3.4, 9)
+# Include the mirror's actual x-position at 4.725 m; the old 9 m box ended
+# at 4.5 m and left the mirror outside the probe volume.
+size = Vector3(11.5, 3.6, 9)
 box_projection = true
-cull_mask = 1
+cull_mask = 5
 reflection_mask = 2
-update_mode = 0
+intensity = 1.25
+update_mode = 1
 
 [node name="Room" type="Node3D" parent="."]
 scale = Vector3(0.68, 1, 0.82)
