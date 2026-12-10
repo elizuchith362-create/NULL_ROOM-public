@@ -229,51 +229,67 @@ func _scaled_transform(local_position: Vector3, local_scale: Vector3) -> Transfo
 
 
 func _make_leaf_cluster_mesh() -> ArrayMesh:
-	# A compact cluster of overlapping, irregular leaf masses rather than one smooth sphere.
+	# A tree crown made from distinct, pointed leaves. The mesh is instanced as
+	# one compact cluster per tree to keep the mobile draw-call count low.
 	var cluster_mesh := ArrayMesh.new()
-	var source_sphere := SphereMesh.new()
-	source_sphere.radius = 0.5
-	source_sphere.height = 1.0
-	source_sphere.radial_segments = 10
-	source_sphere.rings = 6
-	var source_arrays := source_sphere.get_mesh_arrays()
-	var source_vertices: PackedVector3Array = source_arrays[Mesh.ARRAY_VERTEX]
-	var source_normals: PackedVector3Array = source_arrays[Mesh.ARRAY_NORMAL]
-	var source_indices: PackedInt32Array = source_arrays[Mesh.ARRAY_INDEX]
-	var lobe_centers := [
-		Vector3(0.0, 0.0, 0.0), Vector3(-0.34, 0.02, 0.02),
-		Vector3(0.34, -0.03, -0.02), Vector3(0.02, 0.03, -0.34),
-		Vector3(-0.02, -0.02, 0.34), Vector3(-0.22, 0.27, -0.18),
-		Vector3(0.23, 0.29, 0.17)
-	]
-	var lobe_scales := [
-		Vector3(0.82, 0.64, 0.78), Vector3(0.62, 0.54, 0.62),
-		Vector3(0.60, 0.57, 0.63), Vector3(0.64, 0.53, 0.60),
-		Vector3(0.60, 0.55, 0.64), Vector3(0.62, 0.56, 0.60),
-		Vector3(0.59, 0.54, 0.61)
-	]
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
-	for lobe_index in range(lobe_centers.size()):
-		var base_index := vertices.size()
-		var lobe_center: Vector3 = lobe_centers[lobe_index]
-		var lobe_scale: Vector3 = lobe_scales[lobe_index]
-		for vertex_index in range(source_vertices.size()):
-			var source_vertex := source_vertices[vertex_index]
-			vertices.append(lobe_center + Vector3(
-				source_vertex.x * lobe_scale.x,
-				source_vertex.y * lobe_scale.y,
-				source_vertex.z * lobe_scale.z
-			))
-			var source_normal := source_normals[vertex_index]
-			normals.append(Vector3(
-				source_normal.x / lobe_scale.x,
-				source_normal.y / lobe_scale.y,
-				source_normal.z / lobe_scale.z
-			).normalized())
-		for source_index in source_indices:
-			indices.append(base_index + source_index)
+	var leaf_count := 64
+
+	for leaf_index in range(leaf_count):
+		# Fibonacci-sphere placement distributes leaves around the crown without
+		# creating obvious rings or a single flat billboard.
+		var vertical := 1.0 - 2.0 * (float(leaf_index) + 0.5) / float(leaf_count)
+		var ring_radius := sqrt(maxf(0.0, 1.0 - vertical * vertical))
+		var azimuth := float(leaf_index) * 2.399963229728653
+		var outward := Vector3(
+			cos(azimuth) * ring_radius,
+			vertical,
+			sin(azimuth) * ring_radius
+		).normalized()
+		var leaf_axis := (outward + Vector3.UP * 0.28).normalized()
+		var reference_axis := Vector3.UP
+		if absf(leaf_axis.dot(reference_axis)) > 0.92:
+			reference_axis = Vector3.RIGHT
+		var tangent := reference_axis.cross(leaf_axis).normalized()
+		var normal_axis := leaf_axis.cross(tangent).normalized()
+		var roll := sin(float(leaf_index) * 1.6180339) * 0.62
+		var rolled_tangent := tangent * cos(roll) + normal_axis * sin(roll)
+		var rolled_normal := -tangent * sin(roll) + normal_axis * cos(roll)
+		var leaf_origin := outward * (0.25 + float(leaf_index % 4) * 0.045)
+		var leaf_length := 0.16 + float(leaf_index % 3) * 0.022
+		var leaf_width := 0.82 + float(leaf_index % 5) * 0.075
+
+		# Narrow base, fuller middle and pointed tip form an actual leaf silhouette.
+		var base_left := leaf_origin - rolled_tangent * 0.018 * leaf_width
+		var base_right := leaf_origin + rolled_tangent * 0.018 * leaf_width
+		var middle_center := leaf_origin + leaf_axis * leaf_length * 0.53
+		var middle_left := middle_center - rolled_tangent * 0.038 * leaf_width + rolled_normal * 0.008
+		var middle_right := middle_center + rolled_tangent * 0.038 * leaf_width + rolled_normal * 0.008
+		var leaf_tip := leaf_origin + leaf_axis * leaf_length + rolled_normal * 0.002
+		var leaf_triangles: Array = [
+			[base_left, base_right, middle_right],
+			[base_left, middle_right, middle_left],
+			[middle_left, middle_right, leaf_tip]
+		]
+		for triangle_points in leaf_triangles:
+			for reverse_winding in [false, true]:
+				var first_point: Vector3 = triangle_points[0] if not reverse_winding else triangle_points[2]
+				var middle_point: Vector3 = triangle_points[1]
+				var last_point: Vector3 = triangle_points[2] if not reverse_winding else triangle_points[0]
+				var face_normal := (middle_point - first_point).cross(last_point - first_point).normalized()
+				var first_vertex := vertices.size()
+				vertices.append(first_point)
+				vertices.append(middle_point)
+				vertices.append(last_point)
+				normals.append(face_normal)
+				normals.append(face_normal)
+				normals.append(face_normal)
+				indices.append(first_vertex)
+				indices.append(first_vertex + 1)
+				indices.append(first_vertex + 2)
+
 	var arrays: Array = []
 	arrays.resize(Mesh.ARRAY_MAX)
 	arrays[Mesh.ARRAY_VERTEX] = vertices
@@ -281,7 +297,6 @@ func _make_leaf_cluster_mesh() -> ArrayMesh:
 	arrays[Mesh.ARRAY_INDEX] = indices
 	cluster_mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
 	return cluster_mesh
-
 
 func _make_grass_tuft_mesh() -> ArrayMesh:
 	# Seven curved, tapering blades make a soft clump instead of straight spikes.
@@ -575,7 +590,8 @@ func _build_forest(ground_y: float) -> void:
 			var crown_scale := Vector3(
 				tree_height * 0.49, tree_height * 0.43, tree_height * 0.49
 			)
-			broadleaf_transforms.append(_scaled_transform(crown_center, crown_scale))
+			var crown_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(crown_scale)
+			broadleaf_transforms.append(Transform3D(crown_basis, crown_center))
 			if tree_count % 2 == 0:
 				var accent_angle := rng.randf_range(0.0, TAU)
 				var accent_offset := Vector3(
@@ -583,9 +599,10 @@ func _build_forest(ground_y: float) -> void:
 					tree_height * 0.18,
 					sin(accent_angle) * tree_height * 0.15
 				)
-				broadleaf_highlight_transforms.append(_scaled_transform(
-					crown_center + accent_offset,
-					crown_scale * Vector3(0.58, 0.62, 0.58)
+				var accent_scale := crown_scale * Vector3(0.58, 0.62, 0.58)
+				var accent_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(accent_scale)
+				broadleaf_highlight_transforms.append(Transform3D(
+					accent_basis, crown_center + accent_offset
 				))
 		tree_count += 1
 
@@ -613,9 +630,10 @@ func _build_forest(ground_y: float) -> void:
 		if absf(shrub_x - shelter_x) < 3.8 and absf(shrub_z - shelter_z) < 3.1:
 			continue
 		var shrub_size := rng.randf_range(0.48, 0.92)
-		var shrub_transform := _scaled_transform(
-			Vector3(shrub_x, ground_y + shrub_size * 0.20, shrub_z),
-			Vector3(shrub_size * 1.18, shrub_size * 0.88, shrub_size * 1.16)
+		var shrub_scale := Vector3(shrub_size * 1.18, shrub_size * 0.88, shrub_size * 1.16)
+		var shrub_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(shrub_scale)
+		var shrub_transform := Transform3D(
+			shrub_basis, Vector3(shrub_x, ground_y + shrub_size * 0.20, shrub_z)
 		)
 		if shrub_count % 5 == 0:
 			shrub_light_transforms.append(shrub_transform)
@@ -641,9 +659,11 @@ func _build_forest(ground_y: float) -> void:
 		if absf(understory_x - shelter_x) < 4.2 and absf(understory_z - shelter_z) < 3.3:
 			continue
 		var understory_size := rng.randf_range(0.72, 1.10)
-		var understory_transform := _scaled_transform(
-			Vector3(understory_x, ground_y + understory_size * 0.28, understory_z),
-			Vector3(understory_size * 1.12, understory_size * 0.92, understory_size * 1.12)
+		var understory_scale := Vector3(understory_size * 1.12, understory_size * 0.92, understory_size * 1.12)
+		var understory_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(understory_scale)
+		var understory_transform := Transform3D(
+			understory_basis,
+			Vector3(understory_x, ground_y + understory_size * 0.28, understory_z)
 		)
 		if understory_count % 4 == 0:
 			understory_light_transforms.append(understory_transform)
