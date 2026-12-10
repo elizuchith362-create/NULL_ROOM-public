@@ -6830,15 +6830,17 @@ func _layout_interaction_text() -> void:
 		return
 	var panel_width := maxf(220.0, minf(820.0, viewport_size.x - 28.0))
 	var panel_height := 162.0 if mobile_controls_active else 150.0
+	var panel_bottom_offset := 236.0 if mobile_controls_active else 34.0
 	subtitle_panel.anchor_left = 0.5
 	subtitle_panel.anchor_right = 0.5
 	subtitle_panel.offset_left = -panel_width * 0.5
 	subtitle_panel.offset_right = panel_width * 0.5
-	# Keep the card above touch controls and inside the lower safe band.
+	# Mobile action buttons and joystick occupy the last 220 px of the screen.
+	# Lift the dialogue card above that zone instead of covering the controls.
 	subtitle_panel.anchor_top = 1.0
 	subtitle_panel.anchor_bottom = 1.0
-	subtitle_panel.offset_top = -(panel_height + 34.0)
-	subtitle_panel.offset_bottom = -34.0
+	subtitle_panel.offset_top = -(panel_height + panel_bottom_offset)
+	subtitle_panel.offset_bottom = -panel_bottom_offset
 
 
 func _show_wardrobe_panel() -> void:
