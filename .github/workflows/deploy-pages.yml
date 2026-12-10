@@ -75,8 +75,8 @@ jobs:
 
           test_path = Path(".github/workflows/tests/godot/dialogue_ui_smoke.gd")
           test = test_path.read_text()
-          needle = '\\tvar box := ui.get_node("DialogueRoot/DialogueBox") as Control'
-          diagnostic = needle + '\\n\\tprint("Dialogue layout diagnostic: viewport=%s size=%s position=%s custom_min=%s combined_min=%s panel_min=%s" % [get_viewport().get_visible_rect().size, box.size, box.position, box.custom_minimum_size, box.get_combined_minimum_size(), box.get_theme_stylebox("panel").get_minimum_size()])'
+          needle = 'var box := ui.get_node("DialogueRoot/DialogueBox") as Control'
+          diagnostic = needle + chr(10) + chr(9) + 'print("Dialogue layout diagnostic: viewport=%s size=%s position=%s custom_min=%s combined_min=%s panel_min=%s" % [get_viewport().get_visible_rect().size, box.size, box.position, box.custom_minimum_size, box.get_combined_minimum_size(), box.get_theme_stylebox("panel").get_minimum_size()])'
           assert test.count(needle) == 1
           test_path.write_text(test.replace(needle, diagnostic, 1))
           print("Patched DialogueUI.gd nine-slice margins and inserted 360px layout diagnostics.")
