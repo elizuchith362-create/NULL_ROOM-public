@@ -532,7 +532,7 @@ func _build_forest(ground_y: float) -> void:
 
 	var tree_count := 0
 	var tree_attempts := 0
-	while tree_count < 82 and tree_attempts < 16000:
+	while tree_count < 56 and tree_attempts < 14000:
 		tree_attempts += 1
 		var tree_x := rng.randf_range(-26.0, 26.0)
 		var depth_roll := rng.randf()
@@ -554,7 +554,7 @@ func _build_forest(ground_y: float) -> void:
 		var candidate := Vector2(tree_x, tree_z)
 		var too_close := false
 		for existing_position in tree_positions:
-			if candidate.distance_to(existing_position) < 4.15:
+			if candidate.distance_to(existing_position) < 3.95:
 				too_close = true
 				break
 		if too_close:
@@ -642,8 +642,8 @@ func _build_forest(ground_y: float) -> void:
 	_add_multimesh("ForestPineCanopyUpper", pine_mesh, upper_canopy_transforms, _oak_material)
 	_add_multimesh("ForestBroadleafCanopies", broadleaf_mesh, broadleaf_lower_transforms, _pine_material)
 	_add_multimesh("ForestBroadleafUpperCanopies", broadleaf_mesh, broadleaf_upper_transforms, _pine_light_material)
-	if tree_count < 76:
-		push_error("Forest placement failed to create enough separated trees (%d / 82)." % tree_count)
+	if tree_count < 52:
+		push_error("Forest placement failed to create enough separated trees (%d / 56)." % tree_count)
 
 	# Sparse low shrubs and understory preserve the ground cover without filling
 	# every gap between trunks with intersecting leaf balls.
@@ -652,13 +652,20 @@ func _build_forest(ground_y: float) -> void:
 	var shrub_positions: Array[Vector2] = []
 	var shrub_count := 0
 	var shrub_attempts := 0
-	while shrub_count < 160 and shrub_attempts < 5000:
+	while shrub_count < 160 and shrub_attempts < 7000:
 		shrub_attempts += 1
 		var shrub_x := rng.randf_range(-26.0, 26.0)
 		var shrub_z := rng.randf_range(10.0, 43.0)
 		if absf(shrub_x - shelter_x) < 3.6 and absf(shrub_z - shelter_z) < 2.8:
 			continue
 		var shrub_position := Vector2(shrub_x, shrub_z)
+		var shrub_overlaps_tree := false
+		for tree_position in tree_positions:
+			if shrub_position.distance_to(tree_position) < 1.85:
+				shrub_overlaps_tree = true
+				break
+		if shrub_overlaps_tree:
+			continue
 		var shrub_overlap := false
 		for existing_shrub in shrub_positions:
 			if shrub_position.distance_to(existing_shrub) < 1.35:
@@ -694,6 +701,14 @@ func _build_forest(ground_y: float) -> void:
 		if absf(understory_x) < 5.0:
 			continue
 		if absf(understory_x - shelter_x) < 3.8 and absf(understory_z - shelter_z) < 2.8:
+			continue
+		var understory_position := Vector2(understory_x, understory_z)
+		var understory_overlaps_tree := false
+		for tree_position in tree_positions:
+			if understory_position.distance_to(tree_position) < 2.2:
+				understory_overlaps_tree = true
+				break
+		if understory_overlaps_tree:
 			continue
 		var understory_size := rng.randf_range(0.56, 0.82)
 		var understory_scale := Vector3(understory_size * 1.20, understory_size * 0.88, understory_size * 1.16)
