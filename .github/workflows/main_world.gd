@@ -148,6 +148,14 @@ var subtitle_time_remaining: float = 0.0
 var subtitle_panel: PanelContainer
 var subtitle_heading: Label
 var subtitle_body: Label
+var subtitle_eyebrow: Label
+var subtitle_status: Label
+var subtitle_mark_label: Label
+var subtitle_accent_bar: ColorRect
+var subtitle_progress_fill: ColorRect
+var subtitle_time_total: float = 0.0
+var subtitle_typewriter_elapsed: float = 0.0
+var subtitle_typewriter_active: bool = false
 var interaction_hint_tween: Tween
 var current_hint_key := ""
 var prompt_label: Label
@@ -5200,10 +5208,21 @@ func _process(delta: float) -> void:
 	if clock_event_completed and not clock_event_active:
 		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + delta * 6.0, 360.0)
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
-	if subtitle_panel != null and subtitle_panel.visible and subtitle_time_remaining > 0.0:
-		subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
-		if subtitle_time_remaining <= 0.0:
-			_hide_interaction_text()
+	if subtitle_panel != null and subtitle_panel.visible:
+		if subtitle_typewriter_active and subtitle_body != null and is_instance_valid(subtitle_body):
+			subtitle_typewriter_elapsed += delta
+			var revealed_characters := mini(subtitle_body.text.length(), int(floor(subtitle_typewriter_elapsed * 42.0)))
+			subtitle_body.visible_characters = revealed_characters
+			if revealed_characters >= subtitle_body.text.length():
+				subtitle_body.visible_characters = -1
+				subtitle_typewriter_active = false
+		if subtitle_progress_fill != null and is_instance_valid(subtitle_progress_fill):
+			var progress_ratio := clampf(subtitle_time_remaining / maxf(subtitle_time_total, 0.001), 0.0, 1.0)
+			subtitle_progress_fill.anchor_right = progress_ratio
+		if subtitle_time_remaining > 0.0:
+			subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
+			if subtitle_time_remaining <= 0.0:
+				_hide_interaction_text()
 	var modal_open := _is_modal_open()
 	var target: Node = cached_look_target
 	if modal_open or clock_event_active:
@@ -5687,9 +5706,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 	var has_target := not hint_key.is_empty()
-	# The action control is contextual: no reachable, visible target means no prompt and no tappable button.
-	var should_show := has_target and not _is_modal_open() and not clock_event_active
 	var subtitle_visible := subtitle_panel != null and subtitle_panel.visible
+	# Keep the touch action clear of the dialogue card while a description is visible.
+	var should_show := has_target and not _is_modal_open() and not clock_event_active and not subtitle_visible
 	var show_prompt_text := should_show and interaction_button == null and not subtitle_visible
 	var display_text := hint_text if has_target else "对准物品后按 E 交互"
 	var button_text := hint_text.replace("E / ", "") if has_target else "交互"
@@ -6520,57 +6539,176 @@ func _build_hud() -> void:
 	_apply_ui_theme(prompt_label)
 	layer.add_child(prompt_label)
 
-	# Object descriptions use a quiet subtitle strip instead of a blocking modal.
+	# A real narrative card replaces the old transparent two-line subtitle.
+	# It remains non-modal so the room is still visible and can be explored.
 	subtitle_panel = PanelContainer.new()
-	subtitle_panel.name = "InteractionSubtitle"
+	subtitle_panel.name = "DialogueCard"
 	subtitle_panel.visible = false
 	subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(subtitle_panel)
-	var subtitle_style := StyleBoxFlat.new()
-	# Keep this as plain on-screen text, not a second dialogue card.
-	subtitle_style.bg_color = Color(0.0, 0.0, 0.0, 0.0)
-	subtitle_style.border_color = Color(0.0, 0.0, 0.0, 0.0)
-	subtitle_style.set_border_width_all(0)
-	subtitle_style.set_corner_radius_all(0)
-	subtitle_style.content_margin_left = 0.0
-	subtitle_style.content_margin_right = 0.0
-	subtitle_style.content_margin_top = 0.0
-	subtitle_style.content_margin_bottom = 0.0
-	subtitle_panel.add_theme_stylebox_override("panel", subtitle_style)
+	var dialogue_style := StyleBoxFlat.new()
+	dialogue_style.bg_color = Color(0.012, 0.019, 0.026, 0.91)
+	dialogue_style.border_color = Color(0.43, 0.53, 0.56, 0.62)
+	dialogue_style.set_border_width_all(1)
+	dialogue_style.border_width_left = 2
+	dialogue_style.set_corner_radius_all(5)
+	dialogue_style.shadow_color = Color(0.0, 0.0, 0.0, 0.54)
+	dialogue_style.shadow_size = 18
+	dialogue_style.shadow_offset = Vector2(0.0, 7.0)
+	subtitle_panel.add_theme_stylebox_override("panel", dialogue_style)
 	layer.add_child(subtitle_panel)
 
-	var subtitle_column := VBoxContainer.new()
-	subtitle_column.add_theme_constant_override("separation", 4)
-	subtitle_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	subtitle_panel.add_child(subtitle_column)
+	var dialogue_margin := MarginContainer.new()
+	dialogue_margin.add_theme_constant_override("margin_left", 18)
+	dialogue_margin.add_theme_constant_override("margin_right", 18)
+	dialogue_margin.add_theme_constant_override("margin_top", 13)
+	dialogue_margin.add_theme_constant_override("margin_bottom", 11)
+	dialogue_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	subtitle_panel.add_child(dialogue_margin)
+
+	var dialogue_column := VBoxContainer.new()
+	dialogue_column.add_theme_constant_override("separation", 9)
+	dialogue_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_margin.add_child(dialogue_column)
+
+	var eyebrow_row := HBoxContainer.new()
+	eyebrow_row.add_theme_constant_override("separation", 8)
+	eyebrow_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	eyebrow_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_column.add_child(eyebrow_row)
+
+	subtitle_eyebrow = Label.new()
+	subtitle_eyebrow.text = "N U L L  R O O M   /   F I E L D  N O T E"
+	subtitle_eyebrow.add_theme_font_size_override("font_size", 9)
+	subtitle_eyebrow.add_theme_color_override("font_color", Color(0.55, 0.65, 0.67, 0.92))
+	subtitle_eyebrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	subtitle_eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(subtitle_eyebrow)
+	eyebrow_row.add_child(subtitle_eyebrow)
+
+	subtitle_status = Label.new()
+	subtitle_status.text = "ROOM / OBSERVATION"
+	subtitle_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	subtitle_status.add_theme_font_size_override("font_size", 9)
+	subtitle_status.add_theme_color_override("font_color", Color(0.68, 0.72, 0.69, 0.72))
+	subtitle_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(subtitle_status)
+	eyebrow_row.add_child(subtitle_status)
+
+	var header_rule := ColorRect.new()
+	header_rule.custom_minimum_size = Vector2(0.0, 1.0)
+	header_rule.color = Color(0.48, 0.57, 0.58, 0.30)
+	header_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_column.add_child(header_rule)
+
+	var dialogue_row := HBoxContainer.new()
+	dialogue_row.add_theme_constant_override("separation", 13)
+	dialogue_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_column.add_child(dialogue_row)
+
+	var mark_panel := PanelContainer.new()
+	mark_panel.custom_minimum_size = Vector2(48.0, 48.0)
+	mark_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	mark_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var mark_style := StyleBoxFlat.new()
+	mark_style.bg_color = Color(0.045, 0.062, 0.070, 0.96)
+	mark_style.border_color = Color(0.45, 0.55, 0.56, 0.40)
+	mark_style.set_border_width_all(1)
+	mark_style.set_corner_radius_all(3)
+	mark_panel.add_theme_stylebox_override("panel", mark_style)
+	dialogue_row.add_child(mark_panel)
+
+	subtitle_mark_label = Label.new()
+	subtitle_mark_label.text = "N"
+	subtitle_mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_mark_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
+	subtitle_mark_label.add_theme_font_size_override("font_size", 24)
+	subtitle_mark_label.add_theme_color_override("font_color", Color(0.82, 0.86, 0.81, 0.94))
+	subtitle_mark_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(subtitle_mark_label)
+	mark_panel.add_child(subtitle_mark_label)
+
+	subtitle_accent_bar = ColorRect.new()
+	subtitle_accent_bar.custom_minimum_size = Vector2(2.0, 48.0)
+	subtitle_accent_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	subtitle_accent_bar.color = Color(0.62, 0.73, 0.72, 0.90)
+	subtitle_accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_row.add_child(subtitle_accent_bar)
+
+	var dialogue_text_column := VBoxContainer.new()
+	dialogue_text_column.add_theme_constant_override("separation", 5)
+	dialogue_text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	dialogue_text_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
+	dialogue_text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_row.add_child(dialogue_text_column)
+
+	var title_row := HBoxContainer.new()
+	title_row.add_theme_constant_override("separation", 8)
+	title_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_text_column.add_child(title_row)
 
 	subtitle_heading = Label.new()
-	subtitle_heading.add_theme_font_size_override("font_size", 13)
-	subtitle_heading.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_heading.add_theme_font_size_override("font_size", 18)
+	subtitle_heading.add_theme_color_override("font_color", Color(0.91, 0.88, 0.81, 1.0))
 	subtitle_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_heading.add_theme_color_override("font_color", Color(0.84, 0.75, 0.61, 1.0))
-	subtitle_heading.add_theme_color_override("font_outline_color", Color(0.008, 0.012, 0.017, 0.98))
-	subtitle_heading.add_theme_constant_override("outline_size", 3)
 	subtitle_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	subtitle_column.add_child(subtitle_heading)
+	_apply_ui_theme(subtitle_heading)
+	title_row.add_child(subtitle_heading)
 
 	subtitle_body = Label.new()
 	subtitle_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
+	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
 	subtitle_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
 	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_body.custom_minimum_size = Vector2(0.0, 54.0)
+	subtitle_body.custom_minimum_size = Vector2(0.0, 56.0)
 	subtitle_body.add_theme_font_size_override("font_size", 17 if not mobile_controls_active else 16)
-	subtitle_body.add_theme_color_override("font_color", Color(0.96, 0.96, 0.93, 1.0))
-	subtitle_body.add_theme_color_override("font_outline_color", Color(0.008, 0.012, 0.017, 0.98))
-	subtitle_body.add_theme_constant_override("outline_size", 3)
-	subtitle_body.add_theme_color_override("font_shadow_color", Color(0.0, 0.0, 0.0, 0.82))
-	subtitle_body.add_theme_constant_override("shadow_offset_x", 1)
-	subtitle_body.add_theme_constant_override("shadow_offset_y", 2)
+	subtitle_body.add_theme_color_override("font_color", Color(0.88, 0.91, 0.90, 1.0))
+	subtitle_body.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.45))
+	subtitle_body.add_theme_constant_override("outline_size", 1)
 	subtitle_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	subtitle_column.add_child(subtitle_body)
+	subtitle_body.visible_characters = -1
+	_apply_ui_theme(subtitle_body)
+	dialogue_text_column.add_child(subtitle_body)
+
+	var footer_row := HBoxContainer.new()
+	footer_row.add_theme_constant_override("separation", 8)
+	footer_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_column.add_child(footer_row)
+
+	var footer_left := Label.new()
+	footer_left.text = "感知记录   /   自我与环境"
+	footer_left.add_theme_font_size_override("font_size", 9)
+	footer_left.add_theme_color_override("font_color", Color(0.58, 0.65, 0.65, 0.78))
+	footer_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	footer_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(footer_left)
+	footer_row.add_child(footer_left)
+
+	var footer_right := Label.new()
+	footer_right.text = "自动收束"
+	footer_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
+	footer_right.add_theme_font_size_override("font_size", 9)
+	footer_right.add_theme_color_override("font_color", Color(0.58, 0.65, 0.65, 0.66))
+	footer_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_apply_ui_theme(footer_right)
+	footer_row.add_child(footer_right)
+
+	var progress_track := ColorRect.new()
+	progress_track.custom_minimum_size = Vector2(0.0, 2.0)
+	progress_track.color = Color(0.42, 0.50, 0.51, 0.22)
+	progress_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	dialogue_column.add_child(progress_track)
+
+	subtitle_progress_fill = ColorRect.new()
+	subtitle_progress_fill.anchor_right = 1.0
+	subtitle_progress_fill.anchor_bottom = 1.0
+	subtitle_progress_fill.color = Color(0.67, 0.75, 0.71, 0.92)
+	subtitle_progress_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	progress_track.add_child(subtitle_progress_fill)
 
 	_layout_interaction_text()
 	get_viewport().size_changed.connect(_layout_interaction_text)
@@ -6595,12 +6733,63 @@ func _build_hud() -> void:
 	_apply_ui_theme(crosshair_label)
 	layer.add_child(crosshair_label)
 
+
+func _dialogue_accent_for(heading_text: String) -> Color:
+	if heading_text.contains("镜"):
+		return Color(0.55, 0.70, 0.78, 0.96)
+	if heading_text.contains("时钟"):
+		return Color(0.78, 0.66, 0.46, 0.96)
+	if heading_text.contains("窗"):
+		return Color(0.48, 0.66, 0.70, 0.96)
+	if heading_text.contains("衣柜") or heading_text.contains("房门"):
+		return Color(0.69, 0.59, 0.48, 0.96)
+	return Color(0.68, 0.75, 0.69, 0.96)
+
+
+func _dialogue_mark_for(heading_text: String) -> String:
+	if heading_text.contains("镜"):
+		return "M"
+	if heading_text.contains("时钟"):
+		return "11"
+	if heading_text.contains("窗"):
+		return "W"
+	if heading_text.contains("衣柜"):
+		return "D"
+	if heading_text.contains("床"):
+		return "B"
+	return "N"
+
+
+func _dialogue_status_for(heading_text: String) -> String:
+	if heading_text.contains("镜"):
+		return "SELF / REFLECTION"
+	if heading_text.contains("时钟"):
+		return "TIME / TRACE"
+	if heading_text.contains("窗"):
+		return "WINDOW / SIGNAL"
+	if heading_text.contains("衣柜") or heading_text.contains("房门"):
+		return "ROOM / MEMORY"
+	return "ROOM / OBSERVATION"
+
+
 func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0) -> void:
 	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
 		return
+	var accent := _dialogue_accent_for(heading_text)
 	subtitle_heading.text = heading_text
 	subtitle_body.text = body_text
-	subtitle_time_remaining = duration if duration > 0.0 else clampf(3.0 + float(body_text.length()) * 0.055, 4.0, 7.5)
+	subtitle_body.visible_characters = 0
+	subtitle_eyebrow.text = "N U L L  R O O M   /   FIELD NOTE"
+	subtitle_status.text = _dialogue_status_for(heading_text)
+	subtitle_mark_label.text = _dialogue_mark_for(heading_text)
+	subtitle_mark_label.add_theme_color_override("font_color", accent)
+	subtitle_accent_bar.color = accent
+	subtitle_progress_fill.color = accent
+	subtitle_time_remaining = duration if duration > 0.0 else clampf(3.8 + float(body_text.length()) * 0.060, 4.6, 8.0)
+	subtitle_time_total = maxf(subtitle_time_remaining, 0.5)
+	subtitle_typewriter_elapsed = 0.0
+	subtitle_typewriter_active = not body_text.is_empty()
+	subtitle_progress_fill.anchor_right = 1.0
 	if subtitle_tween != null and subtitle_tween.is_running():
 		subtitle_tween.kill()
 	subtitle_panel.visible = true
@@ -6608,12 +6797,16 @@ func _show_interaction_text(heading_text: String, body_text: String, duration: f
 	subtitle_tween = create_tween()
 	subtitle_tween.set_trans(Tween.TRANS_CUBIC)
 	subtitle_tween.set_ease(Tween.EASE_OUT)
-	subtitle_tween.tween_property(subtitle_panel, "modulate:a", 1.0, 0.22)
+	subtitle_tween.tween_property(subtitle_panel, "modulate:a", 1.0, 0.24)
+
 
 func _hide_interaction_text() -> void:
 	if subtitle_panel == null or not is_instance_valid(subtitle_panel) or not subtitle_panel.visible:
 		return
 	subtitle_time_remaining = 0.0
+	subtitle_typewriter_active = false
+	if subtitle_progress_fill != null and is_instance_valid(subtitle_progress_fill):
+		subtitle_progress_fill.anchor_right = 0.0
 	if subtitle_tween != null and subtitle_tween.is_running():
 		subtitle_tween.kill()
 	subtitle_tween = create_tween()
@@ -6624,7 +6817,10 @@ func _hide_interaction_text() -> void:
 		if is_instance_valid(subtitle_panel):
 			subtitle_panel.visible = false
 			subtitle_panel.modulate.a = 1.0
+			if is_instance_valid(subtitle_body):
+				subtitle_body.visible_characters = -1
 	)
+
 
 func _layout_interaction_text() -> void:
 	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
@@ -6632,18 +6828,19 @@ func _layout_interaction_text() -> void:
 	var viewport_size := get_viewport().get_visible_rect().size
 	if viewport_size.y <= 0.0:
 		return
-	var panel_width := maxf(240.0, minf(760.0, viewport_size.x - 32.0))
-	var panel_height := 112.0 if mobile_controls_active else 108.0
+	var panel_width := maxf(220.0, minf(820.0, viewport_size.x - 28.0))
+	var panel_height := 162.0 if mobile_controls_active else 150.0
 	subtitle_panel.anchor_left = 0.5
 	subtitle_panel.anchor_right = 0.5
 	subtitle_panel.offset_left = -panel_width * 0.5
 	subtitle_panel.offset_right = panel_width * 0.5
-	# Pin interaction text to the bottom safe band on both desktop and touch.
-	# A fixed bottom anchor avoids the panel drifting toward the reticle on tall/mobile viewports.
+	# Keep the card above touch controls and inside the lower safe band.
 	subtitle_panel.anchor_top = 1.0
 	subtitle_panel.anchor_bottom = 1.0
-	subtitle_panel.offset_top = -(panel_height + 30.0)
-	subtitle_panel.offset_bottom = -30.0
+	subtitle_panel.offset_top = -(panel_height + 34.0)
+	subtitle_panel.offset_bottom = -34.0
+
+
 func _show_wardrobe_panel() -> void:
 	if wardrobe_is_open:
 		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")
