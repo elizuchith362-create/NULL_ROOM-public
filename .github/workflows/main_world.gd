@@ -30,7 +30,8 @@ const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
 const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1024
 
-const LAMP_ON_ENERGY: float = 5.2
+# Keep the lamp at the restrained opening-scene brightness after every switch cycle.
+const LAMP_ON_ENERGY: float = 0.94
 const LAMP_GLOW_ON_ENERGY: float = 0.32
 const BOOK_STACK_MODEL_PATH: String = "res://assets/furniture/antique_book_stack_mobile_optimized.glb"
 const BOOK_STACK_MODEL_SCALE := Vector3(0.85, 0.75, 0.32)
