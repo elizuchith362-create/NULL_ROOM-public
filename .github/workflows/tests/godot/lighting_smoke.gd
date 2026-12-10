@@ -83,7 +83,7 @@ func _run_lighting_smoke_test() -> void:
 		return
 	for required_setting in [
 		"light_color = Color(1, 0.72, 0.52, 1)",
-		"light_energy = 5.2",
+		"light_energy = 0.94",
 		"shadow_enabled = true",
 		"omni_shadow_mode = 0"
 	]:
