@@ -54,6 +54,14 @@ jobs:
           ref: ${{ github.event_name == 'workflow_run' && 'refs/heads/main' || github.sha }}
           fetch-depth: 1
 
+      - name: Unpack NULL ROOM dialogue UI package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat scripts/dialogue_ui_package/*.b64 | base64 --decode > /tmp/dialogue_ui_package.tar.xz
+          echo "342ed3245bb1cccee82c8814962985f0ef4c8b9adf1d6e816763bc2dce84327b  /tmp/dialogue_ui_package.tar.xz" | sha256sum --check
+          tar -xJf /tmp/dialogue_ui_package.tar.xz -C .
+
       - name: Resolve latest successful 3D release for main-site updates
         if: github.event_name == 'push'
         id: latest_3d
@@ -209,6 +217,7 @@ jobs:
         run: |
           set -euo pipefail
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/mirror_reflection_smoke.gd
+          godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/dialogue_ui_smoke.gd
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/imported_wardrobe_curtains_smoke.gd
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/window_interaction_touch_smoke.gd
 

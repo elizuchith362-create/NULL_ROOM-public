@@ -1,5 +1,7 @@
 extends Node3D
 
+const DialogueUIScene := preload("res://dialogue/scenes/DialogueUI.tscn")
+
 signal computer_requested
 
 @export var interaction_distance: float = 3.8
@@ -247,6 +249,8 @@ var interaction_aim_shape: CapsuleShape3D
 var interaction_aim_query: PhysicsShapeQueryParameters3D
 var e2e_telemetry_elapsed := 0.0
 var interface_theme: Theme
+var dialogue_ui: DialogueUI
+var dialogue_generation: int = 0
 var joystick_base: Panel
 var joystick_knob: Panel
 var interaction_button: Button
@@ -997,7 +1001,6 @@ func _set_mesh_visibility_recursive_except_many(node: Node, is_visible: bool, pr
 		(node as MeshInstance3D).visible = is_visible
 	for child in node.get_children():
 		_set_mesh_visibility_recursive_except_many(child, is_visible, preserved_subtrees)
-
 
 func _should_use_mobile_asset_budget() -> bool:
 	return force_mobile_asset_budget_for_tests or OS.has_feature("web") or OS.has_feature("mobile")
@@ -5766,6 +5769,13 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
+	# Let the dialogue layer own Escape before the computer/legacy modal handlers.
+	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
+			dialogue_ui.close_dialogue()
+			get_viewport().set_input_as_handled()
+			return
+
 	# Handle Escape before GUI controls can consume it. After returning from the
 	# legacy game, focus may remain on a Godot desktop control; _unhandled_input
 	# is then not guaranteed to receive the key even though the iframe is active.
@@ -5777,6 +5787,11 @@ func _input(event: InputEvent) -> void:
 	# Browsers may block WebAudio autoplay until a real user gesture.
 	# Unlock before routing touch controls so joystick and interaction taps count.
 	_unlock_room_audio_from_gesture(event)
+	# DialogueUI is a full-screen modal layer. Keep touch events away from the
+	# first-person look/joystick router so taps cannot leak into camera control.
+	if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
+		if event is InputEventScreenTouch or event is InputEventScreenDrag:
+			return
 	if not mobile_controls_active:
 		return
 	if event is InputEventScreenTouch:
@@ -6801,6 +6816,18 @@ func _build_hud() -> void:
 	layer.add_child(crosshair_label)
 
 
+	# Use the supplied translucent, feathered NULL ROOM dialogue system.
+	dialogue_ui = DialogueUIScene.instantiate() as DialogueUI
+	if dialogue_ui != null:
+		add_child(dialogue_ui)
+		dialogue_ui.set_mobile_mode(mobile_controls_active)
+		dialogue_ui.choice_chosen.connect(_on_dialogue_choice_chosen)
+		dialogue_ui.dialogue_opened.connect(_on_room_dialogue_opened)
+		dialogue_ui.dialogue_closed.connect(_on_room_dialogue_closed)
+	else:
+		push_error("Dialogue UI scene could not be instantiated.")
+
+
 func _dialogue_accent_for(heading_text: String) -> Color:
 	if heading_text.contains("镜"):
 		return Color(0.55, 0.70, 0.78, 0.96)
@@ -6840,39 +6867,80 @@ func _dialogue_status_for(heading_text: String) -> String:
 
 
 func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0) -> void:
-	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
+	if dialogue_ui == null or not is_instance_valid(dialogue_ui):
+		push_warning("Dialogue UI is unavailable; interaction text was not displayed.")
 		return
-	dialogue_choice_active = false
-	if subtitle_choice_container != null and is_instance_valid(subtitle_choice_container):
-		subtitle_choice_container.visible = false
-	if subtitle_footer_right != null and is_instance_valid(subtitle_footer_right):
-		subtitle_footer_right.text = "自动收束"
-	var accent := _dialogue_accent_for(heading_text)
-	subtitle_heading.text = heading_text
-	subtitle_body.text = body_text
-	subtitle_body.visible_characters = 0
-	subtitle_eyebrow.text = "N U L L  R O O M   /   FIELD NOTE"
-	subtitle_status.text = _dialogue_status_for(heading_text)
-	subtitle_mark_label.text = _dialogue_mark_for(heading_text)
-	subtitle_mark_label.add_theme_color_override("font_color", accent)
-	subtitle_accent_bar.color = accent
-	subtitle_progress_fill.color = accent
-	subtitle_time_remaining = duration if duration > 0.0 else clampf(3.8 + float(body_text.length()) * 0.060, 4.6, 8.0)
-	subtitle_time_total = maxf(subtitle_time_remaining, 0.5)
-	subtitle_typewriter_elapsed = 0.0
-	subtitle_typewriter_active = not body_text.is_empty()
-	subtitle_progress_fill.anchor_right = 1.0
-	if subtitle_tween != null and subtitle_tween.is_running():
-		subtitle_tween.kill()
-	subtitle_panel.visible = true
-	subtitle_panel.modulate.a = 0.0
-	subtitle_tween = create_tween()
-	subtitle_tween.set_trans(Tween.TRANS_CUBIC)
-	subtitle_tween.set_ease(Tween.EASE_OUT)
-	subtitle_tween.tween_property(subtitle_panel, "modulate:a", 1.0, 0.24)
+
+	dialogue_generation += 1
+	dialogue_ui.set_mobile_mode(mobile_controls_active)
+	var accent := "#" + _dialogue_accent_for(heading_text).to_html(false)
+	var dialogue_data := {
+		"id": "room_interaction",
+		"characters": {
+			"room": {
+				"display_name": heading_text,
+				"accent_color": accent,
+				"blip_sound": "res://assets/audio/dialogue/blip_default.ogg",
+				"base_pitch": 0.96,
+				"pitch_jitter": 0.035
+			}
+		},
+		"nodes": {
+			"line": {
+				"speaker": "room",
+				"text": body_text
+			}
+		}
+	}
+	if not dialogue_ui.start_dialogue(dialogue_data, "line"):
+		push_warning("Could not start room interaction dialogue.")
+		return
+
+	# Preserve the existing interaction pacing while letting the player dismiss
+	# the line early; the generation token prevents an old timer closing new text.
+	var lifetime := duration if duration > 0.0 else clampf(3.8 + float(body_text.length()) * 0.060, 4.6, 8.0)
+	_close_dialogue_after(dialogue_generation, lifetime)
+
+
+func _close_dialogue_after(generation: int, lifetime: float) -> void:
+	await get_tree().create_timer(maxf(0.1, lifetime)).timeout
+	if generation != dialogue_generation:
+		return
+	if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
+		dialogue_ui.close_dialogue()
+
+
+func _on_room_dialogue_opened(_dialogue_id: String) -> void:
+	if mobile_controls_active:
+		_clear_mobile_touch_state()
+		if joystick_base != null and is_instance_valid(joystick_base):
+			joystick_base.visible = false
+		if interaction_button != null and is_instance_valid(interaction_button):
+			interaction_button.visible = false
+			interaction_button.disabled = true
+	elif not OS.has_feature("mobile"):
+		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+
+
+func _on_room_dialogue_closed(_dialogue_id: String) -> void:
+	dialogue_generation += 1
+	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
+		joystick_base.visible = true
+	elif not mobile_controls_active and (computer_panel == null or not computer_panel.visible):
+		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _on_dialogue_choice_chosen(_choice_index: int, choice_data: Dictionary) -> void:
+	if dialogue_ui == null or not is_instance_valid(dialogue_ui):
+		return
+	if dialogue_ui.manager.current_dialogue_id == "mirror_first_look":
+		mirror_dialogue_choice = str(choice_data.get("choice_id", ""))
 
 
 func _hide_interaction_text() -> void:
+	dialogue_generation += 1
+	if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
+		dialogue_ui.close_dialogue()
 	if subtitle_panel == null or not is_instance_valid(subtitle_panel) or not subtitle_panel.visible:
 		return
 	subtitle_time_remaining = 0.0
@@ -6929,20 +6997,47 @@ func _show_mirror_choice_dialogue() -> void:
 				_show_interaction_text("镜子", "你转过身。背后没有声音，但你仍能感觉到那道视线没有离开。")
 		return
 
-	_show_interaction_text("镜子", "镜面里的你维持着相同的姿势。可你无法确定，刚才究竟是谁先迟疑了一瞬。", 0.0)
-	dialogue_choice_active = true
-	subtitle_time_remaining = 0.0
-	subtitle_time_total = 0.001
-	subtitle_progress_fill.anchor_right = 0.0
-	subtitle_choice_container.visible = true
-	subtitle_footer_right.text = "选择回应  /  点击选项" if mobile_controls_active else "选择回应  /  ESC 返回"
-	for choice_button in subtitle_choice_buttons:
-		choice_button.disabled = true
-	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
-		joystick_base.visible = false
-	if not mobile_controls_active:
-		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
-	_layout_interaction_text()
+	if dialogue_ui == null or not is_instance_valid(dialogue_ui):
+		return
+	dialogue_generation += 1
+	dialogue_ui.set_mobile_mode(mobile_controls_active)
+	var mirror_dialogue := {
+		"id": "mirror_first_look",
+		"characters": {
+			"mirror": {
+				"display_name": "镜子",
+				"accent_color": "#93B2BF",
+				"blip_sound": "res://assets/audio/dialogue/blip_default.ogg",
+				"base_pitch": 0.90,
+				"pitch_jitter": 0.025
+			}
+		},
+		"nodes": {
+			"first_look": {
+				"speaker": "mirror",
+				"text": "镜面里的你维持着相同的姿势。可你无法确定，刚才究竟是谁先迟疑了一瞬。",
+				"choices": [
+					{"text": "我刚才动了吗？", "choice_id": "question", "next": "question_response"},
+					{"text": "只是光线的问题。", "choice_id": "deny", "next": "deny_response"},
+					{"text": "别再看了。", "choice_id": "avoid", "next": "avoid_response"}
+				]
+			},
+			"question_response": {
+				"speaker": "mirror",
+				"text": "你试着回想刚才的动作。倒影仍然看着你，像是在等你先承认某件事。"
+			},
+			"deny_response": {
+				"speaker": "mirror",
+				"text": "你把异常归咎于昏暗的光线。可当你移开视线，镜面里的轮廓似乎还停在原处。"
+			},
+			"avoid_response": {
+				"speaker": "mirror",
+				"text": "你转过身。背后没有声音，但你仍能感觉到那道视线没有离开。"
+			}
+		}
+	}
+	if not dialogue_ui.start_dialogue(mirror_dialogue, "first_look"):
+		push_warning("Could not start first mirror dialogue.")
 
 
 func _on_mirror_choice_selected(choice_index: int) -> void:
@@ -7248,8 +7343,9 @@ func _toggle_wardrobe_interaction() -> void:
 	_show_wardrobe_panel()
 
 func _is_modal_open() -> bool:
-	# The computer desktop and explicit dialogue choices both temporarily own input.
-	return dialogue_choice_active or (computer_panel != null and computer_panel.visible)
+	var computer_open := computer_panel != null and computer_panel.visible
+	var dialogue_open := dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open()
+	return dialogue_choice_active or computer_open or dialogue_open
 func _start_clock_chapter_event() -> void:
 	if clock_event_active:
 		return
@@ -7497,7 +7593,6 @@ class W98Icon extends Control:
 		kind = icon_kind
 		custom_minimum_size = Vector2(px, px)
 		mouse_filter = Control.MOUSE_FILTER_IGNORE
-
 	func _r(x: float, y: float, w: float, h: float, c: Color) -> void:
 		var u := custom_minimum_size.x / 32.0
 		draw_rect(Rect2(x * u, y * u, w * u, h * u), c)
@@ -8762,5 +8857,4 @@ func _notify_web_host(action: String) -> void:
 	if OS.has_feature("web"):
 		var script := "window.parent.postMessage({type:'nullroom-godot', action:'%s', version:1}, '*');" % action
 		JavaScriptBridge.eval(script)
-
 

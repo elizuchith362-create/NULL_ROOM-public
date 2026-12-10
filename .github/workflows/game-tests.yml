@@ -47,6 +47,14 @@ jobs:
         with:
           fetch-depth: 2
 
+      - name: Unpack NULL ROOM dialogue UI package
+        shell: bash
+        run: |
+          set -euo pipefail
+          cat scripts/dialogue_ui_package/*.b64 | base64 --decode > /tmp/dialogue_ui_package.tar.xz
+          echo "342ed3245bb1cccee82c8814962985f0ef4c8b9adf1d6e816763bc2dce84327b  /tmp/dialogue_ui_package.tar.xz" | sha256sum --check
+          tar -xJf /tmp/dialogue_ui_package.tar.xz -C .
+
       - name: Classify changed files
         id: scope
         shell: bash
@@ -314,7 +322,7 @@ jobs:
               done
             ) > "$log_file" 2>&1
           }
-          run_group core crt_screen_smoke mirror_reflection_smoke imported_furniture_smoke audio_footstep_smoke mobile_multitouch_smoke player_character_smoke lighting_smoke &
+          run_group core crt_screen_smoke mirror_reflection_smoke dialogue_ui_smoke imported_furniture_smoke audio_footstep_smoke mobile_multitouch_smoke player_character_smoke lighting_smoke &
           core_pid=$!
           run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke window_interaction_touch_smoke &
           bedroom_pid=$!
