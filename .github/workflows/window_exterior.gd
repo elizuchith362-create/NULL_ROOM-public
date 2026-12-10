@@ -206,12 +206,12 @@ func _make_foliage_cutout_material(texture_path: String, tint: Color, threshold:
 
 func _build_foliage_materials() -> void:
 	_tree_foliage_material = _make_foliage_cutout_material(
-		"res://assets/window_exterior/tree_canopy_atlas.webp",
+		"res://assets/window_exterior/tree_canopy_atlas.svg",
 		Color(0.78, 0.86, 0.82, 1.0),
 		0.34
 	)
 	_far_forest_material = _make_foliage_cutout_material(
-		"res://assets/window_exterior/distant_forest_strip.webp",
+		"res://assets/window_exterior/distant_forest_strip.svg",
 		Color(0.88, 0.94, 1.0, 1.0),
 		0.20
 	)
