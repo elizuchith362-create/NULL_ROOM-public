@@ -3213,7 +3213,7 @@ func _setup_imported_window_visual() -> void:
 	blind.add_child(curtain_hem)
 	window_blind_mesh = blind
 	window_blind_lowered_position = blind.position
-	window_blind_raised_position = Vector3(0.0, opening_height * 0.46 / curtains_height_scale, 0.0)
+	window_blind_raised_position = Vector3(0.0, opening_height * 0.42 / curtains_height_scale, 0.0)
 	_configure_window_glass_interaction_area(
 		window_area,
 		window_glass,
@@ -6529,7 +6529,7 @@ func _setup_fallback_window_blind() -> void:
 
 	window_blind_mesh = cloth
 	window_blind_lowered_position = Vector3.ZERO
-	window_blind_raised_position = Vector3(0.0, opening_height * 0.46, 0.0)
+	window_blind_raised_position = Vector3(0.0, opening_height * 0.42, 0.0)
 	if window_area != null and window_glass != null:
 		_configure_window_glass_interaction_area(
 			window_area,
@@ -6779,7 +6779,7 @@ func _toggle_window_blind() -> void:
 	window_blind_tween.set_trans(Tween.TRANS_CUBIC)
 	window_blind_tween.set_ease(Tween.EASE_IN_OUT)
 	var target_position := window_blind_raised_position if window_blind_is_raised else window_blind_lowered_position
-	var target_scale_y := 0.07 if window_blind_is_raised else 1.0
+	var target_scale_y := 0.04 if window_blind_is_raised else 1.0
 	var target_blind_scale := window_blind_mesh.scale
 	target_blind_scale.y = target_scale_y
 	window_blind_tween.tween_property(window_blind_mesh, "position", target_position, 0.82)
