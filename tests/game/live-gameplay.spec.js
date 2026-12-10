@@ -212,6 +212,8 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     expect(loadedEngineAssets.has('index.wasm')).toBe(true);
     expect(loadedEngineAssets.has('index.pck')).toBe(true);
 
+    const touchReleaseCountBefore = initial.mobile_touch_release_count ?? 0;
+
     // Drag only the movement joystick. The camera must remain stationary.
     await dispatchTouch('touchStart', [
       touchPoint(1, joystickCenter.x, joystickCenter.y)
@@ -221,7 +223,7 @@ test('live Godot Web build supports mobile movement, camera look and bottom-subt
     ]);
     await page.waitForTimeout(600);
     await dispatchTouch('touchEnd', []);
-    await waitForTouchRelease(page, 'Initial joystick drag', initialState.mobile_touch_release_count ?? 0);
+    await waitForTouchRelease(page, 'Initial joystick drag', touchReleaseCountBefore);
 
     const afterJoystick = await latestState(page);
     expect(afterJoystick.ambient_playing, 'Room ambience should remain active after the first touch').toBe(true);
