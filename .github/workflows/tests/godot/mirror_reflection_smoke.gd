@@ -44,14 +44,23 @@ func _run_mirror_reflection_smoke_test() -> void:
 	if not bool(mirror_surface.get_meta("uses_projective_reflection", false)):
 		_fail("Mirror glass did not confirm projective reflection mapping")
 		return
+	if bool(mirror_surface.get_meta("mirror_horizontal_uv_flip", true)):
+		_fail("Mirror glass must not apply a second horizontal UV flip after the reflected camera basis")
+		return
+	if not bool(mirror_surface.get_meta("mirror_camera_reverses_horizontal_axis", false)):
+		_fail("Mirror reflected camera is not marked as the source of the horizontal reversal")
+		return
 	if not (reflection_material.get_shader_parameter("reflection_texture") is ViewportTexture):
 		_fail("Projective mirror material is not sampling its live SubViewport texture")
 		return
 	var shader_code := reflection_material.shader.code
-	for required_shader_term in ["MODEL_MATRIX", "reflection_projection", "reflection_view", "reflection_clip_position.xy / reflection_clip_position.w"]:
+	for required_shader_term in ["MODEL_MATRIX", "reflection_projection", "reflection_view", "reflection_clip_position.xy / reflection_clip_position.w", "ndc.x * 0.5 + 0.5"]:
 		if not shader_code.contains(required_shader_term):
 			_fail("Projective mirror shader is missing required mapping term: " + required_shader_term)
 			return
+	if shader_code.contains("1.0 - (ndc.x * 0.5 + 0.5)"):
+		_fail("Projective mirror shader applies an extra U flip that cancels reflected-camera handedness")
+		return
 	if reflection_material.get_shader_parameter("reflection_projection") == null or reflection_material.get_shader_parameter("reflection_view") == null:
 		_fail("Projective mirror camera matrices were not passed to the shader")
 		return
@@ -72,11 +81,24 @@ func _run_mirror_reflection_smoke_test() -> void:
 
 	# Aim the live player camera at the mirror and verify the virtual camera's reflected transform.
 	var player_camera := world.get_node("Player/Head/Camera3D") as Camera3D
+	if world.get_node_or_null("Player/MirrorPlayerReflectionProxy") != null:
+		_fail("The mirror must reflect the live room scene without adding a synthetic player model")
+		return
 	player_camera.look_at(mirror_surface.global_position, Vector3.UP)
 	await process_frame
+	if not bool(world.call("_is_mirror_reflection_surface_in_view")):
+		_fail("Visible mirror surface was rejected by the expanded frustum check")
+		return
 	var source_position := player_camera.global_position
-	var plane_point := mirror_surface.global_position
-	var plane_normal := mirror_surface.global_basis.z.normalized()
+	var plane_point: Vector3 = world.call("_get_mirror_reflection_plane_point")
+	var plane_normal: Vector3 = world.call("_get_mirror_reflection_plane_normal")
+	if plane_normal.length_squared() < 0.99:
+		_fail("Mirror plane normal was not derived from its actual glass mesh")
+		return
+	var intended_front := mirror_root.global_basis.z.normalized()
+	if plane_normal.dot(intended_front) < 0.99:
+		_fail("Derived glass normal does not match the mirror's intended front direction")
+		return
 	var signed_distance := (source_position - plane_point).dot(plane_normal)
 	if signed_distance <= 0.05:
 		_fail("Test camera is not on the reflective/front side of the mirror")
@@ -85,10 +107,12 @@ func _run_mirror_reflection_smoke_test() -> void:
 	var source_basis := player_camera.global_basis.orthonormalized()
 	var expected_forward := (source_basis.z * -1.0)
 	expected_forward = (expected_forward - 2.0 * plane_normal * expected_forward.dot(plane_normal)).normalized()
-	var expected_up := source_basis.y
-	expected_up = (expected_up - 2.0 * plane_normal * expected_up.dot(plane_normal)).normalized()
-	var expected_right := expected_forward.cross(expected_up).normalized()
-	expected_up = expected_right.cross(expected_forward).normalized()
+	var expected_right := -(source_basis.x - 2.0 * plane_normal * source_basis.x.dot(plane_normal)).normalized()
+	var expected_up := expected_right.cross(expected_forward).normalized()
+	var directly_reflected_right := (source_basis.x - 2.0 * plane_normal * source_basis.x.dot(plane_normal)).normalized()
+	if expected_right.dot(directly_reflected_right) > -0.999:
+		_fail("Mirror must reverse the horizontal camera axis rather than show an unreversed view")
+		return
 	var expected_fov := player_camera.fov
 	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
 		_fail("Mirror reflection camera refused a valid front-facing camera pose")
@@ -97,9 +121,25 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Mirror virtual camera position is not reflected across the glass plane")
 		return
 	var actual_forward := (-mirror_camera.global_basis.z).normalized()
+	var actual_right := mirror_camera.global_basis.x.normalized()
 	var actual_up := mirror_camera.global_basis.y.normalized()
 	if actual_forward.dot(expected_forward) < 0.999 or actual_up.dot(expected_up) < 0.999:
 		_fail("Mirror virtual camera orientation is not the reflected player camera orientation")
+		return
+	if actual_right.dot(expected_right) < 0.999:
+		_fail("Mirror horizontal image is not reversed: the player's right side must appear on the mirror's left")
+		return
+	var player_forward := (-source_basis.z).normalized()
+	var right_side_marker := source_position + player_forward * 2.0 + source_basis.x.normalized() * 0.35
+	var left_side_marker := source_position + player_forward * 2.0 - source_basis.x.normalized() * 0.35
+	var right_marker_screen_x := actual_right.dot(right_side_marker - mirror_camera.global_position)
+	var left_marker_screen_x := actual_right.dot(left_side_marker - mirror_camera.global_position)
+	var mirror_horizontal_separation := left_marker_screen_x - right_marker_screen_x
+	print("Mirror handedness marker projection: right-side x=%.4f, left-side x=%.4f, reversed separation=%.4f" % [
+		right_marker_screen_x, left_marker_screen_x, mirror_horizontal_separation
+	])
+	if mirror_horizontal_separation <= 0.05:
+		_fail("Reflected camera must project the player's right-side marker to a smaller screen X than the left-side marker")
 		return
 	if mirror_camera.projection != player_camera.projection or mirror_camera.keep_aspect != player_camera.keep_aspect:
 		_fail("Mirror projector must preserve the player's projection and aspect convention")
@@ -125,8 +165,12 @@ func _run_mirror_reflection_smoke_test() -> void:
 		return
 	var expected_yawed_forward := -player_camera.global_basis.z.normalized()
 	expected_yawed_forward = (expected_yawed_forward - 2.0 * plane_normal * expected_yawed_forward.dot(plane_normal)).normalized()
+	var expected_yawed_right := -(player_camera.global_basis.x - 2.0 * plane_normal * player_camera.global_basis.x.dot(plane_normal)).normalized()
 	if (-mirror_camera.global_basis.z).normalized().dot(expected_yawed_forward) < 0.999:
 		_fail("Mirror projector did not follow the reflected player-camera rotation")
+		return
+	if mirror_camera.global_basis.x.normalized().dot(expected_yawed_right) < 0.999:
+		_fail("Head-only rotation lost the mirror's left/right reversal")
 		return
 	if absf(mirror_camera.fov - expected_fov) > 0.01:
 		_fail("Head-only camera rotation changed the mirror FOV")
@@ -151,10 +195,41 @@ func _run_mirror_reflection_smoke_test() -> void:
 		_fail("Mirror virtual eye did not track player translation toward the glass")
 		return
 
+	# At an oblique angle, the mirror must keep the exact physical reflected
+	# camera pose. It must not re-aim itself at a synthetic player avatar.
+	player_camera.rotation.y += deg_to_rad(42.0)
+	await process_frame
+	var oblique_source_basis := player_camera.global_basis.orthonormalized()
+	var expected_oblique_forward := (-oblique_source_basis.z).normalized()
+	expected_oblique_forward = (expected_oblique_forward - 2.0 * plane_normal * expected_oblique_forward.dot(plane_normal)).normalized()
+	var expected_oblique_right := -(oblique_source_basis.x - 2.0 * plane_normal * oblique_source_basis.x.dot(plane_normal)).normalized()
+	var expected_oblique_up := expected_oblique_right.cross(expected_oblique_forward).normalized()
+	if not bool(world.call("_update_mirror_reflection_camera", 0.05, true)):
+		_fail("Mirror reflection stopped updating at an oblique viewing angle")
+		return
+	if (-mirror_camera.global_basis.z).normalized().dot(expected_oblique_forward) < 0.999:
+		_fail("Oblique mirror view does not preserve the physically reflected viewing direction")
+		return
+	if mirror_camera.global_basis.x.normalized().dot(expected_oblique_right) < 0.999:
+		_fail("Oblique mirror view lost the physical left/right reversal")
+		return
+	if mirror_camera.global_basis.y.normalized().dot(expected_oblique_up) < 0.999:
+		_fail("Oblique mirror view does not preserve the physical reflected camera up axis")
+		return
+	if mirror_viewport.render_target_update_mode != SubViewport.UPDATE_ONCE:
+		_fail("Visible mirror viewport did not arm a one-shot live render")
+		return
+	if int(world.get("mirror_reflection_render_pending_frames")) <= 0:
+		_fail("Visible mirror viewport did not retain the pending render request")
+		return
+	if int(world.get("mirror_reflection_updates_requested")) <= 0:
+		_fail("Visible mirror viewport did not record a render request")
+		return
+
 	# Actual rendered pixels are validated in the browser/WebGL Playwright test;
 	# the headless Dummy renderer cannot read GPU viewport textures.
 
-	print("PASS: projective mirror mapping, live viewport texture, reflected camera pose, stable lens and fixed-eye rotation")
+	print("PASS: projective mirror mapping, live viewport texture, exact reflected camera pose, 45/60 Hz one-shot refresh and stable lens")
 	quit(0)
 
 func _fail(message: String) -> void:
