@@ -113,28 +113,28 @@ func _build_materials() -> void:
 	roof_texture.seamless = true
 	roof_texture.noise = roof_noise
 
-	_road_material = _make_material(Color(0.16, 0.18, 0.20), 0.88, 0.02)
+	_road_material = _make_material(Color(0.095, 0.108, 0.125), 0.94, 0.01)
 	_road_material.albedo_texture = asphalt_texture
 	_road_material.roughness_texture = asphalt_texture
 	_road_material.uv1_scale = Vector3(9.0, 9.0, 1.0)
 
-	_grass_material = _make_material(Color(0.09, 0.14, 0.105), 1.0)
+	_grass_material = _make_material(Color(0.045, 0.072, 0.056), 1.0)
 	_grass_material.albedo_texture = grass_texture
 	_grass_material.uv1_scale = Vector3(5.0, 5.0, 1.0)
-	_grass_blade_material = _make_material(Color(0.14, 0.225, 0.105), 0.98)
+	_grass_blade_material = _make_material(Color(0.065, 0.108, 0.066), 0.98)
 	_grass_blade_material.cull_mode = BaseMaterial3D.CULL_DISABLED
-	_grass_blade_accent_material = _make_material(Color(0.205, 0.295, 0.13), 0.98)
+	_grass_blade_accent_material = _make_material(Color(0.095, 0.145, 0.085), 0.98)
 	_grass_blade_accent_material.cull_mode = BaseMaterial3D.CULL_DISABLED
 
-	_gravel_material = _make_material(Color(0.20, 0.21, 0.19), 0.98)
+	_gravel_material = _make_material(Color(0.10, 0.112, 0.105), 0.99)
 
-	_sidewalk_material = _make_material(Color(0.31, 0.32, 0.31), 0.94)
-	_curb_material = _make_material(Color(0.37, 0.38, 0.36), 0.92)
+	_sidewalk_material = _make_material(Color(0.17, 0.18, 0.18), 0.98)
+	_curb_material = _make_material(Color(0.22, 0.23, 0.22), 0.97)
 	_fence_material = _make_material(Color(0.27, 0.22, 0.17), 0.96)
-	_house_wall_material = _make_material(Color(0.43, 0.39, 0.32), 0.94)
+	_house_wall_material = _make_material(Color(0.22, 0.20, 0.17), 0.98)
 	_house_wall_material.albedo_texture = siding_texture
 	_house_wall_material.uv1_scale = Vector3(3.8, 3.8, 1.0)
-	_house_wall_alt_material = _make_material(Color(0.36, 0.39, 0.38), 0.96)
+	_house_wall_alt_material = _make_material(Color(0.16, 0.18, 0.19), 0.99)
 	_house_wall_alt_material.albedo_texture = siding_texture
 	_house_wall_alt_material.uv1_scale = Vector3(3.8, 3.8, 1.0)
 	_roof_material = _make_material(Color(0.22, 0.115, 0.095), 0.92)
@@ -143,7 +143,7 @@ func _build_materials() -> void:
 	_roof_alt_material = _make_material(Color(0.13, 0.18, 0.21), 0.94)
 	_roof_alt_material.albedo_texture = roof_texture
 	_roof_alt_material.uv1_scale = Vector3(6.0, 6.0, 1.0)
-	_house_trim_material = _make_material(Color(0.61, 0.56, 0.46), 0.90)
+	_house_trim_material = _make_material(Color(0.32, 0.29, 0.23), 0.96)
 	_house_door_material = _make_material(Color(0.22, 0.15, 0.105), 0.88)
 	_window_frame_material = _make_material(Color(0.12, 0.105, 0.09), 0.72)
 	_window_glass_material = _make_material(Color(0.12, 0.19, 0.25, 0.88), 0.24, 0.18)
@@ -151,33 +151,34 @@ func _build_materials() -> void:
 	_window_glow_material = _make_material(Color(0.92, 0.64, 0.31), 0.42)
 	_window_glow_material.emission_enabled = true
 	_window_glow_material.emission = Color(0.72, 0.34, 0.12)
-	_window_glow_material.emission_energy_multiplier = 0.62
+	_window_glow_material.emission_energy_multiplier = 0.42
 	_mailbox_material = _make_material(Color(0.20, 0.24, 0.25), 0.64, 0.35)
 	# Night foliage keeps a restrained moonlit edge so the woodland reads through the window.
-	_pine_material = _make_material(Color(0.125, 0.205, 0.115), 1.0)
+	# Keep foliage readable only where moonlight or street lamps reach it; remove the old self-lit green wash.
+	_pine_material = _make_material(Color(0.085, 0.132, 0.078), 1.0)
 	_pine_material.emission_enabled = true
-	_pine_material.emission = Color(0.045, 0.075, 0.038)
-	_pine_material.emission_energy_multiplier = 0.85
-	_pine_light_material = _make_material(Color(0.205, 0.295, 0.145), 1.0)
+	_pine_material.emission = Color(0.018, 0.030, 0.014)
+	_pine_material.emission_energy_multiplier = 0.48
+	_pine_light_material = _make_material(Color(0.135, 0.190, 0.105), 1.0)
 	_pine_light_material.emission_enabled = true
-	_pine_light_material.emission = Color(0.07, 0.105, 0.05)
-	_pine_light_material.emission_energy_multiplier = 0.9
-	_oak_material = _make_material(Color(0.165, 0.235, 0.12), 1.0)
+	_pine_light_material.emission = Color(0.030, 0.045, 0.020)
+	_pine_light_material.emission_energy_multiplier = 0.45
+	_oak_material = _make_material(Color(0.105, 0.150, 0.085), 1.0)
 	_oak_material.emission_enabled = true
-	_oak_material.emission = Color(0.055, 0.08, 0.04)
-	_oak_material.emission_energy_multiplier = 0.85
-	_bark_material = _make_material(Color(0.18, 0.12, 0.075), 0.98)
+	_oak_material.emission = Color(0.016, 0.025, 0.012)
+	_oak_material.emission_energy_multiplier = 0.35
+	_bark_material = _make_material(Color(0.095, 0.066, 0.043), 0.99)
 	_rail_material = _make_material(Color(0.19, 0.23, 0.25), 0.58, 0.42)
 	_lamp_metal_material = _make_material(Color(0.09, 0.105, 0.11), 0.55, 0.58)
 	_lamp_glow_material = _make_material(Color(0.82, 0.62, 0.34), 0.35)
 	_lamp_glow_material.emission_enabled = true
 	_lamp_glow_material.emission = Color(1.0, 0.62, 0.28)
-	_lamp_glow_material.emission_energy_multiplier = 1.4
+	_lamp_glow_material.emission_energy_multiplier = 0.92
 
 	_moon_material = _make_material(Color(0.74, 0.81, 0.91), 0.82)
 	_moon_material.emission_enabled = true
-	_moon_material.emission = Color(0.57, 0.69, 0.88)
-	_moon_material.emission_energy_multiplier = 0.85
+	_moon_material.emission = Color(0.34, 0.42, 0.58)
+	_moon_material.emission_energy_multiplier = 0.52
 	_moon_material.disable_fog = true
 	_moon_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 
@@ -581,7 +582,7 @@ func _build_forest(ground_y: float) -> void:
 		))
 
 		# Two angled limbs visibly connect the crown to the trunk.
-		for branch_index in range(2):
+		for branch_index in range(3):
 			var branch_angle := rng.randf_range(0.0, TAU)
 			var branch_direction := Vector3(
 				cos(branch_angle) * 0.58, 0.82, sin(branch_angle) * 0.58
@@ -599,21 +600,21 @@ func _build_forest(ground_y: float) -> void:
 		if tree_count % 3 == 0:
 			# Conifers have three distinct, softer tiers instead of a single giant cone.
 			pine_lower_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.25, tree_z),
+					Vector3(tree_x, ground_y + trunk_height + tree_height * 0.17, tree_z),
 				Vector3(tree_height * 0.42, tree_height * 0.34, tree_height * 0.42)
 			))
 			pine_middle_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.48, tree_z),
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.39, tree_z),
 				Vector3(tree_height * 0.32, tree_height * 0.34, tree_height * 0.32)
 			))
 			pine_upper_transforms.append(_scaled_transform(
-				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.69, tree_z),
+				Vector3(tree_x, ground_y + trunk_height + tree_height * 0.62, tree_z),
 				Vector3(tree_height * 0.23, tree_height * 0.32, tree_height * 0.23)
 			))
 		else:
 			# Broadleaf crowns use multiple leaf masses with a smaller moonlit clump.
 			var crown_center := Vector3(
-				tree_x, ground_y + trunk_height + tree_height * 0.18, tree_z
+				tree_x, ground_y + trunk_height + tree_height * 0.11, tree_z
 			)
 			var crown_scale := Vector3(
 				tree_height * 0.49, tree_height * 0.43, tree_height * 0.49
@@ -636,12 +637,19 @@ func _build_forest(ground_y: float) -> void:
 				))
 		tree_count += 1
 
-	_add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
-	_add_multimesh("ForestTreeBranches", branch_mesh, branch_transforms, _bark_material)
-	_add_multimesh("ForestPineCanopyLower", pine_mesh, pine_lower_transforms, _pine_material)
-	_add_multimesh("ForestPineCanopyMiddle", pine_mesh, pine_middle_transforms, _pine_light_material)
-	_add_multimesh("ForestPineCanopyUpper", pine_mesh, pine_upper_transforms, _oak_material)
-	_add_multimesh("ForestBroadleafCanopies", leaf_cluster_mesh, broadleaf_transforms, _pine_material)
+	# Tree trunks, connector branches and the lower canopy layers cast shadows from the nearest lamp.
+	var tree_trunks := _add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
+	tree_trunks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var tree_branches := _add_multimesh("ForestTreeBranches", branch_mesh, branch_transforms, _bark_material)
+	tree_branches.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var pine_lower := _add_multimesh("ForestPineCanopyLower", pine_mesh, pine_lower_transforms, _pine_material)
+	pine_lower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var pine_middle := _add_multimesh("ForestPineCanopyMiddle", pine_mesh, pine_middle_transforms, _pine_light_material)
+	pine_middle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var pine_upper := _add_multimesh("ForestPineCanopyUpper", pine_mesh, pine_upper_transforms, _oak_material)
+	pine_upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	var broadleaf_canopies := _add_multimesh("ForestBroadleafCanopies", leaf_cluster_mesh, broadleaf_transforms, _pine_material)
+	broadleaf_canopies.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_add_multimesh("ForestBroadleafLeafHighlights", leaf_cluster_mesh, broadleaf_highlight_transforms, _pine_light_material)
 	if tree_count < 120:
 		push_error("Forest placement failed to create the required tree line (%d / 130)." % tree_count)
@@ -772,10 +780,14 @@ func _build_street_furniture(ground_y: float) -> void:
 		var lamp_light := OmniLight3D.new()
 		lamp_light.name = "ForestRoadStreetLampLight_%02d" % index
 		lamp_light.position = Vector3(lamp_x - 0.70, ground_y + pole_height - 0.42, lamp_z - 0.15)
-		lamp_light.light_color = Color(1.0, 0.75, 0.49)
-		lamp_light.light_energy = 0.82
-		lamp_light.omni_range = 7.0
-		lamp_light.shadow_enabled = false
+		lamp_light.light_color = Color(1.0, 0.70, 0.43)
+		lamp_light.light_energy = 0.38 if index == 1 else 0.24
+		lamp_light.omni_range = 5.6 if index == 1 else 4.5
+		# One nearby lamp gives the woodland a readable pool of warm light and real cast shadows.
+		lamp_light.shadow_enabled = index == 1
+		lamp_light.shadow_bias = 0.075
+		lamp_light.shadow_normal_bias = 1.0
+		lamp_light.light_specular = 0.16
 		add_child(lamp_light)
 
 	# Small roadside bus shelter on the near shoulder, on the right side of the
@@ -872,7 +884,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	var sky_material := _make_material(Color(0.018, 0.035, 0.075), 1.0)
 	sky_material.emission_enabled = true
 	sky_material.emission = Color(0.012, 0.028, 0.065)
-	sky_material.emission_energy_multiplier = 0.48
+	sky_material.emission_energy_multiplier = 0.30
 	sky_material.disable_fog = true
 	sky_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	_add_box(
@@ -914,7 +926,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	var star_material := _make_material(Color(0.47, 0.56, 0.72), 1.0)
 	star_material.emission_enabled = true
 	star_material.emission = Color(0.32, 0.43, 0.67)
-	star_material.emission_energy_multiplier = 0.35
+	star_material.emission_energy_multiplier = 0.24
 	star_material.disable_fog = true
 	star_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	var star_mesh := SphereMesh.new()
@@ -928,7 +940,7 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 		var z := 27.0 + float((index * 3) % 7)
 		_add_mesh("NightStar_%02d" % index, star_mesh, Vector3(x, y, z), star_material)
 
-	var mist_material := _make_material(Color(0.22, 0.27, 0.34, 0.14), 1.0)
+	var mist_material := _make_material(Color(0.10, 0.13, 0.18, 0.08), 1.0)
 	mist_material.transparency = BaseMaterial3D.TRANSPARENCY_ALPHA
 	mist_material.shading_mode = BaseMaterial3D.SHADING_MODE_UNSHADED
 	mist_material.cull_mode = BaseMaterial3D.CULL_DISABLED

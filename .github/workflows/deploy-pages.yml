@@ -369,6 +369,7 @@ jobs:
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/dialogue_ui_smoke.gd
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/imported_wardrobe_curtains_smoke.gd
           godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/window_interaction_touch_smoke.gd
+          godot --headless --audio-driver Dummy --path .github/workflows --script tests/godot/window_exterior_night_smoke.gd
 
       - name: Export Godot Web build
         run: |
