@@ -478,15 +478,18 @@ jobs:
           }
           run_group core crt_screen_smoke mirror_reflection_smoke dialogue_ui_smoke imported_furniture_smoke audio_footstep_smoke mobile_multitouch_smoke player_character_smoke lighting_smoke &
           core_pid=$!
-          run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke window_interaction_touch_smoke window_exterior_night_smoke &
+          run_group bedroom imported_bedroom_furniture_smoke imported_wardrobe_curtains_smoke window_interaction_touch_smoke &
           bedroom_pid=$!
           run_group mobile_font cjk_font_smoke mobile_interaction_priority_smoke &
           mobile_pid=$!
+          run_group exterior window_exterior_night_smoke &
+          exterior_pid=$!
           status=0
           wait "$core_pid" || status=1
           wait "$bedroom_pid" || status=1
           wait "$mobile_pid" || status=1
-          for log_file in /tmp/null-room-core.log /tmp/null-room-bedroom.log /tmp/null-room-mobile_font.log; do
+          wait "$exterior_pid" || status=1
+          for log_file in /tmp/null-room-core.log /tmp/null-room-bedroom.log /tmp/null-room-mobile_font.log /tmp/null-room-exterior.log; do
             [ ! -f "$log_file" ] || { echo "===== $log_file ====="; cat "$log_file"; }
           done
           exit "$status"
