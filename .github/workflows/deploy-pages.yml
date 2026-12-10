@@ -316,6 +316,7 @@ jobs:
           mkdir -p build/model-tools
           python3 -m pip install --target build/model-tools --disable-pip-version-check trimesh==4.11.1 numpy pillow
           PYTHONPATH=build/model-tools python3 scripts/build_wardrobe_model.py
+          PYTHONPATH=build/model-tools python3 scripts/prepare_dialogue_webp_assets.py
       - name: Install ffmpeg for mobile Web texture preprocessing
         run: |
           set -euo pipefail

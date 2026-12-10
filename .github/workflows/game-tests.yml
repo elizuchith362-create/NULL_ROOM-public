@@ -414,6 +414,7 @@ jobs:
             python3 -m pip install --target build/model-tools --disable-pip-version-check trimesh==4.11.1 numpy pillow
           fi
           PYTHONPATH=build/model-tools python3 scripts/build_wardrobe_model.py
+          PYTHONPATH=build/model-tools python3 scripts/prepare_dialogue_webp_assets.py
 
       - name: Optimize mobile Godot Web textures and embedded model images
         if: steps.build_mode.outputs.build == 'true'
