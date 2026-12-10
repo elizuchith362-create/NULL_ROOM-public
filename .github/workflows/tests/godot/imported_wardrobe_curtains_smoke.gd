@@ -367,11 +367,21 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 			])
 			return
 		var closed_seam_gap := closed_right_model_bounds.position.x - closed_left_model_bounds.end.x
-		# The complete door panel is recessed 80 mm behind the carcass front.
+		var wardrobe_world_x_scale := wardrobe_model.global_transform.basis.x.length()
+		var wardrobe_world_z_scale := wardrobe_model.global_transform.basis.z.length()
+		var expected_outer_reveal_model := 0.024 / maxf(wardrobe_world_x_scale, 0.001)
+		var expected_seam_gap_model := 0.012 / maxf(wardrobe_world_x_scale, 0.001)
+		var expected_front_recess_model := 0.018 / maxf(wardrobe_world_z_scale, 0.001)
+		if absf(closed_seam_gap - expected_seam_gap_model) > 0.0015:
+			_fail("Wardrobe centre seam must retain the 12 mm world-space reveal: actual=%.4f expected=%.4f model units" % [
+				closed_seam_gap, expected_seam_gap_model
+			])
+			return
+		# Keep the door faces close to the carcass front instead of burying them 80 mm deep.
 		var left_front_alignment := closed_left_model_bounds.end.z - closed_carcass_model_bounds.end.z
 		var right_front_alignment := closed_right_model_bounds.end.z - closed_carcass_model_bounds.end.z
-		if absf(left_front_alignment + 0.080) > 0.0015 or absf(right_front_alignment + 0.080) > 0.0015:
-			_fail("Closed wardrobe outer faces are not recessed 80 mm into the carcass: %.4f / %.4f m" % [
+		if absf(left_front_alignment + expected_front_recess_model) > 0.0015 or absf(right_front_alignment + expected_front_recess_model) > 0.0015:
+			_fail("Closed wardrobe outer faces do not keep the new 18 mm front recess: %.4f / %.4f m" % [
 				left_front_alignment, right_front_alignment
 			])
 			return
@@ -391,9 +401,12 @@ func _run_imported_wardrobe_curtains_smoke_test() -> void:
 				left_top_reveal, right_top_reveal
 			])
 			return
-		if absf(left_outer_gap) > 0.0015 or absf(right_outer_gap) > 0.0015:
-			_fail("Closed wardrobe leaves do not cover both carcass outer edges: %.4f / %.4f m" % [
-				left_outer_gap, right_outer_gap
+		if (
+			absf(left_outer_gap - expected_outer_reveal_model) > 0.0015
+			or absf(right_outer_gap - expected_outer_reveal_model) > 0.0015
+		):
+			_fail("Closed wardrobe leaves must keep a 24 mm world-space reveal at both outer edges: %.4f / %.4f expected %.4f model units" % [
+				left_outer_gap, right_outer_gap, expected_outer_reveal_model
 			])
 			return
 
