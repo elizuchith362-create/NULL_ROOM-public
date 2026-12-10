@@ -4240,6 +4240,45 @@ func _get_interaction_target_range(target: Node) -> float:
 	return interaction_distance
 
 
+func _ensure_window_glass_physics_barrier(window_root: Node3D) -> void:
+	# The wall is intentionally built from four collision solids around the
+	# window aperture. The visible transparent Glass mesh has no physics body,
+	# so without this barrier the player can walk straight through the opening
+	# and enter the generated exterior scene.
+	var glass := window_root.get_node_or_null("Glass") as MeshInstance3D
+	if glass == null or glass.mesh == null:
+		push_error("Window glass physics barrier could not find the visible Glass mesh.")
+		return
+
+	var barrier := window_root.get_node_or_null("WindowGlassPhysicsBarrier") as StaticBody3D
+	if barrier == null:
+		barrier = StaticBody3D.new()
+		barrier.name = "WindowGlassPhysicsBarrier"
+		barrier.collision_layer = 1
+		barrier.collision_mask = 0
+		window_root.add_child(barrier)
+
+	var collision := barrier.get_node_or_null("CollisionShape3D") as CollisionShape3D
+	if collision == null:
+		collision = CollisionShape3D.new()
+		collision.name = "CollisionShape3D"
+		barrier.add_child(collision)
+
+	var pane_bounds := glass.mesh.get_aabb()
+	var pane_shape := BoxShape3D.new()
+	pane_shape.size = Vector3(
+		maxf(pane_bounds.size.x * 0.995, 0.1),
+		maxf(pane_bounds.size.y * 0.995, 0.1),
+		maxf(pane_bounds.size.z, 0.16)
+	)
+	collision.shape = pane_shape
+	# Match the resized pane, then bias the invisible blocker slightly into
+	# the bedroom so the offset first-person camera cannot slip past the glass.
+	barrier.transform = glass.transform
+	barrier.position.z += 0.08
+	print("Window glass physics barrier ready: size=%s; interaction ray remains on layer 2." % pane_shape.size)
+
+
 func _setup_window_exterior_3d() -> void:
 	# The old scene used opaque grey pane boxes and distant city blocks as a
 	# placeholder. Keep the authored window frame/glass, but put a real 3D suburban
@@ -4291,6 +4330,7 @@ func _setup_window_exterior_3d() -> void:
 
 	var window_root := get_node_or_null("BedroomFurniture/Window") as Node3D
 	if window_root != null:
+		_ensure_window_glass_physics_barrier(window_root)
 		var legacy_night_view := window_root.get_node_or_null("DistantNightView") as Node3D
 		if legacy_night_view != null:
 			legacy_night_view.visible = false
