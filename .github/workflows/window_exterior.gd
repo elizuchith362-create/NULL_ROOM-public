@@ -229,17 +229,43 @@ func _scaled_transform(local_position: Vector3, local_scale: Vector3) -> Transfo
 
 
 func _make_leaf_cluster_mesh() -> ArrayMesh:
-	# A tree crown made from distinct, pointed leaves. The mesh is instanced as
-	# one compact cluster per tree to keep the mobile draw-call count low.
+	# A compact foliage core with short leaves laid along its surface. Leaves
+	# overlap like real foliage instead of radiating outward like needles.
 	var cluster_mesh := ArrayMesh.new()
 	var vertices := PackedVector3Array()
 	var normals := PackedVector3Array()
 	var indices := PackedInt32Array()
-	var leaf_count := 64
 
+	# The inner volume prevents visible holes between the small leaf blades.
+	var core := SphereMesh.new()
+	core.radius = 0.5
+	core.height = 0.92
+	core.radial_segments = 10
+	core.rings = 6
+	var core_arrays := core.get_mesh_arrays()
+	var core_vertices: PackedVector3Array = core_arrays[Mesh.ARRAY_VERTEX]
+	var core_normals: PackedVector3Array = core_arrays[Mesh.ARRAY_NORMAL]
+	var core_indices: PackedInt32Array = core_arrays[Mesh.ARRAY_INDEX]
+	var core_scale := Vector3(0.68, 0.56, 0.68)
+	for vertex_index in range(core_vertices.size()):
+		var core_vertex := core_vertices[vertex_index]
+		vertices.append(Vector3(
+			core_vertex.x * core_scale.x,
+			core_vertex.y * core_scale.y,
+			core_vertex.z * core_scale.z
+		))
+		var core_normal := core_normals[vertex_index]
+		normals.append(Vector3(
+			core_normal.x / core_scale.x,
+			core_normal.y / core_scale.y,
+			core_normal.z / core_scale.z
+		).normalized())
+	for core_index in core_indices:
+		indices.append(core_index)
+
+	var leaf_count := 72
 	for leaf_index in range(leaf_count):
-		# Fibonacci-sphere placement distributes leaves around the crown without
-		# creating obvious rings or a single flat billboard.
+		# Evenly distribute small leaves over the crown surface.
 		var vertical := 1.0 - 2.0 * (float(leaf_index) + 0.5) / float(leaf_count)
 		var ring_radius := sqrt(maxf(0.0, 1.0 - vertical * vertical))
 		var azimuth := float(leaf_index) * 2.399963229728653
@@ -248,26 +274,28 @@ func _make_leaf_cluster_mesh() -> ArrayMesh:
 			vertical,
 			sin(azimuth) * ring_radius
 		).normalized()
-		var leaf_axis := (outward + Vector3.UP * 0.28).normalized()
-		var reference_axis := Vector3.UP
-		if absf(leaf_axis.dot(reference_axis)) > 0.92:
-			reference_axis = Vector3.RIGHT
-		var tangent := reference_axis.cross(leaf_axis).normalized()
-		var normal_axis := leaf_axis.cross(tangent).normalized()
-		var roll := sin(float(leaf_index) * 1.6180339) * 0.62
-		var rolled_tangent := tangent * cos(roll) + normal_axis * sin(roll)
-		var rolled_normal := -tangent * sin(roll) + normal_axis * cos(roll)
-		var leaf_origin := outward * (0.25 + float(leaf_index % 4) * 0.045)
-		var leaf_length := 0.16 + float(leaf_index % 3) * 0.022
-		var leaf_width := 0.82 + float(leaf_index % 5) * 0.075
 
-		# Narrow base, fuller middle and pointed tip form an actual leaf silhouette.
-		var base_left := leaf_origin - rolled_tangent * 0.018 * leaf_width
-		var base_right := leaf_origin + rolled_tangent * 0.018 * leaf_width
-		var middle_center := leaf_origin + leaf_axis * leaf_length * 0.53
-		var middle_left := middle_center - rolled_tangent * 0.038 * leaf_width + rolled_normal * 0.008
-		var middle_right := middle_center + rolled_tangent * 0.038 * leaf_width + rolled_normal * 0.008
-		var leaf_tip := leaf_origin + leaf_axis * leaf_length + rolled_normal * 0.002
+		# Leaf length follows the tangent of the crown rather than pointing away
+		# from the tree. This is the main change that removes the "spiky" look.
+		var reference_axis := Vector3.UP
+		if absf(outward.dot(reference_axis)) > 0.92:
+			reference_axis = Vector3.FORWARD
+		var tangent := reference_axis.cross(outward).normalized()
+		var vertical_tangent := outward.cross(tangent).normalized()
+		var roll := sin(float(leaf_index) * 1.6180339) * 0.42
+		var leaf_axis := (tangent * cos(roll) + vertical_tangent * sin(roll)).normalized()
+		var side_axis := outward.cross(leaf_axis).normalized()
+		var leaf_origin := Vector3(outward.x * 0.315, outward.y * 0.255, outward.z * 0.315)
+		var leaf_length := 0.082 + float(leaf_index % 3) * 0.012
+		var leaf_width := 0.78 + float(leaf_index % 5) * 0.045
+
+		# Broad, softly pointed leaves have a narrow stem and rounded shoulders.
+		var base_left := leaf_origin - side_axis * 0.012 * leaf_width
+		var base_right := leaf_origin + side_axis * 0.012 * leaf_width
+		var middle_center := leaf_origin + leaf_axis * leaf_length * 0.52
+		var middle_left := middle_center - side_axis * 0.033 * leaf_width + outward * 0.004
+		var middle_right := middle_center + side_axis * 0.033 * leaf_width + outward * 0.004
+		var leaf_tip := leaf_origin + leaf_axis * leaf_length
 		var leaf_triangles: Array = [
 			[base_left, base_right, middle_right],
 			[base_left, middle_right, middle_left],
@@ -593,13 +621,15 @@ func _build_forest(ground_y: float) -> void:
 			var crown_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(crown_scale)
 			broadleaf_transforms.append(Transform3D(crown_basis, crown_center))
 			if tree_count % 2 == 0:
+				# Small color variation sits inside the crown, not as a second
+				# floating tuft above it.
 				var accent_angle := rng.randf_range(0.0, TAU)
 				var accent_offset := Vector3(
-					cos(accent_angle) * tree_height * 0.15,
-					tree_height * 0.18,
-					sin(accent_angle) * tree_height * 0.15
+					cos(accent_angle) * tree_height * 0.055,
+					tree_height * 0.045,
+					sin(accent_angle) * tree_height * 0.055
 				)
-				var accent_scale := crown_scale * Vector3(0.58, 0.62, 0.58)
+				var accent_scale := crown_scale * Vector3(0.43, 0.46, 0.43)
 				var accent_basis := Basis(Vector3.UP, rng.randf_range(0.0, TAU)).scaled(accent_scale)
 				broadleaf_highlight_transforms.append(Transform3D(
 					accent_basis, crown_center + accent_offset
