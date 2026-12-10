@@ -156,12 +156,20 @@ test('电脑启动小游戏后可以返回保留状态的 Godot 电脑桌面', a
       window.NULLROOM_GODOT_HOST.sendE2ECommand(value), command
     );
     expect(token, `Host did not dispatch Godot command ${command}`).toBeTruthy();
-    await expect.poll(() => page.url(), {
+    // The iframe publishes its command token in the normal telemetry stream
+    // before the separate acknowledgement message reaches the host. Wait on
+    // the authoritative in-game state instead of racing the parent URL marker.
+    await expect.poll(async () => {
+      const state = await readWorldState();
+      return state?.e2e_command_token_result === token &&
+        state?.e2e_command_result === command;
+    }, {
       timeout: 30000,
       intervals: [250, 500, 1000],
-      message: `Godot did not acknowledge ${command} through the host command channel`
-    }).toContain(`-q${token}-`);
-    expect(page.url(), `Godot rejected E2E command ${command}`).toContain(`-q${token}-ok`);
+      message: `Godot did not process E2E command ${command}`
+    }).toBe(true);
+    const state = await readWorldState();
+    expect(state?.e2e_command_error || '', `Godot rejected E2E command ${command}`).toBe('');
   };
 
   // Exercise the separate centre-ray targets: first the moving cloth, then the glass pane.
