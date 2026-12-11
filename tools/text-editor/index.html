@@ -1,0 +1,105 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="dark">
+  <meta name="referrer" content="no-referrer">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'self'; style-src 'self'; connect-src 'self'; base-uri 'none'; form-action 'none'">
+  <title>文本编辑器 · NULL ROOM</title>
+  <link rel="stylesheet" href="./editor.css">
+  <script src="./editor.js" defer></script>
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div>
+        <div class="eyebrow"><span class="brand-mark" aria-hidden="true"></span> NULL ROOM <span class="project-divider">/</span> 创作工具</div>
+        <h1>游戏文本编辑器</h1>
+        <p>从菜单到剧情，找到想改的文字，改完直接试玩。</p>
+      </div>
+      <div class="hero-actions">
+        <input id="import" type="file" accept=".json,application/json" hidden>
+        <button id="import-button" type="button" disabled>导入 JSON</button>
+        <button id="export" type="button" disabled>导出 JSON</button>
+      </div>
+    </header>
+    <div class="privacy-note">
+      <strong>只改本机草稿，不会发布</strong>
+      <span>编辑内容保存在这个浏览器。修改后点「应用到本机试玩」，再点「打开游戏」；已打开的试玩页需刷新。试玩使用独立存档。换手机前请导出 JSON。</span>
+    </div>
+    <p id="load-status" class="load-status" role="status">正在读取游戏文本…</p>
+    <div id="workspace" class="workspace" hidden>
+      <section class="pane library-pane" id="catalog-pane" aria-labelledby="list-title">
+        <div class="pane-heading">
+          <h2 id="list-title">文本目录</h2>
+          <span class="badge" id="catalog-total"></span>
+        </div>
+        <label for="search">搜索文本</label>
+        <input id="search" type="search" placeholder="搜关键词、原文或编号" autocomplete="off">
+        <div class="filters">
+          <label class="group-field" for="group">
+            <span class="visually-hidden">文本分组</span>
+            <select id="group"><option value="">所有分组</option></select>
+          </label>
+          <label for="changed-only" class="check"><input id="changed-only" type="checkbox">只看已修改</label>
+        </div>
+        <p id="match-count" class="muted helper" aria-live="polite"></p>
+        <div id="entry-list" class="entry-list"></div>
+      </section>
+      <section class="pane edit-pane" aria-labelledby="entry-title">
+        <div id="selected" hidden>
+          <div class="entry-header">
+            <p class="eyebrow" id="entry-group"></p>
+            <h2 id="entry-title" tabindex="-1"></h2>
+            <div class="entry-meta">
+              <code id="entry-id"></code>
+              <span class="badge" id="entry-state"></span>
+            </div>
+          </div>
+          <div class="textarea-label">
+            <label for="text">修改后的文本</label>
+            <span id="character-count" class="muted helper"></span>
+          </div>
+          <textarea id="text" rows="6" maxlength="8000" aria-describedby="edit-hint"></textarea>
+          <p class="muted helper" id="edit-hint">换行会保留；清空后该条显示为空。要撤销修改，请恢复默认。</p>
+          <div class="reading-card">
+            <h3>文字预览</h3>
+            <p id="preview" class="preview"></p>
+          </div>
+          <details class="original-card">
+            <summary>查看原文</summary>
+            <p id="original" class="preview"></p>
+          </details>
+          <div class="editor-actions">
+            <button id="reset-entry" type="button" disabled>恢复此条默认</button>
+            <div class="play-actions">
+              <button id="apply" type="button" class="primary">应用到本机试玩</button>
+              <a class="button" href="../../index.html?text-preview=1" target="_blank" rel="noopener">打开游戏</a>
+            </div>
+          </div>
+          <a href="#catalog-pane" class="back-to-list">返回文本目录 ↑</a>
+        </div>
+      </section>
+    </div>
+    <footer id="backup" class="backup" hidden>
+      <div>
+        <strong id="total-changes">0 条已修改</strong>
+        <p id="save-status" class="muted helper" role="status">浏览器草稿自动保存</p>
+      </div>
+      <button id="reset-all" type="button" class="danger" disabled>全部恢复默认</button>
+    </footer>
+    <div id="notice" class="notice" role="status" hidden></div>
+    <div id="error" class="notice error" role="alert" hidden></div>
+    <dialog id="confirm" aria-labelledby="confirm-title" aria-describedby="confirm-copy">
+      <h2 id="confirm-title"></h2>
+      <p id="confirm-copy"></p>
+      <div class="modal-actions">
+        <button id="cancel" type="button" autofocus>取消</button>
+        <button id="confirm-choice" type="button" class="primary"></button>
+      </div>
+    </dialog>
+  </main>
+  <noscript>此编辑器需要浏览器启用 JavaScript。</noscript>
+</body>
+</html>

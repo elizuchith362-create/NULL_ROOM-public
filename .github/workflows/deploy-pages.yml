@@ -303,12 +303,17 @@ jobs:
           command -v unzip >/dev/null
           command -v python3 >/dev/null
           python3 -m pip --version
+      - name: Prepare editable game copy for the Web build
+        run: |
+          python3 tests/text/test_catalog.py
+          python3 scripts/build_text_catalog.py godot .github/workflows --inventory build/godot-text-catalog.json
+
       - name: Build embedded CJK UI font subset
         run: |
           set -euo pipefail
           mkdir -p build/font-tools
           python3 -m pip install --target build/font-tools --disable-pip-version-check fonttools==4.63.0
-          PYTHONPATH=build/font-tools python3 scripts/build_cjk_font.py
+          PYTHONPATH=build/font-tools python3 scripts/build_cjk_font.py --author-preview
 
       - name: Generate operable wardrobe model
         run: |
@@ -446,6 +451,11 @@ jobs:
           rm -f site/godot/index.js site/godot/index.wasm site/godot/index.pck
           cp -a build/godot/. site/godot/
 
+          # Generate text catalog and scripted previews from this exact main snapshot.
+          npm install --prefix build/text-tools --no-save --no-package-lock --ignore-scripts acorn@8.15.0
+          NODE_PATH="$PWD/build/text-tools/node_modules" python3 scripts/build_text_catalog.py web site --inventory build/godot-text-catalog.json
+          node --test tests/text/text-runtime.test.cjs
+
           # Keep the existing main/2D homepage at /. Publish the tested 3D
           # release as an independent /3d/ entry only after its own workflow
           # completed successfully; its Godot export comes from that exact run.
@@ -534,7 +544,7 @@ jobs:
         run: |
           set -euo pipefail
           BASE_URL="${DEPLOYED_URL%/}"
-          for path in "/" "/godot/index.html"; do
+          for path in "/" "/godot/index.html" "/tools/text-editor/" "/tools/text-editor/catalog.json"; do
             echo "Checking ${BASE_URL}${path}"
             curl --fail --location --silent --show-error --retry 8 --retry-all-errors --retry-delay 8 --head "${BASE_URL}${path}" -o /dev/null
           done

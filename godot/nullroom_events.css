@@ -1,0 +1,101 @@
+/* Shared visual language for HTML chapter events and DARK RUINS encounters.
+   Do not alter game timing, display state, pointer routing or responsive canvas. */
+:root {
+  --event-paper: #e8edf5;
+  --event-muted: #a9b6c5;
+  --event-ink: #0a0e17;
+  --event-edge: #a3b6cd66;
+  --event-accent: #f1cb8b;
+  --event-face: linear-gradient(142deg, #1a2232ed, #0a0e17f2 65%);
+  --event-shadow: 0 18px 55px #0009, inset 0 1px #b6c5dc18;
+  --event-serif: 'Noto Serif SC', 'Songti SC', Georgia, serif;
+}
+#panel, #dialogueBox, #gatebox, #endpanel > .panel, #bossAnnouncement {
+  background: var(--event-face);
+  border: 1px solid var(--event-edge);
+  border-left: 2px solid var(--event-accent);
+  color: var(--event-paper);
+  box-shadow: var(--event-shadow);
+  border-radius: 3px;
+}
+#dialogueOverlay {
+  background: radial-gradient(ellipse at 50% 27%, #05070c1a, #04060bbe);
+}
+#dialogueOverlay.intro-dark { background: #030408f5; }
+#dialogueBox {
+  width: min(760px, 92vw);
+  padding: 22px clamp(15px, 3vw, 28px) 14px;
+  min-height: 0;
+  bottom: max(6%, env(safe-area-inset-bottom));
+  overflow-wrap: anywhere;
+  backdrop-filter: none;
+}
+#dialogueBox::after { border: 0; }
+#dialogueSpeaker {
+  background: #101724;
+  border-color: var(--event-edge);
+  color: var(--event-paper);
+}
+#dialogueSpeaker::before { background: var(--event-accent); box-shadow: 0 0 8px #f1cb8b66; }
+#dialogueMeta { color: var(--event-muted); max-width: 43%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#dialogueText {
+  color: var(--event-paper);
+  line-height: 1.65;
+  letter-spacing: .04em;
+  font-family: var(--event-serif);
+  max-height: min(42vh, 310px);
+  overflow: auto;
+  scrollbar-width: thin;
+}
+#dialogueNext {
+  position: relative; right: auto; bottom: auto;
+  padding-top: 8px;
+  text-align: right;
+  color: var(--event-accent);
+}
+#panel { width: min(630px, 92vw); max-height: 87vh; }
+#panel[data-nr-story] {
+  top: auto; bottom: max(4%, env(safe-area-inset-bottom));
+  transform: translateX(-50%); z-index: 16;
+}
+#panel .event-kicker, #gatebox .event-kicker {
+  color: var(--event-accent);
+  font: 10px/1.4 monospace;
+  letter-spacing: .18em;
+  margin-bottom: 8px;
+}
+#panel h2 { color: var(--event-paper); font: 500 clamp(17px, 3vw, 23px)/1.4 var(--event-serif); }
+#panel p { color: var(--event-paper); font: clamp(13px, 2.1vw, 16px)/1.65 var(--event-serif); overflow-wrap: anywhere; }
+#eventShade { display: none; position: absolute; inset: 0; z-index: 15; background: linear-gradient(#05071022,#050710a3); }
+#stage:has(#panel[data-nr-story][style*="display: block"]) > #eventShade { display: block; }
+#eventToast { max-width: 90vw; color: var(--event-paper); background: var(--event-face); border: 1px solid var(--event-edge); border-left: 2px solid var(--event-accent); white-space: normal; overflow-wrap: anywhere; text-align: center; }
+#gatepanel { background: linear-gradient(#070a1233,#070a12cc); padding-bottom: 4%; }
+#gatebox { width: min(96%, 630px); max-height: 88%; overflow: auto; }
+#gatetext { color: var(--event-paper); line-height: 1.55; overflow-wrap: anywhere; }
+#gatecontinue, #actions button, #restart, #confirmMagicBtn {
+  background: #111826;
+  color: var(--event-paper);
+  border: 1px solid var(--event-edge);
+}
+#gatecontinue:hover, #actions button:hover, #restart:hover, #confirmMagicBtn:hover,
+#gatecontinue:focus-visible, #actions button:focus-visible, #restart:focus-visible, #confirmMagicBtn:focus-visible {
+  color: var(--event-accent);
+  border-color: var(--event-accent);
+}
+#gatecontinue { min-height: 44px; }
+#endpanel, #magicPanel { background: #080c16de; }
+#magicPanel .magic-card { border-color: var(--event-edge); }
+#magicPanel .magic-card.selected { border-color: var(--event-accent); background: #262334; }
+#bossAnnouncement .boss-announcement-title { color: var(--event-accent); }
+#bossAnnouncement .boss-announcement-subtitle { color: var(--event-paper); }
+#message:not(:empty) { width: max-content; max-width: 82%; white-space: normal; overflow-wrap: anywhere; }
+#panel [data-nr-text], #titleMenu [data-nr-text], #touch [data-nr-text] { pointer-events: none; }
+@media (max-height: 420px) {
+  #dialogueBox, #panel, #gatebox { padding-block: 12px; }
+  #dialogueText { min-height: 2em; max-height: 40vh; }
+  #panel[data-nr-story] { bottom: 3%; }
+  #eventToast { padding-block: 5px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  #dialogueCursor, #dialogueSpeaker::before, #dialogueNext.ready { animation: none; }
+}

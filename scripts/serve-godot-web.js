@@ -8,6 +8,10 @@ const PROJECT_ROOT = path.resolve(process.cwd());
 const GODOT_EXPORT_ROOT = path.resolve(PROJECT_ROOT, 'build', 'godot');
 const HOST = '127.0.0.1';
 const PORT = 4173;
+const ROOT_GODOT_FILES = new Set([
+  '/godot/nullroom_godot_host.js','/godot/furniture-editor.js',
+  '/godot/nullroom_events.css','/godot/nullroom_text_preview.js'
+]);
 
 const CONTENT_TYPES = new Map([
   ['.html', 'text/html; charset=utf-8'],
@@ -51,12 +55,8 @@ function resolveRequestPath(pathname) {
 
   // The parent room loads its bridge script from the repository, while
   // generated Godot engine files must come from the fresh CI export.
-  if (pathname === '/godot/nullroom_godot_host.js') {
-    return path.resolve(PROJECT_ROOT, './godot/nullroom_godot_host.js');
-  }
-  if (pathname === '/godot/furniture-editor.js') {
-    return path.resolve(PROJECT_ROOT, './godot/furniture-editor.js');
-  }
+  if (ROOT_GODOT_FILES.has(pathname)) return path.resolve(PROJECT_ROOT, '.' + pathname);
+  if (pathname === '/tools/text-editor/') return path.resolve(PROJECT_ROOT, 'tools/text-editor/index.html');
   if (pathname.startsWith('/godot/')) {
     return path.resolve(GODOT_EXPORT_ROOT, '.' + pathname.slice('/godot'.length));
   }
@@ -83,7 +83,7 @@ const server = http.createServer((req, res) => {
 
   const filePath = resolveRequestPath(pathname);
   const allowed =
-    ((pathname === '/godot/nullroom_godot_host.js' || pathname === '/godot/furniture-editor.js') && isWithin(PROJECT_ROOT, filePath)) ||
+    (ROOT_GODOT_FILES.has(pathname) && isWithin(PROJECT_ROOT, filePath)) ||
     (pathname.startsWith('/godot/') && isWithin(GODOT_EXPORT_ROOT, filePath)) ||
     (!pathname.startsWith('/godot/') && isWithin(PROJECT_ROOT, filePath));
   if (!allowed) {

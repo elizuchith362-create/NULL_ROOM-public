@@ -152,6 +152,7 @@ button:active{background:#555b5e}
 @keyframes dlgPulse{0%,100%{opacity:.95}50%{opacity:.3}}
 @keyframes dlgFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(2px)}}
 </style>
+<link rel="stylesheet" href="godot/nullroom_events.css">
 </head>
 <body>
 <div id="stage">
@@ -160,8 +161,9 @@ button:active{background:#555b5e}
 <div id="chapter">NULL ROOM　/　CHAPTER 01</div><div id="version">BUILD 0.9.3 · ANDROID TEST</div>
 <div id="cross"></div><div id="hint">点击物件进行调查</div><div id="eventToast" aria-live="polite"></div>
 <button id="audioRoom">房间声音：开</button><div id="mobile"><button id="sceneBack" style="display:none">返回卧室</button><button id="lookL">向左看</button><button id="lookR">向右看</button></div><iframe id="gameFrame" title="DARK RUINS 游戏画面" data-src="dark_ruins_v4.html" allow="fullscreen; autoplay; gamepad" allowfullscreen></iframe><div id="gameExit"><button id="returnRoom">返回房间</button></div>
-<div id="panel"><h2 id="ptitle"></h2><p id="ptext"></p><div id="actions"></div></div>
+<div id="panel" role="dialog" aria-labelledby="ptitle"><div class="event-kicker" aria-hidden="true">NULL ROOM / EVENT LOG</div><h2 id="ptitle"></h2><p id="ptext"></p><div id="actions"></div></div>
 </div>
+<div id="eventShade" aria-hidden="true"></div>
 
 <!-- 风格化对话框容器 -->
 <div id="dialogueOverlay" aria-live="polite">
@@ -450,6 +452,8 @@ function setPanelText(text, speed = 24, onDone = null) {
 
 // 统一关闭调查面板并清理打字机
 function closePanel() {
+ delete panel.dataset.nrStory;
+ panel.style.removeProperty("z-index");
  Typewriter.stop(px);
  panel.style.display = 'none';
 }
@@ -1380,6 +1384,7 @@ function show(z){
 }
 function startClockChapterEvent(){
  if(clockEventBusy||SaveManager.get('clock_ch3_event_seen'))return;
+ panel.dataset.nrStory='clock';
  captureEventCheckpoint('clock_ch3', '第三关时钟事件');
  clockEventBusy=true;
  roomSfx('clockEvent');
@@ -1411,6 +1416,7 @@ function startClockChapterEvent(){
 
 function startComputerChapter4Event(){
  if(computerChapter4Busy||SaveManager.get('computer_ch4_event_seen'))return;
+ panel.dataset.nrStory='computer';
  captureEventCheckpoint('computer_ch4', '第四段电脑剧情');
  computerChapter4Busy=true;
  roomSfx('computer');
@@ -1468,6 +1474,7 @@ function startComputerChapter4Event(){
 
 function startWardrobeChapterEvent(){
  if(wardrobeEventBusy||SaveManager.get('wardrobe_ch2_event_seen'))return;
+ panel.dataset.nrStory='wardrobe';
  captureEventCheckpoint('wardrobe_ch2', '第二关衣柜事件');
  wardrobeEventBusy=true;wardrobeOpened=true;SaveManager.set('wardrobe_opened',true);
  roomSfx('wardrobe');
@@ -1478,7 +1485,7 @@ function startWardrobeChapterEvent(){
   '衣柜深处传来自己的声音：\n\n“如果你能认出照片里的人，那么你认出的究竟是自己，还是一个被安排好的形状？”\n\n照片上的脸缓慢变得模糊。',
   '当你再次抬头，照片已经空了。衣柜深处多出一道狭窄的暗门，门后传来遗迹里的风声。\n\n你忽然意识到：你一直以为自己在寻找出口，也许你真正寻找的是一个能够证明“自己是谁”的地方。'
  ];
- let index=0;pt.textContent='衣柜深处';
+ let index=0;pt.textContent='衣柜深处';panel.style.display='block';
  const showPage=()=>{
   setPanelText(pages[index], 28);
   acts.innerHTML='';
@@ -1700,6 +1707,7 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
   const zone = bedroomZones.find(item => item.id === 'mirror');
   if (!zone) return false;
   this.raiseStoryPanel();
+  panel.dataset.nrStory='mirror';
   show(zone);
   return true;
  },

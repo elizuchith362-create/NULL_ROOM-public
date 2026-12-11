@@ -93,6 +93,7 @@ h1{margin:0 0 7px;font-family:Georgia,serif;font-size:clamp(22px,5vw,48px);font-
 #confirmMagicBtn{pointer-events:auto;border:1px solid #c0a0d9;background:#2a2033;color:#e7d7c7;padding:10px 40px;letter-spacing:.2em;font-size:clamp(12px,2vw,16px);opacity:0.5;cursor:not-allowed}
 #confirmMagicBtn.active{opacity:1;cursor:pointer;box-shadow:0 0 10px #c0a0d9}
 </style>
+<link rel="stylesheet" href="godot/nullroom_events.css">
 </head>
 <body>
 <div id="wrap"><div id="stage">
@@ -127,7 +128,7 @@ h1{margin:0 0 7px;font-family:Georgia,serif;font-size:clamp(22px,5vw,48px);font-
  <button id="aimCancel" type="button" aria-label="取消弩箭瞄准">取消</button>
 </div>
 <div id="startscreen"><div class="panel"><h1>DARK RUINS</h1><div class="sub">黑 暗 遗 迹</div><button id="startbtn">踏入遗迹</button><div class="small">一款正在开发中的像素横版动作游戏<br>触屏：左右移动 / 短按跳跃低跳、长按跳跃高跳 / 攻击 / 下键下跳 / 靠近目标后点击交互</div></div></div>
-<div id="gatepanel"><div id="gatebox"><div id="gatetext"></div><button id="gatecontinue" type="button">继续</button></div></div>
+<div id="gatepanel"><div id="gatebox" role="dialog" aria-label="DARK RUINS"><div class="event-kicker" aria-hidden="true">DARK RUINS / FIELD LOG</div><div id="gatetext"></div><button id="gatecontinue" type="button">继续</button></div></div>
 <div id="endpanel"><div class="panel"><h1 id="endtitle">遗迹深处</h1><div class="sub" id="endtext">旅程暂时结束</div><button id="restart">重新开始</button></div></div>
 
 <!-- 魔法选择 UI -->

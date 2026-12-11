@@ -151,23 +151,6 @@ var clock_event_completed := false
 @onready var clock_second_hand: Node3D = $BedroomFurniture/WallClock/ClockHands/SecondHandPivot
 var lamp_tween: Tween
 var imported_lamp_material: BaseMaterial3D
-var subtitle_tween: Tween
-var subtitle_time_remaining: float = 0.0
-var subtitle_panel: PanelContainer
-var subtitle_heading: Label
-var subtitle_body: Label
-var subtitle_eyebrow: Label
-var subtitle_status: Label
-var subtitle_mark_label: Label
-var subtitle_accent_bar: ColorRect
-var subtitle_progress_fill: ColorRect
-var subtitle_footer_right: Label
-var subtitle_time_total: float = 0.0
-var subtitle_typewriter_elapsed: float = 0.0
-var subtitle_typewriter_active: bool = false
-var subtitle_choice_container: Container
-var subtitle_choice_buttons: Array[Button] = []
-var dialogue_choice_active: bool = false
 var mirror_dialogue_choice: String = ""
 var interaction_hint_tween: Tween
 var current_hint_key := ""
@@ -256,6 +239,9 @@ var interaction_aim_query: PhysicsShapeQueryParameters3D
 var e2e_telemetry_elapsed := 0.0
 var interface_theme: Theme
 var dialogue_ui: DialogueUI
+var room_dialogue_body: RichTextLabel
+var room_dialogue_context: Label
+var dialogue_owns_room_input := false
 var dialogue_generation: int = 0
 var dialogue_previous_joystick_visible: bool = true
 var dialogue_previous_interaction_button_visible: bool = true
@@ -5173,7 +5159,6 @@ func _exit_tree() -> void:
 	# Explicitly end tweens that can hold references to scene nodes or materials.
 	for tween_value in [
 		lamp_tween,
-		subtitle_tween,
 		interaction_hint_tween,
 		computer_screen_tween,
 		computer_screen_light_tween,
@@ -5183,7 +5168,6 @@ func _exit_tree() -> void:
 		if active_tween != null and is_instance_valid(active_tween):
 			active_tween.kill()
 	lamp_tween = null
-	subtitle_tween = null
 	interaction_hint_tween = null
 	computer_screen_tween = null
 	computer_screen_light_tween = null
@@ -5351,24 +5335,6 @@ func _process(delta: float) -> void:
 	if clock_event_completed and not clock_event_active:
 		var second_hand_progress := fposmod(clock_second_hand.rotation_degrees.y - clock_second_base_degrees + delta * 6.0, 360.0)
 		clock_second_hand.rotation_degrees.y = clock_second_base_degrees + second_hand_progress
-	if subtitle_panel != null and subtitle_panel.visible:
-		if subtitle_typewriter_active and subtitle_body != null and is_instance_valid(subtitle_body):
-			subtitle_typewriter_elapsed += delta
-			var revealed_characters := mini(subtitle_body.text.length(), int(floor(subtitle_typewriter_elapsed * 42.0)))
-			subtitle_body.visible_characters = revealed_characters
-			if revealed_characters >= subtitle_body.text.length():
-				subtitle_body.visible_characters = -1
-				subtitle_typewriter_active = false
-				if dialogue_choice_active:
-					for choice_button in subtitle_choice_buttons:
-						choice_button.disabled = false
-		if subtitle_progress_fill != null and is_instance_valid(subtitle_progress_fill):
-			var progress_ratio := clampf(subtitle_time_remaining / maxf(subtitle_time_total, 0.001), 0.0, 1.0)
-			subtitle_progress_fill.anchor_right = progress_ratio
-		if subtitle_time_remaining > 0.0 and not dialogue_choice_active:
-			subtitle_time_remaining = maxf(0.0, subtitle_time_remaining - delta)
-			if subtitle_time_remaining <= 0.0:
-				_hide_interaction_text()
 	var modal_open := _is_modal_open()
 	var target: Node = cached_look_target
 	if modal_open or clock_event_active:
@@ -5609,15 +5575,8 @@ func _e2e_aim_at_mirror() -> bool:
 
 
 func _handle_escape_input() -> bool:
-	if dialogue_choice_active:
-		dialogue_choice_active = false
-		if subtitle_choice_container != null and is_instance_valid(subtitle_choice_container):
-			subtitle_choice_container.visible = false
-		if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
-			joystick_base.visible = true
+	if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
 		_hide_interaction_text()
-		if not mobile_controls_active:
-			Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 		return true
 	if not _is_modal_open():
 		return false
@@ -5772,8 +5731,9 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"pitch": pitch,
 		"look_target": target_name,
 		"modal_open": modal_open,
-		"interaction_text_visible": subtitle_panel != null and is_instance_valid(subtitle_panel) and subtitle_panel.visible,
-		"interaction_text": subtitle_body.text if subtitle_body != null and is_instance_valid(subtitle_body) else "",
+		"interaction_text_visible": _is_room_dialogue_open(),
+		"interaction_text": room_dialogue_body.text if _is_room_dialogue_open() and is_instance_valid(room_dialogue_body) else "",
+		"interaction_event_context": room_dialogue_context.text if _is_room_dialogue_open() and is_instance_valid(room_dialogue_context) else "",
 		"mobile_controls": mobile_controls_active,
 		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
 		"interaction_button_rect": [
@@ -5863,11 +5823,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 
 func _set_interaction_hint(hint_key: String, hint_text: String) -> void:
 	var has_target := not hint_key.is_empty()
-	var subtitle_visible := subtitle_panel != null and subtitle_panel.visible
-	# The mobile action button sits below the lifted dialogue card and stays available.
-	# Desktop has no action button, so hide its text prompt while the card is visible.
 	var should_show := has_target and not _is_modal_open() and not clock_event_active
-	var show_prompt_text := should_show and interaction_button == null and not subtitle_visible
+	var show_prompt_text := should_show and interaction_button == null
 	var display_text := hint_text if has_target else "对准物品后按 E 交互"
 	var button_text := hint_text.replace("E / ", "") if has_target else "交互"
 	if hint_key == current_hint_key and prompt_label != null and prompt_label.text == display_text and prompt_label.visible == show_prompt_text:
@@ -5905,13 +5862,6 @@ func _notification(what: int) -> void:
 
 
 func _input(event: InputEvent) -> void:
-	# Let the dialogue layer own Escape before the computer/legacy modal handlers.
-	if event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
-		if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
-			dialogue_ui.close_dialogue()
-			get_viewport().set_input_as_handled()
-			return
-
 	# Handle Escape before GUI controls can consume it. After returning from the
 	# legacy game, focus may remain on a Godot desktop control; _unhandled_input
 	# is then not guaranteed to receive the key even though the iframe is active.
@@ -6802,228 +6752,6 @@ func _build_hud() -> void:
 	_apply_ui_theme(prompt_label)
 	layer.add_child(prompt_label)
 
-	# A real narrative card replaces the old transparent two-line subtitle.
-	# It remains non-modal so the room is still visible and can be explored.
-	subtitle_panel = PanelContainer.new()
-	subtitle_panel.name = "DialogueCard"
-	subtitle_panel.visible = false
-	subtitle_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var dialogue_style := StyleBoxFlat.new()
-	dialogue_style.bg_color = Color(0.012, 0.019, 0.026, 0.91)
-	dialogue_style.border_color = Color(0.43, 0.53, 0.56, 0.62)
-	dialogue_style.set_border_width_all(1)
-	dialogue_style.border_width_left = 2
-	dialogue_style.set_corner_radius_all(5)
-	dialogue_style.shadow_color = Color(0.0, 0.0, 0.0, 0.54)
-	dialogue_style.shadow_size = 18
-	dialogue_style.shadow_offset = Vector2(0.0, 7.0)
-	subtitle_panel.add_theme_stylebox_override("panel", dialogue_style)
-	layer.add_child(subtitle_panel)
-
-	var dialogue_margin := MarginContainer.new()
-	dialogue_margin.add_theme_constant_override("margin_left", 18)
-	dialogue_margin.add_theme_constant_override("margin_right", 18)
-	dialogue_margin.add_theme_constant_override("margin_top", 13)
-	dialogue_margin.add_theme_constant_override("margin_bottom", 11)
-	dialogue_margin.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dialogue_margin.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	subtitle_panel.add_child(dialogue_margin)
-
-	var dialogue_column := VBoxContainer.new()
-	dialogue_column.add_theme_constant_override("separation", 9)
-	dialogue_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dialogue_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_margin.add_child(dialogue_column)
-
-	var eyebrow_row := HBoxContainer.new()
-	eyebrow_row.add_theme_constant_override("separation", 8)
-	eyebrow_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	eyebrow_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_column.add_child(eyebrow_row)
-
-	subtitle_eyebrow = Label.new()
-	subtitle_eyebrow.text = "N U L L  R O O M   /   F I E L D  N O T E"
-	subtitle_eyebrow.add_theme_font_size_override("font_size", 9)
-	subtitle_eyebrow.add_theme_color_override("font_color", Color(0.55, 0.65, 0.67, 0.92))
-	subtitle_eyebrow.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_eyebrow.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(subtitle_eyebrow)
-	eyebrow_row.add_child(subtitle_eyebrow)
-
-	subtitle_status = Label.new()
-	subtitle_status.text = "ROOM / OBSERVATION"
-	subtitle_status.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	subtitle_status.add_theme_font_size_override("font_size", 9)
-	subtitle_status.add_theme_color_override("font_color", Color(0.68, 0.72, 0.69, 0.72))
-	subtitle_status.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(subtitle_status)
-	eyebrow_row.add_child(subtitle_status)
-
-	var header_rule := ColorRect.new()
-	header_rule.custom_minimum_size = Vector2(0.0, 1.0)
-	header_rule.color = Color(0.48, 0.57, 0.58, 0.30)
-	header_rule.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_column.add_child(header_rule)
-
-	var dialogue_row := HBoxContainer.new()
-	dialogue_row.add_theme_constant_override("separation", 13)
-	dialogue_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dialogue_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_column.add_child(dialogue_row)
-
-	var mark_panel := PanelContainer.new()
-	mark_panel.custom_minimum_size = Vector2(48.0, 48.0)
-	mark_panel.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	mark_panel.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	var mark_style := StyleBoxFlat.new()
-	mark_style.bg_color = Color(0.045, 0.062, 0.070, 0.96)
-	mark_style.border_color = Color(0.45, 0.55, 0.56, 0.40)
-	mark_style.set_border_width_all(1)
-	mark_style.set_corner_radius_all(3)
-	mark_panel.add_theme_stylebox_override("panel", mark_style)
-	dialogue_row.add_child(mark_panel)
-
-	subtitle_mark_label = Label.new()
-	subtitle_mark_label.text = "N"
-	subtitle_mark_label.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
-	subtitle_mark_label.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle_mark_label.add_theme_font_size_override("font_size", 24)
-	subtitle_mark_label.add_theme_color_override("font_color", Color(0.82, 0.86, 0.81, 0.94))
-	subtitle_mark_label.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(subtitle_mark_label)
-	mark_panel.add_child(subtitle_mark_label)
-
-	subtitle_accent_bar = ColorRect.new()
-	subtitle_accent_bar.custom_minimum_size = Vector2(2.0, 48.0)
-	subtitle_accent_bar.size_flags_vertical = Control.SIZE_EXPAND_FILL
-	subtitle_accent_bar.color = Color(0.62, 0.73, 0.72, 0.90)
-	subtitle_accent_bar.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_row.add_child(subtitle_accent_bar)
-
-	var dialogue_text_column := VBoxContainer.new()
-	dialogue_text_column.add_theme_constant_override("separation", 5)
-	dialogue_text_column.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	dialogue_text_column.size_flags_vertical = Control.SIZE_SHRINK_CENTER
-	dialogue_text_column.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_row.add_child(dialogue_text_column)
-
-	var title_row := HBoxContainer.new()
-	title_row.add_theme_constant_override("separation", 8)
-	title_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	title_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_text_column.add_child(title_row)
-
-	subtitle_heading = Label.new()
-	subtitle_heading.add_theme_font_size_override("font_size", 18)
-	subtitle_heading.add_theme_color_override("font_color", Color(0.91, 0.88, 0.81, 1.0))
-	subtitle_heading.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_heading.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(subtitle_heading)
-	title_row.add_child(subtitle_heading)
-
-	subtitle_body = Label.new()
-	subtitle_body.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
-	subtitle_body.horizontal_alignment = HORIZONTAL_ALIGNMENT_LEFT
-	subtitle_body.vertical_alignment = VERTICAL_ALIGNMENT_CENTER
-	subtitle_body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_body.custom_minimum_size = Vector2(0.0, 56.0)
-	subtitle_body.add_theme_font_size_override("font_size", 17 if not mobile_controls_active else 16)
-	subtitle_body.add_theme_color_override("font_color", Color(0.88, 0.91, 0.90, 1.0))
-	subtitle_body.add_theme_color_override("font_outline_color", Color(0.0, 0.0, 0.0, 0.45))
-	subtitle_body.add_theme_constant_override("outline_size", 1)
-	subtitle_body.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	subtitle_body.visible_characters = -1
-	_apply_ui_theme(subtitle_body)
-	dialogue_text_column.add_child(subtitle_body)
-
-	subtitle_choice_buttons.clear()
-	subtitle_choice_container = VBoxContainer.new() if mobile_controls_active else HBoxContainer.new()
-	subtitle_choice_container.name = "DialogueChoices"
-	subtitle_choice_container.visible = false
-	subtitle_choice_container.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	subtitle_choice_container.add_theme_constant_override("separation", 7 if mobile_controls_active else 9)
-	subtitle_choice_container.mouse_filter = Control.MOUSE_FILTER_PASS
-	dialogue_column.add_child(subtitle_choice_container)
-
-	var mirror_choice_labels := [
-		"01   我刚才动了吗？",
-		"02   只是光线的问题。",
-		"03   别再看了。"
-	]
-	for choice_index in range(mirror_choice_labels.size()):
-		var choice_button := Button.new()
-		choice_button.text = mirror_choice_labels[choice_index]
-		choice_button.custom_minimum_size = Vector2(0.0, 38.0 if mobile_controls_active else 42.0)
-		choice_button.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-		choice_button.alignment = HORIZONTAL_ALIGNMENT_LEFT
-		choice_button.focus_mode = Control.FOCUS_NONE
-		choice_button.mouse_filter = Control.MOUSE_FILTER_STOP
-		choice_button.disabled = true
-		choice_button.add_theme_font_size_override("font_size", 14 if mobile_controls_active else 13)
-		choice_button.add_theme_color_override("font_color", Color(0.83, 0.87, 0.85, 1.0))
-		choice_button.add_theme_color_override("font_hover_color", Color(0.97, 0.94, 0.85, 1.0))
-		var choice_normal := StyleBoxFlat.new()
-		choice_normal.bg_color = Color(0.055, 0.075, 0.082, 0.92)
-		choice_normal.border_color = Color(0.36, 0.46, 0.48, 0.54)
-		choice_normal.set_border_width_all(1)
-		choice_normal.set_corner_radius_all(3)
-		choice_normal.content_margin_left = 12.0
-		choice_normal.content_margin_right = 10.0
-		var choice_hover := choice_normal.duplicate() as StyleBoxFlat
-		choice_hover.bg_color = Color(0.10, 0.14, 0.15, 0.98)
-		choice_hover.border_color = Color(0.60, 0.72, 0.70, 0.90)
-		var choice_pressed := choice_normal.duplicate() as StyleBoxFlat
-		choice_pressed.bg_color = Color(0.15, 0.19, 0.19, 1.0)
-		var choice_disabled := choice_normal.duplicate() as StyleBoxFlat
-		choice_disabled.bg_color = Color(0.045, 0.055, 0.06, 0.74)
-		choice_button.add_theme_stylebox_override("normal", choice_normal)
-		choice_button.add_theme_stylebox_override("hover", choice_hover)
-		choice_button.add_theme_stylebox_override("pressed", choice_pressed)
-		choice_button.add_theme_stylebox_override("disabled", choice_disabled)
-		choice_button.pressed.connect(_on_mirror_choice_selected.bind(choice_index))
-		subtitle_choice_container.add_child(choice_button)
-		subtitle_choice_buttons.append(choice_button)
-
-	var footer_row := HBoxContainer.new()
-	footer_row.add_theme_constant_override("separation", 8)
-	footer_row.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer_row.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_column.add_child(footer_row)
-
-	var footer_left := Label.new()
-	footer_left.text = "感知记录   /   自我与环境"
-	footer_left.add_theme_font_size_override("font_size", 9)
-	footer_left.add_theme_color_override("font_color", Color(0.58, 0.65, 0.65, 0.78))
-	footer_left.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	footer_left.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(footer_left)
-	footer_row.add_child(footer_left)
-
-	subtitle_footer_right = Label.new()
-	subtitle_footer_right.text = "自动收束"
-	subtitle_footer_right.horizontal_alignment = HORIZONTAL_ALIGNMENT_RIGHT
-	subtitle_footer_right.add_theme_font_size_override("font_size", 9)
-	subtitle_footer_right.add_theme_color_override("font_color", Color(0.58, 0.65, 0.65, 0.66))
-	subtitle_footer_right.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	_apply_ui_theme(subtitle_footer_right)
-	footer_row.add_child(subtitle_footer_right)
-
-	var progress_track := ColorRect.new()
-	progress_track.custom_minimum_size = Vector2(0.0, 2.0)
-	progress_track.color = Color(0.42, 0.50, 0.51, 0.22)
-	progress_track.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	dialogue_column.add_child(progress_track)
-
-	subtitle_progress_fill = ColorRect.new()
-	subtitle_progress_fill.anchor_right = 1.0
-	subtitle_progress_fill.anchor_bottom = 1.0
-	subtitle_progress_fill.color = Color(0.67, 0.75, 0.71, 0.92)
-	subtitle_progress_fill.mouse_filter = Control.MOUSE_FILTER_IGNORE
-	progress_track.add_child(subtitle_progress_fill)
-
-	_layout_interaction_text()
-	get_viewport().size_changed.connect(_layout_interaction_text)
-
 	# A small, persistent center reticle makes the raycast target direction explicit.
 	crosshair_label = Label.new()
 	crosshair_label.name = "CenterCrosshair"
@@ -7050,11 +6778,72 @@ func _build_hud() -> void:
 	if dialogue_ui != null:
 		add_child(dialogue_ui)
 		dialogue_ui.set_mobile_mode(mobile_controls_active)
+		_configure_room_event_presentation()
 		dialogue_ui.choice_chosen.connect(_on_dialogue_choice_chosen)
 		dialogue_ui.dialogue_opened.connect(_on_room_dialogue_opened)
 		dialogue_ui.dialogue_closed.connect(_on_room_dialogue_closed)
 	else:
 		push_error("Dialogue UI scene could not be instantiated.")
+
+
+func _is_room_dialogue_open() -> bool:
+	return is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open()
+
+
+func _configure_room_event_presentation() -> void:
+	# Grain is decoration, not a minimum panel height. Its native texture
+	# dimensions would force the footer below the edge on a compact screen.
+	var grain := dialogue_ui.get_node_or_null("DialogueRoot/DialogueBox/GrainOverlay") as TextureRect
+	if grain != null:
+		grain.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	var speaker := dialogue_ui.get_node_or_null("DialogueRoot/SpeakerBadge/BadgeRow/SpeakerLabel") as Label
+	if speaker != null:
+		# The source badge resets its width for every speaker. Allow the
+		# short authored room names to establish their own minimum width.
+		speaker.text_overrun_behavior = TextServer.OVERRUN_NO_TRIMMING
+	var margin := dialogue_ui.get_node_or_null("DialogueRoot/DialogueBox/ContentMargin") as MarginContainer
+	if margin != null:
+		margin.add_theme_constant_override("margin_top", 9)
+		margin.add_theme_constant_override("margin_bottom", 8)
+	var body_row := dialogue_ui.get_node_or_null("DialogueRoot/DialogueBox/ContentMargin/BodyRow")
+	if body_row == null:
+		return
+	room_dialogue_body = body_row.get_node_or_null("DialogueBody") as RichTextLabel
+	if room_dialogue_body != null:
+		# Editable event copy is always literal text, not executable Godot markup.
+		# Keep the standalone package demo's optional BBCode behavior unchanged.
+		room_dialogue_body.bbcode_enabled = false
+	var footer := body_row.get_node_or_null("FooterRow") as HBoxContainer
+	if footer == null:
+		return
+	room_dialogue_context = Label.new()
+	room_dialogue_context.name = "RoomEventContext"
+	room_dialogue_context.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	room_dialogue_context.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	room_dialogue_context.text_overrun_behavior = TextServer.OVERRUN_TRIM_ELLIPSIS
+	room_dialogue_context.add_theme_font_size_override("font_size", 11)
+	room_dialogue_context.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.025, 0.90))
+	room_dialogue_context.add_theme_constant_override("outline_size", 2)
+	_apply_ui_theme(room_dialogue_context)
+	footer.add_child(room_dialogue_context)
+	footer.move_child(room_dialogue_context, 0)
+
+
+func _set_room_event_context(heading_text: String, accent: Color) -> void:
+	# The feather edges keep their texture margins; reserve less inner padding
+	# so a two- or three-line caption fits above the footer on a phone.
+	var panel := dialogue_ui.get_node_or_null("DialogueRoot/DialogueBox") as PanelContainer
+	if panel != null:
+		var style := panel.get_theme_stylebox("panel") as StyleBoxTexture
+		if style != null:
+			style.content_margin_top = 12.0
+			style.content_margin_bottom = 8.0
+			style.content_margin_left = 25.0
+			style.content_margin_right = 25.0
+	if not is_instance_valid(room_dialogue_context):
+		return
+	room_dialogue_context.text = _dialogue_status_for(heading_text)
+	room_dialogue_context.add_theme_color_override("font_color", accent.lerp(Color(0.86, 0.82, 0.73), 0.30))
 
 
 func _dialogue_accent_for(heading_text: String) -> Color:
@@ -7067,20 +6856,6 @@ func _dialogue_accent_for(heading_text: String) -> Color:
 	if heading_text.contains("衣柜") or heading_text.contains("房门"):
 		return Color(0.69, 0.59, 0.48, 0.96)
 	return Color(0.68, 0.75, 0.69, 0.96)
-
-
-func _dialogue_mark_for(heading_text: String) -> String:
-	if heading_text.contains("镜"):
-		return "M"
-	if heading_text.contains("时钟"):
-		return "11"
-	if heading_text.contains("窗"):
-		return "W"
-	if heading_text.contains("衣柜"):
-		return "D"
-	if heading_text.contains("床"):
-		return "B"
-	return "N"
 
 
 func _dialogue_status_for(heading_text: String) -> String:
@@ -7102,7 +6877,9 @@ func _show_interaction_text(heading_text: String, body_text: String, duration: f
 
 	dialogue_generation += 1
 	dialogue_ui.set_mobile_mode(mobile_controls_active)
-	var accent := "#" + _dialogue_accent_for(heading_text).to_html(false)
+	var tint := _dialogue_accent_for(heading_text)
+	_set_room_event_context(heading_text, tint)
+	var accent := "#" + tint.to_html(false)
 	var dialogue_data := {
 		"id": "room_interaction",
 		"characters": {
@@ -7140,6 +6917,11 @@ func _close_dialogue_after(generation: int, lifetime: float) -> void:
 
 
 func _on_room_dialogue_opened(_dialogue_id: String) -> void:
+	# Clock pages can atomically replace one another without a close signal.
+	# Hold the original HUD state until the last visible line actually closes.
+	if dialogue_owns_room_input:
+		return
+	dialogue_owns_room_input = true
 	if mobile_controls_active:
 		_clear_mobile_touch_state()
 		if joystick_base != null and is_instance_valid(joystick_base):
@@ -7155,6 +6937,9 @@ func _on_room_dialogue_opened(_dialogue_id: String) -> void:
 
 
 func _on_room_dialogue_closed(_dialogue_id: String) -> void:
+	if _is_room_dialogue_open():
+		return
+	dialogue_owns_room_input = false
 	dialogue_generation += 1
 	if mobile_controls_active:
 		if joystick_base != null and is_instance_valid(joystick_base):
@@ -7177,49 +6962,6 @@ func _hide_interaction_text() -> void:
 	dialogue_generation += 1
 	if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
 		dialogue_ui.close_dialogue()
-	if subtitle_panel == null or not is_instance_valid(subtitle_panel) or not subtitle_panel.visible:
-		return
-	subtitle_time_remaining = 0.0
-	subtitle_typewriter_active = false
-	if subtitle_progress_fill != null and is_instance_valid(subtitle_progress_fill):
-		subtitle_progress_fill.anchor_right = 0.0
-	if subtitle_tween != null and subtitle_tween.is_running():
-		subtitle_tween.kill()
-	subtitle_tween = create_tween()
-	subtitle_tween.set_trans(Tween.TRANS_CUBIC)
-	subtitle_tween.set_ease(Tween.EASE_IN)
-	subtitle_tween.tween_property(subtitle_panel, "modulate:a", 0.0, 0.24)
-	subtitle_tween.finished.connect(func() -> void:
-		if is_instance_valid(subtitle_panel):
-			subtitle_panel.visible = false
-			subtitle_panel.modulate.a = 1.0
-			if is_instance_valid(subtitle_body):
-				subtitle_body.visible_characters = -1
-	)
-
-
-func _layout_interaction_text() -> void:
-	if subtitle_panel == null or not is_instance_valid(subtitle_panel):
-		return
-	var viewport_size := get_viewport().get_visible_rect().size
-	if viewport_size.y <= 0.0:
-		return
-	var panel_width := maxf(220.0, minf(820.0, viewport_size.x - 28.0))
-	var panel_height := 162.0 if mobile_controls_active else 150.0
-	var panel_bottom_offset := 236.0 if mobile_controls_active else 34.0
-	if dialogue_choice_active:
-		panel_height = 318.0 if mobile_controls_active else 236.0
-		panel_bottom_offset = 34.0
-	subtitle_panel.anchor_left = 0.5
-	subtitle_panel.anchor_right = 0.5
-	subtitle_panel.offset_left = -panel_width * 0.5
-	subtitle_panel.offset_right = panel_width * 0.5
-	# Choice state is raised above the mobile controls, while ordinary field notes
-	# retain the low-profile subtitle position.
-	subtitle_panel.anchor_top = 1.0
-	subtitle_panel.anchor_bottom = 1.0
-	subtitle_panel.offset_top = -(panel_height + panel_bottom_offset)
-	subtitle_panel.offset_bottom = -panel_bottom_offset
 
 
 func _show_mirror_choice_dialogue() -> void:
@@ -7237,12 +6979,14 @@ func _show_mirror_choice_dialogue() -> void:
 		return
 	dialogue_generation += 1
 	dialogue_ui.set_mobile_mode(mobile_controls_active)
+	var mirror_accent := Color("#93B2BF")
+	_set_room_event_context("镜子", mirror_accent)
 	var mirror_dialogue := {
 		"id": "mirror_first_look",
 		"characters": {
 			"mirror": {
 				"display_name": "镜子",
-				"accent_color": "#93B2BF",
+				"accent_color": "#" + mirror_accent.to_html(false),
 				"blip_sound": "res://assets/audio/dialogue/blip_default.wav",
 				"base_pitch": 0.90,
 				"pitch_jitter": 0.025
@@ -7274,26 +7018,6 @@ func _show_mirror_choice_dialogue() -> void:
 	}
 	if not dialogue_ui.start_dialogue(mirror_dialogue, "first_look"):
 		push_warning("Could not start first mirror dialogue.")
-
-
-func _on_mirror_choice_selected(choice_index: int) -> void:
-	if not dialogue_choice_active or choice_index < 0 or choice_index >= 3:
-		return
-	var response_by_choice := [
-		["question", "你试着回想刚才的动作。倒影仍然看着你，像是在等你先承认某件事。"],
-		["deny", "你把异常归咎于昏暗的光线。可当你移开视线，镜面里的轮廓似乎还停在原处。"],
-		["avoid", "你转过身。背后没有声音，但你仍能感觉到那道视线没有离开。"]
-	]
-	var selected_response: Array = response_by_choice[choice_index]
-	mirror_dialogue_choice = str(selected_response[0])
-	dialogue_choice_active = false
-	subtitle_choice_container.visible = false
-	if mobile_controls_active and joystick_base != null and is_instance_valid(joystick_base):
-		joystick_base.visible = true
-	_show_interaction_text("镜子", str(selected_response[1]), 6.2)
-	subtitle_status.text = "RESPONSE / %02d" % (choice_index + 1)
-	if not mobile_controls_active:
-		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
 
 
 func _show_wardrobe_panel() -> void:
@@ -7584,7 +7308,7 @@ func _toggle_wardrobe_interaction() -> void:
 func _is_modal_open() -> bool:
 	var computer_open := computer_panel != null and computer_panel.visible
 	var dialogue_open := dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open()
-	return dialogue_choice_active or computer_open or dialogue_open
+	return computer_open or dialogue_open
 func _start_clock_chapter_event() -> void:
 	if clock_event_active:
 		return

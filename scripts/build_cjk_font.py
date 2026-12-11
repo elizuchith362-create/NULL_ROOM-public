@@ -3,6 +3,7 @@
 
 from __future__ import annotations
 
+import argparse
 import hashlib
 import urllib.request
 from pathlib import Path
@@ -26,8 +27,15 @@ EXPECTED_GIT_BLOB_SHA1 = "5371a543be5fc670c7cdee9760c03554ee3e9b8e"
 SCAN_SUFFIXES = {".gd", ".tscn", ".tres", ".gdshader", ".godot", ".cfg", ".json", ".txt"}
 
 
-def collect_codepoints() -> list[int]:
+def collect_codepoints(author_preview: bool = False) -> list[int]:
     codepoints = set(range(0x20, 0x7F))
+    if author_preview:
+        # Include Simplified Chinese characters commonly typed on phones,
+        # even if they do not appear in the current script.
+        for high in range(0xB0, 0xF8):
+            for low in range(0xA1, 0xFF):
+                text = bytes((high, low)).decode("gb2312", errors="ignore")
+                codepoints.update(map(ord, text))
     for path in PROJECT_ROOT.rglob("*"):
         if not path.is_file() or path.suffix.lower() not in SCAN_SUFFIXES:
             continue
@@ -97,7 +105,9 @@ def build_subset(data: bytes, codepoints: list[int]) -> None:
 
 
 def main() -> None:
-    codepoints = collect_codepoints()
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--author-preview", action="store_true")
+    codepoints = collect_codepoints(parser.parse_args().author_preview)
     if not codepoints:
         raise RuntimeError("No Unicode glyphs collected for the UI font")
     build_subset(download_source_font(), codepoints)
