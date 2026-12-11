@@ -23,9 +23,9 @@ class CatalogTests(unittest.TestCase):
         stage = GDScriptText({})
         stage.compile(source, source.read_text())
         lines={entry['text'] for entry in stage.entries.values()}
-        self.assertIn('你把窗帘放了下来。', lines)
-        self.assertIn('别再看了。', lines)
-        self.assertTrue(any(line.startswith('雾气中慢慢显出') for line in lines))
+        self.assertIn('你放下窗帘，玻璃里的月亮比窗外那轮晚消失一瞬。', lines)
+        self.assertIn('后退一步', lines)
+        self.assertTrue(any(line.startswith('门外有人走了两步') for line in lines))
         self.assertTrue(any('柜门打开了' in line for line in lines))
 
     def test_published_values_are_validated(self):

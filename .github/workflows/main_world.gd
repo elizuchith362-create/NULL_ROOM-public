@@ -5456,6 +5456,9 @@ func _process_e2e_commands() -> void:
 		"aim-window":
 			if not _e2e_aim_at_target("BedroomFurniture/WindowInteraction", Vector3.RIGHT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WindowInteraction target is missing';", true)
+		"aim-door":
+			if not _e2e_aim_at_target("BedroomFurniture/RearDoor/DoorInteraction", Vector3.BACK):
+				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'DoorInteraction target is missing';", true)
 		"aim-wardrobe":
 			if not _e2e_aim_at_target("BedroomFurniture/WardrobeInteraction", Vector3.LEFT):
 				JavaScriptBridge.eval("window.__NULLROOM_E2E_COMMAND_ERROR = 'WardrobeInteraction target is missing';", true)
@@ -6064,7 +6067,7 @@ func _interact() -> void:
 	# on whichever object happened to be cached during an earlier frame.
 	# Queue the request and force a fresh ray/occlusion/range check in
 	# _refresh_look_target_from_physics() on the next physics tick.
-	if _is_modal_open() or clock_event_active:
+	if _is_modal_open() or clock_event_active or _host_story_active():
 		return
 	interaction_request_pending = true
 	pending_interaction_target = null
@@ -6074,7 +6077,7 @@ func _interact() -> void:
 func _interact_with_target(target: Node) -> void:
 	interaction_attempt_count += 1
 	interaction_last_target_name = str(target.name) if target != null and is_instance_valid(target) else ""
-	if target == null or _is_modal_open() or clock_event_active:
+	if target == null or _is_modal_open() or clock_event_active or _host_story_active():
 		return
 	# Play only material-matched Foley for the actual interaction.
 	if target.is_in_group("door_interaction"):
@@ -6083,6 +6086,8 @@ func _interact_with_target(target: Node) -> void:
 		_toggle_bedside_lamp()
 	elif target.is_in_group("computer_interaction"):
 		if computer_transition_active:
+			return
+		if _legacy_story_flag("mirror_inspected_after_event") and not _legacy_story_flag("patch_read") and _call_legacy_story("startPatchChapterEvent"):
 			return
 		if not (_legacy_story_flag("dark_ruins_level3_complete") and _legacy_story_flag("clock_ch3_event_seen") and not _legacy_story_flag("computer_ch4_event_seen") and _call_legacy_story("startComputerChapter4Event")):
 			_sit_at_computer_chair()
@@ -6093,9 +6098,12 @@ func _interact_with_target(target: Node) -> void:
 			_legacy_story_flag("dark_ruins_level2_complete")
 			and not _legacy_story_flag("wardrobe_ch2_event_seen")
 		)
+		# Animate the prop without stacking its inspection text under the chapter.
+		if start_wardrobe_event and _call_legacy_story("startWardrobeChapterEvent"):
+			if not wardrobe_is_open:
+				_toggle_wardrobe_interaction(false)
+			return
 		_toggle_wardrobe_interaction()
-		if start_wardrobe_event:
-			_call_legacy_story("startWardrobeChapterEvent")
 	elif target.is_in_group("mirror_interaction"):
 		_play_room_sound("mirror")
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
@@ -6106,24 +6114,24 @@ func _interact_with_target(target: Node) -> void:
 			_start_clock_chapter_event()
 			return
 		clock_checked_count += 1
-		var clock_text := "时钟的指针停在 11:10。你盯着它看了一会儿，秒针没有移动。"
+		var clock_text := "时钟停在 11:10。秒针前方有一道只有贴近才看得见的刮痕。"
 		if clock_checked_count > 1:
-			clock_text = "秒针仍然停在 11:10。你开始怀疑，这个时间是否从一开始就没有变化。"
+			clock_text = "你退后一步，滴答声停了。再靠近，才响第二下。"
 		_show_interaction_text("墙上时钟", clock_text)
 	elif target.is_in_group("bookshelf_interaction"):
-		_show_interaction_text("书柜", "书柜里排列着许多旧书。大部分书脊没有标题，只有最右侧的一本书微微向外凸出。")
+		_show_interaction_text("书柜", "你抽出最右边的书。书页一片空白，只有页码从第二遍开始变浅。")
 	elif target.is_in_group("curtain_interaction"):
 		_toggle_window_blind()
 	elif target.is_in_group("window_interaction"):
 		window_interaction_count += 1
-		_show_interaction_text("窗户", "窗玻璃冰冷而光滑。你能看见自己的轮廓，却看不清窗外更深处的东西。")
+		_show_interaction_text("窗户", "你在玻璃上找到一条很浅的斜线。它的位置，比窗外的月亮低了一截。")
 	elif target.is_in_group("nightstand_interaction"):
 		_play_room_sound("drawer")
-		_show_interaction_text("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
+		_show_interaction_text("床头柜", "抽屉里只有一把没有编号的钥匙。柄上绕着纸条，「归还」后面没有写给谁。")
 	elif target.is_in_group("desk_interaction"):
-		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
+		_show_interaction_text("书桌", "键盘下压着一张便签，上面练了六遍自己的签名。第七遍只写了第一笔。")
 	elif target.is_in_group("bed_interaction"):
-		_show_interaction_text("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
+		_show_interaction_text("床", "枕头的凹痕靠在另一边。你用手按了一下，比你睡过的那边还暖。")
 
 func _get_interaction_area_ray_depth(target: Node3D, origin: Vector3, direction: Vector3) -> float:
 	# Measure reach to the near surface of the actual interaction box, not its
@@ -6406,11 +6414,11 @@ func _keep_door_locked() -> void:
 		door_hinge.rotation = Vector3.ZERO
 
 func _interact_with_locked_door() -> void:
-	# The rear door stays locked, but the original keys recording is its
-	# mechanical lock sound and plays whenever the player tries the handle.
+	if _legacy_story_flag("hallway_unlocked") and _call_legacy_story("enterHallway"):
+		return
 	_play_room_sound("door_lock")
 	_keep_door_locked()
-	_show_interaction_text("房门", "门锁住了。把手被卡住，门没有打开。")
+	_show_interaction_text("房门", "门把手比掌心还暖。你松手之后，它才响了一下。")
 
 
 func _toggle_door() -> void:
@@ -6694,7 +6702,7 @@ func _toggle_bedside_lamp() -> void:
 	lamp_tween.parallel().tween_property(lamp_shade_material, "emission_energy_multiplier", target_glow, 0.22)
 	if imported_lamp_material != null:
 		lamp_tween.parallel().tween_property(imported_lamp_material, "emission_energy_multiplier", target_glow, 0.22)
-	_show_interaction_text("床头灯", "你" + ("打开" if bedside_lamp_is_on else "关闭") + "了床头灯。")
+	_show_interaction_text("床头灯", "开关上的缺口又扎了一下手。" if bedside_lamp_is_on else "灯灭了。你摸了摸拇指，缺口留下的印子还在。")
 func _get_cjk_ui_font() -> Font:
 	# The compact font is generated during CI/Web export and is intentionally
 	# not committed. Native Android projects therefore need a platform fallback.
@@ -6968,11 +6976,11 @@ func _show_mirror_choice_dialogue() -> void:
 	if not mirror_dialogue_choice.is_empty():
 		match mirror_dialogue_choice:
 			"question":
-				_show_interaction_text("镜子", "你试着回想刚才的动作。倒影仍然看着你，像是在等你先承认某件事。")
+				_show_interaction_text("镜子", "你拿开手。玻璃上那块没积灰的地方，比你的手掌小一点。")
 			"deny":
-				_show_interaction_text("镜子", "你把异常归咎于昏暗的光线。可当你移开视线，镜面里的轮廓似乎还停在原处。")
+				_show_interaction_text("镜子", "你只盯着台灯。玻璃里那个开关，缺口在另一侧。")
 			"avoid":
-				_show_interaction_text("镜子", "你转过身。背后没有声音，但你仍能感觉到那道视线没有离开。")
+				_show_interaction_text("镜子", "你后退，鞋跟碰到地板的接缝。倒影也停下，只隔着一块玻璃，没有追来。")
 		return
 
 	if dialogue_ui == null or not is_instance_valid(dialogue_ui):
@@ -6995,24 +7003,24 @@ func _show_mirror_choice_dialogue() -> void:
 		"nodes": {
 			"first_look": {
 				"speaker": "mirror",
-				"text": "镜面里的你维持着相同的姿势。可你无法确定，刚才究竟是谁先迟疑了一瞬。",
+				"text": "玻璃上只有一处没积灰，正好够按下整只手掌。你想不起上一次擦镜子是什么时候。",
 				"choices": [
-					{"text": "我刚才动了吗？", "choice_id": "question", "next": "question_response"},
-					{"text": "只是光线的问题。", "choice_id": "deny", "next": "deny_response"},
-					{"text": "别再看了。", "choice_id": "avoid", "next": "avoid_response"}
+					{"text": "把手按上去", "choice_id": "question", "next": "question_response"},
+					{"text": "只看灯的倒影", "choice_id": "deny", "next": "deny_response"},
+					{"text": "后退一步", "choice_id": "avoid", "next": "avoid_response"}
 				]
 			},
 			"question_response": {
 				"speaker": "mirror",
-				"text": "你试着回想刚才的动作。倒影仍然看着你，像是在等你先承认某件事。"
+				"text": "你拿开手。玻璃上那块没积灰的地方，比你的手掌小一点。"
 			},
 			"deny_response": {
 				"speaker": "mirror",
-				"text": "你把异常归咎于昏暗的光线。可当你移开视线，镜面里的轮廓似乎还停在原处。"
+				"text": "你只盯着台灯。玻璃里那个开关，缺口在另一侧。"
 			},
 			"avoid_response": {
 				"speaker": "mirror",
-				"text": "你转过身。背后没有声音，但你仍能感觉到那道视线没有离开。"
+				"text": "你后退，鞋跟碰到地板的接缝。倒影也停下，只隔着一块玻璃，没有追来。"
 			}
 		}
 	}
@@ -7022,9 +7030,9 @@ func _show_mirror_choice_dialogue() -> void:
 
 func _show_wardrobe_panel() -> void:
 	if wardrobe_is_open:
-		_show_interaction_text("衣柜", "柜门打开了。里面没有衣物，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。")
+		_show_interaction_text("衣柜", "柜门打开了。空衣架之间夹着一张背朝外的照片。它卡得很紧。")
 	else:
-		_show_interaction_text("衣柜", "你把柜门合上了。木头表面留着几道新鲜的划痕，像是有人从里面用指甲抓出来的。")
+		_show_interaction_text("衣柜", "合上柜门之前，照片在衣架间轻轻碰了一下。")
 func _setup_fallback_window_blind() -> void:
 	# Keep a real window opening even when the uploaded frame cannot be loaded.
 	# The fallback must move the legacy glass/frame onto the measured aperture;
@@ -7244,7 +7252,7 @@ func _toggle_window_blind() -> void:
 	if window_blind_mesh == null or not is_instance_valid(window_blind_mesh):
 		_setup_fallback_window_blind()
 	if window_blind_mesh == null or not is_instance_valid(window_blind_mesh):
-		_show_interaction_text("窗帘", "窗帘的拉绳卡住了。")
+		_show_interaction_text("窗帘", "拉绳绷紧了，像是另一端也有人拽着。")
 		return
 	window_blind_toggle_count += 1
 	window_blind_is_raised = not window_blind_is_raised
@@ -7292,10 +7300,10 @@ func _toggle_window_blind() -> void:
 		window_blind_tween.tween_property(collider_box, "size:y", window_blind_collision_full_height * target_scale_y, 0.82)
 		window_blind_tween.tween_property(window_blind_collision, "position:y", target_position.y, 0.82)
 	window_blind_tween.finished.connect(_sync_window_glass_interaction_availability, CONNECT_ONE_SHOT)
-	_show_interaction_text("窗帘", "你把窗帘拉了起来。" if window_blind_is_raised else "你把窗帘放了下来。")
+	_show_interaction_text("窗帘", "窗帘升起来。月亮比玻璃上的旧记号高。" if window_blind_is_raised else "你放下窗帘，玻璃里的月亮比窗外那轮晚消失一瞬。")
 
 
-func _toggle_wardrobe_interaction() -> void:
+func _toggle_wardrobe_interaction(show_note: bool = true) -> void:
 	wardrobe_is_open = not wardrobe_is_open
 	# Keep the shared save flag in sync, but let the 3D world own the actual
 	# door state and animation rather than delegating them to the legacy game.
@@ -7303,7 +7311,8 @@ func _toggle_wardrobe_interaction() -> void:
 	_stop_room_sound("wardrobe_close" if wardrobe_is_open else "wardrobe")
 	_play_room_sound("wardrobe" if wardrobe_is_open else "wardrobe_close")
 	_set_wardrobe_visual_state(wardrobe_is_open, true)
-	_show_wardrobe_panel()
+	if show_note:
+		_show_wardrobe_panel()
 
 func _is_modal_open() -> bool:
 	var computer_open := computer_panel != null and computer_panel.visible
@@ -7314,22 +7323,22 @@ func _start_clock_chapter_event() -> void:
 		return
 	clock_event_active = true
 	clock_event_page = 0
-	_show_interaction_text("墙上时钟", "你走近墙上的时钟。它仍停在 11:10。你把耳朵凑近，听见里面传来极轻的滴答声。", 4.0)
+	_show_interaction_text("墙上时钟", "十一点十分。秒针前面的玻璃有一道浅痕，宽度刚好够容下一根秒针。", 4.0)
 	await get_tree().create_timer(4.0).timeout
 	if not is_inside_tree():
 		return
 
-	_show_interaction_text("墙上时钟", "秒针突然倒退。房间里的声音逐渐消失，钟面深处似乎有什么东西正在苏醒。", 5.2)
+	_show_interaction_text("墙上时钟", "响过一声，秒针倒着越过那道痕迹。", 5.2)
 	await _play_clock_mechanism_sequence()
 	if not is_inside_tree():
 		return
 	clock_event_page = 1
 
 	var pages := [
-		"秒针动了。它没有向前，而是倒退了一格。紧接着，分针也轻轻颤了一下。房间里的环境声在那一瞬间全部消失。",
-		"钟面玻璃上浮起一层薄雾。雾气从内侧扩散，像是有人站在钟壳里面呼吸。你伸手擦拭，雾气却没有消失。",
-		"雾气中慢慢显出一行字：“你记得自己是什么时候醒来的吗？”你还没来得及看清最后一个字，时钟突然响了一声。",
-		"声音很轻，却像是从房间每个角落同时传来。再看时，钟面恢复原样，时间仍是 11:10。只有秒针开始缓慢移动。"
+		"门外有人走了两步。第二步比第一步先响。",
+		"你用指节敲钟。敲击声从门外传进来，手指后来才碰到钟壳。",
+		"你又敲了一下，轻得只有你自己听见。",
+		"这一次，先碰到你手指的是钟壳。"
 	]
 	for page_text in pages:
 		var page_duration := clampf(3.8 + float(page_text.length()) * 0.052, 4.8, 7.0)
@@ -7342,7 +7351,7 @@ func _start_clock_chapter_event() -> void:
 	clock_event_active = false
 	clock_event_completed = true
 	_set_legacy_clock_event_seen()
-	_show_interaction_text("墙上时钟", "你退后一步。秒针仍在走动，时针却像被钉在 11:10。你忽然意识到，时间并没有停下，只是某个时刻一直没有过去。", 7.0)
+	_show_interaction_text("墙上时钟", "时针没有变。电脑屏幕却亮了起来，同时显示着两个十一点十分。", 7.0)
 	_play_room_sound("ambient")
 func _set_legacy_clock_event_seen() -> void:
 	if OS.has_feature("web"):
@@ -8654,10 +8663,16 @@ func _set_legacy_wardrobe_state(is_open: bool) -> void:
 		var value := "true" if is_open else "false"
 		JavaScriptBridge.eval("(function(){try{var api=window.parent&&window.parent.NULLROOM_LEGACY_STORY;if(api)api.setWardrobeOpened(%s);}catch(e){}})()" % value)
 
+func _host_story_active() -> bool:
+	if not OS.has_feature("web"):
+		return false
+	return bool(JavaScriptBridge.eval("(function(){try{return !!window.parent.DialogueBox?.isActive();}catch(e){return false;}})()"))
+
+
 func _call_legacy_story(method_name: String) -> bool:
 	if not OS.has_feature("web"):
 		return false
-	var allowed := ["inspectMirror", "startWardrobeChapterEvent", "startClockChapterEvent", "startComputerChapter4Event"]
+	var allowed := ["inspectMirror", "startWardrobeChapterEvent", "startClockChapterEvent", "startComputerChapter4Event", "startPatchChapterEvent", "enterHallway"]
 	if not allowed.has(method_name):
 		return false
 	var js := "(function(){try{var api=window.parent&&window.parent.NULLROOM_LEGACY_STORY;return !!(api&&api.%s());}catch(e){return false;}})()" % method_name

@@ -153,6 +153,7 @@ button:active{background:#555b5e}
 @keyframes dlgFloat{0%,100%{transform:translateY(0)}50%{transform:translateY(2px)}}
 </style>
 <link rel="stylesheet" href="godot/nullroom_events.css">
+<link rel="stylesheet" href="godot/nullroom_story.css">
 </head>
 <body>
 <div id="stage">
@@ -166,11 +167,11 @@ button:active{background:#555b5e}
 <div id="eventShade" aria-hidden="true"></div>
 
 <!-- 风格化对话框容器 -->
-<div id="dialogueOverlay" aria-live="polite">
+<div id="dialogueOverlay" role="dialog" aria-modal="true" aria-label="主世界事件">
   <div id="dialogueBox" role="button" tabindex="0" aria-label="继续对话">
     <div id="dialogueSpeaker">NULL://LOG</div>
     <div id="dialogueMeta">REC // 11:10</div>
-    <div id="dialogueText"><span id="dialogueContent"></span><span id="dialogueCursor"></span></div>
+    <div id="dialogueText"><span id="dialogueContent"></span><span id="dialogueCursor" aria-hidden="true"></span></div>
     <div id="dialogueNext">▼ 点击继续</div>
   </div>
 </div>
@@ -487,7 +488,7 @@ function showHallwayUnlockEvent() {
  SaveManager.set('hallway_unlock_event_seen', true);
  roomSfx('doorOpen');
  setTimeout(() => roomSfx('lock'), 720);
- showEventToast('房门锁已解除：走廊与厨房开放');
+ showEventToast('门锁自己转了一圈。现在门能打开了。');
 }
 let roomAudio=null,roomMaster=null,roomAmbient=null,roomBgmGain=null,roomLowpass=null,roomAudioOn=true,legacyHostAudioMuted=true,roomTickTimer=null,roomBgmTimer=null,roomBgmStep=0,anomalySeen=false,mirrorInspectedAfterEvent=false,patchRead=false,patchReopenGate=false;
 
@@ -590,6 +591,8 @@ const DialogueBox = (() => {
         speakerEl.textContent = entry.speaker || 'NULL://LOG';
         metaEl.textContent = entry.meta || `MSG ${String(index + 1).padStart(2, '0')}/${String(queue.length).padStart(2, '0')}`;
         currentFullText = entry.text || '';
+        overlay.dataset.line = String(index + 1);
+        document.querySelector('#dialogueText').scrollTop = 0;
         charIndex = 0;
         contentEl.textContent = '';
         nextEl.classList.remove('ready');
@@ -638,7 +641,10 @@ const DialogueBox = (() => {
         active = false;
         isTyping = false;
         overlay.style.display = 'none';
+        window.NULLROOM_GODOT_HOST?.setStoryInteraction?.(false);
         overlay.classList.remove('intro-dark');
+        delete overlay.dataset.scene;
+        delete overlay.dataset.line;
         const cb = onFinish;
         onFinish = null;
         if (typeof cb === 'function') cb();
@@ -655,14 +661,23 @@ const DialogueBox = (() => {
         active = true;
         hover = null;
         hint.classList.remove('show');
-        overlay.classList.toggle('intro-dark', !!options.darkBg);
+        overlay.dataset.scene = options.scene || 'room';
+        overlay.classList.remove('intro-dark');
         overlay.style.display = 'block';
+        window.NULLROOM_GODOT_HOST?.setStoryInteraction?.(true);
+        box.focus({preventScroll:true});
         renderLine();
     }
 
-    box.addEventListener('pointerdown', (e) => {
-        e.stopPropagation();
-        advance();
+    // A vertical swipe scrolls long drafts instead of skipping a chapter.
+    let pointerStart = null;
+    box.addEventListener('pointerdown', e => { pointerStart = {id:e.pointerId,x:e.clientX,y:e.clientY}; });
+    box.addEventListener('pointercancel', () => { pointerStart = null; });
+    box.addEventListener('pointerup', e => {
+        if (!pointerStart || pointerStart.id !== e.pointerId) return;
+        const tapped = Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y) < 12;
+        pointerStart = null;
+        if (tapped) { e.stopPropagation(); advance(); }
     });
 
     return {
@@ -672,6 +687,14 @@ const DialogueBox = (() => {
     };
 })();
 window.DialogueBox = DialogueBox;
+
+// 章节事件只使用新版对话框；旧调查面板只保留常规操作按钮。
+function startRoomScene(scene, lines, onFinish) {
+ if (DialogueBox.isActive()) return false;
+ closePanel();
+ DialogueBox.start(lines, onFinish, {scene});
+ return true;
+}
 
 const img=new Image(),darkImg=new Image(),hallwayImg=new Image(),kitchenImg=new Image(),kitchenFridgeOpenImg=new Image();
 let roomAssetsLoaded=false;
@@ -722,17 +745,17 @@ try{
 }catch(e){console.warn('[NULL ROOM] 恢复测试运行状态失败：',e);}
 const bedroomZones=[
 {id:'computer',name:'老式电脑',r:[455,245,710,405],poly:[[458,244],[706,244],[708,398],[452,398]],desc:'老式电脑仍在运行。屏幕上显示着一个陌生的系统界面：\n\nNULL://SYSTEM\nUSER NOT FOUND\n\n在桌面上的程序里：DARK RUINS尤其引人注目。',action:'查看电脑'},
-{id:'lamp',name:'床头灯',r:[280,265,365,360],poly:[[286,273],[354,265],[366,333],[350,360],[292,354]],desc:'灯罩内侧有一圈烧黑的痕迹。开关还能按动。',action:'关闭台灯'},
-{id:'nightstand',name:'床头柜',r:[245,340,420,460],poly:[[250,354],[389,344],[420,410],[409,456],[265,458],[242,414]],desc:'抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。'},
-{id:'clock',name:'墙上时钟',r:[690,80,790,205],poly:[[699,91],[775,83],[790,158],[778,196],[701,188],[686,132]],desc:'时钟的指针停在 11:10。你盯着它看了一会儿，秒针没有移动。',run:()=>{clockChecked++;}},
-{id:'bookshelf',name:'书柜',r:[405,135,675,248],poly:[[403,145],[664,140],[680,225],[666,245],[410,242]],desc:'书柜里排列着许多旧书。大部分书脊没有标题，只有最右侧的一本书微微向外凸出。',action:'检查书柜'},
+{id:'lamp',name:'床头灯',r:[280,265,365,360],poly:[[286,273],[354,265],[366,333],[350,360],[292,354]],desc:'灯罩里有一个焦黑的指印。你看了看自己的拇指。',action:'关闭台灯'},
+{id:'nightstand',name:'床头柜',r:[245,340,420,460],poly:[[250,354],[389,344],[420,410],[409,456],[265,458],[242,414]],desc:'抽屉里只有一把没有编号的钥匙。柄上绕着纸条，「归还」后面没有写给谁。'},
+{id:'clock',name:'墙上时钟',r:[690,80,790,205],poly:[[699,91],[775,83],[790,158],[778,196],[701,188],[686,132]],desc:'时钟停在 11:10。秒针前方有一道只有贴近才看得见的刮痕。',run:()=>{clockChecked++;}},
+{id:'bookshelf',name:'书柜',r:[405,135,675,248],poly:[[403,145],[664,140],[680,225],[666,245],[410,242]],desc:'你抽出最右边的书。书页一片空白，只有页码从第二遍开始变浅。',action:'检查书柜'},
 {id:'door',name:'房门',r:[765,125,940,470],poly:[[773,143],[923,132],[940,445],[777,466]],desc:'门外是一条陌生的走廊。'},
-{id:'wardrobe',name:'衣柜',r:[930,65,1125,485],poly:[[940,88],[1097,76],[1120,447],[1088,480],[936,452]],desc:'衣柜门紧闭着。木头表面有几道新鲜的划痕，像是有人从里面用指甲抓出来的。',action:'检查衣柜'},
-{id:'mirror',name:'镜子',r:[1115,95,1278,600],poly:[[1130,145],[1190,102],[1277,126],[1278,574],[1198,596],[1142,548]],desc:'镜面蒙着一层灰。你的倒影似乎比你的动作慢了半拍。',run:()=>{mirrorChanged=true;}},
-{id:'window',name:'窗户',r:[85,45,330,330],poly:[[96,48],[318,53],[331,310],[286,327],[100,302]],desc:'窗外没有街道、建筑，也没有天空。只有一片没有尽头的黑暗。玻璃上没有你的倒影。'},
+{id:'wardrobe',name:'衣柜',r:[930,65,1125,485],poly:[[940,88],[1097,76],[1120,447],[1088,480],[936,452]],desc:'柜门上有一道铅笔记号。旁边写着「不要替我挪东西」。',action:'检查衣柜'},
+{id:'mirror',name:'镜子',r:[1115,95,1278,600],poly:[[1130,145],[1190,102],[1277,126],[1278,574],[1198,596],[1142,548]],desc:'镜面上只有一处没积灰，正好够按下整只手掌。',run:()=>{mirrorChanged=true;}},
+{id:'window',name:'窗户',r:[85,45,330,330],poly:[[96,48],[318,53],[331,310],[286,327],[100,302]],desc:'你在玻璃上找到一条很浅的斜线。它的位置，比窗外的月亮低了一截。'},
 {id:'papers',name:'散落的纸张',r:[545,445,1100,690],poly:[[555,492],[665,453],[740,488],[702,540],[590,554],[545,520],[805,550],[910,510],[970,544],[920,587],[800,588],[780,562],[1010,590],[1090,610],[1050,662],[965,650],[990,615]],desc:'纸上写着几行字：\n\n“如果你读到了这段话，就不要相信电脑里的时间。”\n\n落款处被撕掉了。'},
-{id:'desk',name:'书桌',r:[420,360,745,520],poly:[[424,374],[715,370],[743,493],[687,520],[452,510]],desc:'桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。'},
-{id:'bed',name:'床',r:[0,365,530,720],poly:[[0,365],[250,365],[310,390],[390,425],[472,457],[515,510],[530,720],[0,720]],desc:'床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。'}
+{id:'desk',name:'书桌',r:[420,360,745,520],poly:[[424,374],[715,370],[743,493],[687,520],[452,510]],desc:'键盘下压着一张便签，上面练了六遍自己的签名。第七遍只写了第一笔。'},
+{id:'bed',name:'床',r:[0,365,530,720],poly:[[0,365],[250,365],[310,390],[390,425],[472,457],[515,510],[530,720],[0,720]],desc:'枕头的凹痕靠在另一边。你用手按了一下，比你睡过的那边还暖。'}
  ];
 const hallwayZones=[
  {id:'hall_left_door',name:'左侧房门',r:[275,80,450,650],poly:[[275,80],[450,80],[450,650],[275,650]],desc:'你试着转动门把手。门锁没有任何反应，门后也没有声音。暂时无法进入。'},
@@ -750,74 +773,59 @@ const kitchenZones=[
  {id:'kitchen_exit',name:'厨房门口',r:[1120,0,1280,720],poly:[[1120,0],[1280,0],[1280,720],[1120,720]],desc:'门外就是走廊。'}
 ];
 function startHallwayArrivalDialogue(){
- if (!SaveManager.get('dark_ruins_level4_complete') || SaveManager.get('hallway_arrival_dialogue_seen') || DialogueBox.isActive()) return;
- captureEventCheckpoint('hallway_arrival', '初次进入走廊对话');
- DialogueBox.start([
-  {speaker:'NULL://LOG',text:'房门在身后缓缓合上。走廊里的空气比卧室更冷，灯光像是被什么东西隔在很远的地方。'},
-  {speaker:'YOU',text:'这里……以前有这条走廊吗？'},
-  {speaker:'NULL://LOG',text:'左侧的门没有门牌，门把手上覆着一层薄灰。右侧的厨房门却留着一道缝，里面透出微弱的白光。'},
-  {speaker:'NULL://SYSTEM',text:`检测到未完成的空间。
-
-请前往厨房。`},
-  {speaker:'YOU',text:'我只是想找点吃的。看一眼就回去。'}
+ if (!SaveManager.get('hallway_unlocked') || SaveManager.get('hallway_arrival_dialogue_seen') || DialogueBox.isActive()) return false;
+ captureEventCheckpoint('hallway_arrival', '走廊：缺了一间');
+ return startRoomScene('hallway',[
+  {speaker:'走廊',text:'门外有一排号码：零、一、三。你回头看，刚走出来的那扇门上没有号码，只有你拇指按下的一块湿印。'},
+  {speaker:'左侧房门',text:'左边先传来一声咳嗽，接着是你的声音：「先别开这边。厨房里那块，我没有吃。」'},
+  {speaker:'走廊',text:'右边的门缝漏出冰箱的冷光。你敲了一下左门，里面的人没有回敲。'},
  ],()=>{
   SaveManager.set('hallway_arrival_dialogue_seen',true);
   roomSfx('whisper');
- },{darkBg:false});
+ });
 }
+
 function startKitchenFridgeEvent(){
- if (currentScene!=='kitchen' || DialogueBox.isActive() || fridgeEventPending) return;
- if (!SaveManager.get('kitchen_fridge_event_seen')) captureEventCheckpoint('kitchen_fridge', '厨房冰箱事件');
+ if (currentScene!=='kitchen' || DialogueBox.isActive() || fridgeEventPending) return false;
  if (SaveManager.get('kitchen_fridge_event_seen')) {
-  pt.textContent='老式冰箱';
-  setPanelText('冰箱门紧闭着，你知道那里面什么都不会有了。');
-  acts.innerHTML='';
-  const close=document.createElement('button');close.textContent='关闭';close.onclick=closePanel;acts.append(close);
-  panel.style.display='block';
-  return;
+  return startRoomScene('kitchen',[
+   {speaker:'冰箱',text:'冷藏灯还亮着。盘子底下压着空白标签，这回没有人替你写名字。'},
+  ]);
  }
+ captureEventCheckpoint('kitchen_fridge', '冰箱：留给下一个人');
  fridgeEventPending=true;
  fridgeOpened=true;
  fridgeViewActive=true;
  SaveManager.set('kitchen_fridge_opened',true);
  roomSfx('fridgeOpen');
+ let launched=false;
  const launchDialogue=()=>requestAnimationFrame(()=>{
+  if (launched) return;
+  launched=true;
   fridgeEventPending=false;
-  if(DialogueBox.isActive())return;
-  DialogueBox.start([
-   {speaker:'YOU',text:'冰箱门很沉。橡胶密封条发出一声短促的撕扯声，冷气随即漫了出来。'},
-   {speaker:'NULL://LOG',text:'里面几乎什么都没有。空置的隔层上积着一层薄霜，只有中层正中央放着一块食物。'},
-   {speaker:'YOU',text:'只有这个？我不记得自己什么时候买过它。'},
-   {speaker:'NULL://SYSTEM',text:`物品数量：01
-
-身份信息：无法确认
-
-保存状态：新鲜`},
-   {speaker:'NULL://LOG',text:'你盯着那块食物看了很久。它看起来像是专门留给你的，又像是在等你证明自己会不会伸手拿走它。'},
-   {speaker:'YOU',text:'……我还是先回去吧。'},
-   {speaker:'NULL://SYSTEM',text:`远端终端已响应。
-
-DARK RUINS / SESSION 05
-
-新路线已准备就绪。`}
+  if (currentScene!=='kitchen' || DialogueBox.isActive()) {fridgeViewActive=false;return;}
+  startRoomScene('kitchen',[
+   {speaker:'冰箱',text:'中层只剩一块吐司。纸袋压在盘子下面，袋口折了两次，是你一直嫌麻烦、从来不肯做的手势。'},
+   {speaker:'纸袋',text:'「给下一个醒来的人。别写我的名字。烤焦的那边掰掉就行。」'},
+   {speaker:'你',text:'你没有去碰吐司。你把纸袋压回盘子下面，把袋口又折了一次。'},
+   {speaker:'卧室 · 远端',text:'隔着两扇门，电脑发出很轻的一声提示音。屏幕上的第五条记录不再显示「等待确认」。'},
   ],()=>{
-   // 对话全部结束后立刻撤下冰箱特写，恢复厨房原始全景。
    fridgeViewActive=false;
    SaveManager.set('kitchen_fridge_event_seen',true);
    SaveManager.set('dark_ruins_level5_unlocked',true);
    SaveManager.set('dark_ruins_level',5);
    SaveManager.set('save_exists',true);
    roomSfx('computer');
-   showEventToast('DARK RUINS / SESSION 05 已解锁');
-  },{darkBg:false});
+  });
  });
- // 等待开门画面载入，避免对话先于冰箱画面切换出现。
  if(kitchenFridgeOpenImg.complete){launchDialogue();}
  else{
   kitchenFridgeOpenImg.addEventListener('load',launchDialogue,{once:true});
   kitchenFridgeOpenImg.addEventListener('error',launchDialogue,{once:true});
  }
+ return true;
 }
+
 function activeZones(){return currentScene==='bedroom'?bedroomZones:(currentScene==='hallway'?hallwayZones:kitchenZones);}
 function isLegacyRoomAudioAllowed(){return roomAudioOn&&!gameScreen&&!legacyHostAudioMuted;}
 function syncLegacyRoomAudioGate(){
@@ -854,7 +862,9 @@ function syncRoomSceneMusic(){
 }
 function switchScene(scene){
  if(scene!=='kitchen')fridgeViewActive=false;
- currentScene=scene;view=0;hover=null;hint.classList.remove('show');closePanel();syncRoomSceneMusic();
+ currentScene=scene;view=0;hover=null;hint.classList.remove('show');closePanel();
+ window.NULLROOM_GODOT_HOST?.setSideRoomVisible?.(scene!=='bedroom');
+ syncRoomSceneMusic();
  if(scene==='hallway'){
   if(SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('hallway_arrival_dialogue_seen'))startHallwayArrivalDialogue();
   else showEventToast('走廊');
@@ -1027,13 +1037,14 @@ function switchScene(scene){
   }
   captureEventCheckpoint('opening_story', '开场剧情');
   DialogueBox.start([
-   { speaker: 'PROLOGUE // 01', text: '你通过你的电脑下了不少游戏，现在晚上了，你准备游玩它们。' },
-   { speaker: 'PROLOGUE // 02', text: '你想先从DARK RUINS开始。' }
+   {speaker:'卧室',text:'你醒过来时，墙上的钟停在十一点十分。台灯下压着一张纸，上面只写了一个「我」字。墨还湿着。'},
+   {speaker:'电脑',text:'下载列表里只剩一个游戏没进去过。文件名是 DARK RUINS。旁边有一条昨晚的备忘：「进去以前，先记住房间里一样东西。」'},
+   {speaker:'你',text:'你记住了台灯开关上的缺口。它扎了一下手，是真的。'}
   ], () => {
    SaveManager.set('opening_story_seen', true);
    roomSfx('computer');
    if(typeof onComplete==='function')onComplete();
-  }, { darkBg: true });
+  }, { scene: 'opening' });
  }
 
  // Android 浏览器通常要求先有一次用户手势，才能请求全屏和锁定屏幕方向。
@@ -1132,6 +1143,7 @@ function switchScene(scene){
   if(isNewGame || !SaveManager.get('opening_story_seen')){
    playOpeningStory(() => {
     if(SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('hallway_unlock_event_seen'))setTimeout(showHallwayUnlockEvent,260);
+    startFinalRoomEvent();
    });
   } else {
    if(SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('hallway_unlock_event_seen'))setTimeout(showHallwayUnlockEvent,260);
@@ -1140,6 +1152,7 @@ function switchScene(scene){
   setTimeout(()=>{
    if(pendingMirrorEvent&&!anomalySeen){returnToRoom();return;}
    if(currentScene==='hallway'&&!SaveManager.get('hallway_arrival_dialogue_seen'))startHallwayArrivalDialogue();
+    if(SaveManager.get('dark_ruins_level7_complete')&&!SaveManager.get('room_epilogue_seen')&&!DialogueBox.isActive())startFinalRoomEvent();
   },320);
  }
  function resetNewGameProgress(){
@@ -1256,6 +1269,8 @@ function show(z){
  if(z.id==='hall_kitchen'){roomSfx('door');switchScene('kitchen');return;}
  if(z.id==='hall_return'||z.id==='kitchen_exit'){roomSfx('door');switchScene(z.id==='hall_return'?'bedroom':'hallway');return;}
  if(z.id==='kitchen_fridge'){startKitchenFridgeEvent();return;}
+ if(z.id==='mirror'&&SaveManager.get('mirror_anomaly_seen')&&!SaveManager.get('mirror_inspected_after_event')){startMirrorChapterEvent();return;}
+ if(z.id==='computer'&&SaveManager.get('mirror_inspected_after_event')&&!SaveManager.get('patch_read')){startPatchChapterEvent();return;}
  selected=z;z.run?.();roomSfx(({window:'window',clock:'clock',bookshelf:'desk',door:'door',wardrobe:'wardrobe',mirror:'mirror',computer:'computer',lamp:'lamp',nightstand:'nightstand',bed:'bed',papers:'paper',desk:'desk'})[z.id]||'click');pt.textContent=z.name;
  let desc=z.desc;
  if(z.id==='computer'){patchReopenGate=SaveManager.get('patch_reentry_required');}
@@ -1271,17 +1286,8 @@ function show(z){
  }
 
  if(z.id==='lamp')desc=lampOn?'灯泡发出微弱的暖光。灯罩内侧有一圈烧黑的痕迹。':'台灯已经熄灭。房间里只剩电脑屏幕的冷光。';
- const firstMirrorInspection=z.id==='mirror'&&anomalySeen&&!mirrorInspectedAfterEvent;
- if(z.id==='mirror'&&anomalySeen){mirrorInspectedAfterEvent=true;SaveManager.set('mirror_inspected_after_event', true);}
- if(z.id==='mirror'&&firstMirrorInspection)desc='你走近镜子。镜面深处传来三次轻微敲击，与你刚才听见的声音完全相同。倒影没有跟随你的动作，而是缓缓抬起手，指向镜面后方。';
- else if(z.id==='mirror'&&mirrorChanged)desc=gameCompleted?'镜子里的房间和眼前完全相同。只有你的倒影没有抬起头。它的手里似乎握着一块与你刚才在遗迹中见过的碎片相同的东西。':'镜子里的房间和眼前完全相同。只有你的倒影没有抬起头。你移开视线，再看时一切恢复正常。';
- if(z.id==='papers'&&gameCompleted)desc=`纸上的字迹发生了变化。
-
-“你已经抵达过那里。
-不要再相信出口。
-它知道你会回来。”
-
-纸张背面多出一行小字：11:10。`;
+ if(z.id==='mirror'&&SaveManager.get('mirror_inspected_after_event'))desc='你抬起左手，倒影也抬手。这次你等它先放下。最后是你先累了。';
+ if(z.id==='papers'&&gameCompleted)desc='台灯下那张纸换了位置。你以前写「我」的地方，现在只剩一个笔尖扎出来的小洞。';
  if(z.id==='computer'&&gameCompleted&&anomalySeen&&mirrorInspectedAfterEvent)desc=patchRead?'电脑桌面上的 PATCH 01 已安装。重新启动 DARK RUINS 后，将载入新的遗迹区域。\n\n文件时间：11:10。':'电脑桌面出现一个新文件：\n\nDARK RUINS / PATCH 01\n目标版本：SESSION 01\n状态：等待安装\n\n文件内容似乎包含一段尚未开放的遗迹路线。';
  if(z.id==='computer'&&SaveManager.get('computer_ch4_event_seen')){
   desc=SaveManager.get('dark_ruins_level4_complete')
@@ -1291,7 +1297,6 @@ function show(z){
  if(z.id==='clock'&&SaveManager.get('dark_ruins_level3_complete')&&!SaveManager.get('clock_ch3_event_seen')){startClockChapterEvent();return;}
  if(z.id==='clock'&&SaveManager.get('clock_ch3_event_seen'))desc='时钟仍停在 11:10。秒针已经恢复移动，但每当它经过 12 点，都会短暂停顿。';
  else if(z.id==='clock'&&clockChecked>1)desc='秒针仍然停在 11:10。你开始怀疑，这个时间是否从一开始就没有变化。';
- let hideCloseBtn = false;
  acts.innerHTML='';
  if(z.id==='lamp'){let b=document.createElement('button');b.textContent=lampOn?'关闭台灯':'打开台灯';b.onclick=()=>{lampOn=!lampOn;show(z)};acts.append(b)}
  if(z.id==='computer'){
@@ -1318,19 +1323,7 @@ function show(z){
    postGameActive(true);
   };
   acts.append(b);
-  if(gameCompleted&&anomalySeen&&mirrorInspectedAfterEvent&&!patchRead){
-   let log=document.createElement('button');log.textContent='安装 DARK RUINS PATCH 01';
-   log.onclick=()=>{
-    captureEventCheckpoint('patch_install', 'DARK RUINS PATCH 01 安装');
-    patchRead=true;patchReopenGate=false;SaveManager.set('patch_read',true);SaveManager.set('patch_reentry_required',false);
-    setPanelText('补丁文件：DARK RUINS PATCH 01\n\n状态：安装完成\n\n新增内容：第二段遗迹路线已解锁。\n请关闭电脑后再次打开。');
-    acts.innerHTML='';
-    let off=document.createElement('button');off.textContent='关闭电脑后再次打开';
-    off.onclick=()=>{SaveManager.set('patch_reentry_required',true);closePanel();hint.classList.remove('show');};
-    acts.append(off);
-   };
-   acts.append(log);
-  }else if(level5Unlocked){
+  if(level5Unlocked){
     let status=document.createElement('button');status.textContent='第五段遗迹已解锁';status.disabled=true;acts.append(status);
    }else if(level4Complete){
    let status=document.createElement('button');status.textContent='第四段已完成：前往走廊厨房';status.disabled=true;acts.append(status);
@@ -1345,7 +1338,7 @@ function show(z){
  if(z.id==='wardrobe'){
   const secondClear=SaveManager.get('dark_ruins_level2_complete');
   const cabinetEventDone=SaveManager.get('wardrobe_ch2_event_seen');
-  const wardrobeText='柜门已经打开。里面没有衣服，只有一面朝向墙壁的旧照片。照片中的房间与你所在的房间一模一样。';
+  const wardrobeText='衣架全空着。最里侧有张照片，背面朝外，夹得很紧。';
   if(secondClear&&!cabinetEventDone){
    desc='柜门仍旧紧闭。你明明已经回到了房间，却隐约听见柜子里面传来遗迹深处的风声。';
    let open=document.createElement('button');open.textContent='打开衣柜';
@@ -1368,7 +1361,7 @@ function show(z){
   moveModeButton.onclick=()=>{let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad';mode=mode==='dpad'?'joystick':'dpad';localStorage.setItem('nullroom_move_mode',mode);}catch(e){}syncComputerMoveMode();roomSfx('click');};
   syncComputerMoveMode();acts.append(moveModeButton);
  }
- if(!hideCloseBtn){let close=document.createElement('button');close.textContent='关闭';close.onclick=closePanel;acts.append(close);}
+ {let close=document.createElement('button');close.textContent='关闭';close.onclick=closePanel;acts.append(close);}
  // 电脑文字和加载内容全部播放完毕前，禁用所有选项；防止快速连点直接启动小游戏。
  if(z.id==='computer'){
   acts.querySelectorAll('button').forEach(button=>{button.disabled=true;button.dataset.waitingForComputerText='1';});
@@ -1382,125 +1375,100 @@ function show(z){
  }else setPanelText(desc);
  panel.style.display='block';
 }
+function startMirrorChapterEvent(){
+ if (!SaveManager.get('mirror_anomaly_seen') || SaveManager.get('mirror_inspected_after_event') || DialogueBox.isActive()) return false;
+ captureEventCheckpoint('mirror_inspection', '镜子：先放下手');
+ return startRoomScene('mirror',[
+  {speaker:'镜子',text:'镜子里没有多出任何人。怪的是灯。明明亮着，倒影中的灯却灭了。你向前一步，里面才传来开关的轻响。'},
+  {speaker:'你',text:'你把手按在玻璃上。等了很久，那只手比你先放下。玻璃上留下的热印却是在你这一侧。'},
+  {speaker:'电脑 · 背后',text:'你没有转身，听见键盘响了一下。屏幕上多出一个文件：「未同步的这一次」。'},
+ ],()=>{
+  mirrorInspectedAfterEvent=true;
+  SaveManager.set('mirror_inspected_after_event',true);
+  roomSfx('whisper');
+ });
+}
+
+function startPatchChapterEvent(){
+ if (!SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || DialogueBox.isActive()) return false;
+ captureEventCheckpoint('patch_install', '电脑：未同步的这一次');
+ return startRoomScene('terminal',[
+  {speaker:'未同步的这一次',text:'日志只有两行。第一行说你已退出。第二行说退出动作来自镜子里。两行都署了你的名字。'},
+  {speaker:'你',text:'你取消了自动合并，把第二行单独保存。文件被系统标成补丁：PATCH 01。'},
+  {speaker:'电脑',text:'第二条路线已写入。屏幕自己熄灭。重新打开电脑，才会读到它。'},
+ ],()=>{
+  patchRead=true;
+  patchReopenGate=false;
+  SaveManager.set('patch_read',true);
+  SaveManager.set('patch_reentry_required',false);
+  SaveManager.set('dark_ruins_level',2);
+  roomSfx('computer');
+ });
+}
+
 function startClockChapterEvent(){
- if(clockEventBusy||SaveManager.get('clock_ch3_event_seen'))return;
- panel.dataset.nrStory='clock';
- captureEventCheckpoint('clock_ch3', '第三关时钟事件');
+ if(clockEventBusy || SaveManager.get('clock_ch3_event_seen') || DialogueBox.isActive())return false;
+ captureEventCheckpoint('clock_ch3', '时钟：迟到的一秒');
  clockEventBusy=true;
  roomSfx('clockEvent');
- const pages=[
-  '你走近墙上的时钟。它仍停在 11:10。你把耳朵凑近，听见里面传来极轻的滴答声。',
-  '秒针动了。它没有向前，而是倒退了一格。紧接着，分针也轻轻颤了一下。房间里的环境声在那一瞬间全部消失。',
-  '钟面玻璃上浮起一层薄雾。雾气从内侧扩散，像是有人站在钟壳里面呼吸。你伸手擦拭，雾气却没有消失。',
-  '雾气中慢慢显出一行字：\n\n“你记得自己是什么时候醒来的吗？”\n\n你还没来得及看清最后一个字，时钟突然响了一声。',
-  '声音很轻，却像是从房间每个角落同时传来。再看时，钟面恢复原样，时间仍是 11:10。只有秒针开始缓慢移动。'
- ];
- let index=0;pt.textContent='墙上时钟';panel.style.display='block';
- const showPage=()=>{
-  setPanelText(pages[index], 28);
-  acts.innerHTML='';
-  const next=document.createElement('button');
-  next.textContent=index===pages.length-1?'结束调查':'继续';
-  next.onclick=()=>{
-   if(Typewriter.isTyping(px)){Typewriter.finish(px);return;}
-   if(index===0){index++;showPage();return;}
-   index++;if(index<pages.length){showPage();return;}
-   SaveManager.set('clock_ch3_event_seen',true);clockEventBusy=false;
-   setPanelText('你退后一步。秒针仍在走动，时针却像被钉在 11:10。\n\n你忽然意识到，时间并没有停下，只是某个时刻一直没有过去。', 28);
-   acts.innerHTML='';const close=document.createElement('button');close.textContent='关闭';close.onclick=()=>{closePanel();hint.classList.remove('show');};acts.append(close);roomSfx('whisper');
-  };
-  acts.append(next);
- };
- showPage();
+ return startRoomScene('clock',[
+  {speaker:'墙上时钟',text:'十一点十分。秒针前面的玻璃有一道浅痕，宽度刚好够容下一根秒针。'},
+  {speaker:'墙上时钟',text:'响过一声后，秒针倒着越过划痕。你听见走廊有人走了两步。第二步比第一步先响。'},
+  {speaker:'你',text:'你用指节敲了一下钟壳。这一次，先听见的是自己的手。'},
+ ],()=>{
+  SaveManager.set('clock_ch3_event_seen',true);
+  clockEventBusy=false;
+  roomSfx('whisper');
+ });
 }
 
 function startComputerChapter4Event(){
- if(computerChapter4Busy||SaveManager.get('computer_ch4_event_seen'))return;
- panel.dataset.nrStory='computer';
- captureEventCheckpoint('computer_ch4', '第四段电脑剧情');
+ if(computerChapter4Busy || SaveManager.get('computer_ch4_event_seen') || DialogueBox.isActive())return false;
+ captureEventCheckpoint('computer_ch4', '电脑：同一秒的两个存档');
  computerChapter4Busy=true;
  roomSfx('computer');
- const pages=[
-  '你按下电脑的开机键。屏幕没有像往常那样立刻亮起，而是先黑了一瞬，随后浮出一行白色的字：\n\nNULL://SYSTEM\nUSER NOT FOUND\n\n这一次，这行字停留得比以往更久。',
-  '光标自己动了起来。它没有连接在任何输入上，却稳稳地移动着，像有人正隔着屏幕替它打字：\n\n“你确认，自己已经回到房间了吗？”',
-  '你没有回答。光标停顿了几秒，继续：\n\n“每一次你打开这台电脑，都是在替某个版本的我做一次确认。\n\n所以真正的问题不是你是否回到了房间——而是，回到房间的那个，还是不是你。”',
-  {
-   type: 'glitchReplace',
-   prefix: '屏幕中央跳出一段 DARK RUINS 的关卡。你该继续玩了：\n\nSESSION 04\n目标：',
-   oldTarget: '找到一个从未被复制的自己',
-   newTarget: '我不该想这些，我应该继续玩游戏。'
-  },
-  '页面下方滚出一段旧日志，时间戳依旧是 11:10：\n\n“房间会先一步记住我。\n它记得我坐下的位置、按下的键、甚至我犹豫的那几秒。\n所以当我以为自己是在认出这个房间时，其实是我在被这个房间认出来。”',
-  '日志的末尾，有人用更轻的笔迹补了一行：\n\n“原文还是副本？\n如果两者都无法被区分，那么‘我是谁’这个问题，就不再需要答案，而需要一次访问。”',
-  '屏幕刷新。桌面上的其他图标一个接一个熄灭，只剩下一个文件：\n\nSESSION 04\n\n第四次醒来时，不要试图证明你是第一个。\n只需走进遗迹，让遗迹来决定你是谁。',
-  '你把手放在关机键上。就在屏幕即将暗下去的那一瞬，一行字闪了一下，比之前任何一次都清晰：\n\n“你已经在这段遗迹里了。\n只是不记得，自己是什么时候进来的。”\n\n房间重新安静下来。'
- ];
- let index=0;pt.textContent='老式电脑';panel.style.display='block';
- const showPage=()=>{
-  const pageData = pages[index];
-  if (typeof pageData === 'object' && pageData.type === 'glitchReplace') {
-   Typewriter.runWithGlitchReplace(px, {
-    prefix: pageData.prefix,
-    oldTarget: pageData.oldTarget,
-    newTarget: pageData.newTarget,
-    speed: 25,
-    pauseMs: 450,
-    glitchDuration: 950
-   });
-  } else {
-   setPanelText(pageData, 25);
-  }
-  acts.innerHTML='';
-  const next=document.createElement('button');
-  next.textContent=index===pages.length-1?'结束查看':'继续';
-  next.onclick=()=>{
-   // 乱码阶段必须完整播放，不能被“继续”按钮提前替换成最终文字。
-   if(Typewriter.isGlitching(px))return;
-   if(Typewriter.isTyping(px)){Typewriter.finish(px);return;}
-   index++;if(index<pages.length){showPage();return;}
-   SaveManager.set('computer_ch4_event_seen',true);
-   SaveManager.set('dark_ruins_level4_unlocked',true);
-   SaveManager.set('dark_ruins_level',4);
-   SaveManager.set('save_exists',true);
-   computerChapter4Busy=false;
-   roomSfx('whisper');
-   setPanelText('屏幕归于黑暗，又在下一秒重新亮起。\n\nNULL://SYSTEM 依然存在，但桌面上多了一个你之前从未见过的入口：\n\nDARK RUINS / SESSION 04\n\n它没有标注目标，也没有标注终点。只是安静地亮着，等待你再次走入遗迹。', 25);
-   acts.innerHTML='';const close=document.createElement('button');close.textContent='关闭';close.onclick=()=>{closePanel();hint.classList.remove('show');};acts.append(close);
-  };
-  acts.append(next);
- };
- showPage();
+ return startRoomScene('terminal',[
+  {speaker:'电脑 · 恢复向导',text:'发现两个时间相同的存档。左边记录着刚才敲钟的人。右边只有走廊里的两声脚步。系统问你，要用哪一个覆盖另一个。'},
+  {speaker:'你',text:'你没有点任何一个。你把两个文件都拖出回收站，一个叫「我敲过」，一个叫「我听过」。'},
+  {speaker:'电脑',text:'发生冲突。未删除文件。已创建第四条路线。'},
+ ],()=>{
+  SaveManager.set('computer_ch4_event_seen',true);
+  SaveManager.set('dark_ruins_level4_unlocked',true);
+  SaveManager.set('dark_ruins_level',4);
+  SaveManager.set('save_exists',true);
+  computerChapter4Busy=false;
+  roomSfx('whisper');
+ });
 }
 
 function startWardrobeChapterEvent(){
- if(wardrobeEventBusy||SaveManager.get('wardrobe_ch2_event_seen'))return;
- panel.dataset.nrStory='wardrobe';
- captureEventCheckpoint('wardrobe_ch2', '第二关衣柜事件');
- wardrobeEventBusy=true;wardrobeOpened=true;SaveManager.set('wardrobe_opened',true);
- roomSfx('wardrobe');
- const pages=[
-  '柜门没有上锁。你记得自己从未打开过它，但门缝里透出一线与电脑屏幕相同的冷光。',
-  '柜内没有衣物。那张旧照片仍靠在最里面。只是这一次，照片中的你正站在衣柜前——而照片外的房间里，没有你的身影。',
-  '你把照片翻过来。背面有一行字，笔迹与你写在纸上的字迹完全相同：\n\n“你不是在回忆这个房间。你是在用这个房间，回忆自己。”',
-  '衣柜深处传来自己的声音：\n\n“如果你能认出照片里的人，那么你认出的究竟是自己，还是一个被安排好的形状？”\n\n照片上的脸缓慢变得模糊。',
-  '当你再次抬头，照片已经空了。衣柜深处多出一道狭窄的暗门，门后传来遗迹里的风声。\n\n你忽然意识到：你一直以为自己在寻找出口，也许你真正寻找的是一个能够证明“自己是谁”的地方。'
- ];
- let index=0;pt.textContent='衣柜深处';panel.style.display='block';
- const showPage=()=>{
-  setPanelText(pages[index], 28);
-  acts.innerHTML='';
-  const next=document.createElement('button');
-  next.textContent=index===pages.length-1?'结束调查':'继续';
-  next.onclick=()=>{
-   if(Typewriter.isTyping(px)){Typewriter.finish(px);return;}
-   index++;if(index<pages.length){showPage();return;}
-   SaveManager.set('wardrobe_ch2_event_seen',true);SaveManager.set('dark_ruins_level3_unlocked',true);SaveManager.set('dark_ruins_level',3);wardrobeEventBusy=false;
-   setPanelText('暗门在你眨眼的一瞬间消失了。衣柜恢复原样，但照片背面多出了一行新的字：\n\n“第三次醒来时，不要急着相信自己的眼睛。”\n\n电脑屏幕随即亮起，出现了一个新的遗迹入口。', 28);
-   acts.innerHTML='';const close=document.createElement('button');close.textContent='关闭';close.onclick=()=>{closePanel();hint.classList.remove('show');};acts.append(close);roomSfx('whisper');
-  };
-  acts.append(next);
- };
- showPage();
+ if(wardrobeEventBusy || SaveManager.get('wardrobe_ch2_event_seen') || DialogueBox.isActive())return false;
+ captureEventCheckpoint('wardrobe_ch2', '衣柜：照片背面');
+ wardrobeEventBusy=true;
+ wardrobeOpened=true;
+ SaveManager.set('wardrobe_opened',true);
+ return startRoomScene('wardrobe',[
+  {speaker:'衣柜',text:'照片背朝外，夹在空衣架中间。你把它翻过来，看见的是你的卧室。台灯不在桌上，在窗台上。'},
+  {speaker:'照片背面',text:'「十一点十分。为了确定没记错，我特意把它挪过去了。」落款是你的笔迹。'},
+  {speaker:'你',text:'你没有去挪台灯。你把照片翻回去，用指甲在背面划了一道浅痕。这条划痕，现在才是真的。'},
+  {speaker:'电脑 · 背后',text:'第三条路线开始读取。文件时间仍是十一点十分。'},
+ ],()=>{
+  SaveManager.set('wardrobe_ch2_event_seen',true);
+  SaveManager.set('dark_ruins_level3_unlocked',true);
+  SaveManager.set('dark_ruins_level',3);
+  wardrobeEventBusy=false;
+  roomSfx('whisper');
+ });
+}
+
+function startFinalRoomEvent(){
+ if(!SaveManager.get('dark_ruins_level7_complete') || SaveManager.get('room_epilogue_seen') || DialogueBox.isActive())return false;
+ captureEventCheckpoint('room_epilogue', '尾声：多出来的一秒');
+ return startRoomScene('ending',[
+  {speaker:'卧室',text:'你从第七条路线回来。台灯还在桌上。抽屉没关严，那把没有编号的钥匙就在边上。'},
+  {speaker:'你',text:'你没有试它能开哪扇门。你把它压在那张纸上，在原来的「我」字旁边添了一笔。'},
+  {speaker:'墙上时钟',text:'十一点十分零一秒。你抬头的时候，秒针已经走了过去。'},
+ ],()=>SaveManager.set('room_epilogue_seen',true));
 }
 
 function pos(e){const r=c.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
@@ -1530,19 +1498,20 @@ function returnToRoom(){
     if(pendingMirrorEvent&&!anomalySeen){
         captureEventCheckpoint('mirror_anomaly', '首次通关后的镜子异变');
         pendingMirrorEvent=false;anomalySeen=true;SaveManager.set('mirror_anomaly_seen', true);
-        showEventToast('镜子好像被敲响了');
-        setTimeout(()=>{roomSfx('knock');setTimeout(()=>roomSfx('knock'),420);setTimeout(()=>roomSfx('knock'),840);setTimeout(()=>roomSfx('whisper'),1450)},350);
+        showEventToast('你身后，有人拨了一次台灯开关。');
+        setTimeout(()=>roomSfx('click'),350);
     }
     if(pendingWardrobeToast&&!SaveManager.get('wardrobe_ch2_event_seen')){
         pendingWardrobeToast=false;
-        showEventToast('衣柜里好像有东西');
+        showEventToast('衣柜里有纸片落地的声音。');
     }
     if(pendingClockToast&&!SaveManager.get('clock_ch3_event_seen')){
         pendingClockToast=false;
-        showEventToast('时钟好像响了一声');
+        showEventToast('钟走了一格。不是朝前。');
         setTimeout(()=>roomSfx('clockEvent'),320);
     }
     if(SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('hallway_unlock_event_seen'))setTimeout(showHallwayUnlockEvent,320);
+    startFinalRoomEvent();
 }
 document.querySelector('#returnRoom').onclick=returnToRoom;
 window.addEventListener('message',e=>{
@@ -1562,12 +1531,12 @@ window.addEventListener('message',e=>{
     SaveManager.set('hallway_unlocked',true);
     if(!SaveManager.get('kitchen_fridge_event_seen'))SaveManager.set('dark_ruins_level5_unlocked',false);
    }
-   if(e.data.level===5){SaveManager.set('dark_ruins_level5_complete',true);SaveManager.set('dark_ruins_level6_unlocked',true);SaveManager.set('dark_ruins_level',6);showEventToast('第六关已解锁：守望者。再次打开电脑即可进入');}
+   if(e.data.level===5){SaveManager.set('dark_ruins_level5_complete',true);SaveManager.set('dark_ruins_level6_unlocked',true);SaveManager.set('dark_ruins_level',6);showEventToast('电脑轻响：第六条记录在等你。');}
    if(level===6){
     SaveManager.set('dark_ruins_level6_complete',true);
     SaveManager.set('dark_ruins_level7_unlocked',true);
     SaveManager.set('dark_ruins_level',7);
-    showEventToast('第七关已解锁：天空牢狱。再次打开电脑即可进入');
+    showEventToast('最后一条记录已打开。房间里没有人催你。');
    }else if(level===7&&level7Available()){
     SaveManager.set('dark_ruins_level7_unlocked',true);
     SaveManager.set('dark_ruins_level7_complete',true);
@@ -1706,29 +1675,27 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
  inspectMirror() {
   const zone = bedroomZones.find(item => item.id === 'mirror');
   if (!zone) return false;
-  this.raiseStoryPanel();
-  panel.dataset.nrStory='mirror';
-  show(zone);
-  return true;
+  return startMirrorChapterEvent();
  },
  startWardrobeChapterEvent() {
   if (!SaveManager.get('dark_ruins_level2_complete') || SaveManager.get('wardrobe_ch2_event_seen')) return false;
-  this.raiseStoryPanel();
-  startWardrobeChapterEvent();
+  return startWardrobeChapterEvent();
+ },
+ startPatchChapterEvent() { return startPatchChapterEvent(); },
+ enterHallway() {
+  if(!SaveManager.get('hallway_unlocked') || DialogueBox.isActive() || gameScreen) return false;
+  loadRoomAssets();
+  switchScene('hallway');
   return true;
  },
  setClockChapterEventSeen() { SaveManager.set('clock_ch3_event_seen', true); return true; },
  startClockChapterEvent() {
   if (!SaveManager.get('dark_ruins_level3_complete') || SaveManager.get('clock_ch3_event_seen')) return false;
-  this.raiseStoryPanel();
-  startClockChapterEvent();
-  return true;
+  return startClockChapterEvent();
  },
  startComputerChapter4Event() {
   if (!SaveManager.get('dark_ruins_level3_complete') || !SaveManager.get('clock_ch3_event_seen') || SaveManager.get('computer_ch4_event_seen')) return false;
-  this.raiseStoryPanel();
-  startComputerChapter4Event();
-  return true;
+  return startComputerChapter4Event();
  }
 });
 

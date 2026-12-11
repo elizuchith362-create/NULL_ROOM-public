@@ -204,7 +204,7 @@
     frame.style.display = 'block';
     frame.style.visibility = 'visible';
     frame.style.pointerEvents = 'auto';
-    frame.inert = !worldReady;
+    frame.inert = !worldReady || !!window.DialogueBox?.isActive();
     legacyGame.style.display = 'none';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
@@ -229,6 +229,25 @@
         type: 'nullroom-show-world', version: 1
       }, window.location.origin);
     }
+    return true;
+  }
+
+  function setStoryInteraction(active) {
+    if (!worldFrame || !worldVisible || !worldReady) return false;
+    worldFrame.inert = !!active;
+    return true;
+  }
+
+  function setSideRoomVisible(active) {
+    if (!CONFIG.enabled || !worldReady || !worldFrame) return false;
+    if (!active) return showWorld();
+    worldFrame.style.visibility = 'hidden';
+    worldFrame.style.pointerEvents = 'none';
+    worldFrame.inert = true;
+    worldVisible = false;
+    setWorldGameAudio(true);
+    window.NULLROOM_LEGACY_ROOM?.setHostAudioMuted(false);
+    window.focus();
     return true;
   }
 
@@ -318,6 +337,8 @@
     get ready() { return worldReady && !worldError; },
     showWorld,
     resetFailedWorld,
+    setStoryInteraction,
+    setSideRoomVisible,
     openLegacyGame,
     getWorldFrame: () => worldFrame,
     getStatus: () => ({

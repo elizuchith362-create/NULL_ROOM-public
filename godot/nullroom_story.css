@@ -1,0 +1,68 @@
+/* A translucent, feather-edged card over the playable room, never a black intertitle. */
+#dialogueOverlay, #dialogueOverlay.intro-dark {
+  z-index: 18;
+  background: linear-gradient(to bottom, transparent 55%, #07101b44);
+  transition: none;
+}
+#dialogueBox {
+  --cue: #e5c18a;
+  --edge: #a5b7cd80;
+  background: none;
+  border: 0;
+  box-shadow: none;
+  padding: 21px clamp(20px, 4vw, 40px) 13px;
+  max-height: 79vh;
+  bottom: max(6vh, env(safe-area-inset-bottom));
+  isolation: isolate;
+  touch-action: pan-y;
+}
+#dialogueOverlay[data-scene="mirror"] #dialogueBox { --cue: #a7cbd6; }
+#dialogueOverlay[data-scene="wardrobe"] #dialogueBox { --cue: #d1ad98; }
+#dialogueOverlay[data-scene="terminal"] #dialogueBox { --cue: #b6d8bf; }
+#dialogueOverlay[data-scene="kitchen"] #dialogueBox { --cue: #abd7df; }
+#dialogueOverlay[data-scene="ending"] #dialogueBox { --cue: #f6d7a5; }
+#dialogueBox::before {
+  z-index: -1;
+  inset: -11px -14px -7px;
+  background:
+    linear-gradient(110deg, #233043bd, #151e2acb 64%, #121720ba),
+    repeating-linear-gradient(to bottom, #92a6be19 0 1px, transparent 1px 4px);
+  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent),
+    linear-gradient(to bottom, transparent, #000 14%, #000 87%, transparent);
+  mask-composite: intersect;
+}
+#dialogueBox::after {
+  inset: 10px 17px 4px;
+  border-top: 1px solid var(--edge);
+  border-bottom: 1px solid #b4c4d229;
+}
+#dialogueSpeaker {
+  position: relative; top: auto; left: auto;
+  display: inline-flex; background: #2330448c;
+  color: var(--cue); border: 1px solid var(--edge);
+  font: 500 clamp(12px, 2vw, 15px)/1.35 var(--event-serif);
+  max-width: 56%; overflow: hidden; text-overflow: ellipsis;
+  letter-spacing: .1em;
+}
+#dialogueSpeaker::before { flex: 0 0 6px; background: var(--cue); animation: none; }
+#dialogueMeta {
+  top: 28px; right: clamp(20px, 4vw, 40px); color: #d0dce9;
+  max-width: 38%;
+}
+#dialogueText {
+  max-height: min(43vh, 315px);
+  min-height: 2.9em; overflow-y: auto; overscroll-behavior: contain;
+  font: clamp(15px, 2.25vw, 19px)/1.63 var(--event-serif);
+  white-space: pre-wrap; overflow-wrap: anywhere;
+  color: #f1f2f3; text-shadow: 0 1px 3px #050811, 0 2px 8px #050811;
+}
+#dialogueNext { color: var(--cue); }
+@media(max-height:430px) {
+  #dialogueBox { bottom: 4vh; padding-top: 15px; }
+  #dialogueMeta { top: 23px; }
+}
+/* Legacy mouse/2D object controls (not chapter scenes) keep the same readable glass palette. */
+#panel, #eventToast {
+  background: linear-gradient(116deg, #263445c4, #111c2acf 70%);
+  box-shadow: 0 12px 38px #0007;
+}

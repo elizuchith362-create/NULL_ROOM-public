@@ -10,7 +10,7 @@ const HOST = '127.0.0.1';
 const PORT = 4173;
 const ROOT_GODOT_FILES = new Set([
   '/godot/nullroom_godot_host.js','/godot/furniture-editor.js',
-  '/godot/nullroom_events.css','/godot/nullroom_text_preview.js'
+  '/godot/nullroom_events.css','/godot/nullroom_story.css','/godot/nullroom_text_preview.js'
 ]);
 
 const CONTENT_TYPES = new Map([

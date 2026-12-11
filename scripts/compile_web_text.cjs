@@ -12,7 +12,7 @@ const encode = value => JSON.stringify(value).replace(/</g, '\\u003c');
 const html = value => value.replace(/[&<>"']/g, char => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'})[char]);
 const titleKeys = new Set(['titleBrand','continueBtn','newGameBtn','settingsBtn','quitBtn','settingsHeading','settingsAudio','settingsMoveMode','resetSaveBtn','settingsClose','exitPanelTitle','exitReturnBtn','rotate']);
 const roomData = new Set(['bedroomZones','hallwayZones','kitchenZones']);
-const rooms = {startHallwayArrivalDialogue:'走廊',startKitchenFridgeEvent:'厨房与冰箱',startClockChapterEvent:'时钟',startWardrobeChapterEvent:'衣柜',startComputerChapter4Event:'电脑与补丁',showHallwayUnlockEvent:'走廊',startPrologueDialogue:'序章',playOpeningStory:'序章'};
+const rooms = {startHallwayArrivalDialogue:'走廊',startKitchenFridgeEvent:'厨房与冰箱',startMirrorChapterEvent:'镜子',startPatchChapterEvent:'电脑与补丁',startFinalRoomEvent:'尾声',startClockChapterEvent:'时钟',startWardrobeChapterEvent:'衣柜',startComputerChapter4Event:'电脑与补丁',showHallwayUnlockEvent:'走廊',startPrologueDialogue:'序章',playOpeningStory:'序章'};
 const functionName = new Set(['showMageLines','talkToMage','talkToMageLevel3','startBossPreFightDialogue','triggerGate','collectLevel7Secret','showEnd','start','updateBossTextOverlay','updateParkourUI','checkLandingInteractions','showMagicSelect','showLevel6ParkourSelect','updateMagicUI','finishMageDialogue','createLevel7Map']);
 const storyConsts = new Set(['BOSS_PRE_FIGHT_DRAFT','IRON_OATH_TEXT','LEVEL7_MAP','LEVEL6_NARRATIVE','magicInfo','parkourInfo']);
 const whitelistedCall = new Set(['showEventToast','setPanelText','showTitleLoading','showMageLines','showEnd','pixelText','setBossOverlayText','alert','confirm']);

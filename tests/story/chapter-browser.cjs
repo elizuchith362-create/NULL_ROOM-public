@@ -1,0 +1,78 @@
+const {chromium,devices}=require('playwright');
+const assert=require('node:assert/strict');
+const root=process.env.NULLROOM_TEXT_TEST_URL||'http://127.0.0.1:8744';
+(async()=>{
+ const browser=await chromium.launch({args:['--no-sandbox','--disable-dev-shm-usage']});
+ try {
+  const page=await browser.newPage({...devices['Pixel 7'],viewport:{width:844,height:390}});
+  const failures=[];
+  page.on('pageerror',e=>failures.push(String(e)));
+  await page.goto(root+'/index.html?title-test=1&autotest=1');
+  const overlay=page.locator('#dialogueOverlay');
+  const box=page.locator('#dialogueBox');
+  const shown=async (scene)=>{
+   await overlay.waitFor({state:'visible'});
+   assert.equal(await overlay.getAttribute('data-scene'),scene);
+   assert.equal(await page.locator('#panel').isVisible(),false);
+   const look=await box.evaluate(el=>{
+    const over=getComputedStyle(el.parentElement);
+    const film=getComputedStyle(el,'::before');
+    const b=el.getBoundingClientRect();
+    return {background:over.backgroundImage, boxFill:getComputedStyle(el).backgroundColor,mask:film.maskImage,bottom:b.bottom,view:innerHeight};
+   });
+   assert.ok(look.background.includes('rgba(7, 16, 27, 0.267)'),look.background);
+   assert.equal(look.boxFill,'rgba(0, 0, 0, 0)');
+   assert.ok(look.mask.includes('rgba(0, 0, 0, 0)'),look.mask);
+   assert.ok(look.bottom<=look.view);
+  };
+  const finish=async ()=> {
+   for(let i=0;i<16 && await overlay.isVisible();i++) await box.tap();
+   assert.equal(await overlay.isVisible(),false);
+  };
+  const set=(patch)=>page.evaluate(data=>{const t=window.__NULLROOM_TEST__;return t.setSave({...t.getState().save,...data});},patch);
+  const has=(key)=>page.evaluate(k=>!!window.__NULLROOM_TEST__.getState().save[k],key);
+  const open=(name)=>page.evaluate(n=>window.NULLROOM_LEGACY_STORY[n](),name);
+  await page.locator('#newGameBtn').tap();
+  await shown('opening'); await finish();
+  assert.equal(await has('opening_story_seen'),true);
+  assert.equal(await open('enterHallway'),false);
+  assert.equal(await open('inspectMirror'),false);
+  await set({mirror_anomaly_seen:true,darkruins_complete:true});
+  assert.equal(await open('inspectMirror'),true);
+  await shown('mirror');
+  await box.tap();
+  assert.equal(await has('mirror_inspected_after_event'),false);
+  await finish(); assert.equal(await has('mirror_inspected_after_event'),true);
+  assert.equal(await open('startPatchChapterEvent'),true);
+  await shown('terminal'); await finish(); assert.equal(await has('patch_read'),true);
+  await set({dark_ruins_level2_complete:true});
+  assert.equal(await open('startWardrobeChapterEvent'),true);
+  await shown('wardrobe'); await finish(); assert.equal(await has('dark_ruins_level3_unlocked'),true);
+  await set({dark_ruins_level3_complete:true});
+  assert.equal(await open('startComputerChapter4Event'),false);
+  assert.equal(await open('startClockChapterEvent'),true);
+  await shown('clock'); await finish(); assert.equal(await has('clock_ch3_event_seen'),true);
+  assert.equal(await open('startComputerChapter4Event'),true);
+  await shown('terminal'); await finish(); assert.equal(await has('dark_ruins_level4_unlocked'),true);
+  await set({dark_ruins_level4_complete:true,hallway_unlocked:true});
+  assert.equal(await open('enterHallway'),true);
+  await shown('hallway'); await finish(); assert.equal(await has('hallway_arrival_dialogue_seen'),true);
+  let bounds=await page.locator('#c').boundingBox();
+  await page.touchscreen.tap(bounds.x+bounds.width*.88,bounds.y+bounds.height*.5);
+  assert.equal(await page.evaluate(()=>window.__NULLROOM_TEST__.getState().currentScene),'kitchen');
+  assert.equal(await has('dark_ruins_level5_unlocked'),false);
+  bounds=await page.locator('#c').boundingBox();
+  await page.touchscreen.tap(bounds.x+bounds.width*.21,bounds.y+bounds.height*.45);
+  await shown('kitchen'); await finish(); assert.equal(await has('dark_ruins_level5_unlocked'),true);
+  await page.locator('#sceneBack').tap();
+  await page.locator('#sceneBack').tap();
+  assert.equal(await page.evaluate(()=>window.__NULLROOM_TEST__.getState().currentScene),'bedroom');
+  await set({dark_ruins_level6_complete:true,dark_ruins_level7_complete:true,dark_ruins_level7_unlocked:true});
+  await page.evaluate(()=>document.querySelector('#returnRoom').click());
+  await shown('ending'); await finish(); assert.equal(await has('room_epilogue_seen'),true);
+  await page.evaluate(()=>document.querySelector('#returnRoom').click());
+  assert.equal(await overlay.isVisible(),false);
+  assert.deepEqual(failures,[]);
+  console.log('Eight chapter beats use the translucent room overlay; story flags, kitchen gating and epilogue match the flow.');
+ }finally{await browser.close();}
+})().catch(e=>{console.error(e);process.exitCode=1;});
