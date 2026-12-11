@@ -36,6 +36,6 @@ test('the room launches original Level 6, saves its win and opens Sky Prison on 
   });
   await expect.poll(save).toMatchObject({
     previousRoomFlag: true, dark_ruins_level6_complete: true, dark_ruins_level7_unlocked: true,
-    dark_ruins_level7_complete: true, dark_ruins_level: 7,
+    dark_ruins_level7_complete: true, dark_ruins_level8_unlocked: true, dark_ruins_level: 8,
   });
 });

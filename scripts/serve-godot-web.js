@@ -8,6 +8,7 @@ const PROJECT_ROOT = path.resolve(process.cwd());
 const GODOT_EXPORT_ROOT = path.resolve(PROJECT_ROOT, 'build', 'godot');
 const HOST = '127.0.0.1';
 const PORT = 4173;
+const DOOR_SOUND_URL = '/godot/door-keys.wav';
 const ROOT_GODOT_FILES = new Set([
   '/godot/nullroom_godot_host.js','/godot/furniture-editor.js',
   '/godot/nullroom_events.css','/godot/nullroom_story.css','/godot/nullroom_text_preview.js',
@@ -56,6 +57,7 @@ function resolveRequestPath(pathname) {
 
   // The parent room loads its bridge script from the repository, while
   // generated Godot engine files must come from the fresh CI export.
+  if (pathname === DOOR_SOUND_URL) return path.resolve(PROJECT_ROOT, '.github/workflows/Audio/BedroomFoley/door_lock.wav');
   if (ROOT_GODOT_FILES.has(pathname)) return path.resolve(PROJECT_ROOT, '.' + pathname);
   if (pathname === '/tools/text-editor/') return path.resolve(PROJECT_ROOT, 'tools/text-editor/index.html');
   if (pathname.startsWith('/godot/')) {
@@ -84,7 +86,7 @@ const server = http.createServer((req, res) => {
 
   const filePath = resolveRequestPath(pathname);
   const allowed =
-    (ROOT_GODOT_FILES.has(pathname) && isWithin(PROJECT_ROOT, filePath)) ||
+    ((pathname === DOOR_SOUND_URL || ROOT_GODOT_FILES.has(pathname)) && isWithin(PROJECT_ROOT, filePath)) ||
     (pathname.startsWith('/godot/') && isWithin(GODOT_EXPORT_ROOT, filePath)) ||
     (!pathname.startsWith('/godot/') && isWithin(PROJECT_ROOT, filePath));
   if (!allowed) {

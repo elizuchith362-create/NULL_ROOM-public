@@ -216,6 +216,7 @@ const gameFrameEl = document.querySelector('#gameFrame');
 const W=1280,H=720;
 let view=0,hover=null,selected=null,lampOn=true,mirrorChanged=false,clockChecked=0,computerOpened=false,gameScreen=false,gameCompleted=false,gameFailed=false,returnFromGame=false,pendingMirrorEvent=false,pendingWardrobeToast=false,pendingClockToast=false;
 let pendingRoomStart=null;
+let activeLateStage=null;
 let wardrobeOpened=false;
 let wardrobeEventBusy=false;
 let clockEventBusy=false;
@@ -246,12 +247,33 @@ window.addEventListener('keydown',event=>forwardGameKeyboardEvent('keydown',even
 window.addEventListener('keyup',event=>forwardGameKeyboardEvent('keyup',event),true);
 
 function level7Available(){
- return SaveManager.get('dark_ruins_level7_unlocked') || Number(SaveManager.get('dark_ruins_level'))===7;
+ return SaveManager.get('dark_ruins_level6_complete') || SaveManager.get('dark_ruins_level7_unlocked') || Number(SaveManager.get('dark_ruins_level'))===7 || SaveManager.get('dark_ruins_level7_complete');
+}
+function nextLateStage(){
+ if(SaveManager.get('dark_ruins_level10_complete'))return 10;
+ // Cleared levels are authoritative, including saves from before 8–10 existed.
+ for(let next=10;next>=8;next--)if(SaveManager.get(`dark_ruins_level${next-1}_complete`))return next;
+ return level7Available()?7:null;
+}
+function lateStageLaunchLabel(stage){
+ switch(stage){
+  case 10:return SaveManager.get('dark_ruins_level10_complete')?'重玩第十关：星仪观测站':'进入第十关：星仪观测站';
+  case 9:return '进入第九关：余烬铸造厂';
+  case 8:return '进入第八关：沉没水渠';
+  default:return '进入第七关：天空牢狱';
+ }
 }
 function ensureGameFrameSource(){
- // Keep levels 1–6 in the existing production runtime. Open the Sky Prison
- // runtime only once the player's own save reaches level 7.
- const source=level7Available()?'dark_ruins_level7.html':gameFrameEl.getAttribute('data-src');
+ // Vanilla levels keep their original iframe; later stages share Sky Prison's engine.
+ activeLateStage=nextLateStage();
+ if(activeLateStage>=7){
+  const key=`dark_ruins_level${activeLateStage}_unlocked`;
+  if(SaveManager.get('dark_ruins_level')!==activeLateStage||!SaveManager.get(key)){
+   Object.assign(SaveManager.data,{dark_ruins_level:activeLateStage,[key]:true});
+   SaveManager.save();
+  }
+ }
+ const source=activeLateStage>=8?`dark_ruins_level7.html?level=${activeLateStage}`:activeLateStage===7?'dark_ruins_level7.html':gameFrameEl.getAttribute('data-src');
  if(source&&gameFrameEl.getAttribute('src')!==source)gameFrameEl.setAttribute('src',source);
 }
 function postGameActive(active){
@@ -982,7 +1004,18 @@ function switchScene(scene){
   case'knock':roomTone(92,.24,'triangle',.88,-28);roomTone(185,.18,'square',.52,-65);roomTone(48,.30,'sine',.72,-12);break;
   case'whisper':roomTone(330,.8,'sine',.045,-210);break;
  }}
- function setRoomGameMode(active){syncLegacyRoomAudioGate();if(!active&&isLegacyRoomAudioAllowed())initRoomAudio();}
+ let doorKeyFoley=null;
+ function playDoorKeys(){
+  if(!roomAudioOn||gameScreen)return;
+  if(!doorKeyFoley){doorKeyFoley=new Audio('godot/door-keys.wav');doorKeyFoley.volume=.8;}
+  // Reuse one player; a quick repeat must not layer two key rattles.
+  doorKeyFoley.currentTime=0;
+  doorKeyFoley.play().catch(()=>{});
+ }
+ function setRoomGameMode(active){
+  if(active&&doorKeyFoley){doorKeyFoley.pause();doorKeyFoley.currentTime=0;}
+  syncLegacyRoomAudioGate();if(!active&&isLegacyRoomAudioAllowed())initRoomAudio();
+ }
  // A Godot desktop launch must update the legacy room's own render state.
  // The draw loop owns gameFrame display, so toggling the iframe style alone is not sufficient.
  window.addEventListener('nullroom:godot-game-open', () => {
@@ -1295,9 +1328,9 @@ function show(z){
  if(!z || roomDialogueActive())return;
  // 电脑面板已经打开时，忽略连续点按，避免第二次点击落到刚出现的启动选项上。
  if(z.id==='computer'&&selected?.id==='computer'&&panel.style.display==='block')return;
- if(z.id==='door'&&currentScene==='bedroom'){if(!SaveManager.get('hallway_unlocked')){roomSfx('door');showEventToast('门锁仍然无法打开');return;}roomSfx('door');switchScene('hallway');return;}
- if(z.id==='hall_kitchen'){roomSfx('door');switchScene('kitchen');return;}
- if(z.id==='hall_return'||z.id==='kitchen_exit'){roomSfx('door');switchScene(z.id==='hall_return'?'bedroom':'hallway');return;}
+ if(z.id==='door'&&currentScene==='bedroom'){playDoorKeys();if(!SaveManager.get('hallway_unlocked')){showEventToast('门锁仍然无法打开');return;}switchScene('hallway');return;}
+ if(z.id==='hall_kitchen'){playDoorKeys();switchScene('kitchen');return;}
+ if(z.id==='hall_return'||z.id==='kitchen_exit'){playDoorKeys();switchScene(z.id==='hall_return'?'bedroom':'hallway');return;}
  if(z.id==='kitchen_fridge'){startKitchenFridgeEvent();return;}
  if(z.id==='mirror'&&SaveManager.get('mirror_anomaly_seen')&&!SaveManager.get('mirror_inspected_after_event')){startMirrorChapterEvent();return;}
  if(z.id==='computer'&&SaveManager.get('mirror_inspected_after_event')&&!SaveManager.get('patch_read')){startPatchChapterEvent();return;}
@@ -1349,17 +1382,18 @@ function show(z){
   const level4Unlocked=SaveManager.get('dark_ruins_level4_unlocked');
   const level4Complete=SaveManager.get('dark_ruins_level4_complete');
   const level5Unlocked=SaveManager.get('dark_ruins_level5_unlocked')&&SaveManager.get('kitchen_fridge_event_seen');
-  const level7Unlocked=level7Available();
+  const lateStage=nextLateStage();
+  const level7Unlocked=lateStage!==null;
   const level6Unlocked=SaveManager.get('dark_ruins_level6_unlocked')||SaveManager.get('dark_ruins_level5_complete');
   if(!level7Unlocked&&level6Unlocked&&!SaveManager.get('dark_ruins_level6_unlocked')){SaveManager.set('dark_ruins_level6_unlocked',true);SaveManager.set('dark_ruins_level',6);}
   let b=document.createElement('button');
-  b.textContent=level7Unlocked?'进入第七关：天空牢狱':level6Unlocked?'进入第六关：守望者':level5Unlocked?'进入第五段遗迹':level4Complete?'第四段已完成：先调查厨房冰箱':level4Unlocked?'进入第四段遗迹':(level3Unlocked?'进入第三段遗迹':(patchRead?(patchReopenGate?'进入第二段遗迹':'启动 DARK RUINS'):'启动 DARK RUINS'));
+  b.textContent=level7Unlocked?lateStageLaunchLabel(lateStage):level6Unlocked?'进入第六关：守望者':level5Unlocked?'进入第五段遗迹':level4Complete?'第四段已完成：先调查厨房冰箱':level4Unlocked?'进入第四段遗迹':(level3Unlocked?'进入第三段遗迹':(patchRead?(patchReopenGate?'进入第二段遗迹':'启动 DARK RUINS'):'启动 DARK RUINS'));
   b.disabled=!!(!level7Unlocked&&level4Complete&&!level5Unlocked);
   if(b.disabled){b.style.opacity='.55';b.style.cursor='not-allowed';}
   b.onclick=()=>{
-   if(!level7Available()&&SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('dark_ruins_level5_unlocked')){showEventToast('请先前往走廊，再进入厨房调查冰箱');return;}
+   if(!nextLateStage()&&SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('dark_ruins_level5_unlocked')){showEventToast('请先前往走廊，再进入厨房调查冰箱');return;}
    if(patchRead&&patchReopenGate){SaveManager.set('patch_reentry_required', false);patchReopenGate=false;}
-   if(!level7Available()&&SaveManager.get('computer_ch4_event_seen')&&!SaveManager.get('dark_ruins_level4_unlocked')){
+   if(!nextLateStage()&&SaveManager.get('computer_ch4_event_seen')&&!SaveManager.get('dark_ruins_level4_unlocked')){
     SaveManager.set('dark_ruins_level4_unlocked',true);
     SaveManager.set('dark_ruins_level',4);
    }
@@ -1519,7 +1553,7 @@ document.addEventListener('keydown',e=>{
  if(e.key==='Escape'||e.key==='Backspace'){if(gameScreen){returnToRoom()}else{closePanel();computerChapter4Busy=false;clockEventBusy=false;wardrobeEventBusy=false;}}if(e.key==='ArrowLeft')view=Math.min(44,view+12);if(e.key==='ArrowRight')view=Math.max(-44,view-12);if(e.key==='Enter'&&gameScreen){returnToRoom()}});
 function returnToRoom(){
     postGameActive(false);
-    gameScreen=false;setRoomGameMode(false);closePanel();roomSfx('computer');
+    gameScreen=false;activeLateStage=null;setRoomGameMode(false);closePanel();roomSfx('computer');
     window.dispatchEvent(new CustomEvent('nullroom:room-return'));
     if(pendingMirrorEvent&&!anomalySeen){
         captureEventCheckpoint('mirror_anomaly', '首次通关后的镜子异变');
@@ -1541,11 +1575,23 @@ function returnToRoom(){
 }
 document.querySelector('#returnRoom').onclick=returnToRoom;
 window.addEventListener('message',e=>{
- if(!e.data)return;
+ if(!e.data||!gameScreen||e.source!==gameFrameEl.contentWindow||e.origin!==location.origin)return;
  if(e.data.type==='nullroom-return-to-room'){returnToRoom();return;}
  if(e.data.type!=='dark-ruins-result')return;
  const level=e.data.level;
- if((level===6||level===7)&&(e.source!==gameFrameEl.contentWindow||e.origin!==location.origin))return;
+ if(!Number.isInteger(level) || level<1 || level>10 || (activeLateStage===null ? level>=7 : level!==activeLateStage))return;
+ if(level>=7 && e.data.result==='won'){
+  const next=Math.min(level+1,10);
+  gameCompleted=true;gameFailed=false;
+  Object.assign(SaveManager.data,{
+   darkruins_complete:true, save_exists:true, dark_ruins_level:next,
+   [`dark_ruins_level${level}_unlocked`]:true,
+   [`dark_ruins_level${level}_complete`]:true,
+   [`dark_ruins_level${next}_unlocked`]:true
+  });
+  SaveManager.save();
+  return;
+ }
  if(e.data.result==='won'){
   gameCompleted=true;gameFailed=false;if(!anomalySeen&&e.data.level===1)pendingMirrorEvent=true;if(e.data.level===2&&!SaveManager.get('wardrobe_ch2_event_seen'))pendingWardrobeToast=true;if(e.data.level===3&&!SaveManager.get('clock_ch3_event_seen'))pendingClockToast=true;
   SaveManager.set('darkruins_complete',true);SaveManager.set('save_exists',true);
@@ -1562,11 +1608,7 @@ window.addEventListener('message',e=>{
     SaveManager.set('dark_ruins_level6_complete',true);
     SaveManager.set('dark_ruins_level7_unlocked',true);
     SaveManager.set('dark_ruins_level',7);
-    showEventToast('最后一条记录已打开。房间里没有人催你。');
-   }else if(level===7&&level7Available()){
-    SaveManager.set('dark_ruins_level7_unlocked',true);
-    SaveManager.set('dark_ruins_level7_complete',true);
-    SaveManager.set('dark_ruins_level',7);
+    showEventToast('第七条记录已打开。房间里没有人催你。');
    }
  }
  else if(e.data.result==='dead'){gameFailed=true;}
@@ -1712,6 +1754,8 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
   if(!SaveManager.get('hallway_unlocked') || roomDialogueActive() || gameScreen) return false;
   loadRoomAssets();
   switchScene('hallway');
+  // The bedroom mix is now muted; play the same recorded interaction on the host.
+  playDoorKeys();
   return true;
  },
  setClockChapterEventSeen() { SaveManager.set('clock_ch3_event_seen', true); return true; },

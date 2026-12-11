@@ -17,6 +17,7 @@ SHELL_FILES = (
     "index.html",
     "dark_ruins_v4.html",
     "dark_ruins_level7.html",
+    "dark_ruins_late_levels.js",
     "title-screen-rural-pixel-horror-clean.png",
     "title-menu-click.wav",
     "bedroom_scene.png",
@@ -32,6 +33,7 @@ REQUIRED = (
     "godot/index.wasm",
     "godot/index.pck",
     "godot/nullroom_godot_host.js",
+    "godot/door-keys.wav",
 )
 
 
@@ -72,6 +74,7 @@ def package() -> None:
     if not host_bridge.is_file() or host_bridge.stat().st_size == 0:
         raise FileNotFoundError(f"Godot host bridge is missing: {host_bridge}")
     shutil.copy2(host_bridge, godot_site / "nullroom_godot_host.js")
+    shutil.copy2(".github/workflows/Audio/BedroomFoley/door_lock.wav", godot_site / "door-keys.wav")
     (ROOT / ".nojekyll").touch()
 
     missing = [

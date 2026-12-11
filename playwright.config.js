@@ -10,6 +10,8 @@ module.exports = defineConfig({
     '**/title-screen.spec.js',
     '**/computer-iframe-launch.spec.js',
     '**/level7-launch.spec.js',
+    '**/late-level-launch.spec.js',
+    '**/late-levels.spec.js',
     '**/level7-sky-prison.spec.js'
   ],
   timeout: 30000,
