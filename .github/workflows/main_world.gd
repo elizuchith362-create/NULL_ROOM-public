@@ -24,14 +24,19 @@ var mirror_reflection_material: ShaderMaterial
 var mirror_reflection_local_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_point := Vector3.ZERO
+var mirror_reflection_world_corners := PackedVector3Array()
+var mirror_reflection_needs_refresh := true
 var mirror_reflection_update_accumulator: float = 0.0
 var mirror_reflection_render_pending_frames: int = 0
 var mirror_reflection_updates_requested: int = 0
-const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 24.0
+const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 30.0
 const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 60.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
-const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 320
+const MIRROR_REFLECTION_MOBILE_MIN_HEIGHT: int = 512
+const MIRROR_REFLECTION_MOBILE_MAX_HEIGHT: int = 720
+const MIRROR_REFLECTION_MOBILE_VIEW_SCALE: float = 0.80
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1024
+const MIRROR_REFLECTION_MAX_WIDTH: int = 2048
 
 # Keep the lamp at the restrained opening-scene brightness after every switch cycle.
 const LAMP_ON_ENERGY: float = 0.94
@@ -1170,7 +1175,11 @@ func _cache_mirror_reflection_plane() -> bool:
 
 	mirror_reflection_local_plane_normal = best_local_normal
 	mirror_reflection_plane_normal = world_normal
-	mirror_reflection_plane_point = mirror_reflection_surface.global_transform * mirror_reflection_surface.get_aabb().get_center()
+	var bounds := mirror_reflection_surface.get_aabb()
+	mirror_reflection_plane_point = mirror_reflection_surface.to_global(bounds.get_center())
+	mirror_reflection_world_corners.clear()
+	for index in range(8):
+		mirror_reflection_world_corners.append(mirror_reflection_surface.to_global(bounds.get_endpoint(index)))
 	print("Mirror plane cached from glass geometry: point=%s normal=%s" % [
 		str(mirror_reflection_plane_point), str(mirror_reflection_plane_normal)
 	])
@@ -1216,14 +1225,9 @@ func _setup_live_mirror_reflection() -> void:
 	# The projector viewport must use the player's viewport aspect ratio. The
 	# mirror aperture is mapped into this image by projected world coordinates,
 	# not by stretching the entire camera image over fixed 0..1 UVs.
-	var main_view_size := main_viewport.get_visible_rect().size
-	var viewport_aspect := maxf(0.25, main_view_size.x / maxf(1.0, main_view_size.y))
-	var resolution_height := MIRROR_REFLECTION_MOBILE_HEIGHT if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_HEIGHT
-	var resolution_width := clampi(roundi(float(resolution_height) * viewport_aspect), 192, 2048)
-
 	mirror_reflection_viewport = SubViewport.new()
 	mirror_reflection_viewport.name = "MirrorReflectionViewport"
-	mirror_reflection_viewport.size = Vector2i(resolution_width, resolution_height)
+	mirror_reflection_viewport.size = _get_mirror_reflection_target_size(main_viewport.get_visible_rect().size)
 	if _should_use_mobile_asset_budget():
 		mirror_reflection_viewport.positional_shadow_atlas_size = 512
 	mirror_reflection_viewport.own_world_3d = false
@@ -1310,6 +1314,24 @@ void fragment() {
 	print("Live projective mirror ready: viewport=%s, world=%s" % [str(mirror_reflection_viewport.size), str(mirror_reflection_viewport.world_3d != null)])
 
 
+func _get_mirror_reflection_target_size(main_size: Vector2) -> Vector2i:
+	# A full-frame projector needs more pixels than the visible pane: only
+	# part of this target falls on the glass. Match or exceed Web's 72% main
+	# 3D buffer at common phone resolutions while keeping a hardware-safe cap.
+	var target_height := float(MIRROR_REFLECTION_DESKTOP_HEIGHT)
+	if _should_use_mobile_asset_budget():
+		target_height = clampf(
+			main_size.y * MIRROR_REFLECTION_MOBILE_VIEW_SCALE,
+			MIRROR_REFLECTION_MOBILE_MIN_HEIGHT,
+			MIRROR_REFLECTION_MOBILE_MAX_HEIGHT
+		)
+	var aspect := maxf(1.0, main_size.x) / maxf(1.0, main_size.y)
+	# Reduce both dimensions together on very wide screens; clamping just
+	# width would warp the reflected lens and geometry.
+	target_height = minf(target_height, MIRROR_REFLECTION_MAX_WIDTH / aspect)
+	return Vector2i(maxi(2, roundi(target_height * aspect)), maxi(2, roundi(target_height)))
+
+
 func _sync_mirror_reflection_viewport_size() -> void:
 	if mirror_reflection_viewport == null or not is_instance_valid(mirror_reflection_viewport):
 		return
@@ -1319,32 +1341,38 @@ func _sync_mirror_reflection_viewport_size() -> void:
 	var main_size := main_viewport.get_visible_rect().size
 	if main_size.x < 2.0 or main_size.y < 2.0:
 		return
-	var resolution_height := MIRROR_REFLECTION_MOBILE_HEIGHT if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_HEIGHT
-	var aspect := main_size.x / main_size.y
-	var resolution_width := clampi(roundi(float(resolution_height) * aspect), 192, 2048)
-	var target_size := Vector2i(resolution_width, resolution_height)
+	var target_size := _get_mirror_reflection_target_size(main_size)
 	if mirror_reflection_viewport.size != target_size:
 		mirror_reflection_viewport.size = target_size
-		if mirror_reflection_camera != null and is_instance_valid(mirror_reflection_camera):
-			mirror_reflection_camera.force_update_transform()
-		if mirror_reflection_material != null and is_instance_valid(mirror_reflection_material):
-			mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
+		# The render and projector uniform must change together, not while
+		# the material is still sampling the previous frame.
+		mirror_reflection_needs_refresh = true
 
 
 func _is_mirror_reflection_surface_in_view() -> bool:
 	if view_camera == null or mirror_reflection_surface == null or not is_instance_valid(mirror_reflection_surface):
 		return false
-	# The mirror is a large vertical surface. Checking only its centre can
-	# switch reflection rendering off while one side of the glass is still
-	# visible near the edge of the player's frustum.
+	# A close, oblique view can show a patch strictly inside the glass with
+	# both the centre and every corner offscreen. Reject only if the entire
+	# pane lies outside one frustum plane, never on point samples alone.
 	if view_camera.is_position_in_frustum(mirror_reflection_plane_point):
 		return true
-	var mirror_bounds := mirror_reflection_surface.get_aabb()
-	for corner_index in range(8):
-		var world_corner := mirror_reflection_surface.global_transform * mirror_bounds.get_endpoint(corner_index)
-		if view_camera.is_position_in_frustum(world_corner):
-			return true
-	return false
+	for plane: Plane in view_camera.get_frustum():
+		var outside := true
+		for corner in mirror_reflection_world_corners:
+			if plane.distance_to(corner) <= 0.0:
+				outside = false
+				break
+		if outside:
+			return false
+	return true
+
+
+func _pause_mirror_reflection() -> void:
+	mirror_reflection_update_accumulator = 0.0
+	mirror_reflection_render_pending_frames = 0
+	mirror_reflection_needs_refresh = true
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 
 
 func _update_mirror_reflection_camera(delta: float, force_render: bool = false) -> bool:
@@ -1356,25 +1384,23 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	var plane_point := mirror_reflection_plane_point
 	var plane_normal := mirror_reflection_plane_normal
 	if plane_normal.length_squared() < 0.99:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_pause_mirror_reflection()
 		return false
 
 	var source_position := view_camera.global_position
 	var signed_distance := (source_position - plane_point).dot(plane_normal)
-	var source_to_mirror_distance := source_position.distance_to(plane_point)
-	var mirror_is_in_view := force_render or _is_mirror_reflection_surface_in_view()
-	if not mirror_is_in_view or signed_distance <= 0.05 or source_to_mirror_distance > MIRROR_REFLECTION_MAX_DISTANCE:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	if (
+		signed_distance <= 0.05
+		or source_position.distance_squared_to(plane_point) > MIRROR_REFLECTION_MAX_DISTANCE * MIRROR_REFLECTION_MAX_DISTANCE
+		or (not force_render and not _is_mirror_reflection_surface_in_view())
+	):
+		_pause_mirror_reflection()
 		return false
 
 	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
 	var update_interval := 1.0 / maxf(target_update_fps, 1.0)
 	mirror_reflection_update_accumulator += maxf(delta, 0.0)
-	if not force_render and mirror_reflection_update_accumulator < update_interval:
+	if not force_render and not mirror_reflection_needs_refresh and mirror_reflection_update_accumulator < update_interval:
 		return true
 	mirror_reflection_update_accumulator = fposmod(mirror_reflection_update_accumulator, update_interval)
 
@@ -1392,16 +1418,12 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 	# exactly once so the physical left/right mirror reversal is preserved.
 	var reflected_right := -_mirror_reflect_vector(source_basis.x, plane_normal).normalized()
 	if reflected_right.length_squared() < 0.99 or reflected_up_from_plane.length_squared() < 0.99:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_pause_mirror_reflection()
 		return false
 
 	var reflected_up := reflected_right.cross(reflected_forward).normalized()
 	if reflected_up.length_squared() < 0.99 or reflected_up.dot(reflected_up_from_plane) < 0.999:
-		mirror_reflection_update_accumulator = 0.0
-		mirror_reflection_render_pending_frames = 0
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+		_pause_mirror_reflection()
 		return false
 
 	var reflected_basis := Basis(reflected_right, reflected_up, -reflected_forward).orthonormalized()
@@ -1422,9 +1444,10 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 		mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
 		mirror_reflection_material.set_shader_parameter("reflection_view", reflection_view)
 
-	# Keep the reflected texture and projection synchronized at the same cadence.
-	# Mobile/Web uses a lighter secondary scene pass; desktop retains 60 Hz.
+	# Refresh the whole room even with a stationary player: the curtain, lamps,
+	# clock and doors can still move or change. Never render a hidden mirror.
 	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	mirror_reflection_needs_refresh = false
 	mirror_reflection_render_pending_frames = 1
 	mirror_reflection_updates_requested += 1
 	return true

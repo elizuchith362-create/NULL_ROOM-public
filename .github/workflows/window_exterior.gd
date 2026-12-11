@@ -1052,10 +1052,12 @@ func _build_night_sky(ground_y: float, aperture_width: float, aperture_height: f
 	moon_mesh.height = 0.94
 	moon_mesh.radial_segments = 14
 	moon_mesh.rings = 8
+	# Put the disc in the upper gap between crowns, not behind the
+	# middle of the forest canopy when viewed from the bedroom.
 	var moon := _add_mesh(
 		"MoonSphere3D",
 		moon_mesh,
-		Vector3(aperture_width * 0.22, ground_y + 1.65, 28.5),
+		Vector3(-5.6, ground_y + 7.25, 29.5),
 		_moon_material
 	)
 	moon.scale = Vector3.ONE * clampf(aperture_height / 1.8, 0.85, 1.15)

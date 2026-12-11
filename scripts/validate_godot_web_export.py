@@ -7,6 +7,8 @@ import re
 import struct
 import subprocess
 
+from harden_godot_web_touch import SAFE_SAMPLE_BUS_APPEND, UNSAFE_SAMPLE_BUS_APPEND
+
 
 ROOT = Path("build/godot")
 REQUIRED_OUTPUTS = ("index.html",)
@@ -141,6 +143,9 @@ def validate_export() -> None:
         "Web export does not resume the Godot AudioContext from a browser gesture"
     )
     engine_js = js_path.read_text(encoding="utf-8")
+    assert engine_js.count(SAFE_SAMPLE_BUS_APPEND) == 1 and UNSAFE_SAMPLE_BUS_APPEND not in engine_js, (
+        "Godot Web Sample audio can lose Master output after the room bus is added"
+    )
     assert "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;" in engine_js, (
         "Godot Web runtime does not expose its actual AudioContext to the gesture unlock listener"
     )

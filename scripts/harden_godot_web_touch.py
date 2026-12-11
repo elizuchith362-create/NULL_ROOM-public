@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Harden Godot Web touch input and resume its real AudioContext on trusted gestures."""
+"""Harden Godot Web touch input, audio unlock, and the Sample audio mixer."""
 
 from pathlib import Path
 import hashlib
@@ -11,6 +11,11 @@ HTML_PATH = Path("build/godot/index.html")
 JS_PATH = Path("build/godot/index.js")
 TOUCH_MARKER = "NULL_ROOM: keep multi-touch gestures inside the game canvas"
 AUDIO_CONTEXT_MARKER = "globalThis.__NULLROOM_GODOT_AUDIO_CONTEXT=ctx;"
+# Godot Web 4.7.2 Sample bus append regression: godotengine/godot#119026.
+_SAMPLE_BUS_APPEND = "static addAt(index){const newBus=GodotAudio.Bus.create();"
+_SAMPLE_BUS_MOVE = "{GodotAudio.Bus.move(newBus.getId(),index)}}"
+UNSAFE_SAMPLE_BUS_APPEND = _SAMPLE_BUS_APPEND + "if(index!==newBus.getId())" + _SAMPLE_BUS_MOVE
+SAFE_SAMPLE_BUS_APPEND = _SAMPLE_BUS_APPEND + "if(index!==-1&&index!==newBus.getId())" + _SAMPLE_BUS_MOVE
 AUDIO_HTML_MARKER = "NULL_ROOM: resume Godot WebAudio on a trusted gesture"
 PROGRESS_MARKER = "NULL_ROOM: expose Godot Web download progress"
 ENTRY_REDIRECT_MARKER = "NULL_ROOM: route direct Godot launches through the title shell"
@@ -157,6 +162,23 @@ def expose_godot_audio_context() -> None:
 
 
 
+def fix_web_sample_bus_append() -> None:
+    """Keep Master at index 0 when AudioServer.add_bus() appends a room bus."""
+    runtime = JS_PATH.read_text(encoding="utf-8")
+    broken_count = runtime.count(UNSAFE_SAMPLE_BUS_APPEND)
+    fixed_count = runtime.count(SAFE_SAMPLE_BUS_APPEND)
+    if broken_count == 1 and fixed_count == 0:
+        # Bus.create() has already appended it. Moving it to -1 can put the
+        # new bus before Master, making routing to Master disconnect output.
+        runtime = runtime.replace(UNSAFE_SAMPLE_BUS_APPEND, SAFE_SAMPLE_BUS_APPEND, 1)
+        JS_PATH.write_text(runtime, encoding="utf-8")
+    elif broken_count != 0 or fixed_count != 1:
+        raise RuntimeError(
+            "Godot Web Sample bus implementation changed; recheck #119026 before exporting"
+        )
+    print("Godot Web Sample audio keeps Master connected when appending a room bus.")
+
+
 def version_engine_assets() -> None:
     """Give every exported engine payload an immutable URL to defeat stale WebView caches."""
     build_dir = Path("build/godot")
@@ -295,4 +317,5 @@ if __name__ == "__main__":
     harden_canvas()
     expose_download_progress()
     expose_godot_audio_context()
+    fix_web_sample_bus_append()
     version_engine_assets()
