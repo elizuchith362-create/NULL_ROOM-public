@@ -326,6 +326,9 @@ jobs:
           fi
           ffmpeg -version | head -n 1
 
+      - name: Prepare original recorded Foley
+        run: python3 scripts/prepare_real_footsteps.py
+
       - name: Optimize mobile Godot Web textures and embedded model images
         run: PYTHONPATH=build/model-tools python3 scripts/optimize_godot_web_assets.py
 

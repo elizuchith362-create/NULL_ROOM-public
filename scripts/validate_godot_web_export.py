@@ -16,6 +16,11 @@ REQUIRED_OUTPUTS = ("index.html",)
 REQUIRED_AUDIO = (
     "freesound_community-room-tone-with-computer-noise-33598.mp3",
     "freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
+    "wood_step_real_01.wav",
+    "wood_step_real_02.wav",
+    "wood_step_real_03.wav",
+    "wood_step_real_04.wav",
+    "mirror_touch_real.wav",
     "kuzu420-opening-closing-wardrobe-v1-402296.mp3",
     "sfxmint-keys-jingling-01.mp3",
     "lamp_switch_soft.wav",

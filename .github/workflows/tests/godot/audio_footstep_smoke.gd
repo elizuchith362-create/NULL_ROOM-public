@@ -65,20 +65,24 @@ func _run() -> void:
 		_fail("Original ambience and clock layers must start after audio unlock")
 		return
 
-	_world.call("_play_footstep")
-	if not footsteps.playing:
-		_fail("Original wooden-floor footsteps did not start")
+	var clips: Array = _world.get("real_footstep_clips")
+	if clips.size() != 4:
+		_fail("Expected four short recordings cut from original wooden-floor MP3")
 		return
 	_world.call("_play_footstep")
-	if not footsteps.playing:
-		_fail("Continuous footsteps stopped or restarted into silence")
+	if not footsteps.playing or not (footsteps.stream is AudioStreamWAV):
+		_fail("Original wooden-floor one-shot did not start")
+		return
+	var first_stream := footsteps.stream
+	_world.call("_play_footstep")
+	if not footsteps.playing or footsteps.stream == first_stream:
+		_fail("Recorded footsteps did not alternate")
 		return
 	_world.call("_stop_footstep_clip")
-	if footsteps.playing:
-		_fail("Footsteps did not stop when movement ended")
+	if bool(_world.get("footstep_was_moving")):
+		_fail("Movement gate did not reset")
 		return
-
-	print("Footstep audio smoke test passed: original wooden-floor MP3 loops during movement, stops at rest, and every room audio track is at twice its original linear amplitude.")
+	print("Recorded wooden footsteps and doubled room audio passed.")
 	_world.queue_free()
 	await process_frame
 	quit(0)

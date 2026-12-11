@@ -460,29 +460,19 @@ func _run_imported_furniture_smoke_test() -> void:
 			_fail("Room sound did not enter playback in the running scene: " + audio_name)
 			return
 		audio_player.stop()
-	# Footsteps must use the original wooden-floor recording as one continuous
-	# loop while the player moves, not the later synthetic sand-like WAV pair.
 	var footsteps_player := room_audio_players.get("footsteps") as AudioStreamPlayer
 	if footsteps_player == null or footsteps_player.stream == null:
-		_fail("Original wooden-floor footstep recording failed to load")
+		_fail("Original wooden-floor audio failed to load")
 		return
-	var footsteps_stream := footsteps_player.stream as AudioStreamMP3
-	if footsteps_stream == null or not footsteps_stream.loop:
-		_fail("Footsteps are not using the original looping wooden-floor MP3")
-		return
-	world.call("_play_footstep")
-	if not footsteps_player.playing:
-		_fail("Original wooden-floor footsteps did not start")
+	var clips: Array = world.get("real_footstep_clips")
+	if clips.size() != 4:
+		_fail("Original footstep clips missing")
 		return
 	world.call("_play_footstep")
-	if not footsteps_player.playing:
-		_fail("Continuous wooden-floor footsteps stopped during movement")
+	if not footsteps_player.playing or not (footsteps_player.stream is AudioStreamWAV):
+		_fail("Original wooden-floor footstep clip did not play")
 		return
 	world.call("_stop_footstep_clip")
-	if footsteps_player.playing:
-		_fail("Wooden-floor footsteps did not stop when movement ended")
-		return
-	print("Room audio smoke passed: original room recordings and continuous wooden-floor footsteps started and stopped correctly.")
 	# The optimized clock GLB supplies the textured case/dial; original hand
 	# meshes remain under their independent pivots so animation is preserved.
 	var wall_clock := world.get_node_or_null("BedroomFurniture/WallClock") as MeshInstance3D

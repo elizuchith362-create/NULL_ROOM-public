@@ -641,13 +641,13 @@ func _build_forest(ground_y: float) -> void:
 	var tree_trunks := _add_multimesh("ForestTreeTrunks", trunk_mesh, trunk_transforms, _bark_material)
 	tree_trunks.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var tree_branches := _add_multimesh("ForestTreeBranches", branch_mesh, branch_transforms, _bark_material)
-	tree_branches.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	tree_branches.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if OS.has_feature("web") or OS.has_feature("mobile") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var pine_lower := _add_multimesh("ForestPineCanopyLower", pine_mesh, pine_lower_transforms, _pine_material)
 	pine_lower.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var pine_middle := _add_multimesh("ForestPineCanopyMiddle", pine_mesh, pine_middle_transforms, _pine_light_material)
-	pine_middle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	pine_middle.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if OS.has_feature("web") or OS.has_feature("mobile") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var pine_upper := _add_multimesh("ForestPineCanopyUpper", pine_mesh, pine_upper_transforms, _oak_material)
-	pine_upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
+	pine_upper.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF if OS.has_feature("web") or OS.has_feature("mobile") else GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	var broadleaf_canopies := _add_multimesh("ForestBroadleafCanopies", leaf_cluster_mesh, broadleaf_transforms, _pine_material)
 	broadleaf_canopies.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_ON
 	_add_multimesh("ForestBroadleafLeafHighlights", leaf_cluster_mesh, broadleaf_highlight_transforms, _pine_light_material)

@@ -29,7 +29,7 @@ var mirror_reflection_updates_requested: int = 0
 const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 24.0
 const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 60.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
-const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 384
+const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 320
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1024
 
 # Keep the lamp at the restrained opening-scene brightness after every switch cycle.
@@ -285,6 +285,9 @@ var footstep_motion_grace: float = 0.0
 var room_sfx_cutoff_timer: Timer
 var active_room_sfx_name := ""
 var footstep_variant := 0
+var real_footstep_clips: Array[AudioStream] = []
+var footstep_was_moving := false
+var audio_resume_poll := 0.0
 var safe_spawn_position := Vector3.ZERO
 const FALL_RECOVERY_Y := -3.0
 
@@ -295,8 +298,7 @@ const ROOM_AUDIO_GAIN_DOUBLING_DB: float = 6.0206
 
 const ROOM_AUDIO_FILES := {
 	# Restore the original recordings from the project's source audio set.
-	# Footsteps are a continuous wooden-floor recording, looped only while the
-	# player is grounded and moving; do not replace it with synthetic short WAVs.
+	# Original MP3 is retained as fallback; Web export also extracts genuine recorded impacts.
 	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
 	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
 	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
@@ -304,7 +306,10 @@ const ROOM_AUDIO_FILES := {
 	"lamp_switch": "res://lamp_switch_soft.wav",
 	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3",
 	"drawer": "res://Audio/NULL_ROOM_Audio/sfxmint-desk-drawer-slide-02.mp3",
-	"keyboard": "res://keyboard_tap_01.wav"
+	"keyboard": "res://keyboard_tap_01.wav",
+	"keyboard_b": "res://keyboard_tap_02.wav",
+	"keyboard_c": "res://keyboard_tap_03.wav",
+	"mirror": "res://Audio/NULL_ROOM_Audio/freesound_community-mirror-touchs-and-squeaks-62498.mp3"
 }
 
 func _setup_imported_bed_visual() -> void:
@@ -1216,6 +1221,8 @@ func _setup_live_mirror_reflection() -> void:
 	mirror_reflection_viewport = SubViewport.new()
 	mirror_reflection_viewport.name = "MirrorReflectionViewport"
 	mirror_reflection_viewport.size = Vector2i(resolution_width, resolution_height)
+	if _should_use_mobile_asset_budget():
+		mirror_reflection_viewport.positional_shadow_atlas_size = 512
 	mirror_reflection_viewport.own_world_3d = false
 	mirror_reflection_viewport.world_3d = main_viewport.world_3d
 	mirror_reflection_viewport.render_target_clear_mode = SubViewport.CLEAR_MODE_ALWAYS
@@ -5060,7 +5067,8 @@ func _ready() -> void:
 	# Reduce only the 3D render buffer on mobile/Web, leaving HUD text at native resolution.
 	if OS.has_feature("web") or OS.has_feature("mobile"):
 		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
-		get_viewport().scaling_3d_scale = 0.78
+		get_viewport().scaling_3d_scale = 0.72
+		get_viewport().positional_shadow_atlas_size = 1024
 	_report_startup_stage("开始构建卧室场景")
 	_setup_floor_planks()
 	_report_startup_stage("加载床和床头柜")
@@ -5301,6 +5309,14 @@ func _refresh_look_target_from_physics(delta: float) -> void:
 
 func _process(delta: float) -> void:
 	_update_mirror_reflection_camera(delta)
+	# Browser resumes its actual AudioContext asynchronously after a trusted touch.
+	if OS.has_feature("web") and not room_audio_unlocked:
+		audio_resume_poll += delta
+		if audio_resume_poll >= 0.20:
+			audio_resume_poll = 0.0
+			if bool(JavaScriptBridge.eval("window.__NULLROOM_GODOT_AUDIO_CONTEXT?.state === 'running'", true)):
+				room_audio_unlocked = true
+				_start_room_ambience()
 	if computer_return_pending:
 		_process_host_return_signal()
 	if e2e_telemetry_enabled:
@@ -6103,6 +6119,7 @@ func _interact_with_target(target: Node) -> void:
 		if start_wardrobe_event:
 			_call_legacy_story("startWardrobeChapterEvent")
 	elif target.is_in_group("mirror_interaction"):
+		_play_room_sound("mirror")
 		if not (_legacy_story_flag("mirror_anomaly_seen") and not _legacy_story_flag("mirror_inspected_after_event") and _call_legacy_story("inspectMirror")):
 			_show_mirror_choice_dialogue()
 	elif target.is_in_group("clock_interaction"):
@@ -6439,7 +6456,10 @@ func _init_room_audio() -> void:
 		"lamp_switch": -8.0,
 		"clock": -18.0,
 		"drawer": -9.0,
-		"keyboard": -14.0
+		"keyboard": -14.0,
+		"keyboard_b": -14.0,
+		"keyboard_c": -14.0,
+		"mirror": -14.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -6465,6 +6485,18 @@ func _init_room_audio() -> void:
 		player_audio.stream_paused = false
 		add_child(player_audio)
 		room_audio_players[audio_name] = player_audio
+	for clip_index in range(1, 5):
+		var clip_path := "res://Audio/NULL_ROOM_Audio/wood_step_real_%02d.wav" % clip_index
+		if ResourceLoader.exists(clip_path):
+			var clip := load(clip_path) as AudioStream
+			if clip != null:
+				real_footstep_clips.append(clip)
+	var mirror_player := room_audio_players.get("mirror") as AudioStreamPlayer
+	var mirror_clip_path := "res://Audio/NULL_ROOM_Audio/mirror_touch_real.wav"
+	if mirror_player != null and ResourceLoader.exists(mirror_clip_path):
+		var mirror_clip := load(mirror_clip_path) as AudioStream
+		if mirror_clip != null:
+			mirror_player.stream = mirror_clip
 	if OS.has_feature("web"):
 		# Do not consume the browser's autoplay attempt during scene startup.
 		room_audio_unlocked = false
@@ -6484,6 +6516,8 @@ func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 		var key_event := event as InputEventKey
 		is_user_gesture = key_event.pressed and not key_event.echo
 	if not is_user_gesture:
+		return
+	if OS.has_feature("web") and not bool(JavaScriptBridge.eval("window.__NULLROOM_GODOT_AUDIO_CONTEXT?.state === 'running'", true)):
 		return
 	room_audio_unlocked = true
 	_start_room_ambience()
@@ -6505,8 +6539,9 @@ func _start_room_ambience() -> void:
 			push_warning("Room loop did not enter the playing state: " + loop_name)
 
 func _play_keyboard_tap() -> void:
-	# A keyboard clip belongs only to the CRT interface, not every world inspection.
-	_play_room_sound("keyboard")
+	if player_is_seated_at_computer:
+		var keys := ["keyboard", "keyboard_b", "keyboard_c"]
+		_play_room_sound(keys[randi_range(0, keys.size() - 1)])
 
 func _play_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name) as AudioStreamPlayer
@@ -6550,31 +6585,46 @@ func _play_footstep() -> void:
 	if not room_audio_unlocked and OS.has_feature("web"):
 		return
 	var footsteps_player := room_audio_players.get("footsteps") as AudioStreamPlayer
-	if footsteps_player == null or not is_instance_valid(footsteps_player) or footsteps_player.stream == null:
-		push_warning("Original wooden-floor footsteps recording is unavailable.")
+	if footsteps_player == null or not is_instance_valid(footsteps_player):
 		return
 	footsteps_player.stream_paused = false
-	if not footsteps_player.playing:
+	if not real_footstep_clips.is_empty():
+		footstep_variant = (footstep_variant + 1) % real_footstep_clips.size()
+		footsteps_player.stream = real_footstep_clips[footstep_variant]
+		footsteps_player.pitch_scale = 1.0
+		footsteps_player.play()
+	elif footsteps_player.stream != null and not footsteps_player.playing:
 		footsteps_player.play()
 
 func _stop_footstep_clip() -> void:
+	# Let a real one-shot finish; stop only the legacy continuous loop.
+	if real_footstep_clips.is_empty():
+		_stop_room_sound("footsteps")
 	footstep_motion_grace = 0.0
-	_stop_room_sound("footsteps")
+	footstep_timer = 0.0
+	footstep_was_moving = false
 
 func _update_footstep_audio(delta: float) -> void:
-	# Actual movement (rather than the requested velocity) prevents footsteps
-	# against walls, while a brief grace period tolerates intermittent floor contact.
 	var real_velocity := player.get_real_velocity()
 	var horizontal_speed := Vector2(real_velocity.x, real_velocity.z).length()
 	var moving_on_floor := horizontal_speed >= 0.12 and (player.is_on_floor() or absf(real_velocity.y) < 0.35)
 	if moving_on_floor:
-		footstep_motion_grace = 0.20
+		footstep_motion_grace = 0.15
 	else:
 		footstep_motion_grace = maxf(0.0, footstep_motion_grace - delta)
-	if footstep_motion_grace > 0.0 and not _is_modal_open() and not player_is_seated_at_computer:
+	if footstep_motion_grace <= 0.0 or _is_modal_open() or player_is_seated_at_computer:
+		if footstep_was_moving:
+			_stop_footstep_clip()
+		return
+	if not room_audio_unlocked and OS.has_feature("web"):
+		return
+	if not footstep_was_moving:
+		footstep_timer = 0.0
+		footstep_was_moving = true
+	footstep_timer -= delta
+	if footstep_timer <= 0.0 and moving_on_floor:
 		_play_footstep()
-	else:
-		_stop_footstep_clip()
+		footstep_timer = clampf(0.85 / maxf(horizontal_speed, 0.2), 0.40, 0.62)
 
 func _toggle_bedside_lamp() -> void:
 	bedside_lamp_is_on = not bedside_lamp_is_on

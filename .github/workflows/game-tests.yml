@@ -420,6 +420,10 @@ jobs:
         if: steps.build_mode.outputs.build == 'true'
         run: PYTHONPATH=build/model-tools python3 scripts/optimize_godot_web_assets.py
 
+      - name: Prepare original recorded Foley
+        if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
+        run: python3 scripts/prepare_real_footsteps.py
+
       - name: Cache Godot runtime and Web export templates
         if: steps.build_mode.outputs.build == 'true' || steps.scope.outputs.godot_checks == 'true'
         uses: actions/cache@v4
