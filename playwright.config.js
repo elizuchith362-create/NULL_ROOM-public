@@ -7,7 +7,9 @@ module.exports = defineConfig({
     '**/window-curtain-touch.spec.js',
     '**/live-gameplay.spec.js',
     '**/title-screen.spec.js',
-    '**/computer-iframe-launch.spec.js'
+    '**/computer-iframe-launch.spec.js',
+    '**/level7-launch.spec.js',
+    '**/level7-sky-prison.spec.js'
   ],
   timeout: 30000,
   retries: 0,

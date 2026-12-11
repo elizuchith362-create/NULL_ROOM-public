@@ -19,6 +19,7 @@ signal computer_requested
 var mirror_reflection_surface: MeshInstance3D
 var mirror_reflection_viewport: SubViewport
 var mirror_reflection_camera: Camera3D
+var mobile_window_exterior: Node3D
 var mirror_reflection_material: ShaderMaterial
 var mirror_reflection_local_plane_normal := Vector3.ZERO
 var mirror_reflection_plane_normal := Vector3.ZERO
@@ -408,6 +409,26 @@ func _setup_imported_nightstand_visual() -> void:
 	if lamp_light != null:
 		lamp_light.position.y += 0.08
 
+func _count_mesh_triangles(mesh: Mesh) -> int:
+	if mesh == null:
+		return 0
+	# Imported GLBs store the surface lengths as metadata. Reading whole
+	# surfaces only to count faces can copy index and vertex data at startup.
+	var imported_mesh := mesh as ArrayMesh
+	if imported_mesh == null:
+		# Primitive meshes do not expose ArrayMesh surface metadata to scripts.
+		return int(mesh.get_faces().size() / 3)
+	var triangles := 0
+	for surface_index in range(imported_mesh.get_surface_count()):
+		if imported_mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
+			continue
+		var element_count := imported_mesh.surface_get_array_index_len(surface_index)
+		if element_count <= 0:
+			element_count = imported_mesh.surface_get_array_len(surface_index)
+		triangles += int(element_count / 3)
+	return triangles
+
+
 func _setup_imported_bookshelf_visual() -> void:
 	var bookshelf := get_node_or_null("BedroomFurniture/Bookshelf") as StaticBody3D
 	if bookshelf == null:
@@ -436,18 +457,8 @@ func _setup_imported_bookshelf_visual() -> void:
 	var triangle_count := 0
 	for mesh_node in mesh_nodes:
 		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-			if arrays.size() <= Mesh.ARRAY_VERTEX:
-				continue
-			var indices = arrays[Mesh.ARRAY_INDEX]
-			if indices is PackedInt32Array and not indices.is_empty():
-				triangle_count += int(indices.size() / 3)
-			else:
-				var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-				triangle_count += int(vertices.size() / 3)
+		if mesh_instance != null:
+			triangle_count += _count_mesh_triangles(mesh_instance.mesh)
 	if triangle_count <= 0 or triangle_count > BOOKSHELF_MAX_TRIANGLES:
 		imported_bookshelf.free()
 		push_error("Optimized bookshelf exceeds mobile geometry budget (%d / %d triangles)." % [
@@ -577,18 +588,8 @@ func _setup_imported_bookshelf_book_stack() -> void:
 	var book_stack_triangle_count := 0
 	for mesh_node in book_mesh_nodes:
 		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-			if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
-				continue
-			var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
-			if surface_indices is PackedInt32Array and not surface_indices.is_empty():
-				book_stack_triangle_count += int(surface_indices.size() / 3)
-			else:
-				var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
-				book_stack_triangle_count += int(surface_vertices.size() / 3)
+		if mesh_instance != null:
+			book_stack_triangle_count += _count_mesh_triangles(mesh_instance.mesh)
 	if book_stack_triangle_count <= 0 or book_stack_triangle_count > BOOK_STACK_MAX_TRIANGLES:
 		book_stack.free()
 		push_error("Antique book stack exceeds the mobile geometry budget (%d / %d triangles)." % [
@@ -685,18 +686,8 @@ func _setup_imported_desk_chair_set_visual() -> void:
 		mobile_mesh_nodes.append_array(imported_set.find_children("*", "MeshInstance3D", true, false))
 		for mesh_node in mobile_mesh_nodes:
 			var mesh_instance := mesh_node as MeshInstance3D
-			if mesh_instance == null or mesh_instance.mesh == null:
-				continue
-			for surface_index in range(mesh_instance.mesh.get_surface_count()):
-				var arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-				if arrays.size() <= Mesh.ARRAY_VERTEX:
-					continue
-				var indices = arrays[Mesh.ARRAY_INDEX]
-				if indices is PackedInt32Array and not indices.is_empty():
-					mobile_triangle_count += int(indices.size() / 3)
-				else:
-					var vertices: PackedVector3Array = arrays[Mesh.ARRAY_VERTEX]
-					mobile_triangle_count += int(vertices.size() / 3)
+			if mesh_instance != null:
+				mobile_triangle_count += _count_mesh_triangles(mesh_instance.mesh)
 		if mobile_triangle_count <= 0 or mobile_triangle_count > MOBILE_DESK_CHAIR_TRIANGLE_BUDGET:
 			imported_set.free()
 			push_error("Simplified mobile desk/chair export rejected by geometry budget (%d / %d triangles); legacy visuals remain disabled." % [
@@ -1116,8 +1107,8 @@ func _setup_imported_full_length_mirror_visual() -> void:
 	print("Optimized full-length mirror loaded: source bounds=%s, uniform scale=%.4f, frame triangles=%d, mirror triangles=%d, generated_glass=%s" % [
 		str(source_bounds.size),
 		uniform_scale,
-		ornate_frame.mesh.get_faces().size() / 3,
-		mirror_surface.mesh.get_faces().size() / 3,
+		_count_mesh_triangles(ornate_frame.mesh),
+		_count_mesh_triangles(mirror_surface.mesh),
 		str(mirror_surface.name == "GeneratedMirrorGlassSurface")
 	])
 
@@ -3316,20 +3307,8 @@ func _setup_imported_computer_set_visual() -> void:
 	var computer_triangle_count := 0
 	for mesh_node in computer_mesh_nodes:
 		var mesh_instance := mesh_node as MeshInstance3D
-		if mesh_instance == null or mesh_instance.mesh == null:
-			continue
-		for surface_index in range(mesh_instance.mesh.get_surface_count()):
-			if mesh_instance.mesh.surface_get_primitive_type(surface_index) != Mesh.PRIMITIVE_TRIANGLES:
-				continue
-			var surface_arrays: Array = mesh_instance.mesh.surface_get_arrays(surface_index)
-			if surface_arrays.size() <= Mesh.ARRAY_VERTEX:
-				continue
-			var surface_indices = surface_arrays[Mesh.ARRAY_INDEX]
-			if surface_indices is PackedInt32Array and not surface_indices.is_empty():
-				computer_triangle_count += int(surface_indices.size() / 3)
-			else:
-				var surface_vertices: PackedVector3Array = surface_arrays[Mesh.ARRAY_VERTEX]
-				computer_triangle_count += int(surface_vertices.size() / 3)
+		if mesh_instance != null:
+			computer_triangle_count += _count_mesh_triangles(mesh_instance.mesh)
 	if computer_triangle_count <= 0:
 		computer_set.free()
 		push_error("Uploaded computer model contains no triangle geometry.")
@@ -3964,7 +3943,7 @@ func _setup_imported_wall_clock_visual(wall_clock: MeshInstance3D, hands_root: N
 	clock_minute_hand.rotation_degrees = Vector3(0.0, clock_minute_base_degrees, 0.0)
 	clock_second_hand.rotation_degrees = Vector3(0.0, clock_second_base_degrees, 0.0)
 
-	var triangle_count := int(source_mesh.get_faces().size() / 3)
+	var triangle_count := _count_mesh_triangles(source_mesh)
 	imported_root.free()
 	print("Optimized textured wall clock loaded: %d body triangles; original animated hand pivots retained." % triangle_count)
 	return true
@@ -4329,14 +4308,17 @@ func _setup_window_exterior_3d() -> void:
 		return
 	exterior_root.name = "WindowExterior3D"
 	add_child(exterior_root)
+	var use_mobile_batches := _should_use_mobile_asset_budget()
 	exterior_root.call(
 		"configure",
 		opening_width,
 		opening_height,
 		opening_center_world,
 		outside_wall_face_x,
-		BEDROOM_FLOOR_TOP_Y
+		BEDROOM_FLOOR_TOP_Y,
+		use_mobile_batches
 	)
+	mobile_window_exterior = exterior_root if use_mobile_batches else null
 	print("3D suburban window exterior: aperture=%s x %s, outside wall face x=%s" % [
 		opening_width,
 		opening_height,
@@ -5315,7 +5297,12 @@ func _refresh_look_target_from_physics(delta: float) -> void:
 		_interact_with_target(target)
 
 func _process(delta: float) -> void:
-	_update_mirror_reflection_camera(delta)
+	var mirror_in_view := _update_mirror_reflection_camera(delta)
+	if mobile_window_exterior != null:
+		mobile_window_exterior.call(
+			"update_mobile_grass_visibility", view_camera,
+			mirror_reflection_camera if mirror_in_view else null
+		)
 	# Browser resumes its actual AudioContext asynchronously after a trusted touch.
 	if OS.has_feature("web") and not room_audio_unlocked:
 		audio_resume_poll += delta

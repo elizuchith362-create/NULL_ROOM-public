@@ -242,6 +242,15 @@ function forwardGameKeyboardEvent(type,event){
 window.addEventListener('keydown',event=>forwardGameKeyboardEvent('keydown',event),true);
 window.addEventListener('keyup',event=>forwardGameKeyboardEvent('keyup',event),true);
 
+function level7Available(){
+ return SaveManager.get('dark_ruins_level7_unlocked') || Number(SaveManager.get('dark_ruins_level'))===7;
+}
+function ensureGameFrameSource(){
+ // Keep levels 1–6 in the existing production runtime. Open the Sky Prison
+ // runtime only once the player's own save reaches level 7.
+ const source=level7Available()?'dark_ruins_level7.html':gameFrameEl.getAttribute('data-src');
+ if(source&&gameFrameEl.getAttribute('src')!==source)gameFrameEl.setAttribute('src',source);
+}
 function postGameActive(active){
  let moveMode='dpad';try{moveMode=localStorage.getItem('nullroom_move_mode')||'dpad';}catch(e){}
  const payload={type:'nullroom-game-active',active:!!active,moveMode};
@@ -935,6 +944,7 @@ function switchScene(scene){
    return;
   }
   if (gameScreen) return;
+  ensureGameFrameSource();
   gameScreen = true;
   returnFromGame = true;
   setTitleMode('playing');
@@ -1281,19 +1291,21 @@ function show(z){
   const level4Unlocked=SaveManager.get('dark_ruins_level4_unlocked');
   const level4Complete=SaveManager.get('dark_ruins_level4_complete');
   const level5Unlocked=SaveManager.get('dark_ruins_level5_unlocked')&&SaveManager.get('kitchen_fridge_event_seen');
+  const level7Unlocked=level7Available();
   const level6Unlocked=SaveManager.get('dark_ruins_level6_unlocked')||SaveManager.get('dark_ruins_level5_complete');
-  if(level6Unlocked&&!SaveManager.get('dark_ruins_level6_unlocked')){SaveManager.set('dark_ruins_level6_unlocked',true);SaveManager.set('dark_ruins_level',6);}
+  if(!level7Unlocked&&level6Unlocked&&!SaveManager.get('dark_ruins_level6_unlocked')){SaveManager.set('dark_ruins_level6_unlocked',true);SaveManager.set('dark_ruins_level',6);}
   let b=document.createElement('button');
-  b.textContent=level6Unlocked?'进入第六关：守望者':level5Unlocked?'进入第五段遗迹':level4Complete?'第四段已完成：先调查厨房冰箱':level4Unlocked?'进入第四段遗迹':(level3Unlocked?'进入第三段遗迹':(patchRead?(patchReopenGate?'进入第二段遗迹':'启动 DARK RUINS'):'启动 DARK RUINS'));
-  b.disabled=!!(level4Complete&&!level5Unlocked);
+  b.textContent=level7Unlocked?'进入第七关：天空牢狱':level6Unlocked?'进入第六关：守望者':level5Unlocked?'进入第五段遗迹':level4Complete?'第四段已完成：先调查厨房冰箱':level4Unlocked?'进入第四段遗迹':(level3Unlocked?'进入第三段遗迹':(patchRead?(patchReopenGate?'进入第二段遗迹':'启动 DARK RUINS'):'启动 DARK RUINS'));
+  b.disabled=!!(!level7Unlocked&&level4Complete&&!level5Unlocked);
   if(b.disabled){b.style.opacity='.55';b.style.cursor='not-allowed';}
   b.onclick=()=>{
-   if(SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('dark_ruins_level5_unlocked')){showEventToast('请先前往走廊，再进入厨房调查冰箱');return;}
+   if(!level7Available()&&SaveManager.get('dark_ruins_level4_complete')&&!SaveManager.get('dark_ruins_level5_unlocked')){showEventToast('请先前往走廊，再进入厨房调查冰箱');return;}
    if(patchRead&&patchReopenGate){SaveManager.set('patch_reentry_required', false);patchReopenGate=false;}
-   if(SaveManager.get('computer_ch4_event_seen')&&!SaveManager.get('dark_ruins_level4_unlocked')){
+   if(!level7Available()&&SaveManager.get('computer_ch4_event_seen')&&!SaveManager.get('dark_ruins_level4_unlocked')){
     SaveManager.set('dark_ruins_level4_unlocked',true);
     SaveManager.set('dark_ruins_level',4);
    }
+   ensureGameFrameSource();
    closePanel();gameScreen=true;returnFromGame=true;setRoomGameMode(true);
    postGameActive(true);
   };
@@ -1526,6 +1538,8 @@ window.addEventListener('message',e=>{
  if(!e.data)return;
  if(e.data.type==='nullroom-return-to-room'){returnToRoom();return;}
  if(e.data.type!=='dark-ruins-result')return;
+ const level=e.data.level;
+ if((level===6||level===7)&&(e.source!==gameFrameEl.contentWindow||e.origin!==location.origin))return;
  if(e.data.result==='won'){
   gameCompleted=true;gameFailed=false;if(!anomalySeen&&e.data.level===1)pendingMirrorEvent=true;if(e.data.level===2&&!SaveManager.get('wardrobe_ch2_event_seen'))pendingWardrobeToast=true;if(e.data.level===3&&!SaveManager.get('clock_ch3_event_seen'))pendingClockToast=true;
   SaveManager.set('darkruins_complete',true);SaveManager.set('save_exists',true);
@@ -1537,7 +1551,17 @@ window.addEventListener('message',e=>{
     SaveManager.set('hallway_unlocked',true);
     if(!SaveManager.get('kitchen_fridge_event_seen'))SaveManager.set('dark_ruins_level5_unlocked',false);
    }
-   if(e.data.level===5){SaveManager.set('dark_ruins_level5_complete',true);SaveManager.set('dark_ruins_level6_unlocked',true);SaveManager.set('dark_ruins_level',6);showEventToast('第六关已解锁：守望者。再次打开电脑即可进入');} 
+   if(e.data.level===5){SaveManager.set('dark_ruins_level5_complete',true);SaveManager.set('dark_ruins_level6_unlocked',true);SaveManager.set('dark_ruins_level',6);showEventToast('第六关已解锁：守望者。再次打开电脑即可进入');}
+   if(level===6){
+    SaveManager.set('dark_ruins_level6_complete',true);
+    SaveManager.set('dark_ruins_level7_unlocked',true);
+    SaveManager.set('dark_ruins_level',7);
+    showEventToast('第七关已解锁：天空牢狱。再次打开电脑即可进入');
+   }else if(level===7&&level7Available()){
+    SaveManager.set('dark_ruins_level7_unlocked',true);
+    SaveManager.set('dark_ruins_level7_complete',true);
+    SaveManager.set('dark_ruins_level',7);
+   }
  }
  else if(e.data.result==='dead'){gameFailed=true;}
 });
@@ -1700,11 +1724,8 @@ window.NULLROOM_LEGACY_ROOM = Object.freeze({
  openGame() {
   if (!gameFrameEl || !gameExitEl) return false;
   // The legacy minigame is not needed on the title screen or in the 3D bedroom.
-  // Start its document only when the player actually opens the computer game.
-  if (!gameFrameEl.hasAttribute('src')) {
-   const legacySource = gameFrameEl.getAttribute('data-src');
-   if (legacySource) gameFrameEl.setAttribute('src', legacySource);
-  }
+  // Keep the selected level's document dormant until the computer actually opens it.
+  ensureGameFrameSource();
   setTitleMode('playing');
   titleScreen.style.display = 'none';
   setLegacyHostAudioMuted(true);

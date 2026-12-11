@@ -16,6 +16,7 @@ OUTPUT = Path("build/null-room-web-playtest.zip")
 SHELL_FILES = (
     "index.html",
     "dark_ruins_v4.html",
+    "dark_ruins_level7.html",
     "title-screen-rural-pixel-horror-clean.png",
     "title-menu-click.wav",
     "bedroom_scene.png",

@@ -8,6 +8,17 @@ const ROAD_START: float = 0.8
 const ROAD_CENTER_X: float = -7.5
 const ROAD_CENTER_Z: float = 3.5
 const TREE_SEED: int = 20261209
+const GRASS_CULL_CELL_SIZE: float = 15.0
+const GRASS_APERTURE_MARGIN: float = 0.12
+
+var _grass_cells: Array[MultiMeshInstance3D] = []
+var _grass_aperture := AABB()
+var _grass_aperture_world_corners: PackedVector3Array = PackedVector3Array()
+var _grass_visibility_initialized := false
+var _grass_last_camera_pose := Transform3D.IDENTITY
+var _grass_last_mirror_pose := Transform3D.IDENTITY
+var _grass_last_viewport_size := Vector2.ZERO
+var _grass_last_mirror_valid := false
 
 
 func configure(
@@ -15,7 +26,8 @@ func configure(
 	aperture_height: float,
 	opening_center_world: Vector3,
 	outside_wall_face_x: float,
-	ground_world_y: float
+	ground_world_y: float,
+	use_mobile_grass_batches: bool = false
 ) -> void:
 	if aperture_width <= 0.25 or aperture_height <= 0.25:
 		push_error("Window exterior received an invalid aperture.")
@@ -29,12 +41,22 @@ func configure(
 		opening_center_world.z
 	)
 	global_rotation = Vector3(0.0, -PI * 0.5, 0.0)
+	if use_mobile_grass_batches:
+		var aperture_center := to_local(opening_center_world)
+		var aperture_size := Vector3(
+			aperture_width + GRASS_APERTURE_MARGIN * 2.0,
+			aperture_height + GRASS_APERTURE_MARGIN * 2.0,
+			0.16
+		)
+		_grass_aperture = AABB(aperture_center - aperture_size * 0.5, aperture_size)
+		for index in range(8):
+			_grass_aperture_world_corners.append(to_global(_grass_aperture.get_endpoint(index)))
 
 	var ground_y := ground_world_y - opening_center_world.y
 	_build_materials()
 	_build_terrain_and_road(ground_y)
 	_build_sidewalks(ground_y)
-	_build_forest(ground_y)
+	_build_forest(ground_y, use_mobile_grass_batches)
 	_build_street_furniture(ground_y)
 	_build_night_sky(ground_y, aperture_width, aperture_height)
 
@@ -379,7 +401,9 @@ func _add_multimesh(
 	node_name: String,
 	mesh: Mesh,
 	transforms: Array[Transform3D],
-	material: Material
+	material: Material,
+	custom_bounds: AABB = AABB(),
+	parent_node: Node3D = null
 ) -> MultiMeshInstance3D:
 	var instance := MultiMeshInstance3D.new()
 	instance.name = node_name
@@ -387,11 +411,16 @@ func _add_multimesh(
 	multimesh.transform_format = MultiMesh.TRANSFORM_3D
 	multimesh.mesh = mesh
 	multimesh.instance_count = transforms.size()
-	multimesh.custom_aabb = AABB(Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 20.0, 46.0))
+	multimesh.custom_aabb = custom_bounds if custom_bounds.has_volume() else AABB(
+		Vector3(-28.0, -8.0, -2.0), Vector3(56.0, 20.0, 46.0)
+	)
 	instance.multimesh = multimesh
 	instance.material_override = material
 	instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
-	add_child(instance)
+	if parent_node == null:
+		add_child(instance)
+	else:
+		parent_node.add_child(instance)
 
 	# Bulk-write the 3D transform buffer instead of calling set_instance_transform
 	# for every element. Godot's headless Dummy renderer intentionally leaves the
@@ -416,14 +445,122 @@ func _add_multimesh(
 		transform_buffer[offset + 11] = instance_transform.origin.z
 	multimesh.set_buffer(transform_buffer)
 
-	var stored_buffer := multimesh.get_buffer()
-	if stored_buffer.size() != transforms.size() * 12:
-		push_error("MultiMesh %s buffer size mismatch: stored=%d expected=%d." % [
-			node_name,
-			stored_buffer.size(),
-			transforms.size() * 12
-		])
 	return instance
+
+
+func _add_grass_batches(
+	node_name: String,
+	mesh: Mesh,
+	transforms: Array[Transform3D],
+	material: Material,
+	use_mobile_batches: bool
+) -> void:
+	if not use_mobile_batches:
+		_add_multimesh(node_name, mesh, transforms, material)
+		return
+
+	# Godot culls a MultiMesh as one draw, not its instances individually.
+	# Group the original grass transforms into moderate-size, shadow-free cells
+	# so turns away from the window don't keep submitting the whole forest.
+	var cells: Dictionary = {}
+	for pose in transforms:
+		var coord := Vector2i(
+			floori(pose.origin.x / GRASS_CULL_CELL_SIZE),
+			floori(pose.origin.z / GRASS_CULL_CELL_SIZE)
+		)
+		if not cells.has(coord):
+			var new_cell: Array[Transform3D] = []
+			cells[coord] = new_cell
+		var cell: Array[Transform3D] = cells[coord]
+		cell.append(pose)
+
+	var group := Node3D.new()
+	group.name = node_name
+	add_child(group)
+	var mesh_bounds := mesh.get_aabb()
+	for coord: Vector2i in cells:
+		var cell: Array[Transform3D] = cells[coord]
+		var bounds: AABB = cell[0] * mesh_bounds
+		for i in range(1, cell.size()):
+			bounds = bounds.merge(cell[i] * mesh_bounds)
+		var grass_cell := _add_multimesh(
+			"Cell_%d_%d" % [coord.x, coord.y], mesh, cell, material,
+			bounds.grow(0.02), group
+		)
+		_grass_cells.append(grass_cell)
+
+
+func _grass_viewpoint(camera: Camera3D) -> Vector3:
+	if camera == null:
+		return Vector3.INF
+	var local_eye := to_local(camera.global_position)
+	# Keep a conservative fallback at the window and for any outside camera.
+	# Their near clip plane can cut the aperture without hiding the exterior.
+	if local_eye.z >= _grass_aperture.position.z - maxf(camera.near * 2.0, 0.18):
+		return local_eye
+	for plane in camera.get_frustum():
+		var outside := true
+		for corner in _grass_aperture_world_corners:
+			if plane.distance_to(corner) <= 0.0:
+				outside = false
+				break
+		if outside:
+			return Vector3.INF
+	return local_eye
+
+
+func _grass_cell_visible_through_window(bounds: AABB, eye: Vector3) -> bool:
+	if not eye.is_finite():
+		return false
+	# Project the complete cell bounds onto the aperture plane. Projected
+	# extrema lie at the near/far depths, and either depth can be the widest
+	# depending on which side of the viewpoint the cell is on.
+	var aperture_z := _grass_aperture.get_center().z
+	if eye.z >= _grass_aperture.position.z - 0.18 or bounds.position.z <= aperture_z:
+		return true
+	var near_factor := (aperture_z - eye.z) / (bounds.position.z - eye.z)
+	var far_factor := (aperture_z - eye.z) / (bounds.end.z - eye.z)
+	var from_x := bounds.position.x - eye.x
+	var to_x := bounds.end.x - eye.x
+	var min_x := eye.x + minf(from_x * near_factor, from_x * far_factor)
+	var max_x := eye.x + maxf(to_x * near_factor, to_x * far_factor)
+	if max_x < _grass_aperture.position.x or min_x > _grass_aperture.end.x:
+		return false
+	var from_y := bounds.position.y - eye.y
+	var to_y := bounds.end.y - eye.y
+	var min_y := eye.y + minf(from_y * near_factor, from_y * far_factor)
+	var max_y := eye.y + maxf(to_y * near_factor, to_y * far_factor)
+	return max_y >= _grass_aperture.position.y and min_y <= _grass_aperture.end.y
+
+
+func update_mobile_grass_visibility(camera: Camera3D, mirror_camera: Camera3D = null) -> void:
+	if _grass_cells.is_empty() or camera == null:
+		return
+	var main_pose := camera.global_transform
+	var has_mirror := mirror_camera != null
+	var mirror_pose := mirror_camera.global_transform if has_mirror else Transform3D.IDENTITY
+	var viewport_size := camera.get_viewport().get_visible_rect().size
+	if (
+		_grass_visibility_initialized
+		and viewport_size == _grass_last_viewport_size
+		and has_mirror == _grass_last_mirror_valid
+		and main_pose.is_equal_approx(_grass_last_camera_pose)
+		and mirror_pose.is_equal_approx(_grass_last_mirror_pose)
+	):
+		return
+	_grass_visibility_initialized = true
+	_grass_last_camera_pose = main_pose
+	_grass_last_mirror_pose = mirror_pose
+	_grass_last_viewport_size = viewport_size
+	_grass_last_mirror_valid = has_mirror
+	var direct_eye := _grass_viewpoint(camera)
+	var reflected_eye := _grass_viewpoint(mirror_camera)
+	for cell in _grass_cells:
+		var bounds := cell.multimesh.custom_aabb
+		cell.visible = (
+			_grass_cell_visible_through_window(bounds, direct_eye)
+			or _grass_cell_visible_through_window(bounds, reflected_eye)
+		)
 
 
 func _build_terrain_and_road(ground_y: float) -> void:
@@ -509,7 +646,7 @@ func _build_sidewalks(ground_y: float) -> void:
 		)
 
 
-func _build_forest(ground_y: float) -> void:
+func _build_forest(ground_y: float, use_mobile_grass_batches: bool) -> void:
 	# Layered roadside woodland with visible gaps between individual crowns.
 	var rng := RandomNumberGenerator.new()
 	rng.seed = TREE_SEED + 81
@@ -735,8 +872,8 @@ func _build_forest(ground_y: float) -> void:
 			grass_light.append(grass_transform)
 		else:
 			grass_dark.append(grass_transform)
-	_add_multimesh("ForestGrassTuftsDeep", grass_mesh, grass_dark, _grass_blade_material)
-	_add_multimesh("ForestGrassTuftsFresh", grass_mesh, grass_light, _grass_blade_accent_material)
+	_add_grass_batches("ForestGrassTuftsDeep", grass_mesh, grass_dark, _grass_blade_material, use_mobile_grass_batches)
+	_add_grass_batches("ForestGrassTuftsFresh", grass_mesh, grass_light, _grass_blade_accent_material, use_mobile_grass_batches)
 
 func _build_street_furniture(ground_y: float) -> void:
 	var road_center_x := ROAD_CENTER_X

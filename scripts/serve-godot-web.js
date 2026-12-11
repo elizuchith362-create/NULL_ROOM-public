@@ -41,6 +41,7 @@ function send(res, status, message) {
 }
 
 function resolveRequestPath(pathname) {
+  if (pathname === '/') return path.resolve(PROJECT_ROOT, 'index.html');
   // GitHub Pages resolves directory URLs to index.html automatically.
   // Mirror that behavior locally so top-level /godot/ visits can execute
   // the export's title-shell redirect exactly as they do after deployment.
