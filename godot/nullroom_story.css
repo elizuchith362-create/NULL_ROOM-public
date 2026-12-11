@@ -1,88 +1,79 @@
-/* A translucent, feather-edged card over the playable room, never a black intertitle. */
+/* Panorama/standalone browser fallback for the Godot furniture DialogueUI.
+   The bedroom itself renders these events through the actual DialogueUI.tscn. */
 #dialogueOverlay, #dialogueOverlay.intro-dark {
   z-index: 18;
-  background: linear-gradient(to bottom, transparent 55%, #07101b44);
+  background: transparent;
   transition: none;
 }
 #dialogueBox {
-  --cue: #e5c18a;
-  --edge: #a5b7cd80;
-  background: none;
+  --cue: #a6bec9;
+  width: min(760px, calc(100vw - clamp(28px,22vw,280px)));
+  bottom: clamp(12px, 3.2vh, 26px);
+  min-height: clamp(118px, 21vh, 156px);
+  max-height: 78vh;
+  padding: 12px 25px 28px;
   border: 0;
   box-shadow: none;
-  padding: 21px clamp(20px, 4vw, 40px) 13px;
-  max-height: 79vh;
-  bottom: max(6vh, env(safe-area-inset-bottom));
+  background: transparent;
   isolation: isolate;
   touch-action: pan-y;
 }
 #dialogueBox::before {
   z-index: -1;
-  inset: -11px -14px -7px;
-  background:
-    linear-gradient(110deg, #233043bd, #151e2acb 64%, #121720ba),
-    repeating-linear-gradient(to bottom, #92a6be19 0 1px, transparent 1px 4px);
-  mask-image: linear-gradient(to right, transparent, #000 5%, #000 95%, transparent),
-    linear-gradient(to bottom, transparent, #000 14%, #000 87%, transparent);
-  mask-composite: intersect;
+  inset: 0;
+  background: url('./dialogue-ui/dialogue_backdrop.webp') center / 100% 100% no-repeat;
 }
-#dialogueBox::after {
-  inset: 10px 17px 4px;
-  border-top: 1px solid var(--edge);
-  border-bottom: 1px solid #b4c4d229;
-}
+#dialogueBox::after { display:none; }
 #dialogueSpeaker {
-  position: relative; top: auto; left: auto;
-  display: inline-flex; background: #2330448c;
-  color: var(--cue); border: 1px solid var(--edge);
-  font: 500 clamp(12px, 2vw, 15px)/1.35 var(--event-serif);
-  max-width: 56%; overflow: hidden; text-overflow: ellipsis;
-  letter-spacing: .1em;
+  top:-16px;left:12px;
+  display:inline-flex;
+  padding:4px 18px 4px 12px;
+  max-width:56%;
+  min-height:24px;
+  overflow:hidden;
+  white-space: nowrap;
+  border:0;
+  border-radius:0;
+  background: url('./dialogue-ui/speaker_ribbon.png') left center / 100% 100% no-repeat;
+  color:#e2e8eb;
+  font:600 clamp(13px,1.8vw,15px)/1.4 system-ui,sans-serif;
+  letter-spacing:.03em;
 }
-#dialogueSpeaker::before { flex: 0 0 6px; background: var(--cue); animation: none; }
+#dialogueSpeaker::before {
+  flex:0 0 2px;
+  height:14px;
+  background:var(--cue);
+  box-shadow:0 0 4px #a6bec955;
+  animation:none;
+}
 #dialogueMeta {
-  top: 28px; right: clamp(20px, 4vw, 40px); color: #d0dce9;
-  max-width: 38%;
+  top:auto;bottom:9px;right:auto;left:25px;
+  color:#a9b4ba;
+  font:500 10px/1.2 system-ui,sans-serif;
+  letter-spacing:.06em;
+  max-width:54%;
 }
 #dialogueText {
-  max-height: min(43vh, 315px);
-  min-height: 2.9em; overflow-y: auto; overscroll-behavior: contain;
-  font: clamp(15px, 2.25vw, 19px)/1.63 var(--event-serif);
-  white-space: pre-wrap; overflow-wrap: anywhere;
-  color: #f1f2f3; text-shadow: 0 1px 3px #050811, 0 2px 8px #050811;
+  max-height:min(45vh,310px);
+  min-height:2.9em;
+  overflow-y:auto;
+  overscroll-behavior:contain;
+  font:clamp(14px,2.04vw,16px)/1.6 system-ui,sans-serif;
+  letter-spacing:.015em;
+  white-space:pre-wrap;
+  overflow-wrap:anywhere;
+  color:#e4e9ec;
+  text-shadow:0 1px 3px #0b0d11;
 }
-#dialogueNext { color: var(--cue); }
-@media(max-height:430px) {
-  #dialogueBox { bottom: 4vh; padding-top: 15px; }
-  #dialogueMeta { top: 23px; }
+#dialogueNext {
+  position:absolute;right:25px;bottom:9px;
+  padding:0;
+  color:var(--cue);
+  font:500 10px/1.2 system-ui,sans-serif;
+  letter-spacing:.04em;
 }
-/* Legacy mouse/2D object controls (not chapter scenes) keep the same readable glass palette. */
-#panel, #eventToast {
-  background: linear-gradient(116deg, #263445c4, #111c2acf 70%);
-  box-shadow: 0 12px 38px #0007;
+#dialogueCursor { background:#a6bec9bb; }
+#panel, #eventToast {background:linear-gradient(116deg,#1a222ec4,#111720bd 70%);}
+@media(orientation:portrait) {
+  #dialogueBox {width:min(760px,calc(100vw - clamp(28px,8vw,280px)));}
 }
-
-#dialogueChoices:not([hidden]) {
-  display: grid;
-  gap: 5px;
-  margin-top: 8px;
-  max-height: 30vh;
-  overflow: auto;
-}
-#dialogueChoices button {
-  margin: 0;
-  min-height: 42px;
-  padding: 7px 16px;
-  text-align: left;
-  background: #1d2a3c80;
-  color: #f1f2f3;
-  border: 1px solid #a5b7cd55;
-  border-left: 2px solid var(--cue);
-  font: 500 clamp(13px, 1.9vw, 16px)/1.3 var(--event-serif);
-}
-#dialogueChoices button:focus-visible, #dialogueChoices button:hover {
-  outline: none;
-  color: var(--cue);
-  border-color: var(--cue);
-}
-#dialogueBox:has(#dialogueChoices:not([hidden])) #dialogueText { max-height: 24vh; }

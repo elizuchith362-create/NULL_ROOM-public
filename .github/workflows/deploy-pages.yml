@@ -450,11 +450,13 @@ jobs:
           mkdir -p site/godot
           rm -f site/godot/index.js site/godot/index.wasm site/godot/index.pck
           cp -a build/godot/. site/godot/
+          mkdir -p site/godot/dialogue-ui
+          cp .github/workflows/assets/ui/{dialogue_backdrop.webp,speaker_ribbon.png} site/godot/dialogue-ui/
 
           # Generate text catalog and scripted previews from this exact main snapshot.
           npm install --prefix build/text-tools --no-save --no-package-lock --ignore-scripts acorn@8.15.0
           NODE_PATH="$PWD/build/text-tools/node_modules" python3 scripts/build_text_catalog.py web site --inventory build/godot-text-catalog.json
-          node --test tests/text/text-runtime.test.cjs tests/story/chapter-contract.test.cjs tests/story/shared-dialogue.test.cjs
+          node --test tests/text/text-runtime.test.cjs tests/story/chapter-contract.test.cjs tests/story/prologue-furniture.test.cjs
 
           # Keep the existing main/2D homepage at /. Publish the tested 3D
           # release as an independent /3d/ entry only after its own workflow

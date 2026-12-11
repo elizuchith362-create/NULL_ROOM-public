@@ -18,11 +18,11 @@ const root=process.env.NULLROOM_TEXT_TEST_URL||'http://127.0.0.1:8744';
     const over=getComputedStyle(el.parentElement);
     const film=getComputedStyle(el,'::before');
     const b=el.getBoundingClientRect();
-    return {background:over.backgroundImage, boxFill:getComputedStyle(el).backgroundColor,mask:film.maskImage,bottom:b.bottom,view:innerHeight};
+    return {background:over.backgroundImage, boxFill:getComputedStyle(el).backgroundColor,backdrop:film.backgroundImage,bottom:b.bottom,view:innerHeight};
    });
-   assert.ok(look.background.includes('rgba(7, 16, 27, 0.267)'),look.background);
+   assert.equal(look.background,'none');
    assert.equal(look.boxFill,'rgba(0, 0, 0, 0)');
-   assert.ok(look.mask.includes('rgba(0, 0, 0, 0)'),look.mask);
+   assert.ok(look.backdrop.includes('dialogue_backdrop.webp'),look.backdrop);
    assert.ok(look.bottom<=look.view);
   };
   const finish=async ()=> {

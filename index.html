@@ -168,11 +168,10 @@ button:active{background:#555b5e}
 
 <!-- 风格化对话框容器 -->
 <div id="dialogueOverlay" role="dialog" aria-modal="true" aria-label="主世界事件">
-  <div id="dialogueBox" tabindex="0" aria-label="对话内容，点击推进">
+  <div id="dialogueBox" role="button" tabindex="0" aria-label="继续对话">
     <div id="dialogueSpeaker">NULL://LOG</div>
     <div id="dialogueMeta">REC // 11:10</div>
     <div id="dialogueText"><span id="dialogueContent"></span><span id="dialogueCursor" aria-hidden="true"></span></div>
-    <div id="dialogueChoices" hidden></div>
     <div id="dialogueNext">▼ 点击继续</div>
   </div>
 </div>
@@ -581,14 +580,6 @@ const DialogueBox = (() => {
     let isTyping = false;
     let onFinish = null;
     let active = false;
-    let closeTimer = null;
-    let choose = null;
-    const choiceBox = document.querySelector('#dialogueChoices');
-
-    function clearChoices() {
-        choiceBox.hidden = true;
-        choiceBox.replaceChildren();
-    }
 
     function renderLine() {
         const item = queue[index];
@@ -600,7 +591,6 @@ const DialogueBox = (() => {
         speakerEl.textContent = entry.speaker || 'NULL://LOG';
         metaEl.textContent = entry.meta || `MSG ${String(index + 1).padStart(2, '0')}/${String(queue.length).padStart(2, '0')}`;
         currentFullText = entry.text || '';
-        clearChoices();
         overlay.dataset.line = String(index + 1);
         document.querySelector('#dialogueText').scrollTop = 0;
         charIndex = 0;
@@ -626,29 +616,7 @@ const DialogueBox = (() => {
         typingTimer = null;
         contentEl.textContent = currentFullText;
         isTyping = false;
-        const options = queue[index]?.choices;
-        if (Array.isArray(options) && options.length) {
-            clearChoices();
-            for (const option of options) {
-                const button = document.createElement('button');
-                button.type = 'button';
-                button.className = 'story-option';
-                button.textContent = option.text;
-                button.addEventListener('click', () => {
-                    if (!active || choiceBox.hidden) return;
-                    clearChoices();
-                    if (typeof choose === 'function') choose(option);
-                    if (typeof option.reply === 'string') {
-                        queue[index] = {speaker:queue[index].speaker, meta:queue[index].meta, text:option.reply, speed:24};
-                        renderLine();
-                        box.focus({preventScroll:true});
-                    } else close();
-                });
-                choiceBox.append(button);
-            }
-            choiceBox.hidden = false;
-            nextEl.textContent = '选择一项';
-        } else nextEl.textContent = index === queue.length - 1 ? '■ 点击结束' : '▼ 点击继续';
+        nextEl.textContent = index === queue.length - 1 ? '■ 点击结束' : '▼ 点击继续';
         nextEl.classList.add('ready');
     }
 
@@ -658,7 +626,6 @@ const DialogueBox = (() => {
             finishCurrentLine();
             return;
         }
-        if (!choiceBox.hidden) return;
         roomSfx('click');
         index++;
         if (index < queue.length) {
@@ -670,10 +637,6 @@ const DialogueBox = (() => {
 
     function close() {
         clearInterval(typingTimer);
-        clearTimeout(closeTimer);
-        closeTimer = null;
-        clearChoices();
-        choose = null;
         typingTimer = null;
         active = false;
         isTyping = false;
@@ -695,9 +658,6 @@ const DialogueBox = (() => {
         queue = lines;
         index = 0;
         onFinish = callback || null;
-        clearTimeout(closeTimer);
-        closeTimer = null;
-        choose = options.choose || null;
         active = true;
         hover = null;
         hint.classList.remove('show');
@@ -707,7 +667,6 @@ const DialogueBox = (() => {
         window.NULLROOM_GODOT_HOST?.setStoryInteraction?.(true);
         box.focus({preventScroll:true});
         renderLine();
-        if (options.closeAfter > 0) closeTimer = setTimeout(close, options.closeAfter);
     }
 
     // A vertical swipe scrolls long drafts instead of skipping a chapter.
@@ -718,53 +677,51 @@ const DialogueBox = (() => {
         if (!pointerStart || pointerStart.id !== e.pointerId) return;
         const tapped = Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y) < 12;
         pointerStart = null;
-        if (tapped && !e.target.closest('.story-option')) { e.stopPropagation(); advance(); }
+        if (tapped) { e.stopPropagation(); advance(); }
     });
 
     return {
         start,
         advance,
-        close,
         isActive: () => active
     };
 })();
 window.DialogueBox = DialogueBox;
 
-// Godot inspection, clock captions and mirror branches use exactly the same
-// DOM renderer as prologue, chapters, hallway, kitchen and ending.
-let nativeDialog = null;
-window.NULLROOM_WORLD_DIALOGUE = Object.freeze({
- open(ticket, entry, seconds) {
-  if (gameScreen || currentScene !== 'bedroom' ||
-      (DialogueBox.isActive() && !nativeDialog?.open) ||
-      !Number.isSafeInteger(ticket) || typeof entry?.text !== 'string') return false;
-  const receipt = {ticket,open:true,choice:'',text:entry.text,meta:entry.meta||''};
-  nativeDialog = receipt;
-  DialogueBox.start([entry],()=>{
-   if (nativeDialog === receipt) receipt.open=false;
-  },{
-   scene:'room',
-   closeAfter:seconds>0 ? Math.min(20000,seconds*1000) : 0,
-   choose(option) {
-    if (nativeDialog!==receipt) return;
-    receipt.choice=String(option.id||'');
-    receipt.text=option.reply;
-   }
-  });
+// 章节事件只使用新版对话框；在 3D 卧室里实际调用家具用的 DialogueUI。
+let nativeChapter = null;
+let nativeChapterSequence = 0;
+function roomDialogueActive() {
+ return !!nativeChapter || DialogueBox.isActive();
+}
+window.NULLROOM_ROOM_CHAPTER = Object.freeze({
+ active: roomDialogueActive,
+ finish(ticket) {
+  if (nativeChapter?.ticket !== ticket) return false;
+  const done = nativeChapter.onFinish;
+  nativeChapter = null;
+  if (typeof done === 'function') done();
   return true;
  },
- get(ticket) { return JSON.stringify(nativeDialog?.ticket===ticket ? nativeDialog : {open:false}); },
- close(ticket) {
-  if (!nativeDialog?.open || nativeDialog.ticket!==ticket) return false;
-  DialogueBox.close();
-  return true;
- }
 });
-
-// 章节事件只使用新版对话框；旧调查面板只保留常规操作按钮。
 function startRoomScene(scene, lines, onFinish) {
- if (DialogueBox.isActive()) return false;
+ if (roomDialogueActive()) return false;
  closePanel();
+ const host = window.NULLROOM_GODOT_HOST;
+ if (host?.enabled && host.ready && host.getStatus().visible && currentScene==='bedroom' && !gameScreen) {
+  const frame = host.getWorldFrame();
+  const child = frame?.contentWindow;
+  if (child?.__NULLROOM_FURNITURE_DIALOGUE_READY === true) {
+   const ticket = ++nativeChapterSequence;
+   nativeChapter = {ticket,onFinish};
+   const copy = lines.map(entry => ({speaker:String(entry.speaker||'卧室'),text:String(entry.text||'')}));
+   child.__NULLROOM_FURNITURE_DIALOGUE_REQUEST = JSON.stringify({ticket,scene,lines:copy});
+   try { child.focus(); } catch(e) {}
+   return true;
+  }
+ }
+ // The panorama corridor/kitchen has no visible Godot canvas. Re-use the
+ // exact original dialogue textures here in the browser-sized fallback.
  DialogueBox.start(lines, onFinish, {scene});
  return true;
 }
@@ -846,7 +803,7 @@ const kitchenZones=[
  {id:'kitchen_exit',name:'厨房门口',r:[1120,0,1280,720],poly:[[1120,0],[1280,0],[1280,720],[1120,720]],desc:'门外就是走廊。'}
 ];
 function startHallwayArrivalDialogue(){
- if (!SaveManager.get('hallway_unlocked') || SaveManager.get('hallway_arrival_dialogue_seen') || DialogueBox.isActive()) return false;
+ if (!SaveManager.get('hallway_unlocked') || SaveManager.get('hallway_arrival_dialogue_seen') || roomDialogueActive()) return false;
  captureEventCheckpoint('hallway_arrival', '走廊：缺了一间');
  return startRoomScene('hallway',[
   {speaker:'走廊',text:'门外有一排号码：零、一、三。你回头看，刚走出来的那扇门上没有号码，只有你拇指按下的一块湿印。'},
@@ -859,7 +816,7 @@ function startHallwayArrivalDialogue(){
 }
 
 function startKitchenFridgeEvent(){
- if (currentScene!=='kitchen' || DialogueBox.isActive() || fridgeEventPending) return false;
+ if (currentScene!=='kitchen' || roomDialogueActive() || fridgeEventPending) return false;
  if (SaveManager.get('kitchen_fridge_event_seen')) {
   return startRoomScene('kitchen',[
    {speaker:'冰箱',text:'冷藏灯还亮着。盘子底下压着空白标签，这回没有人替你写名字。'},
@@ -876,7 +833,7 @@ function startKitchenFridgeEvent(){
   if (launched) return;
   launched=true;
   fridgeEventPending=false;
-  if (currentScene!=='kitchen' || DialogueBox.isActive()) {fridgeViewActive=false;return;}
+  if (currentScene!=='kitchen' || roomDialogueActive()) {fridgeViewActive=false;return;}
   startRoomScene('kitchen',[
    {speaker:'冰箱',text:'中层只剩一块吐司。纸袋压在盘子下面，袋口折了两次，是你一直嫌麻烦、从来不肯做的手势。'},
    {speaker:'纸袋',text:'「给下一个醒来的人。别写我的名字。烤焦的那边掰掉就行。」'},
@@ -1109,7 +1066,7 @@ function switchScene(scene){
    return;
   }
   captureEventCheckpoint('opening_story', '开场剧情');
-  DialogueBox.start([
+  startRoomScene('opening',[
    {speaker:'卧室',text:'你醒过来时，墙上的钟停在十一点十分。台灯下压着一张纸，上面只写了一个「我」字。墨还湿着。'},
    {speaker:'电脑',text:'下载列表里只剩一个游戏没进去过。文件名是 DARK RUINS。旁边有一条昨晚的备忘：「进去以前，先记住房间里一样东西。」'},
    {speaker:'你',text:'你记住了台灯开关上的缺口。它扎了一下手，是真的。'}
@@ -1117,7 +1074,7 @@ function switchScene(scene){
    SaveManager.set('opening_story_seen', true);
    roomSfx('computer');
    if(typeof onComplete==='function')onComplete();
-  }, { scene: 'opening' });
+  });
  }
 
  // Android 浏览器通常要求先有一次用户手势，才能请求全屏和锁定屏幕方向。
@@ -1225,7 +1182,7 @@ function switchScene(scene){
   setTimeout(()=>{
    if(pendingMirrorEvent&&!anomalySeen){returnToRoom();return;}
    if(currentScene==='hallway'&&!SaveManager.get('hallway_arrival_dialogue_seen'))startHallwayArrivalDialogue();
-    if(SaveManager.get('dark_ruins_level7_complete')&&!SaveManager.get('room_epilogue_seen')&&!DialogueBox.isActive())startFinalRoomEvent();
+    if(SaveManager.get('dark_ruins_level7_complete')&&!SaveManager.get('room_epilogue_seen')&&!roomDialogueActive())startFinalRoomEvent();
   },320);
  }
  function resetNewGameProgress(){
@@ -1326,16 +1283,16 @@ function draw(){
    ctx.drawImage(scene,0,0,sw,sh,-cropX+pan,-cropY,W+cropX*2, H+cropY*2);
  }else{ctx.fillStyle='#111';ctx.fillRect(0,0,W,H);ctx.fillStyle='#ddd';ctx.fillText('Loading scene...',30,40)}
  let v=ctx.createRadialGradient(640,350,220,640,350,780);v.addColorStop(0,'transparent');v.addColorStop(.75,'rgba(0,0,0,.12)');v.addColorStop(1,'rgba(0,0,0,.5)');ctx.fillStyle=v;ctx.fillRect(0,0,W,H);
- if(hover&&!panel.style.display.includes('block')&&!DialogueBox.isActive()){let [a,b,d,e]=hover.r;ctx.strokeStyle='rgba(220,225,225,.6)';ctx.lineWidth=1.5;ctx.setLineDash([6,5]);ctx.strokeRect(a,b,d-a,e-b);ctx.setLineDash([])}
+ if(hover&&!panel.style.display.includes('block')&&!roomDialogueActive()){let [a,b,d,e]=hover.r;ctx.strokeStyle='rgba(220,225,225,.6)';ctx.lineWidth=1.5;ctx.setLineDash([6,5]);ctx.strokeRect(a,b,d-a,e-b);ctx.setLineDash([])}
  gameExitEl.style.display=gameScreen?'block':'none';
- mobileEl.style.display=(gameScreen||DialogueBox.isActive())?'none':'flex';
+ mobileEl.style.display=(gameScreen||roomDialogueActive())?'none':'flex';
  const sceneBackBtn=document.querySelector('#sceneBack');if(sceneBackBtn){sceneBackBtn.style.display=currentScene==='bedroom'?'none':'inline-block';sceneBackBtn.textContent=currentScene==='kitchen'?'返回走廊':'返回卧室';}
  gameFrameEl.style.display=gameScreen?'block':'none';
  requestAnimationFrame(draw);
 }
 function hit(a,b){a-=view;for(const z of activeZones()){const poly=z.poly;let inside=false;for(let i=0,j=poly.length-1;i<poly.length;j=i++){const xi=poly[i][0],yi=poly[i][1],xj=poly[j][0],yj=poly[j][1];if(((yi>b)!==(yj>b))&&(a<(xj-xi)*(b-yi)/(yj-yi)+xi))inside=!inside;}if(inside)return z;}return null}
 function show(z){
- if(!z || DialogueBox.isActive())return;
+ if(!z || roomDialogueActive())return;
  // 电脑面板已经打开时，忽略连续点按，避免第二次点击落到刚出现的启动选项上。
  if(z.id==='computer'&&selected?.id==='computer'&&panel.style.display==='block')return;
  if(z.id==='door'&&currentScene==='bedroom'){if(!SaveManager.get('hallway_unlocked')){roomSfx('door');showEventToast('门锁仍然无法打开');return;}roomSfx('door');switchScene('hallway');return;}
@@ -1445,7 +1402,7 @@ function show(z){
  panel.style.display='block';
 }
 function startMirrorChapterEvent(){
- if (!SaveManager.get('mirror_anomaly_seen') || SaveManager.get('mirror_inspected_after_event') || DialogueBox.isActive()) return false;
+ if (!SaveManager.get('mirror_anomaly_seen') || SaveManager.get('mirror_inspected_after_event') || roomDialogueActive()) return false;
  captureEventCheckpoint('mirror_inspection', '镜子：先放下手');
  return startRoomScene('mirror',[
   {speaker:'镜子',text:'镜子里没有多出任何人。怪的是灯。明明亮着，倒影中的灯却灭了。你向前一步，里面才传来开关的轻响。'},
@@ -1459,7 +1416,7 @@ function startMirrorChapterEvent(){
 }
 
 function startPatchChapterEvent(){
- if (!SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || DialogueBox.isActive()) return false;
+ if (!SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || roomDialogueActive()) return false;
  captureEventCheckpoint('patch_install', '电脑：未同步的这一次');
  return startRoomScene('terminal',[
   {speaker:'未同步的这一次',text:'日志只有两行。第一行说你已退出。第二行说退出动作来自镜子里。两行都署了你的名字。'},
@@ -1476,7 +1433,7 @@ function startPatchChapterEvent(){
 }
 
 function startClockChapterEvent(){
- if(clockEventBusy || SaveManager.get('clock_ch3_event_seen') || DialogueBox.isActive())return false;
+ if(clockEventBusy || SaveManager.get('clock_ch3_event_seen') || roomDialogueActive())return false;
  captureEventCheckpoint('clock_ch3', '时钟：迟到的一秒');
  clockEventBusy=true;
  roomSfx('clockEvent');
@@ -1492,7 +1449,7 @@ function startClockChapterEvent(){
 }
 
 function startComputerChapter4Event(){
- if(computerChapter4Busy || SaveManager.get('computer_ch4_event_seen') || DialogueBox.isActive())return false;
+ if(computerChapter4Busy || SaveManager.get('computer_ch4_event_seen') || roomDialogueActive())return false;
  captureEventCheckpoint('computer_ch4', '电脑：同一秒的两个存档');
  computerChapter4Busy=true;
  roomSfx('computer');
@@ -1511,7 +1468,7 @@ function startComputerChapter4Event(){
 }
 
 function startWardrobeChapterEvent(){
- if(wardrobeEventBusy || SaveManager.get('wardrobe_ch2_event_seen') || DialogueBox.isActive())return false;
+ if(wardrobeEventBusy || SaveManager.get('wardrobe_ch2_event_seen') || roomDialogueActive())return false;
  captureEventCheckpoint('wardrobe_ch2', '衣柜：照片背面');
  wardrobeEventBusy=true;
  wardrobeOpened=true;
@@ -1531,7 +1488,7 @@ function startWardrobeChapterEvent(){
 }
 
 function startFinalRoomEvent(){
- if(!SaveManager.get('dark_ruins_level7_complete') || SaveManager.get('room_epilogue_seen') || DialogueBox.isActive())return false;
+ if(!SaveManager.get('dark_ruins_level7_complete') || SaveManager.get('room_epilogue_seen') || roomDialogueActive())return false;
  captureEventCheckpoint('room_epilogue', '尾声：多出来的一秒');
  return startRoomScene('ending',[
   {speaker:'卧室',text:'你从第七条路线回来。台灯还在桌上。抽屉没关严，那把没有编号的钥匙就在边上。'},
@@ -1541,20 +1498,19 @@ function startFinalRoomEvent(){
 }
 
 function pos(e){const r=c.getBoundingClientRect();return [(e.clientX-r.left)/r.width*W,(e.clientY-r.top)/r.height*H]}
-c.addEventListener('pointerdown',e=>{if(panel.style.display==='block'||gameScreen||DialogueBox.isActive())return;const [a,b]=pos(e);show(hit(a,b))});
-c.addEventListener('pointermove',e=>{if(panel.style.display==='block'||gameScreen||DialogueBox.isActive())return;const [a,b]=pos(e);hover=hit(a,b);hint.classList.toggle('show',!!hover);if(hover)hint.textContent='调查：'+hover.name;else hint.textContent='点击物件进行调查'});
-let drag=null;c.addEventListener('pointerdown',e=>{if(DialogueBox.isActive())return;if(e.pointerType==='touch'){drag={x:e.clientX,base:view}}});
-c.addEventListener('pointermove',e=>{if(drag&&e.buttons&&!DialogueBox.isActive()){view=Math.max(-44,Math.min(44,drag.base-(e.clientX-drag.x)*.45))}});
+c.addEventListener('pointerdown',e=>{if(panel.style.display==='block'||gameScreen||roomDialogueActive())return;const [a,b]=pos(e);show(hit(a,b))});
+c.addEventListener('pointermove',e=>{if(panel.style.display==='block'||gameScreen||roomDialogueActive())return;const [a,b]=pos(e);hover=hit(a,b);hint.classList.toggle('show',!!hover);if(hover)hint.textContent='调查：'+hover.name;else hint.textContent='点击物件进行调查'});
+let drag=null;c.addEventListener('pointerdown',e=>{if(roomDialogueActive())return;if(e.pointerType==='touch'){drag={x:e.clientX,base:view}}});
+c.addEventListener('pointermove',e=>{if(drag&&e.buttons&&!roomDialogueActive()){view=Math.max(-44,Math.min(44,drag.base-(e.clientX-drag.x)*.45))}});
 c.addEventListener('pointerup',()=>{drag=null});c.addEventListener('pointercancel',()=>{drag=null});
-document.querySelector('#lookL').onclick=()=>{if(!DialogueBox.isActive())view=Math.min(44,view+22)};
-document.querySelector('#lookR').onclick=()=>{if(!DialogueBox.isActive())view=Math.max(-44,view-22)};
-document.querySelector('#sceneBack').onclick=()=>{if(!DialogueBox.isActive())switchScene(currentScene==='kitchen'?'hallway':'bedroom')};
+document.querySelector('#lookL').onclick=()=>{if(!roomDialogueActive())view=Math.min(44,view+22)};
+document.querySelector('#lookR').onclick=()=>{if(!roomDialogueActive())view=Math.max(-44,view-22)};
+document.querySelector('#sceneBack').onclick=()=>{if(!roomDialogueActive())switchScene(currentScene==='kitchen'?'hallway':'bedroom')};
 
 document.addEventListener('keydown',e=>{
  if(titleMode!=='playing')return;
- if(DialogueBox.isActive()){
-  if(e.key==='Escape'&&nativeDialog?.open){DialogueBox.close();e.preventDefault();return;}
-  if((e.key==='Enter'||e.key===' ')&&!e.target.closest?.('.story-option')){DialogueBox.advance();e.preventDefault();}
+ if(roomDialogueActive()){
+  if(!nativeChapter&&(e.key==='Enter'||e.key===' ')){DialogueBox.advance();e.preventDefault();}
   return;
  }
  if(panel.style.display==='block'&&(e.key===' '||e.key==='Enter')){
@@ -1634,7 +1590,7 @@ if(new URLSearchParams(location.search).get("autotest")==="1"){
     gameScreen,
     gameCompleted,
     gameFailed,
-    dialogueActive:DialogueBox.isActive(),
+    dialogueActive:roomDialogueActive(),
     zones:activeZones().map(z=>z.id),
     save:JSON.parse(JSON.stringify(SaveManager.data))
    };
@@ -1753,7 +1709,7 @@ window.NULLROOM_LEGACY_STORY = Object.freeze({
  },
  startPatchChapterEvent() { return startPatchChapterEvent(); },
  enterHallway() {
-  if(!SaveManager.get('hallway_unlocked') || DialogueBox.isActive() || gameScreen) return false;
+  if(!SaveManager.get('hallway_unlocked') || roomDialogueActive() || gameScreen) return false;
   loadRoomAssets();
   switchScene('hallway');
   return true;

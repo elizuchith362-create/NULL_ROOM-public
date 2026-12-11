@@ -235,9 +235,6 @@
   function setStoryInteraction(active) {
     if (!worldFrame || !worldVisible || !worldReady) return false;
     worldFrame.inert = !!active;
-    if (!active) {
-      try { worldFrame.contentWindow?.focus(); } catch (error) {}
-    }
     return true;
   }
 

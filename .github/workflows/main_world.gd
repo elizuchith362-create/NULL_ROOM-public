@@ -242,11 +242,9 @@ var dialogue_ui: DialogueUI
 var room_dialogue_body: RichTextLabel
 var room_dialogue_context: Label
 var dialogue_owns_room_input := false
-var host_dialogue_ticket := 0
-var host_dialogue_sequence := 0
-var host_dialogue_poll := 0.0
-var host_dialogue_text := ""
-var host_dialogue_context := ""
+var furniture_chapter_id := ""
+var furniture_chapter_ticket := 0
+var furniture_chapter_poll := 0.0
 var dialogue_generation: int = 0
 var dialogue_previous_joystick_visible: bool = true
 var dialogue_previous_interaction_button_visible: bool = true
@@ -5335,7 +5333,7 @@ func _process(delta: float) -> void:
 	if computer_return_pending:
 		_process_host_return_signal()
 	_poll_web_minigame_audio(delta)
-	_poll_host_dialogue(delta)
+	_process_furniture_chapter_dialogue(delta)
 	if e2e_telemetry_enabled:
 		_process_e2e_commands()
 	if clock_event_completed and not clock_event_active:
@@ -5584,7 +5582,10 @@ func _e2e_aim_at_mirror() -> bool:
 
 
 func _handle_escape_input() -> bool:
-	if _is_room_dialogue_open():
+	# Hosted chapters share this dialogue but advance through their full sequence.
+	if furniture_chapter_ticket != 0:
+		return true
+	if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
 		_hide_interaction_text()
 		return true
 	if not _is_modal_open():
@@ -5741,8 +5742,8 @@ func _emit_e2e_telemetry(target: Node, modal_open: bool) -> void:
 		"look_target": target_name,
 		"modal_open": modal_open,
 		"interaction_text_visible": _is_room_dialogue_open(),
-		"interaction_text": host_dialogue_text if host_dialogue_ticket != 0 else (room_dialogue_body.text if _is_room_dialogue_open() and is_instance_valid(room_dialogue_body) else ""),
-		"interaction_event_context": host_dialogue_context if host_dialogue_ticket != 0 else (room_dialogue_context.text if _is_room_dialogue_open() and is_instance_valid(room_dialogue_context) else ""),
+		"interaction_text": room_dialogue_body.text if _is_room_dialogue_open() and is_instance_valid(room_dialogue_body) else "",
+		"interaction_event_context": room_dialogue_context.text if _is_room_dialogue_open() and is_instance_valid(room_dialogue_context) else "",
 		"mobile_controls": mobile_controls_active,
 		"interaction_button_visible": interaction_button != null and is_instance_valid(interaction_button) and interaction_button.visible,
 		"interaction_button_rect": [
@@ -6796,51 +6797,67 @@ func _build_hud() -> void:
 		dialogue_ui.choice_chosen.connect(_on_dialogue_choice_chosen)
 		dialogue_ui.dialogue_opened.connect(_on_room_dialogue_opened)
 		dialogue_ui.dialogue_closed.connect(_on_room_dialogue_closed)
+		if OS.has_feature("web"):
+			JavaScriptBridge.eval("window.__NULLROOM_FURNITURE_DIALOGUE_READY=true;",true)
 	else:
 		push_error("Dialogue UI scene could not be instantiated.")
 
 
 func _is_room_dialogue_open() -> bool:
-	return host_dialogue_ticket != 0 or (is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open())
+	return is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open()
 
 
-func _open_host_dialogue(speaker: String, original: String, seconds: float, choices: Array = []) -> bool:
-	if not OS.has_feature("web"):
-		return false
-	host_dialogue_sequence += 1
-	var context := _dialogue_status_for(speaker)
-	var entry := {"speaker": speaker, "text": original, "meta": context, "choices": choices, "speed": 24}
-	var script := "(function(n,entry,secs){try{return !!window.parent.NULLROOM_WORLD_DIALOGUE?.open(n,entry,secs);}catch(e){return false;}})(%d,%s,%f)" % [
-		host_dialogue_sequence, JSON.stringify(entry), maxf(0.0,seconds)
-	]
-	if not bool(JavaScriptBridge.eval(script, true)):
-		return false
-	host_dialogue_ticket = host_dialogue_sequence
-	host_dialogue_text = original
-	host_dialogue_context = context
-	host_dialogue_poll = 0.0
-	_on_room_dialogue_opened("host_room_dialogue")
-	return true
-
-
-func _poll_host_dialogue(delta: float) -> void:
-	if host_dialogue_ticket == 0:
+func _process_furniture_chapter_dialogue(delta: float) -> void:
+	if not OS.has_feature("web") or furniture_chapter_ticket != 0 or _is_room_dialogue_open() or not is_instance_valid(dialogue_ui):
 		return
-	host_dialogue_poll += delta
-	if host_dialogue_poll < 0.10:
+	furniture_chapter_poll += delta
+	if furniture_chapter_poll < 0.12:
 		return
-	host_dialogue_poll = 0.0
-	var js := "(function(n){try{return window.parent.NULLROOM_WORLD_DIALOGUE?.get(n)||'';}catch(e){return '';}})(%d)" % host_dialogue_ticket
-	var raw: Variant = JSON.parse_string(str(JavaScriptBridge.eval(js, true)))
-	if raw is Dictionary:
-		var choice := str(raw.get("choice", ""))
-		if choice in ["question", "deny", "avoid"]:
-			mirror_dialogue_choice = choice
-		host_dialogue_text = str(raw.get("text", ""))
-		if bool(raw.get("open", false)):
+	furniture_chapter_poll = 0.0
+	var raw := str(JavaScriptBridge.eval("(function(){var packet=window.__NULLROOM_FURNITURE_DIALOGUE_REQUEST||'';window.__NULLROOM_FURNITURE_DIALOGUE_REQUEST='';return packet;})()",true))
+	if raw.is_empty():
+		return
+	var parsed: Variant = JSON.parse_string(raw)
+	if not parsed is Dictionary or not parsed.get("lines",[]) is Array:
+		return
+	var lines: Array = parsed.get("lines",[])
+	var ticket := int(parsed.get("ticket",0))
+	if lines.is_empty() or ticket <= 0:
+		return
+	var characters := {}
+	var nodes := {}
+	var accent := Color("#A6BEC9")
+	for i in range(lines.size()):
+		if not lines[i] is Dictionary:
 			return
-	host_dialogue_ticket = 0
-	_on_room_dialogue_closed("host_room_dialogue")
+		var line: Dictionary = lines[i]
+		var key := str(i)
+		characters[key] = {
+			"display_name": str(line.get("speaker","")),
+			"accent_color": "#" + accent.to_html(false),
+			"blip_sound": "res://assets/audio/dialogue/blip_default.wav",
+			"base_pitch": 0.96,
+			"pitch_jitter": 0.035,
+		}
+		nodes[key] = {"speaker":key, "text":str(line.get("text",""))}
+		if i < lines.size() - 1:
+			nodes[key]["next"] = str(i+1)
+	furniture_chapter_id = "room_chapter_%d" % ticket
+	furniture_chapter_ticket = ticket
+	dialogue_generation += 1
+	dialogue_ui.set_mobile_mode(mobile_controls_active)
+	_set_room_event_context(str(lines[0].get("speaker","")), accent)
+	if not dialogue_ui.start_dialogue({"id":furniture_chapter_id,"characters":characters,"nodes":nodes},"0"):
+		_finish_furniture_chapter_dialogue()
+		return
+
+
+func _finish_furniture_chapter_dialogue() -> void:
+	var ticket := furniture_chapter_ticket
+	furniture_chapter_ticket = 0
+	furniture_chapter_id = ""
+	if ticket != 0 and OS.has_feature("web"):
+		JavaScriptBridge.eval("(function(i){try{window.parent.NULLROOM_ROOM_CHAPTER?.finish(i);}catch(e){}})(%d)" % ticket,true)
 
 
 func _configure_room_event_presentation() -> void:
@@ -6924,9 +6941,6 @@ func _dialogue_status_for(heading_text: String) -> String:
 
 
 func _show_interaction_text(heading_text: String, body_text: String, duration: float = -1.0) -> void:
-	var lifetime := duration if duration > 0.0 else clampf(3.8 + float(body_text.length()) * 0.060, 4.6, 8.0)
-	if _open_host_dialogue(heading_text, body_text, lifetime):
-		return
 	if dialogue_ui == null or not is_instance_valid(dialogue_ui):
 		push_warning("Dialogue UI is unavailable; interaction text was not displayed.")
 		return
@@ -6960,6 +6974,7 @@ func _show_interaction_text(heading_text: String, body_text: String, duration: f
 
 	# Preserve the existing interaction pacing while letting the player dismiss
 	# the line early; the generation token prevents an old timer closing new text.
+	var lifetime := duration if duration > 0.0 else clampf(3.8 + float(body_text.length()) * 0.060, 4.6, 8.0)
 	_close_dialogue_after(dialogue_generation, lifetime)
 
 
@@ -6991,7 +7006,7 @@ func _on_room_dialogue_opened(_dialogue_id: String) -> void:
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
 
 
-func _on_room_dialogue_closed(_dialogue_id: String) -> void:
+func _on_room_dialogue_closed(dialogue_id: String) -> void:
 	if _is_room_dialogue_open():
 		return
 	dialogue_owns_room_input = false
@@ -7004,6 +7019,8 @@ func _on_room_dialogue_closed(_dialogue_id: String) -> void:
 			interaction_button.disabled = dialogue_previous_interaction_button_disabled
 	elif computer_panel == null or not computer_panel.visible:
 		Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+	if furniture_chapter_ticket != 0 and dialogue_id == furniture_chapter_id:
+		_finish_furniture_chapter_dialogue()
 
 
 func _on_dialogue_choice_chosen(_choice_index: int, choice_data: Dictionary) -> void:
@@ -7014,11 +7031,6 @@ func _on_dialogue_choice_chosen(_choice_index: int, choice_data: Dictionary) -> 
 
 
 func _hide_interaction_text() -> void:
-	if host_dialogue_ticket != 0:
-		var js := "try{window.parent.NULLROOM_WORLD_DIALOGUE?.close(%d)}catch(e){}" % host_dialogue_ticket
-		JavaScriptBridge.eval(js,true)
-		_poll_host_dialogue(0.10)
-		return
 	dialogue_generation += 1
 	if dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open():
 		dialogue_ui.close_dialogue()
@@ -7076,14 +7088,6 @@ func _show_mirror_choice_dialogue() -> void:
 			}
 		}
 	}
-	var nodes: Dictionary = mirror_dialogue["nodes"]
-	var start: Dictionary = nodes["first_look"]
-	var options: Array = []
-	for choice: Dictionary in start["choices"]:
-		var response: Dictionary = nodes[choice["next"]]
-		options.append({"id":choice["choice_id"], "text":choice["text"], "reply":response["text"]})
-	if _open_host_dialogue(str(mirror_dialogue["characters"]["mirror"]["display_name"]), str(start["text"]), 0.0, options):
-		return
 	if not dialogue_ui.start_dialogue(mirror_dialogue, "first_look"):
 		push_warning("Could not start first mirror dialogue.")
 
@@ -7376,7 +7380,8 @@ func _toggle_wardrobe_interaction(show_note: bool = true) -> void:
 
 func _is_modal_open() -> bool:
 	var computer_open := computer_panel != null and computer_panel.visible
-	return computer_open or _is_room_dialogue_open()
+	var dialogue_open := dialogue_ui != null and is_instance_valid(dialogue_ui) and dialogue_ui.is_dialogue_open()
+	return computer_open or dialogue_open
 func _start_clock_chapter_event() -> void:
 	if clock_event_active:
 		return
@@ -8725,7 +8730,7 @@ func _set_legacy_wardrobe_state(is_open: bool) -> void:
 func _host_story_active() -> bool:
 	if not OS.has_feature("web"):
 		return false
-	return bool(JavaScriptBridge.eval("(function(){try{return !!window.parent.DialogueBox?.isActive();}catch(e){return false;}})()"))
+	return bool(JavaScriptBridge.eval("(function(){try{return !!(window.parent.NULLROOM_ROOM_CHAPTER?.active()||window.parent.DialogueBox?.isActive());}catch(e){return false;}})()"))
 
 
 func _call_legacy_story(method_name: String) -> bool:
