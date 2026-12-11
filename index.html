@@ -168,10 +168,11 @@ button:active{background:#555b5e}
 
 <!-- 风格化对话框容器 -->
 <div id="dialogueOverlay" role="dialog" aria-modal="true" aria-label="主世界事件">
-  <div id="dialogueBox" role="button" tabindex="0" aria-label="继续对话">
+  <div id="dialogueBox" tabindex="0" aria-label="对话内容，点击推进">
     <div id="dialogueSpeaker">NULL://LOG</div>
     <div id="dialogueMeta">REC // 11:10</div>
     <div id="dialogueText"><span id="dialogueContent"></span><span id="dialogueCursor" aria-hidden="true"></span></div>
+    <div id="dialogueChoices" hidden></div>
     <div id="dialogueNext">▼ 点击继续</div>
   </div>
 </div>
@@ -580,6 +581,14 @@ const DialogueBox = (() => {
     let isTyping = false;
     let onFinish = null;
     let active = false;
+    let closeTimer = null;
+    let choose = null;
+    const choiceBox = document.querySelector('#dialogueChoices');
+
+    function clearChoices() {
+        choiceBox.hidden = true;
+        choiceBox.replaceChildren();
+    }
 
     function renderLine() {
         const item = queue[index];
@@ -591,6 +600,7 @@ const DialogueBox = (() => {
         speakerEl.textContent = entry.speaker || 'NULL://LOG';
         metaEl.textContent = entry.meta || `MSG ${String(index + 1).padStart(2, '0')}/${String(queue.length).padStart(2, '0')}`;
         currentFullText = entry.text || '';
+        clearChoices();
         overlay.dataset.line = String(index + 1);
         document.querySelector('#dialogueText').scrollTop = 0;
         charIndex = 0;
@@ -616,7 +626,29 @@ const DialogueBox = (() => {
         typingTimer = null;
         contentEl.textContent = currentFullText;
         isTyping = false;
-        nextEl.textContent = index === queue.length - 1 ? '■ 点击结束' : '▼ 点击继续';
+        const options = queue[index]?.choices;
+        if (Array.isArray(options) && options.length) {
+            clearChoices();
+            for (const option of options) {
+                const button = document.createElement('button');
+                button.type = 'button';
+                button.className = 'story-option';
+                button.textContent = option.text;
+                button.addEventListener('click', () => {
+                    if (!active || choiceBox.hidden) return;
+                    clearChoices();
+                    if (typeof choose === 'function') choose(option);
+                    if (typeof option.reply === 'string') {
+                        queue[index] = {speaker:queue[index].speaker, meta:queue[index].meta, text:option.reply, speed:24};
+                        renderLine();
+                        box.focus({preventScroll:true});
+                    } else close();
+                });
+                choiceBox.append(button);
+            }
+            choiceBox.hidden = false;
+            nextEl.textContent = '选择一项';
+        } else nextEl.textContent = index === queue.length - 1 ? '■ 点击结束' : '▼ 点击继续';
         nextEl.classList.add('ready');
     }
 
@@ -626,6 +658,7 @@ const DialogueBox = (() => {
             finishCurrentLine();
             return;
         }
+        if (!choiceBox.hidden) return;
         roomSfx('click');
         index++;
         if (index < queue.length) {
@@ -637,6 +670,10 @@ const DialogueBox = (() => {
 
     function close() {
         clearInterval(typingTimer);
+        clearTimeout(closeTimer);
+        closeTimer = null;
+        clearChoices();
+        choose = null;
         typingTimer = null;
         active = false;
         isTyping = false;
@@ -658,6 +695,9 @@ const DialogueBox = (() => {
         queue = lines;
         index = 0;
         onFinish = callback || null;
+        clearTimeout(closeTimer);
+        closeTimer = null;
+        choose = options.choose || null;
         active = true;
         hover = null;
         hint.classList.remove('show');
@@ -667,6 +707,7 @@ const DialogueBox = (() => {
         window.NULLROOM_GODOT_HOST?.setStoryInteraction?.(true);
         box.focus({preventScroll:true});
         renderLine();
+        if (options.closeAfter > 0) closeTimer = setTimeout(close, options.closeAfter);
     }
 
     // A vertical swipe scrolls long drafts instead of skipping a chapter.
@@ -677,16 +718,48 @@ const DialogueBox = (() => {
         if (!pointerStart || pointerStart.id !== e.pointerId) return;
         const tapped = Math.hypot(e.clientX-pointerStart.x,e.clientY-pointerStart.y) < 12;
         pointerStart = null;
-        if (tapped) { e.stopPropagation(); advance(); }
+        if (tapped && !e.target.closest('.story-option')) { e.stopPropagation(); advance(); }
     });
 
     return {
         start,
         advance,
+        close,
         isActive: () => active
     };
 })();
 window.DialogueBox = DialogueBox;
+
+// Godot inspection, clock captions and mirror branches use exactly the same
+// DOM renderer as prologue, chapters, hallway, kitchen and ending.
+let nativeDialog = null;
+window.NULLROOM_WORLD_DIALOGUE = Object.freeze({
+ open(ticket, entry, seconds) {
+  if (gameScreen || currentScene !== 'bedroom' ||
+      (DialogueBox.isActive() && !nativeDialog?.open) ||
+      !Number.isSafeInteger(ticket) || typeof entry?.text !== 'string') return false;
+  const receipt = {ticket,open:true,choice:'',text:entry.text,meta:entry.meta||''};
+  nativeDialog = receipt;
+  DialogueBox.start([entry],()=>{
+   if (nativeDialog === receipt) receipt.open=false;
+  },{
+   scene:'room',
+   closeAfter:seconds>0 ? Math.min(20000,seconds*1000) : 0,
+   choose(option) {
+    if (nativeDialog!==receipt) return;
+    receipt.choice=String(option.id||'');
+    receipt.text=option.reply;
+   }
+  });
+  return true;
+ },
+ get(ticket) { return JSON.stringify(nativeDialog?.ticket===ticket ? nativeDialog : {open:false}); },
+ close(ticket) {
+  if (!nativeDialog?.open || nativeDialog.ticket!==ticket) return false;
+  DialogueBox.close();
+  return true;
+ }
+});
 
 // 章节事件只使用新版对话框；旧调查面板只保留常规操作按钮。
 function startRoomScene(scene, lines, onFinish) {
@@ -1297,8 +1370,23 @@ function show(z){
  if(z.id==='clock'&&SaveManager.get('dark_ruins_level3_complete')&&!SaveManager.get('clock_ch3_event_seen')){startClockChapterEvent();return;}
  if(z.id==='clock'&&SaveManager.get('clock_ch3_event_seen'))desc='时钟仍停在 11:10。秒针已经恢复移动，但每当它经过 12 点，都会短暂停顿。';
  else if(z.id==='clock'&&clockChecked>1)desc='秒针仍然停在 11:10。你开始怀疑，这个时间是否从一开始就没有变化。';
+ if(z.id!=='computer') {
+  if(z.id==='wardrobe'&&SaveManager.get('dark_ruins_level2_complete')&&!SaveManager.get('wardrobe_ch2_event_seen')){
+   startWardrobeChapterEvent();return;
+  }
+  if(z.id==='wardrobe'&&!wardrobeOpened){
+   wardrobeOpened=true;
+   SaveManager.set('wardrobe_opened',true);
+   desc='衣架全空着。最里侧有张照片，背面朝外，夹得很紧。';
+  }
+  if(z.id==='lamp'){
+   lampOn=!lampOn;
+   desc=lampOn?'开关上的缺口又扎了一下手。':'灯灭了。缺口留下的印子还在。';
+  }
+  startRoomScene('room',[{speaker:z.name,text:desc}]);
+  return;
+ }
  acts.innerHTML='';
- if(z.id==='lamp'){let b=document.createElement('button');b.textContent=lampOn?'关闭台灯':'打开台灯';b.onclick=()=>{lampOn=!lampOn;show(z)};acts.append(b)}
  if(z.id==='computer'){
   const level3Unlocked=SaveManager.get('dark_ruins_level3_unlocked');
   const level4Unlocked=SaveManager.get('dark_ruins_level4_unlocked');
@@ -1334,25 +1422,6 @@ function show(z){
   }else if(patchRead){
    let status=document.createElement('button');status.textContent=patchReopenGate?'第二段遗迹已解锁':'PATCH 01：已安装';status.disabled=true;acts.append(status);
   }
- }
- if(z.id==='wardrobe'){
-  const secondClear=SaveManager.get('dark_ruins_level2_complete');
-  const cabinetEventDone=SaveManager.get('wardrobe_ch2_event_seen');
-  const wardrobeText='衣架全空着。最里侧有张照片，背面朝外，夹得很紧。';
-  if(secondClear&&!cabinetEventDone){
-   desc='柜门仍旧紧闭。你明明已经回到了房间，却隐约听见柜子里面传来遗迹深处的风声。';
-   let open=document.createElement('button');open.textContent='打开衣柜';
-   open.onclick=()=>startWardrobeChapterEvent();acts.append(open);
-  }else if(!wardrobeOpened){
-   let b=document.createElement('button');b.textContent='拉开柜门';
-   b.onclick=()=>{
-    wardrobeOpened=true;SaveManager.set('wardrobe_opened',true);
-    setPanelText(wardrobeText);
-    acts.innerHTML='';
-    let close=document.createElement('button');close.textContent='关闭';close.onclick=closePanel;acts.append(close);
-   };
-   acts.append(b);
-  }else{desc=wardrobeText;}
  }
  if(z.id==='computer'){
   // 第三个选项：在主世界电脑中切换游戏移动方式。
@@ -1484,7 +1553,8 @@ document.querySelector('#sceneBack').onclick=()=>{if(!DialogueBox.isActive())swi
 document.addEventListener('keydown',e=>{
  if(titleMode!=='playing')return;
  if(DialogueBox.isActive()){
-  if(e.key==='Enter'||e.key===' '){DialogueBox.advance();e.preventDefault();}
+  if(e.key==='Escape'&&nativeDialog?.open){DialogueBox.close();e.preventDefault();return;}
+  if((e.key==='Enter'||e.key===' ')&&!e.target.closest?.('.story-option')){DialogueBox.advance();e.preventDefault();}
   return;
  }
  if(panel.style.display==='block'&&(e.key===' '||e.key==='Enter')){

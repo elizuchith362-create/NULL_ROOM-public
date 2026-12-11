@@ -16,11 +16,6 @@
   isolation: isolate;
   touch-action: pan-y;
 }
-#dialogueOverlay[data-scene="mirror"] #dialogueBox { --cue: #a7cbd6; }
-#dialogueOverlay[data-scene="wardrobe"] #dialogueBox { --cue: #d1ad98; }
-#dialogueOverlay[data-scene="terminal"] #dialogueBox { --cue: #b6d8bf; }
-#dialogueOverlay[data-scene="kitchen"] #dialogueBox { --cue: #abd7df; }
-#dialogueOverlay[data-scene="ending"] #dialogueBox { --cue: #f6d7a5; }
 #dialogueBox::before {
   z-index: -1;
   inset: -11px -14px -7px;
@@ -66,3 +61,28 @@
   background: linear-gradient(116deg, #263445c4, #111c2acf 70%);
   box-shadow: 0 12px 38px #0007;
 }
+
+#dialogueChoices:not([hidden]) {
+  display: grid;
+  gap: 5px;
+  margin-top: 8px;
+  max-height: 30vh;
+  overflow: auto;
+}
+#dialogueChoices button {
+  margin: 0;
+  min-height: 42px;
+  padding: 7px 16px;
+  text-align: left;
+  background: #1d2a3c80;
+  color: #f1f2f3;
+  border: 1px solid #a5b7cd55;
+  border-left: 2px solid var(--cue);
+  font: 500 clamp(13px, 1.9vw, 16px)/1.3 var(--event-serif);
+}
+#dialogueChoices button:focus-visible, #dialogueChoices button:hover {
+  outline: none;
+  color: var(--cue);
+  border-color: var(--cue);
+}
+#dialogueBox:has(#dialogueChoices:not([hidden])) #dialogueText { max-height: 24vh; }
