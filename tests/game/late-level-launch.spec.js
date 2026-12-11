@@ -1,5 +1,5 @@
 const { test, expect } = require('@playwright/test');
-const ROOT = 'http://127.0.0.1:4173/index.html?title-test=1';
+const ROOT = 'http://127.0.0.1:4173/index.html?title-test=1&classic=1';
 const SEED = {save_exists: true, opening_story_seen: true, room_epilogue_seen: true,
   dark_ruins_level6_complete: true, dark_ruins_level7_unlocked: true, dark_ruins_level: 7,
   priorStoryFlag: 'keep'};

@@ -18,6 +18,11 @@ SHELL_FILES = (
     "dark_ruins_v4.html",
     "dark_ruins_level7.html",
     "dark_ruins_late_levels.js",
+    "bell/index.html",
+    "bell/style.css",
+    "bell/map.js",
+    "bell/paint.js",
+    "bell/play.js",
     "title-screen-rural-pixel-horror-clean.png",
     "title-menu-click.wav",
     "bedroom_scene.png",
@@ -33,6 +38,7 @@ REQUIRED = (
     "godot/index.wasm",
     "godot/index.pck",
     "godot/nullroom_godot_host.js",
+    "godot/nullroom_text_preview.js",
     "godot/door-keys.wav",
 )
 
@@ -66,7 +72,9 @@ def package() -> None:
         source = Path(name)
         if not source.is_file() or source.stat().st_size == 0:
             raise FileNotFoundError(f"Required browser shell file is missing: {source}")
-        shutil.copy2(source, ROOT / name)
+        destination = ROOT / name
+        destination.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(source, destination)
 
     godot_site = ROOT / "godot"
     shutil.copytree(EXPORT_ROOT, godot_site)
@@ -74,6 +82,7 @@ def package() -> None:
     if not host_bridge.is_file() or host_bridge.stat().st_size == 0:
         raise FileNotFoundError(f"Godot host bridge is missing: {host_bridge}")
     shutil.copy2(host_bridge, godot_site / "nullroom_godot_host.js")
+    shutil.copy2("godot/nullroom_text_preview.js", godot_site / "nullroom_text_preview.js")
     shutil.copy2(".github/workflows/Audio/BedroomFoley/door_lock.wav", godot_site / "door-keys.wav")
     (ROOT / ".nojekyll").touch()
 

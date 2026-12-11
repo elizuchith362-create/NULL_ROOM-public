@@ -50,18 +50,19 @@ function inspect(ast, script, isRoom, isBridge, isExpansion=false) {
         const title = isRoom && (titleKeys.has(sinkId) || /^syncAudio|^syncMove|Title|Settings/.test(named||''));
         const isRoomCode = isRoom && !isBridge;
         const stageLabel = isRoomCode && named==='lateStageLaunchLabel';
-        const lateMapCopy = isExpansion && variable==='stages';
-        const safeEnglish = (lateMapCopy && innerProp==='title') || ['speaker','meta'].includes(innerProp) || text==='NULL ROOM' || (text.startsWith('DARK RUINS / ') && !!sink);
+        const lateMapCopy = isExpansion===true && variable==='stages';
+        const bellCopy = isExpansion==='bell' && (['labels','zones'].includes(variable) || !!pool.find(x=>x.type==='CallExpression' && ['announce','showPanel','safeText'].includes(x.callee.name)));
+        const safeEnglish = (lateMapCopy && innerProp==='title') || (bellCopy && innerProp==='tag') || ['speaker','meta'].includes(innerProp) || text==='NULL ROOM' || (text.startsWith('DARK RUINS / ') && !!sink);
         const isNumericLabel = /^\d+(?:[.:]\d+)*$/.test(text);
         const good = (cjk.test(text)||safeEnglish) && !isNumericLabel && !isKey && !inComparison && !isLogic &&
-          (sink || callSink || validProperty || stageLabel || lateMapCopy || inBranchCopy || storyConsts.has(variable) || (isRoomCode && /^start.*(?:Prologue|Intro|Event|Dialogue)/.test(named||'') && !/[{}]/.test(text)) ||
+          (sink || callSink || validProperty || stageLabel || lateMapCopy || bellCopy || inBranchCopy || storyConsts.has(variable) || (isRoomCode && /^start.*(?:Prologue|Intro|Event|Dialogue)/.test(named||'') && !/[{}]/.test(text)) ||
           (isRoomCode && roomData.has(variable) && innerProp==='name') ||
           (!isRoom && functionName.has(named) && !/^(createLevel7Map|start)$/.test(named)) ||
           (!isRoom && /^(?:text|subtitle|banner|hint|tip|cue|stageLabel|levelName|status|heading)$/i.test(variable||'')));
         if (good) {
           let topic = isBridge ? '网页 · 卧室加载' : isRoom
             ? (title ? '网页 · 标题与设置' : '主世界 · ' + (rooms[named] || (roomData.has(variable) ? {bedroomZones:'卧室调查',hallwayZones:'走廊',kitchenZones:'厨房与冰箱'}[variable] : /Prologue|Intro/.test(named||'') ? '序章' : '事件与提示')))
-            : 'DARK RUINS · '+(isExpansion ? '第 8 至 10 关' : /Level7|SECTION|LEVEL7/.test((named||'')+' '+(variable||'')) ? '第 7 关' : /Boss|BOSS|IRON/.test((named||'')+' '+(variable||'')) ? '首领' : /Mage|Gate/.test(named||'') || sinkId==='gatetext' ? '剧情与通关' : '界面与提示');
+            : 'DARK RUINS · '+(isExpansion==='bell' ? '重制第 1 关 · 蚀钟庭' : isExpansion ? '第 8 至 10 关' : /Level7|SECTION|LEVEL7/.test((named||'')+' '+(variable||'')) ? '第 7 关' : /Boss|BOSS|IRON/.test((named||'')+' '+(variable||'')) ? '首领' : /Mage|Gate/.test(named||'') || sinkId==='gatetext' ? '剧情与通关' : '界面与提示');
           let mode = '';
           // Map names and descriptions can also feed templated HTML. Keep those fields
           // uneditable unless all of their destinations are known plain-text sinks.
@@ -172,6 +173,22 @@ const expansionFile = 'dark_ruins_late_levels.js';
 if (fs.existsSync(path.join(input,expansionFile))) {
   const source=fs.readFileSync(path.join(input,expansionFile),'utf8');
   fs.writeFileSync(path.join(output,expansionFile),inspect(parse(source,{ecmaVersion:'latest',sourceType:'script'}),source,false,false,true));
+}
+const bellPage = 'bell/index.html';
+if (fs.existsSync(path.join(input,bellPage))) {
+  const {result,staticEdits} = replaceHTML(fs.readFileSync(path.join(input,bellPage),'utf8'),false);
+  const staticScript = `<script>${staticEdits.join('')}
+  for(const el of document.querySelectorAll('[data-nr-text]'))
+    el.textContent=globalThis.nullRoomText(el.dataset.nrText,el.textContent);
+  for(const attr of ['title','aria-label','alt','placeholder'])
+    for(const el of document.querySelectorAll('[data-nr-'+attr+']'))
+      el.setAttribute(attr,globalThis.nullRoomText(el.getAttribute('data-nr-'+attr),el.getAttribute(attr)));
+  </script>`;
+  fs.writeFileSync(path.join(output,bellPage),result.replace('</body>',staticScript+'</body>'));
+  for (const file of ['bell/map.js','bell/play.js']) {
+    const source=fs.readFileSync(path.join(input,file),'utf8');
+    fs.writeFileSync(path.join(output,file),inspect(parse(source,{ecmaVersion:'latest',sourceType:'script'}),source,false,false,'bell'));
+  }
 }
 const outputJS = path.join(output,'godot/nullroom_godot_host.js');
 const bridge=fs.readFileSync(outputJS,'utf8');

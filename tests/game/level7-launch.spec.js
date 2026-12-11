@@ -8,7 +8,7 @@ test('the room launches original Level 6, saves its win and opens Sky Prison on 
       }));
     }
   });
-  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1&classic=1');
   const frame = page.locator('#gameFrame');
   const start = page.frameLocator('#gameFrame').locator('#startbtn');
   const save = () => page.evaluate(() => JSON.parse(localStorage.getItem('nullroom_save_v1')));

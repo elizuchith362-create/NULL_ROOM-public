@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<meta name="theme-color" content="#10141b">
+<title>DARK RUINS · 蚀钟庭</title>
+<link rel="stylesheet" href="style.css">
+<script src="../godot/nullroom_text_preview.js"></script>
+<script defer src="map.js"></script>
+<script defer src="paint.js"></script>
+<script defer src="play.js"></script>
+</head>
+<body>
+<main id="frame">
+ <canvas id="view" width="960" height="540" aria-label="蚀钟庭游戏画面"></canvas>
+ <header id="hud" hidden>
+  <div class="vital"><div id="hearts" aria-label="生命"></div><small id="seals"></small></div>
+  <div class="where"><span id="zone"></span><span id="route"></span></div>
+ </header>
+ <div id="banner" hidden aria-live="polite"><small id="tag"></small><h2 id="bannerTitle"></h2></div>
+ <div id="note" hidden aria-live="polite"></div>
+ <div id="hint" hidden></div>
+ <button id="sound" aria-label="声音" title="声音">♫</button>
+ <section id="panel">
+  <div class="panelInner">
+   <div class="kicker">DARK RUINS <span></span>  CHAPTER 01</div>
+   <h1 id="panelTitle">蚀钟庭</h1>
+   <p id="panelSub">风从断裂的城门穿过，摇响了听不见的钟。</p>
+   <button id="start">踏入废墟 <span>›</span></button>
+   <div class="pc">← → 移动 · 空格 跳跃 · J 斩击 · K 冲刺 · E 交互</div>
+  </div>
+ </section>
+ <nav class="controls left" aria-label="移动" hidden>
+  <button id="stick" aria-label="移动摇杆"><span id="thumb"></span></button>
+  <button data-action="left" aria-label="向左">‹</button>
+  <button data-action="right" aria-label="向右">›</button>
+ </nav>
+ <nav class="controls right" aria-label="动作" hidden>
+  <button data-action="interact">调查</button><button data-action="dash">冲刺</button>
+  <button data-action="attack">斩击</button><button data-action="jump">跳跃</button>
+ </nav>
+</main>
+</body>
+</html>

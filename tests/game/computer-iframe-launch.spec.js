@@ -1,7 +1,7 @@
 const { test, expect } = require('@playwright/test');
 
 test('电脑启动后小游戏 iframe 可见、获得焦点并能实际响应移动输入', async ({ page }) => {
-  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1&classic=1');
 
   const frame = page.locator('#gameFrame');
   await expect(frame).not.toHaveAttribute('src', /.+/);

@@ -217,6 +217,7 @@ const W=1280,H=720;
 let view=0,hover=null,selected=null,lampOn=true,mirrorChanged=false,clockChecked=0,computerOpened=false,gameScreen=false,gameCompleted=false,gameFailed=false,returnFromGame=false,pendingMirrorEvent=false,pendingWardrobeToast=false,pendingClockToast=false;
 let pendingRoomStart=null;
 let activeLateStage=null;
+const useBellEdition=new URLSearchParams(location.search).get('classic')!=='1';
 let wardrobeOpened=false;
 let wardrobeEventBusy=false;
 let clockEventBusy=false;
@@ -264,6 +265,10 @@ function lateStageLaunchLabel(stage){
  }
 }
 function ensureGameFrameSource(){
+ if(useBellEdition){
+  if(gameFrameEl.getAttribute('src')!=='bell/index.html')gameFrameEl.setAttribute('src','bell/index.html');
+  return;
+ }
  // Vanilla levels keep their original iframe; later stages share Sky Prison's engine.
  activeLateStage=nextLateStage();
  if(activeLateStage>=7){
@@ -1220,7 +1225,7 @@ function switchScene(scene){
  }
  function resetNewGameProgress(){
   SaveManager.reset();
-  try{localStorage.removeItem('nullroom_magic_skill');}catch(e){}
+  try{localStorage.removeItem('nullroom_magic_skill');localStorage.removeItem(window.nullRoomTextStorageKey?.('nullroom_bell_v1')??'nullroom_bell_v1');}catch(e){}
   mirrorInspectedAfterEvent=false;patchRead=false;anomalySeen=false;gameCompleted=false;gameFailed=false;pendingMirrorEvent=false;pendingWardrobeToast=false;pendingClockToast=false;clockEventBusy=false;wardrobeEventBusy=false;computerChapter4Busy=false;patchReopenGate=false;lampOn=true;mirrorChanged=false;clockChecked=0;view=0;
  }
  document.querySelector('#newGameBtn').onclick=event=>enterRoom(true,false,event.currentTarget);
@@ -1242,6 +1247,7 @@ function switchScene(scene){
   SaveManager.reset();
   try{
    localStorage.removeItem('nullroom_magic_skill');
+   localStorage.removeItem(window.nullRoomTextStorageKey?.('nullroom_bell_v1')??'nullroom_bell_v1');
    ['mirror_inspected_after_event','patch_read','mirror_anomaly_seen','darkruins_complete','patch_reentry_required'].forEach(k=>localStorage.removeItem('nullroom_ch1_'+k));
    localStorage.removeItem('nullroom_save_exists');
   }catch(e){}
@@ -1377,7 +1383,12 @@ function show(z){
   return;
  }
  acts.innerHTML='';
- if(z.id==='computer'){
+ if(z.id==='computer'&&useBellEdition){
+  const launch=document.createElement('button');
+  launch.textContent='启动 DARK RUINS · 蚀钟庭';
+  launch.onclick=()=>{closePanel();window.NULLROOM_LEGACY_ROOM.openGame();};
+  acts.append(launch);
+ }else if(z.id==='computer'){
   const level3Unlocked=SaveManager.get('dark_ruins_level3_unlocked');
   const level4Unlocked=SaveManager.get('dark_ruins_level4_unlocked');
   const level4Complete=SaveManager.get('dark_ruins_level4_complete');
@@ -1577,6 +1588,14 @@ document.querySelector('#returnRoom').onclick=returnToRoom;
 window.addEventListener('message',e=>{
  if(!e.data||!gameScreen||e.source!==gameFrameEl.contentWindow||e.origin!==location.origin)return;
  if(e.data.type==='nullroom-return-to-room'){returnToRoom();return;}
+ if(useBellEdition){
+  if(e.data.type!=='nullroom-bell-result'||e.data.result!=='won'||e.data.level!==1)return;
+  gameCompleted=true;gameFailed=false;
+  if(!SaveManager.get('darkruins_complete')&&!anomalySeen)pendingMirrorEvent=true;
+  Object.assign(SaveManager.data,{darkruins_complete:true,save_exists:true,dark_ruins_bell_complete:true});
+  SaveManager.save();
+  return;
+ }
  if(e.data.type!=='dark-ruins-result')return;
  const level=e.data.level;
  if(!Number.isInteger(level) || level<1 || level>10 || (activeLateStage===null ? level>=7 : level!==activeLateStage))return;

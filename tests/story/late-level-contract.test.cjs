@@ -7,7 +7,7 @@ const functions = host.slice(host.indexOf('function level7Available('),host.inde
 function boot(initial={}) {
   const data={...initial}, attrs={'data-src':'dark_ruins_v4.html'};
   const env={SaveManager:{data,get:key=>data[key],set:(key,value)=>data[key]=value,save:()=>{}},
-    gameFrameEl:{getAttribute:key=>attrs[key],setAttribute:(key,value)=>attrs[key]=value},activeLateStage:null};
+    gameFrameEl:{getAttribute:key=>attrs[key],setAttribute:(key,value)=>attrs[key]=value},activeLateStage:null,useBellEdition:false};
   vm.createContext(env);
   vm.runInContext(functions,env);
   return {env,data,attrs};
