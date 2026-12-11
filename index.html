@@ -174,7 +174,7 @@ button:active{background:#555b5e}
 </div>
 
 <audio id="titleMenuClick" preload="auto" src="title-menu-click.wav?v=ui-confirm-2" aria-hidden="true"></audio>
-<div id="titleScreen" aria-label="NULL ROOM 标题界面">
+<div id="titleScreen" aria-label="NULL ROOM 标题界面" tabindex="-1">
  <div id="titleArtwork">
   <h1 id="titleBrand">NULL ROOM</h1>
   <nav id="titleMenu" aria-label="主菜单">
@@ -187,8 +187,8 @@ button:active{background:#555b5e}
   <button id="titleAudioBtn" type="button" aria-label="切换标题页声音" aria-pressed="true"></button>
  </div>
 </div>
-<div id="settingsPanel">
- <h2>设置</h2>
+<div id="settingsPanel" role="dialog" aria-modal="true" aria-hidden="true" aria-labelledby="settingsHeading">
+ <h2 id="settingsHeading">设置</h2>
  <div class="settingRow"><span>房间环境声音</span><button id="settingsAudio">开启</button></div>
  <div class="settingRow"><span>移动控制</span><button id="settingsMoveMode" type="button">空心十字键</button></div>
  <div class="settingRow"><span>画面方向</span><span>横屏</span></div>
@@ -937,14 +937,46 @@ function switchScene(scene){
   if (gameScreen) return;
   gameScreen = true;
   returnFromGame = true;
+  setTitleMode('playing');
   titleScreen.style.display = 'none';
-  settingsPanel.style.display = 'none';
   setRoomGameMode(true);
   postGameActive(true);
  });
  document.querySelector('#audioRoom').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();};
  const titleScreen=document.querySelector('#titleScreen'),settingsPanel=document.querySelector('#settingsPanel');
  const settingsAudio=document.querySelector('#settingsAudio');
+ const exitPanel=document.querySelector('#exitPanel');
+ const titleMenu=document.querySelector('#titleMenu');
+ const titleAudioBtn=document.querySelector('#titleAudioBtn');
+ const titleMenuButtons=Array.from(titleMenu.querySelectorAll('button'));
+ const titleGameplayNodes=[c,document.querySelector('#hud'),document.querySelector('#dialogueOverlay')];
+ let titleMode='idle';
+ let titleOpener=null;
+ function setTitleMode(mode, opener=null){
+  titleMode=mode;
+  if(opener)titleOpener=opener;
+  for(const button of titleMenuButtons){
+   if(button.id!=='continueBtn')button.disabled=mode!=='idle';
+   if(mode!=='idle')button.classList.remove('is-pointed');
+  }
+  titleAudioBtn.disabled=mode!=='idle';
+  titleMenu.setAttribute('aria-busy',String(mode==='loading'));
+  updateContinueButton();
+  settingsPanel.style.display=mode==='settings'?'block':'none';
+  settingsPanel.setAttribute('aria-hidden',String(mode!=='settings'));
+  exitPanel.style.display=mode==='exit'?'block':'none';
+  exitPanel.hidden=mode!=='exit';
+  exitPanel.setAttribute('aria-hidden',String(mode!=='exit'));
+  for(const node of titleGameplayNodes)node.inert=mode!=='playing';
+  if(mode==='loading')titleScreen.focus({preventScroll:true});
+  else if(mode==='settings')document.querySelector('#settingsClose').focus({preventScroll:true});
+  else if(mode==='exit')document.querySelector('#exitReturnBtn').focus({preventScroll:true});
+  else if(mode==='idle'&&titleOpener){
+   const button=titleOpener.disabled?document.querySelector('#newGameBtn'):titleOpener;
+   button.focus({preventScroll:true});
+   titleOpener=null;
+  }
+ }
  const titleMenuClick=document.querySelector('#titleMenuClick');
  titleMenuClick.volume=0.58;
  function playTitleMenuClick(){
@@ -958,14 +990,16 @@ function switchScene(scene){
  }
  document.querySelector('#titleMenu').addEventListener('click',event=>{
   const button=event.target.closest('button');
-  if(button&&!button.disabled)playTitleMenuClick();
+  if(titleMode==='idle'&&button&&!button.disabled)playTitleMenuClick();
  },true);
  for(const id of ['settingsMoveMode','settingsClose','exitReturnBtn']){
-  document.getElementById(id).addEventListener('click',playTitleMenuClick);
+  document.getElementById(id).addEventListener('click',()=>{
+   if(titleMode===(id==='exitReturnBtn'?'exit':'settings'))playTitleMenuClick();
+  },true);
  }
  function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';}
  function hasSavedProgress(){return SaveManager.get('save_exists') || SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || SaveManager.get('mirror_anomaly_seen') || SaveManager.get('darkruins_complete');}
- function updateContinueButton(){const b=document.querySelector('#continueBtn');const ok=hasSavedProgress();b.disabled=!ok;b.setAttribute('aria-disabled',String(!ok));b.style.opacity='1';b.style.cursor=ok?'pointer':'not-allowed';}
+ function updateContinueButton(){const b=document.querySelector('#continueBtn');const ok=titleMode==='idle'&&hasSavedProgress();b.disabled=!ok;b.setAttribute('aria-disabled',String(!ok));b.style.opacity='1';b.style.cursor=ok?'pointer':'not-allowed';}
 
  // 开场小剧情演出
  function playOpeningStory(onComplete){
@@ -1010,7 +1044,7 @@ function switchScene(scene){
   status.classList.toggle('show',!!message);
  }
  window.addEventListener('nullroom:godot-world-progress',event=>{
-  if(pendingRoomStart===null)return;
+  if(titleMode!=='loading'||pendingRoomStart===null)return;
   const detail=event.detail||{};
   const progress=detail.loadProgress;
   if(progress&&Number(progress.current)>0){
@@ -1027,36 +1061,46 @@ function switchScene(scene){
   }
  });
  window.addEventListener('nullroom:godot-world-ready',()=>{
-  if(pendingRoomStart===null)return;
+  if(titleMode!=='loading'||pendingRoomStart===null)return;
   const requestedNewGame=pendingRoomStart;
   pendingRoomStart=null;
-  showTitleLoading('');
   enterRoom(requestedNewGame,true);
  });
- window.addEventListener('nullroom:godot-world-error',event=>{
-  if(pendingRoomStart===null)return;
+ function failTitleLoad(reason){
+  if(titleMode!=='loading')return;
   pendingRoomStart=null;
-  const detail=String(event.detail||'未知启动错误').replace(/\s+/g,' ').slice(0,240);
-  showTitleLoading('3D 卧室启动失败：'+detail);
+  const detail=String(reason||'未知启动错误').replace(/\s+/g,' ').slice(0,170);
+  showTitleLoading('3D 卧室启动失败，可以重试：'+detail);
+  setTitleMode('idle');
   console.error('[NULL ROOM] Cannot enter the room:',detail);
+ }
+ window.addEventListener('nullroom:godot-world-error',event=>{
+  if(pendingRoomStart!==null)failTitleLoad(event.detail);
  });
- function enterRoom(isNewGame = false, resumeAfterWorldReady = false){
-  if(!resumeAfterWorldReady)requestImmersiveMode();
+ function enterRoom(isNewGame=false,resumeAfterWorldReady=false,opener=null){
+  if(resumeAfterWorldReady){
+   if(titleMode!=='loading')return;
+  }else{
+   if(titleMode!=='idle'||(!isNewGame&&!hasSavedProgress()))return;
+   setTitleMode('loading',opener);
+   requestImmersiveMode();
+  }
   const godotHost=window.NULLROOM_GODOT_HOST;
-  if(godotHost&&godotHost.enabled&&!godotHost.ready){
-   const startup=godotHost.getStatus?godotHost.getStatus():null;
-   if(startup&&startup.worldError){
-    pendingRoomStart=null;
-    showTitleLoading('3D 卧室启动失败，请刷新页面重试。');
-   }else{
-    pendingRoomStart=!!isNewGame;
-    showTitleLoading('正在初始化 3D 卧室…');
-    // Start the Godot iframe only after a menu action, not behind an idle title screen.
-    if (typeof godotHost.showWorld === 'function') godotHost.showWorld();
-   }
+  if(!resumeAfterWorldReady&&godotHost&&godotHost.enabled&&!godotHost.ready){
+   pendingRoomStart=!!isNewGame;
+   showTitleLoading('正在初始化 3D 卧室…');
+   try{
+    if(godotHost.getStatus?.().worldError)godotHost.resetFailedWorld?.();
+    if(typeof godotHost.showWorld!=='function'||!godotHost.showWorld()){
+     failTitleLoad(godotHost.getStatus?.().worldError);
+    }
+   }catch(error){failTitleLoad(error?.message);}
    return;
   }
   pendingRoomStart=null;
+  // Starting a new game only replaces the existing save when the world is ready.
+  if(isNewGame)resetNewGameProgress();
+  setTitleMode('playing');
   // The production 3D host renders its own room; do not decode the unused 2D room panoramas.
   // Keep them for the legacy 2D fallback and its dedicated test mode only.
   if(!godotHost || !godotHost.enabled)loadRoomAssets();
@@ -1080,22 +1124,26 @@ function switchScene(scene){
    if(currentScene==='hallway'&&!SaveManager.get('hallway_arrival_dialogue_seen'))startHallwayArrivalDialogue();
   },320);
  }
- document.querySelector('#newGameBtn').onclick=()=>{
+ function resetNewGameProgress(){
   SaveManager.reset();
   try{localStorage.removeItem('nullroom_magic_skill');}catch(e){}
   mirrorInspectedAfterEvent=false;patchRead=false;anomalySeen=false;gameCompleted=false;gameFailed=false;pendingMirrorEvent=false;pendingWardrobeToast=false;pendingClockToast=false;clockEventBusy=false;wardrobeEventBusy=false;computerChapter4Busy=false;patchReopenGate=false;lampOn=true;mirrorChanged=false;clockChecked=0;view=0;
-  enterRoom(true);
- };
- document.querySelector('#continueBtn').onclick=()=>enterRoom(false);
+ }
+ document.querySelector('#newGameBtn').onclick=event=>enterRoom(true,false,event.currentTarget);
+ document.querySelector('#continueBtn').onclick=event=>enterRoom(false,false,event.currentTarget);
  const settingsMoveMode=document.querySelector('#settingsMoveMode');
  function syncMoveModeLabel(){let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad'}catch(e){}if(settingsMoveMode)settingsMoveMode.textContent=mode==='joystick'?'虚拟摇杆':'空心十字键';}
- document.querySelector('#settingsBtn').onclick=()=>{settingsPanel.style.display='block';syncAudioLabels();syncMoveModeLabel()};
- document.querySelector('#quitBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.hidden=false;exitPanel.setAttribute('aria-hidden','false');exitPanel.style.display='block';};
- document.querySelector('#titleAudioBtn').onclick=()=>{roomAudioOn=!roomAudioOn;updateTitleMenuAudio();document.querySelector('#titleAudioBtn').setAttribute('aria-pressed',String(roomAudioOn));syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
- document.querySelector('#exitReturnBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.style.display='none';exitPanel.hidden=true;exitPanel.setAttribute('aria-hidden','true');};
- settingsMoveMode.onclick=()=>{let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad';mode=mode==='dpad'?'joystick':'dpad';localStorage.setItem('nullroom_move_mode',mode)}catch(e){}syncMoveModeLabel()};
- document.querySelector('#settingsClose').onclick=()=>{settingsPanel.style.display='none'};
+ document.querySelector('#settingsBtn').onclick=event=>{
+  if(titleMode!=='idle')return;
+  setTitleMode('settings',event.currentTarget);syncAudioLabels();syncMoveModeLabel();
+ };
+ document.querySelector('#quitBtn').onclick=event=>{if(titleMode==='idle')setTitleMode('exit',event.currentTarget);};
+ titleAudioBtn.onclick=()=>{if(titleMode!=='idle')return;roomAudioOn=!roomAudioOn;updateTitleMenuAudio();document.querySelector('#titleAudioBtn').setAttribute('aria-pressed',String(roomAudioOn));syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
+ document.querySelector('#exitReturnBtn').onclick=()=>{if(titleMode==='exit')setTitleMode('idle');};
+ settingsMoveMode.onclick=()=>{if(titleMode!=='settings')return;let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad';mode=mode==='dpad'?'joystick':'dpad';localStorage.setItem('nullroom_move_mode',mode)}catch(e){}syncMoveModeLabel()};
+ document.querySelector('#settingsClose').onclick=()=>{if(titleMode==='settings')setTitleMode('idle');};
  document.querySelector('#resetSaveBtn').onclick=()=>{
+  if(titleMode!=='settings')return;
   if(!window.confirm('确定重置全部存档吗？此操作会清除第一章进度、镜子事件、衣柜事件、时钟事件、补丁解锁和通关记录，并返回初次打开游戏时的标题界面。'))return;
   SaveManager.reset();
   try{
@@ -1110,26 +1158,25 @@ function switchScene(scene){
   roomAudioOn=true;
   syncLegacyRoomAudioGate();
   if(isLegacyRoomAudioAllowed())initRoomAudio();
-  settingsPanel.style.display='none';
   titleScreen.style.display='flex';
+  setTitleMode('idle');
   syncAudioLabels();
   updateContinueButton();
  };
- settingsAudio.onclick=()=>{roomAudioOn=!roomAudioOn;updateTitleMenuAudio();syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels()};
- syncAudioLabels();updateContinueButton();
+ settingsAudio.onclick=()=>{if(titleMode!=='settings')return;roomAudioOn=!roomAudioOn;updateTitleMenuAudio();syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels()};
+ syncAudioLabels();setTitleMode('idle');
  // 黄色指示点只跟随当前指针/键盘焦点，不保留上一次点击的选中状态。
- const titleMenuButtons=Array.from(document.querySelectorAll('#titleMenu button'));
  let titleMenuIndex=-1;
  titleMenuButtons.forEach((button,index)=>{
   button.addEventListener('pointerenter',event=>{
-   if(event.pointerType==='mouse'||event.pointerType==='pen'){
+   if(titleMode==='idle'&&!button.disabled&&(event.pointerType==='mouse'||event.pointerType==='pen')){
     button.classList.add('is-pointed');
     titleMenuIndex=index;
    }
   });
   button.addEventListener('pointerleave',()=>button.classList.remove('is-pointed'));
   button.addEventListener('pointerdown',event=>{
-   if(event.pointerType==='touch'){
+   if(titleMode==='idle'&&!button.disabled&&event.pointerType==='touch'){
     button.classList.add('is-pointed');
     titleMenuIndex=index;
    }
@@ -1142,7 +1189,12 @@ function switchScene(scene){
   button.addEventListener('blur',()=>button.classList.remove('is-pointed'));
  });
  document.addEventListener('keydown',event=>{
-  if(titleScreen.style.display==='none'||settingsPanel.style.display==='block')return;
+  if(event.key==='Escape'&&(titleMode==='settings'||titleMode==='exit')){
+   event.preventDefault();
+   (titleMode==='settings'?document.querySelector('#settingsClose'):document.querySelector('#exitReturnBtn')).click();
+   return;
+  }
+  if(titleMode!=='idle')return;
   if(event.key!=='ArrowLeft'&&event.key!=='ArrowRight')return;
   const availableButtons=titleMenuButtons.filter(button=>!button.disabled&&button.getAttribute('aria-hidden')!=='true');
   if(!availableButtons.length)return;
@@ -1439,6 +1491,7 @@ document.querySelector('#lookR').onclick=()=>{if(!DialogueBox.isActive())view=Ma
 document.querySelector('#sceneBack').onclick=()=>{if(!DialogueBox.isActive())switchScene(currentScene==='kitchen'?'hallway':'bedroom')};
 
 document.addEventListener('keydown',e=>{
+ if(titleMode!=='playing')return;
  if(DialogueBox.isActive()){
   if(e.key==='Enter'||e.key===' '){DialogueBox.advance();e.preventDefault();}
   return;
@@ -1652,8 +1705,8 @@ window.NULLROOM_LEGACY_ROOM = Object.freeze({
    const legacySource = gameFrameEl.getAttribute('data-src');
    if (legacySource) gameFrameEl.setAttribute('src', legacySource);
   }
+  setTitleMode('playing');
   titleScreen.style.display = 'none';
-  settingsPanel.style.display = 'none';
   setLegacyHostAudioMuted(true);
   gameScreen = true;
   returnFromGame = true;
@@ -1684,7 +1737,7 @@ window.NULLROOM_LEGACY_ROOM = Object.freeze({
 draw();
 })();
 </script>
-<script src="godot/nullroom_godot_host.js"></script>
+<script src="godot/nullroom_godot_host.js?v=menu-lock-1"></script>
 <script src="godot/furniture-editor.js"></script>
 </body>
 </html>

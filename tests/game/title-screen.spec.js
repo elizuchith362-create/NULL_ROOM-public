@@ -220,3 +220,74 @@ test('title buttons play one decoded click, obey mute, and ignore disabled Conti
   expect(await page.evaluate(() => window.titleClickSounds)).toBe(2);
   await context.close();
 });
+
+test('settings and exit block background title controls until closed', async ({ page }) => {
+  await page.goto('http://127.0.0.1:4173/index.html?title-test=1');
+  await page.locator('#settingsBtn').click();
+  await expect(page.locator('#settingsPanel')).toBeVisible();
+  for (const name of ['continueBtn', 'newGameBtn', 'settingsBtn', 'quitBtn', 'titleAudioBtn']) {
+    await expect(page.locator('#' + name)).toBeDisabled();
+  }
+  await page.locator('#newGameBtn').dispatchEvent('click');
+  await page.locator('#quitBtn').dispatchEvent('click');
+  await page.keyboard.press('ArrowRight');
+  await expect(page.locator('#exitPanel')).toBeHidden();
+  await expect(page.locator('#settingsPanel')).toBeVisible();
+  await expect(page.locator('#settingsClose')).toBeFocused();
+  await page.keyboard.press('Escape');
+  await expect(page.locator('#settingsPanel')).toBeHidden();
+  await expect(page.locator('#settingsBtn')).toBeFocused();
+  await expect(page.locator('#newGameBtn')).toBeEnabled();
+  await expect(page.locator('#continueBtn')).toBeDisabled();
+  await page.locator('#quitBtn').click();
+  await expect(page.locator('#exitPanel')).toBeVisible();
+  await expect(page.locator('#newGameBtn')).toBeDisabled();
+  await page.locator('#exitReturnBtn').click();
+  await expect(page.locator('#exitPanel')).toBeHidden();
+  await expect(page.locator('#newGameBtn')).toBeEnabled();
+});
+
+test('3D startup blocks double actions, preserves saves on failure, and can retry', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 915, height: 412 } });
+  const page = await context.newPage();
+  let frameLoads = 0;
+  await page.addInitScript(() => {
+    const original = { save_exists: true, opening_story_seen: true, launch_test_marker: 451 };
+    if (!localStorage.getItem('nullroom_save_v1')) localStorage.setItem('nullroom_save_v1', JSON.stringify(original));
+  });
+  await page.route('**/godot/index.html*', async route => {
+    frameLoads++;
+    await route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Test Godot frame</title>' });
+  });
+  await page.goto('http://127.0.0.1:4173/index.html');
+  const frame = page.frameLocator('#godotWorldFrame');
+  const sendFromWorld = (action, detail) => frame.locator('body').evaluate((_, x) => {
+    parent.postMessage({ type: 'nullroom-godot', version: 1, ...x }, location.origin);
+  }, { action, detail });
+  await page.locator('#newGameBtn').tap();
+  await expect.poll(() => frameLoads).toBe(1);
+  await expect(page.locator('#titleLoading')).toContainText('卧室');
+  for (const name of ['continueBtn', 'newGameBtn', 'settingsBtn', 'quitBtn', 'titleAudioBtn']) {
+    await expect(page.locator('#' + name)).toBeDisabled();
+    await page.locator('#' + name).dispatchEvent('click');
+  }
+  await page.keyboard.press('Enter');
+  await expect(page.locator('#settingsPanel')).toBeHidden();
+  await expect(page.locator('#exitPanel')).toBeHidden();
+  await expect(page.locator('#titleAudioBtn')).toHaveAttribute('aria-pressed', 'true');
+  expect(frameLoads).toBe(1);
+  await sendFromWorld('world-error', 'deliberate test failure');
+  await expect(page.locator('#titleLoading')).toContainText('失败');
+  await expect(page.locator('#newGameBtn')).toBeEnabled();
+  await expect(page.locator('#continueBtn')).toBeEnabled();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nullroom_save_v1')).launch_test_marker)).toBe(451);
+  await page.locator('#continueBtn').tap();
+  await expect.poll(() => frameLoads).toBe(2);
+  await expect(page.locator('#newGameBtn')).toBeDisabled();
+  await sendFromWorld('world-ready', 'retry ready');
+  await expect(page.locator('#titleScreen')).toBeHidden();
+  await expect(page.locator('#godotWorldFrame')).toHaveJSProperty('inert', false);
+  await expect(page.locator('#dialogueOverlay')).toBeHidden();
+  expect(await page.evaluate(() => JSON.parse(localStorage.getItem('nullroom_save_v1')).launch_test_marker)).toBe(451);
+  await context.close();
+});

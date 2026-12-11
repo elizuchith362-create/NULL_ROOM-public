@@ -24,6 +24,7 @@ var sound_button: Button
 var menu_row: HBoxContainer
 var settings_overlay: ColorRect
 var master_volume_label: Label
+var title_menu_locked := false
 
 
 func _ready() -> void:
@@ -290,7 +291,17 @@ func _play_title_menu_click() -> void:
 	cue.play()
 
 
+func _set_title_menu_locked(locked: bool) -> void:
+	title_menu_locked = locked
+	for button in menu_buttons:
+		button.disabled = locked
+	sound_button.disabled = locked
+
+
 func _on_menu_pressed(index: int) -> void:
+	if title_menu_locked or index < 0 or index >= menu_buttons.size() or menu_buttons[index].disabled:
+		return
+	_set_title_menu_locked(true)
 	_play_title_menu_click()
 	_set_selected(index)
 	match index:
@@ -338,6 +349,8 @@ func _stop_flicker() -> void:
 
 
 func _on_sound_toggle_pressed() -> void:
+	if title_menu_locked:
+		return
 	sound_enabled = not sound_enabled
 	sound_button.text = "声音" if sound_enabled else "静音"
 	sound_button.tooltip_text = "声音：开" if sound_enabled else "声音：关"
@@ -499,7 +512,9 @@ func _on_master_volume_changed(value: float) -> void:
 func _close_settings() -> void:
 	if is_instance_valid(settings_overlay):
 		_play_title_menu_click()
+		settings_overlay.hide()
 		settings_overlay.queue_free()
+		_set_title_menu_locked(false)
 	settings_overlay = null
 	master_volume_label = null
 
@@ -507,6 +522,7 @@ func _close_settings() -> void:
 func _launch_main_world() -> void:
 	var error := get_tree().change_scene_to_file(MAIN_GAME_SCENE_PATH)
 	if error != OK:
+		_set_title_menu_locked(false)
 		push_error("NULL ROOM could not load %s (error %d)" % [MAIN_GAME_SCENE_PATH, error])
 
 
@@ -527,6 +543,8 @@ func _unhandled_key_input(event: InputEvent) -> void:
 	if key_event.keycode == KEY_ESCAPE and is_instance_valid(settings_overlay):
 		_close_settings()
 		get_viewport().set_input_as_handled()
+		return
+	if title_menu_locked:
 		return
 
 	match key_event.keycode:

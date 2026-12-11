@@ -77,8 +77,8 @@
     window.dispatchEvent(new CustomEvent('nullroom:godot-world-error', { detail: worldError }));
   }
 
-  function inspectWorldStartup() {
-    if (!worldFrame || worldReady || worldError) return;
+  function inspectWorldStartup(frame = worldFrame) {
+    if (!frame || frame !== worldFrame || worldReady || worldError) return;
     try {
       const child = worldFrame.contentWindow;
       const doc = child.document;
@@ -106,7 +106,7 @@
     } catch (error) {
       // Cross-origin access is not expected for the same-origin Pages deployment.
     }
-    window.setTimeout(inspectWorldStartup, 1000);
+    window.setTimeout(() => inspectWorldStartup(frame), 1000);
   }
 
   function syncLegacyGameActive(active) {
@@ -129,7 +129,9 @@
 
   function ensureWorldFrame() {
     if (worldFrame) return worldFrame;
-    worldFrame = document.createElement('iframe');
+    const frame = document.createElement('iframe');
+    worldFrame = frame;
+    frame.inert = true;
     worldFrame.id = 'godotWorldFrame';
     worldFrame.title = 'NULL ROOM 3D 卧室';
     const worldUrl = new URL(CONFIG.exportUrl, window.location.href);
@@ -146,6 +148,7 @@
       background: '#050609', zIndex: '3', pointerEvents: 'auto'
     });
     worldFrame.addEventListener('load', () => {
+      if (frame !== worldFrame || worldError) return;
       worldFrameLoaded = true;
       if (worldFrame.contentWindow) {
         if (startupStage === '等待创建 3D iframe') startupStage = 'Godot 网页已载入，等待资源下载';
@@ -153,7 +156,7 @@
           type: 'nullroom-host-ready', version: 1
         }, window.location.origin);
       }
-      inspectWorldStartup();
+      inspectWorldStartup(frame);
       if (worldReady && worldVisible) {
         worldFrame.contentWindow.postMessage({
           type: 'nullroom-show-world', version: 1
@@ -161,15 +164,32 @@
       }
     });
     worldFrame.addEventListener('error', () => {
-      reportWorldFailure('Unable to load ' + worldUrl.pathname);
+      if (frame === worldFrame) reportWorldFailure('Unable to load ' + worldUrl.pathname);
     });
     stage.appendChild(worldFrame);
     readyTimeout = window.setTimeout(() => {
-      if (!worldReady && !worldError) {
+      if (frame === worldFrame && !worldReady && !worldError) {
         reportWorldFailure('3D 房间启动超时（240 秒）。' + readStartupDiagnostics());
       }
     }, CONFIG.startupTimeoutMs);
     return worldFrame;
+  }
+
+  function resetFailedWorld() {
+    if (!worldError) return false;
+    worldFrame?.remove();
+    worldFrame = null;
+    if (readyTimeout) window.clearTimeout(readyTimeout);
+    readyTimeout = 0;
+    worldFrameLoaded = false;
+    worldReady = false;
+    worldVisible = false;
+    worldError = '';
+    launchError = '';
+    e2eState = null;
+    startupStage = '等待创建 3D iframe';
+    startupElapsedMs = 0;
+    return true;
   }
 
   function showWorld() {
@@ -178,6 +198,7 @@
     frame.style.display = 'block';
     frame.style.visibility = 'visible';
     frame.style.pointerEvents = 'auto';
+    frame.inert = !worldReady;
     legacyGame.style.display = 'none';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
@@ -242,7 +263,7 @@
       e2eState = data.detail || null;
       return;
     }
-    if (data.type !== 'nullroom-godot') return;
+    if (data.type !== 'nullroom-godot' || worldError) return;
 
     if (data.action === 'startup-stage') {
       startupStage = String(data.detail || 'Godot 正在初始化').slice(0, 120);
@@ -255,6 +276,7 @@
       startupElapsedMs = Number(data.elapsed_ms || startupElapsedMs);
       publishWorldProgress();
       worldReady = true;
+      worldFrame.inert = false;
       worldError = '';
       if (readyTimeout) {
         window.clearTimeout(readyTimeout);
@@ -282,6 +304,7 @@
     get enabled() { return CONFIG.enabled; },
     get ready() { return worldReady && !worldError; },
     showWorld,
+    resetFailedWorld,
     openLegacyGame,
     getWorldFrame: () => worldFrame,
     getStatus: () => ({
