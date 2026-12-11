@@ -190,6 +190,11 @@ if (fs.existsSync(path.join(input,bellPage))) {
     fs.writeFileSync(path.join(output,file),inspect(parse(source,{ecmaVersion:'latest',sourceType:'script'}),source,false,false,'bell'));
   }
 }
+const retroMap = 'bell/retro-map.js';
+if (fs.existsSync(path.join(input,retroMap))) {
+  const source=fs.readFileSync(path.join(input,retroMap),'utf8');
+  fs.writeFileSync(path.join(output,retroMap),inspect(parse(source,{ecmaVersion:'latest',sourceType:'script'}),source,false,false,'bell'));
+}
 const outputJS = path.join(output,'godot/nullroom_godot_host.js');
 const bridge=fs.readFileSync(outputJS,'utf8');
 fs.writeFileSync(outputJS,inspect(parse(bridge,{ecmaVersion:'latest',sourceType:'script'}),bridge,true,true));

@@ -266,7 +266,8 @@ function lateStageLaunchLabel(stage){
 }
 function ensureGameFrameSource(){
  if(useBellEdition){
-  if(gameFrameEl.getAttribute('src')!=='bell/index.html')gameFrameEl.setAttribute('src','bell/index.html');
+  const source='dark_ruins_v4.html?edition=bell-classic';
+  if(gameFrameEl.getAttribute('src')!==source)gameFrameEl.setAttribute('src',source);
   return;
  }
  // Vanilla levels keep their original iframe; later stages share Sky Prison's engine.
@@ -1225,7 +1226,11 @@ function switchScene(scene){
  }
  function resetNewGameProgress(){
   SaveManager.reset();
-  try{localStorage.removeItem('nullroom_magic_skill');localStorage.removeItem(window.nullRoomTextStorageKey?.('nullroom_bell_v1')??'nullroom_bell_v1');}catch(e){}
+  try{
+   localStorage.removeItem('nullroom_magic_skill');
+   localStorage.removeItem(window.nullRoomTextStorageKey?.('nullroom_bell_v1')??'nullroom_bell_v1');
+   localStorage.removeItem(window.nullRoomTextStorageKey?.('nullroom_bell_retro_v1')??'nullroom_bell_retro_v1');
+  }catch(e){}
   mirrorInspectedAfterEvent=false;patchRead=false;anomalySeen=false;gameCompleted=false;gameFailed=false;pendingMirrorEvent=false;pendingWardrobeToast=false;pendingClockToast=false;clockEventBusy=false;wardrobeEventBusy=false;computerChapter4Busy=false;patchReopenGate=false;lampOn=true;mirrorChanged=false;clockChecked=0;view=0;
  }
  document.querySelector('#newGameBtn').onclick=event=>enterRoom(true,false,event.currentTarget);
@@ -1248,6 +1253,7 @@ function switchScene(scene){
   try{
    localStorage.removeItem('nullroom_magic_skill');
    localStorage.removeItem(window.nullRoomTextStorageKey?.('nullroom_bell_v1')??'nullroom_bell_v1');
+   localStorage.removeItem(window.nullRoomTextStorageKey?.('nullroom_bell_retro_v1')??'nullroom_bell_retro_v1');
    ['mirror_inspected_after_event','patch_read','mirror_anomaly_seen','darkruins_complete','patch_reentry_required'].forEach(k=>localStorage.removeItem('nullroom_ch1_'+k));
    localStorage.removeItem('nullroom_save_exists');
   }catch(e){}

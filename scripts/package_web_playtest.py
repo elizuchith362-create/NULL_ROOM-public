@@ -21,6 +21,7 @@ SHELL_FILES = (
     "bell/index.html",
     "bell/style.css",
     "bell/map.js",
+    "bell/retro-map.js",
     "bell/paint.js",
     "bell/play.js",
     "title-screen-rural-pixel-horror-clean.png",
