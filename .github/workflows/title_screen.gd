@@ -8,6 +8,7 @@ signal sound_enabled_changed(enabled: bool)
 
 const MAIN_GAME_SCENE_PATH := "res://main_world.tscn"
 const BACKGROUND_TEXTURE: Texture2D = preload("res://title-screen-rural-pixel-horror-clean.png")
+const MENU_CLICK_SOUND: AudioStream = preload("res://Audio/BedroomFoley/title-menu-click.wav")
 const TEXT_COLOR := Color("#b9c1d6")
 const GOLD := Color("#f4c986")
 const TITLE_COLOR := Color("#e9edf7")
@@ -274,7 +275,23 @@ func _track_chinese(value: String) -> String:
 	return tracked
 
 
+func _play_title_menu_click() -> void:
+	if not sound_enabled:
+		return
+	# A root-level one-shot can finish through the change to the bedroom scene.
+	var cue := get_tree().root.get_node_or_null("TitleMenuClick") as AudioStreamPlayer
+	if cue == null:
+		cue = AudioStreamPlayer.new()
+		cue.name = "TitleMenuClick"
+		cue.stream = MENU_CLICK_SOUND
+		cue.volume_db = -5.0
+		get_tree().root.add_child(cue)
+		cue.finished.connect(cue.queue_free, CONNECT_ONE_SHOT)
+	cue.play()
+
+
 func _on_menu_pressed(index: int) -> void:
+	_play_title_menu_click()
 	_set_selected(index)
 	match index:
 		0:
@@ -325,6 +342,7 @@ func _on_sound_toggle_pressed() -> void:
 	sound_button.text = "声音" if sound_enabled else "静音"
 	sound_button.tooltip_text = "声音：开" if sound_enabled else "声音：关"
 	sound_enabled_changed.emit(sound_enabled)
+	_play_title_menu_click()
 	_save_audio_setting("enabled", sound_enabled)
 
 
@@ -480,6 +498,7 @@ func _on_master_volume_changed(value: float) -> void:
 
 func _close_settings() -> void:
 	if is_instance_valid(settings_overlay):
+		_play_title_menu_click()
 		settings_overlay.queue_free()
 	settings_overlay = null
 	master_volume_label = null
@@ -492,6 +511,9 @@ func _launch_main_world() -> void:
 
 
 func _quit_game() -> void:
+	var cue := get_tree().root.get_node_or_null("TitleMenuClick") as AudioStreamPlayer
+	if sound_enabled and cue != null and cue.playing:
+		await cue.finished
 	get_tree().quit()
 
 

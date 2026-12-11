@@ -17,6 +17,7 @@ SHELL_FILES = (
     "index.html",
     "dark_ruins_v4.html",
     "title-screen-rural-pixel-horror-clean.png",
+    "title-menu-click.wav",
     "bedroom_scene.png",
     "bedroom_scene_lights_off.png",
     "hallway_scene.png",

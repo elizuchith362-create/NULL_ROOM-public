@@ -173,6 +173,7 @@ button:active{background:#555b5e}
   </div>
 </div>
 
+<audio id="titleMenuClick" preload="auto" src="title-menu-click.wav" aria-hidden="true"></audio>
 <div id="titleScreen" aria-label="NULL ROOM 标题界面">
  <div id="titleArtwork">
   <h1 id="titleBrand">NULL ROOM</h1>
@@ -944,6 +945,24 @@ function switchScene(scene){
  document.querySelector('#audioRoom').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();};
  const titleScreen=document.querySelector('#titleScreen'),settingsPanel=document.querySelector('#settingsPanel');
  const settingsAudio=document.querySelector('#settingsAudio');
+ const titleMenuClick=document.querySelector('#titleMenuClick');
+ titleMenuClick.volume=0.58;
+ function playTitleMenuClick(){
+  if(!roomAudioOn)return;
+  titleMenuClick.currentTime=0;
+  titleMenuClick.play().catch(()=>{});
+ }
+ function updateTitleMenuAudio(){
+  if(roomAudioOn)playTitleMenuClick();
+  else titleMenuClick.pause();
+ }
+ document.querySelector('#titleMenu').addEventListener('click',event=>{
+  const button=event.target.closest('button');
+  if(button&&!button.disabled)playTitleMenuClick();
+ },true);
+ for(const id of ['settingsMoveMode','settingsClose','exitReturnBtn']){
+  document.getElementById(id).addEventListener('click',playTitleMenuClick);
+ }
  function syncAudioLabels(){document.querySelector('#audioRoom').textContent=roomAudioOn?'房间声音：开':'房间声音：关';settingsAudio.textContent=roomAudioOn?'开启':'关闭';}
  function hasSavedProgress(){return SaveManager.get('save_exists') || SaveManager.get('mirror_inspected_after_event') || SaveManager.get('patch_read') || SaveManager.get('mirror_anomaly_seen') || SaveManager.get('darkruins_complete');}
  function updateContinueButton(){const b=document.querySelector('#continueBtn');const ok=hasSavedProgress();b.disabled=!ok;b.setAttribute('aria-disabled',String(!ok));b.style.opacity='1';b.style.cursor=ok?'pointer':'not-allowed';}
@@ -1072,7 +1091,7 @@ function switchScene(scene){
  function syncMoveModeLabel(){let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad'}catch(e){}if(settingsMoveMode)settingsMoveMode.textContent=mode==='joystick'?'虚拟摇杆':'空心十字键';}
  document.querySelector('#settingsBtn').onclick=()=>{settingsPanel.style.display='block';syncAudioLabels();syncMoveModeLabel()};
  document.querySelector('#quitBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.hidden=false;exitPanel.setAttribute('aria-hidden','false');exitPanel.style.display='block';};
- document.querySelector('#titleAudioBtn').onclick=()=>{roomAudioOn=!roomAudioOn;document.querySelector('#titleAudioBtn').setAttribute('aria-pressed',String(roomAudioOn));syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
+ document.querySelector('#titleAudioBtn').onclick=()=>{roomAudioOn=!roomAudioOn;updateTitleMenuAudio();document.querySelector('#titleAudioBtn').setAttribute('aria-pressed',String(roomAudioOn));syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels();};
  document.querySelector('#exitReturnBtn').onclick=()=>{const exitPanel=document.querySelector('#exitPanel');exitPanel.style.display='none';exitPanel.hidden=true;exitPanel.setAttribute('aria-hidden','true');};
  settingsMoveMode.onclick=()=>{let mode='dpad';try{mode=localStorage.getItem('nullroom_move_mode')||'dpad';mode=mode==='dpad'?'joystick':'dpad';localStorage.setItem('nullroom_move_mode',mode)}catch(e){}syncMoveModeLabel()};
  document.querySelector('#settingsClose').onclick=()=>{settingsPanel.style.display='none'};
@@ -1096,7 +1115,7 @@ function switchScene(scene){
   syncAudioLabels();
   updateContinueButton();
  };
- settingsAudio.onclick=()=>{roomAudioOn=!roomAudioOn;syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels()};
+ settingsAudio.onclick=()=>{roomAudioOn=!roomAudioOn;updateTitleMenuAudio();syncLegacyRoomAudioGate();if(isLegacyRoomAudioAllowed())initRoomAudio();syncAudioLabels()};
  syncAudioLabels();updateContinueButton();
  // 黄色指示点只跟随当前指针/键盘焦点，不保留上一次点击的选中状态。
  const titleMenuButtons=Array.from(document.querySelectorAll('#titleMenu button'));

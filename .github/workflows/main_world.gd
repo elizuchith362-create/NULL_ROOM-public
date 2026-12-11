@@ -299,17 +299,22 @@ const ROOM_AUDIO_GAIN_DOUBLING_DB: float = 6.0206
 const ROOM_AUDIO_FILES := {
 	# Restore the original recordings from the project's source audio set.
 	# Original MP3 is retained as fallback; Web export also extracts genuine recorded impacts.
-	"ambient": "res://Audio/NULL_ROOM_Audio/freesound_community-room-tone-with-computer-noise-33598.mp3",
+	"ambient": "res://Audio/BedroomFoley/ambient.ogg",
 	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
-	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
-	"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3",
-	"lamp_switch": "res://lamp_switch_soft.wav",
-	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3",
-	"drawer": "res://Audio/NULL_ROOM_Audio/sfxmint-desk-drawer-slide-02.mp3",
-	"keyboard": "res://keyboard_tap_01.wav",
-	"keyboard_b": "res://keyboard_tap_02.wav",
-	"keyboard_c": "res://keyboard_tap_03.wav",
-	"mirror": "res://Audio/NULL_ROOM_Audio/freesound_community-mirror-touchs-and-squeaks-62498.mp3"
+	"wardrobe": "res://Audio/BedroomFoley/wardrobe.wav",
+	"door_lock": "res://Audio/BedroomFoley/door_lock.wav",
+	"lamp_switch": "res://Audio/BedroomFoley/lamp_switch.wav",
+	"clock": "res://Audio/BedroomFoley/clock.ogg",
+	"drawer": "res://Audio/BedroomFoley/drawer.wav",
+	"keyboard": "res://Audio/BedroomFoley/keyboard.wav",
+	"keyboard_b": "res://Audio/BedroomFoley/keyboard_b.wav",
+	"keyboard_c": "res://Audio/BedroomFoley/keyboard_c.wav",
+	"mirror": "res://Audio/BedroomFoley/mirror.wav",
+	"wardrobe_close": "res://Audio/BedroomFoley/wardrobe_close.wav",
+	"chair_pull": "res://Audio/BedroomFoley/chair_pull.wav",
+	"chair_push": "res://Audio/BedroomFoley/chair_push.wav",
+	"curtain_raise": "res://Audio/BedroomFoley/curtain_raise.wav",
+	"curtain_lower": "res://Audio/BedroomFoley/curtain_lower.wav"
 }
 
 func _setup_imported_bed_visual() -> void:
@@ -4947,6 +4952,8 @@ func _animate_computer_chair_back_under_desk() -> void:
 		return
 	computer_transition_tween = create_tween()
 	var return_tween := computer_transition_tween
+	_stop_room_sound("chair_pull")
+	_play_room_sound("chair_push")
 	return_tween.tween_property(
 		computer_chair_motion_root,
 		"global_position",
@@ -6459,7 +6466,12 @@ func _init_room_audio() -> void:
 		"keyboard": -14.0,
 		"keyboard_b": -14.0,
 		"keyboard_c": -14.0,
-		"mirror": -14.0
+		"mirror": -14.0,
+		"wardrobe_close": -6.0,
+		"chair_pull": -8.0,
+		"chair_push": -8.0,
+		"curtain_raise": -11.0,
+		"curtain_lower": -11.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -6470,6 +6482,8 @@ func _init_room_audio() -> void:
 		if stream == null:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
+		if stream is AudioStreamOggVorbis and audio_name in ["ambient", "clock"]:
+			(stream as AudioStreamOggVorbis).loop = true
 		if stream is AudioStreamMP3:
 			(stream as AudioStreamMP3).loop = audio_name in ["ambient", "footsteps", "clock"]
 		var player_audio := AudioStreamPlayer.new()
@@ -6491,12 +6505,6 @@ func _init_room_audio() -> void:
 			var clip := load(clip_path) as AudioStream
 			if clip != null:
 				real_footstep_clips.append(clip)
-	var mirror_player := room_audio_players.get("mirror") as AudioStreamPlayer
-	var mirror_clip_path := "res://Audio/NULL_ROOM_Audio/mirror_touch_real.wav"
-	if mirror_player != null and ResourceLoader.exists(mirror_clip_path):
-		var mirror_clip := load(mirror_clip_path) as AudioStream
-		if mirror_clip != null:
-			mirror_player.stream = mirror_clip
 	if OS.has_feature("web"):
 		# Do not consume the browser's autoplay attempt during scene startup.
 		room_audio_unlocked = false
@@ -7428,6 +7436,8 @@ func _toggle_window_blind() -> void:
 	if window_blind_tween != null and is_instance_valid(window_blind_tween):
 		window_blind_tween.kill()
 	window_blind_tween = create_tween()
+	_stop_room_sound("curtain_lower" if window_blind_is_raised else "curtain_raise")
+	_play_room_sound("curtain_raise" if window_blind_is_raised else "curtain_lower")
 	window_blind_tween.set_parallel(true)
 	window_blind_tween.set_trans(Tween.TRANS_CUBIC)
 	window_blind_tween.set_ease(Tween.EASE_IN_OUT)
@@ -7470,7 +7480,8 @@ func _toggle_wardrobe_interaction() -> void:
 	# Keep the shared save flag in sync, but let the 3D world own the actual
 	# door state and animation rather than delegating them to the legacy game.
 	_set_legacy_wardrobe_state(wardrobe_is_open)
-	_play_room_sound("wardrobe")
+	_stop_room_sound("wardrobe_close" if wardrobe_is_open else "wardrobe")
+	_play_room_sound("wardrobe" if wardrobe_is_open else "wardrobe_close")
 	_set_wardrobe_visual_state(wardrobe_is_open, true)
 	_show_wardrobe_panel()
 
@@ -7595,6 +7606,8 @@ func _sit_at_computer_chair() -> void:
 		_set_computer_seat_phase("pulling_chair")
 		computer_chair_motion_active = true
 		computer_transition_tween = create_tween()
+		_stop_room_sound("chair_push")
+		_play_room_sound("chair_pull")
 		computer_transition_tween.tween_property(
 			computer_chair_motion_root,
 			"global_position",

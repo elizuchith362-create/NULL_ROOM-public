@@ -193,3 +193,30 @@ test('new game starts the 3D world on demand behind the opening sequence', async
     () => page.evaluate(() => window.NULLROOM_GODOT_HOST?.getStatus().visible === true)
   ).toBe(true);
 });
+
+test('title buttons play one decoded click, obey mute, and ignore disabled Continue', async ({ browser }) => {
+  const context = await browser.newContext({ hasTouch: true, viewport: { width: 915, height: 412 } });
+  const page = await context.newPage();
+  await page.addInitScript(() => {
+    window.titleClickSounds = 0;
+    document.addEventListener('playing', (event) => {
+      if (event.target.id === 'titleMenuClick') window.titleClickSounds++;
+    }, true);
+  });
+  await page.goto('http://127.0.0.1:4173/');
+  await expect(page.locator('#continueBtn')).toBeDisabled();
+  await page.locator('#continueBtn').evaluate((button) => button.click());
+  expect(await page.evaluate(() => window.titleClickSounds)).toBe(0);
+  await page.locator('#settingsBtn').tap();
+  await expect.poll(() => page.evaluate(() => window.titleClickSounds)).toBe(1);
+  await page.waitForFunction(() => document.querySelector('#titleMenuClick').ended);
+  await page.locator('#settingsClose').tap();
+  await expect.poll(() => page.evaluate(() => window.titleClickSounds)).toBe(2);
+  await page.waitForFunction(() => document.querySelector('#titleMenuClick').ended);
+  await page.locator('#titleAudioBtn').tap();
+  await expect(page.locator('#titleAudioBtn')).toHaveAttribute('aria-pressed','false');
+  await page.locator('#quitBtn').tap();
+  await expect(page.locator('#exitPanel')).toBeVisible();
+  expect(await page.evaluate(() => window.titleClickSounds)).toBe(2);
+  await context.close();
+});
