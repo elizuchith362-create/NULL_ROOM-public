@@ -192,6 +192,12 @@
     return true;
   }
 
+  function setWorldGameAudio(active) {
+    try {
+      if (worldFrame?.contentWindow) worldFrame.contentWindow.__NULLROOM_MINIGAME_AUDIO_ACTIVE = !!active;
+    } catch (error) {}
+  }
+
   function showWorld() {
     if (!CONFIG.enabled || worldError) return false;
     const frame = ensureWorldFrame();
@@ -202,6 +208,7 @@
     legacyGame.style.display = 'none';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'none';
+    setWorldGameAudio(false);
     worldVisible = true;
     if (legacyReturnPending) {
       legacyReturnPending = false;
@@ -230,9 +237,14 @@
       launchError = worldError || '3D world is not ready yet';
       return false;
     }
+    if (legacyReturnPending) return true;
+    setWorldGameAudio(true);
     const legacyRoom = window.NULLROOM_LEGACY_ROOM;
     if (legacyRoom && typeof legacyRoom.openGame === 'function') {
-      if (!legacyRoom.openGame()) {
+      let opened = false;
+      try { opened = legacyRoom.openGame(); } catch (error) {}
+      if (!opened) {
+        setWorldGameAudio(false);
         launchError = 'Legacy game host rejected the launch request';
         return false;
       }
@@ -246,6 +258,7 @@
     worldFrame.style.display = 'block';
     worldFrame.style.visibility = 'hidden';
     worldFrame.style.pointerEvents = 'none';
+    worldFrame.inert = true;
     legacyGame.style.display = 'block';
     const exit = document.getElementById('gameExit');
     if (exit) exit.style.display = 'block';

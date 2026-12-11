@@ -281,6 +281,12 @@ const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
 var room_audio_unlocked := false
+enum WorldAudioMode { BEDROOM, COMPUTER, MINIGAME }
+const BEDROOM_AUDIO_BUS := "NULL_ROOM_Bedroom"
+var world_audio_mode := WorldAudioMode.BEDROOM
+var minigame_audio_active := false
+var master_muted_before_minigame := false
+var web_game_audio_poll := 0.0
 var footstep_timer := 0.0
 var footstep_motion_grace: float = 0.0
 var room_sfx_cutoff_timer: Timer
@@ -301,6 +307,7 @@ const ROOM_AUDIO_FILES := {
 	# Restore the original recordings from the project's source audio set.
 	# Original MP3 is retained as fallback; Web export also extracts genuine recorded impacts.
 	"ambient": "res://Audio/BedroomFoley/ambient.ogg",
+	"computer_idle": "res://Audio/BedroomFoley/computer_idle.ogg",
 	"footsteps": "res://Audio/NULL_ROOM_Audio/freesound_community-footsteps-on-wooden-floor-26822 (1).mp3",
 	"wardrobe": "res://Audio/BedroomFoley/wardrobe.wav",
 	"door_lock": "res://Audio/BedroomFoley/door_lock.wav",
@@ -5137,6 +5144,8 @@ func _exit_tree() -> void:
 		if is_instance_valid(audio_player):
 			audio_player.stop()
 	room_audio_players.clear()
+	if minigame_audio_active:
+		_restore_world_master_mute()
 
 	# Explicitly end tweens that can hold references to scene nodes or materials.
 	for tween_value in [
@@ -5313,6 +5322,7 @@ func _process(delta: float) -> void:
 				_start_room_ambience()
 	if computer_return_pending:
 		_process_host_return_signal()
+	_poll_web_minigame_audio(delta)
 	if e2e_telemetry_enabled:
 		_process_e2e_commands()
 	if clock_event_completed and not clock_event_active:
@@ -5412,6 +5422,7 @@ func _process_host_return_signal() -> void:
 		computer_panel.visible = true
 		_set_computer_screen_power(true)
 		Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_set_minigame_audio_active(false)
 	print("Computer session restored after returning from legacy game: seated=%s panel=%s" % [
 		player_is_seated_at_computer,
 		computer_panel != null and is_instance_valid(computer_panel) and computer_panel.visible
@@ -6433,6 +6444,65 @@ func _toggle_door() -> void:
 	# Compatibility shim for old callers: the rear door is permanently locked.
 	_keep_door_locked()
 
+func _computer_audio_open() -> bool:
+	return is_instance_valid(computer_panel) and computer_panel.is_visible_in_tree()
+
+
+func _restore_world_master_mute() -> void:
+	var master := AudioServer.get_bus_index("Master")
+	if master >= 0:
+		AudioServer.set_bus_mute(master, master_muted_before_minigame)
+
+
+func _set_minigame_audio_active(active: bool) -> void:
+	if active == minigame_audio_active:
+		return
+	minigame_audio_active = active
+	if active:
+		var master := AudioServer.get_bus_index("Master")
+		if master >= 0:
+			# Godot and DARK RUINS are different audio contexts on Web.
+			# Mute even untracked sounds in this world, not the game iframe.
+			master_muted_before_minigame = AudioServer.is_bus_mute(master)
+			AudioServer.set_bus_mute(master, true)
+	else:
+		_restore_world_master_mute()
+	_sync_world_audio_context()
+
+
+func _poll_web_minigame_audio(delta: float) -> void:
+	if not OS.has_feature("web") or not (_computer_audio_open() or minigame_audio_active):
+		return
+	web_game_audio_poll += delta
+	if web_game_audio_poll < 0.10:
+		return
+	web_game_audio_poll = 0.0
+	var host_is_in_minigame := bool(JavaScriptBridge.eval("window.__NULLROOM_MINIGAME_AUDIO_ACTIVE === true", true))
+	if host_is_in_minigame:
+		computer_return_pending = true
+		_set_minigame_audio_active(true)
+	elif not computer_return_pending:
+		_set_minigame_audio_active(false)
+
+
+func _sync_world_audio_context() -> void:
+	var next_mode := WorldAudioMode.BEDROOM
+	if minigame_audio_active:
+		next_mode = WorldAudioMode.MINIGAME
+	elif _computer_audio_open():
+		next_mode = WorldAudioMode.COMPUTER
+	if next_mode != world_audio_mode:
+		world_audio_mode = next_mode
+		for sound: AudioStreamPlayer in room_audio_players.values():
+			sound.stop()
+		active_room_sfx_name = ""
+		_stop_footstep_clip()
+		var index := AudioServer.get_bus_index(BEDROOM_AUDIO_BUS)
+		if index >= 0:
+			AudioServer.set_bus_mute(index, world_audio_mode != WorldAudioMode.BEDROOM)
+	_start_room_ambience()
+
+
 func _init_room_audio() -> void:
 	# Keep the game's own master bus audible. Browser output still obeys the
 	# device's media volume, but a muted/attenuated Godot Master bus must not
@@ -6442,8 +6512,20 @@ func _init_room_audio() -> void:
 		AudioServer.set_bus_mute(master_bus_index, false)
 		AudioServer.set_bus_volume_db(master_bus_index, 0.0)
 
+	var bedroom_bus := AudioServer.get_bus_index(BEDROOM_AUDIO_BUS)
+	if bedroom_bus < 0:
+		AudioServer.add_bus()
+		bedroom_bus = AudioServer.bus_count - 1
+		AudioServer.set_bus_name(bedroom_bus, BEDROOM_AUDIO_BUS)
+		AudioServer.set_bus_send(bedroom_bus, "Master")
+	AudioServer.set_bus_mute(bedroom_bus, false)
+	if is_instance_valid(dialogue_ui):
+		for node in dialogue_ui.find_children("*", "AudioStreamPlayer", true, false):
+			(node as AudioStreamPlayer).bus = BEDROOM_AUDIO_BUS
+
 	var original_volume_by_name := {
 		"ambient": -10.0,
+		"computer_idle": -12.0,
 		"footsteps": -8.0,
 		"wardrobe": -6.0,
 		"door_lock": -8.0,
@@ -6469,7 +6551,7 @@ func _init_room_audio() -> void:
 		if stream == null:
 			push_warning("Room audio asset could not be loaded: " + audio_path)
 			continue
-		if stream is AudioStreamOggVorbis and audio_name in ["ambient", "clock"]:
+		if stream is AudioStreamOggVorbis and audio_name in ["ambient", "clock", "computer_idle"]:
 			(stream as AudioStreamOggVorbis).loop = true
 		if stream is AudioStreamMP3:
 			(stream as AudioStreamMP3).loop = audio_name in ["ambient", "footsteps", "clock"]
@@ -6481,7 +6563,7 @@ func _init_room_audio() -> void:
 		if OS.has_feature("web") and audio_name == "footsteps":
 			player_audio.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		player_audio.volume_db = float(original_volume_by_name.get(audio_name, -10.0)) + ROOM_AUDIO_GAIN_DOUBLING_DB
-		player_audio.bus = "Master"
+		player_audio.bus = "Master" if audio_name == "computer_idle" else BEDROOM_AUDIO_BUS
 		player_audio.process_mode = Node.PROCESS_MODE_ALWAYS
 		player_audio.stream_paused = false
 		add_child(player_audio)
@@ -6518,11 +6600,11 @@ func _unlock_room_audio_from_gesture(event: InputEvent) -> void:
 	_start_room_ambience()
 
 func _start_room_ambience() -> void:
-	if not is_inside_tree():
+	if not is_inside_tree() or not room_audio_unlocked or world_audio_mode == WorldAudioMode.MINIGAME:
 		return
-	# Start the original room tone and mechanical clock bed after the first
-	# trusted browser gesture. Footsteps remain movement-gated.
-	for loop_name in ["ambient", "clock"]:
+	# Only the current context's loops may start, including after WebAudio unlock.
+	var loops := ["computer_idle"] if world_audio_mode == WorldAudioMode.COMPUTER else ["ambient", "clock"]
+	for loop_name in loops:
 		var loop_player: AudioStreamPlayer = room_audio_players.get(loop_name)
 		if loop_player == null or not is_instance_valid(loop_player) or loop_player.stream == null:
 			push_warning("Room loop could not start (" + loop_name + "): player or stream is missing.")
@@ -6539,6 +6621,8 @@ func _play_keyboard_tap() -> void:
 		_play_room_sound(keys[randi_range(0, keys.size() - 1)])
 
 func _play_room_sound(audio_name: String) -> void:
+	if world_audio_mode != WorldAudioMode.BEDROOM or audio_name == "computer_idle":
+		return
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name) as AudioStreamPlayer
 	if audio_player == null or not is_instance_valid(audio_player):
 		push_warning("Room sound player is unavailable: " + audio_name)
@@ -6577,6 +6661,8 @@ func _stop_room_sound(audio_name: String) -> void:
 		audio_player.stop()
 
 func _play_footstep() -> void:
+	if world_audio_mode != WorldAudioMode.BEDROOM:
+		return
 	if not room_audio_unlocked and OS.has_feature("web"):
 		return
 	var footsteps_player := room_audio_players.get("footsteps") as AudioStreamPlayer
@@ -7902,6 +7988,8 @@ func _open_computer_terminal() -> void:
 	# Black monitor bezel around the Windows desktop.
 	computer_panel.add_theme_stylebox_override("panel", _computer_box(Color.BLACK, Color.BLACK, 3, 0, 3.0, 3.0))
 	layer.add_child(computer_panel)
+	computer_panel.visibility_changed.connect(_sync_world_audio_context)
+	_sync_world_audio_context()
 
 	var root := VBoxContainer.new()
 	root.name = "DesktopRoot"
@@ -8834,8 +8922,9 @@ func _is_web_game_bridge_enabled() -> bool:
 	return bool(JavaScriptBridge.eval("!!(window.parent && window.parent.NULLROOM_GODOT_HOST && window.parent.NULLROOM_GODOT_HOST.enabled && window.parent.NULLROOM_GODOT_HOST.ready)"))
 
 func _start_legacy_game() -> void:
-	if not _is_web_game_bridge_enabled():
+	if computer_return_pending or not _is_web_game_bridge_enabled():
 		return
+	_set_minigame_audio_active(true)
 	# Call the host API directly from the same-origin Godot iframe first. This
 	# avoids relying exclusively on a postMessage event being delivered while the
 	# parent page is also handling focus/input. Keep the versioned message as a
@@ -8847,6 +8936,7 @@ func _start_legacy_game() -> void:
 	if host_opened:
 		computer_return_pending = true
 	else:
+		_set_minigame_audio_active(false)
 		_notify_web_host("computer")
 
 func _get_game_move_mode() -> String:

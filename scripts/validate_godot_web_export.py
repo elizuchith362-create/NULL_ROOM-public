@@ -20,6 +20,7 @@ REQUIRED_AUDIO = (
     "wood_step_real_03.wav",
     "wood_step_real_04.wav",
     "ambient.ogg",
+    "computer_idle.ogg",
     "wardrobe.wav",
     "wardrobe_close.wav",
     "door_lock.wav",

@@ -820,8 +820,12 @@ function syncLegacyRoomAudioGate(){
  if(!roomAudio)return;
  const now=roomAudio.currentTime;
  const audible=isLegacyRoomAudioAllowed();
- if(roomMaster)roomMaster.gain.setTargetAtTime(audible?1.5:0,now,.12);
- if(roomAmbient)roomAmbient.gain.setTargetAtTime(audible?(currentScene==='hallway'?.15:.12):0,now,.12);
+ for(const [node,volume] of [[roomMaster,1.5],[roomAmbient,currentScene==='hallway'?.15:.12]]){
+  if(!node)continue;
+  node.gain.cancelScheduledValues(now);
+  if(audible)node.gain.setTargetAtTime(volume,now,.12);
+  else node.gain.setValueAtTime(0,now);
+ }
 }
 function setLegacyHostAudioMuted(muted){
  legacyHostAudioMuted=!!muted;
@@ -934,7 +938,7 @@ function switchScene(scene){
   case'knock':roomTone(92,.24,'triangle',.88,-28);roomTone(185,.18,'square',.52,-65);roomTone(48,.30,'sine',.72,-12);break;
   case'whisper':roomTone(330,.8,'sine',.045,-210);break;
  }}
- function setRoomGameMode(active){const audible=roomAudioOn&&!active&&!legacyHostAudioMuted;if(roomMaster&&roomAudio){roomMaster.gain.setTargetAtTime(audible?1.5:0,roomAudio.currentTime,.12);}if(audible)initRoomAudio();}
+ function setRoomGameMode(active){syncLegacyRoomAudioGate();if(!active&&isLegacyRoomAudioAllowed())initRoomAudio();}
  // A Godot desktop launch must update the legacy room's own render state.
  // The draw loop owns gameFrame display, so toggling the iframe style alone is not sufficient.
  window.addEventListener('nullroom:godot-game-open', () => {
@@ -1565,7 +1569,7 @@ window.addEventListener('message',e=>{
  }
  else if(e.data.result==='dead'){gameFailed=true;}
 });
-window.addEventListener('popstate',()=>{if(gameScreen){postGameActive(false);gameScreen=false;setRoomGameMode(false);closePanel()}else if(panel.style.display==='block'){closePanel()}});
+window.addEventListener('popstate',()=>{if(gameScreen){returnToRoom()}else if(panel.style.display==='block'){closePanel()}});
 img.onload=()=>{};
 document.addEventListener('pointerdown',()=>{if(!roomAudio)initRoomAudio();else if(roomAudio.state==='suspended')roomAudio.resume();},{once:true});document.addEventListener('keydown',()=>{if(!roomAudio)initRoomAudio();},{once:true});
 

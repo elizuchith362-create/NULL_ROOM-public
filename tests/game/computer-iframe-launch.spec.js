@@ -42,3 +42,34 @@ test('电脑启动后小游戏 iframe 可见、获得焦点并能实际响应移
     el.contentWindow.__NULLROOM_TEST__.getFullState().input.right
   )).toBe(false);
 });
+
+test('the game iframe owns audio while open and returning releases the Godot mute', async ({ page }) => {
+  await page.addInitScript(() => {
+    if (location.pathname.endsWith('/index.html')) {
+      localStorage.setItem('nullroom_save_v1', JSON.stringify({ save_exists: true, opening_story_seen: true }));
+    }
+  });
+  await page.route('**/godot/index.html*', route =>
+    route.fulfill({ contentType: 'text/html', body: '<!doctype html><title>Godot audio bridge fixture</title>' })
+  );
+  await page.goto('http://127.0.0.1:4173/index.html');
+  await page.locator('#continueBtn').click();
+  await page.frameLocator('#godotWorldFrame').locator('body').evaluate(() => {
+    parent.postMessage({ type: 'nullroom-godot', version: 1, action: 'world-ready' }, location.origin);
+  });
+  await expect(page.locator('#titleScreen')).toBeHidden();
+  expect(await page.evaluate(() => window.NULLROOM_GODOT_HOST.openLegacyGame())).toBe(true);
+  const godot = page.locator('#godotWorldFrame');
+  const game = page.locator('#gameFrame');
+  await expect(game).toBeVisible();
+  await expect(godot).toHaveJSProperty('inert', true);
+  expect(await godot.evaluate(el => el.contentWindow.__NULLROOM_MINIGAME_AUDIO_ACTIVE)).toBe(true);
+  expect(await game.evaluate(el => el.inert)).toBe(false);
+
+  await page.evaluate(() => window.dispatchEvent(new PopStateEvent('popstate')));
+  await expect(game).toBeHidden();
+  await expect(godot).toBeVisible();
+  await expect(godot).toHaveJSProperty('inert', false);
+  expect(await godot.evaluate(el => el.contentWindow.__NULLROOM_MINIGAME_AUDIO_ACTIVE)).toBe(false);
+  expect(await godot.evaluate(el => el.contentWindow.__NULLROOM_HOST_RETURNED_FROM_LEGACY)).toBe(true);
+});

@@ -51,7 +51,7 @@ func _run() -> void:
 		_fail("Starting chair pull did not play a cue")
 		return
 	await create_timer(1.6).timeout
-	world.call("_stand_from_computer_chair")
+	world.call("_close_computer_terminal")
 	await create_timer(0.08).timeout
 	var chair_push := players["chair_push"] as AudioStreamPlayer
 	var remaining := 2.0
@@ -68,7 +68,7 @@ func _run() -> void:
 	if steps.size() != 4:
 		_fail("Original four wood footfalls were not loaded")
 		return
-	print("Bedroom Foley: remastered cues, both chair and curtain directions, continuous beds, original wood steps passed.")
+	print("Bedroom Foley: remastered cues, both chair and curtain directions, bedroom beds, original wood steps passed.")
 	world.queue_free()
 	await process_frame
 	quit(0)

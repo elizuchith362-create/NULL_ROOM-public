@@ -449,7 +449,7 @@ func _run_imported_furniture_smoke_test() -> void:
 		if audio_player.stream == null:
 			_fail("Room sound stream failed to load: " + audio_name)
 			return
-		if audio_player.bus != "Master" or audio_player.stream_paused:
+		if audio_player.bus != "NULL_ROOM_Bedroom" or audio_player.stream_paused:
 			_fail("Room sound player has an invalid bus or remains paused: " + audio_name)
 			return
 		if audio_name == "ambient":
