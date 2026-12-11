@@ -26,10 +26,10 @@ var mirror_reflection_plane_point := Vector3.ZERO
 var mirror_reflection_update_accumulator: float = 0.0
 var mirror_reflection_render_pending_frames: int = 0
 var mirror_reflection_updates_requested: int = 0
-const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 45.0
+const MIRROR_REFLECTION_MOBILE_UPDATE_FPS: float = 24.0
 const MIRROR_REFLECTION_DESKTOP_UPDATE_FPS: float = 60.0
 const MIRROR_REFLECTION_MAX_DISTANCE: float = 12.0
-const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 512
+const MIRROR_REFLECTION_MOBILE_HEIGHT: int = 384
 const MIRROR_REFLECTION_DESKTOP_HEIGHT: int = 1024
 
 # Keep the lamp at the restrained opening-scene brightness after every switch cycle.
@@ -274,21 +274,21 @@ const FOOTSTEP_INTERVAL_MAX: float = 0.56
 const MOBILE_COMPUTER_TRIANGLE_BUDGET: int = 550000
 const MOBILE_DESK_CHAIR_TRIANGLE_BUDGET: int = 180000
 const MOBILE_MIRROR_TRIANGLE_BUDGET: int = 200000
-const LOOK_TARGET_REFRESH_INTERVAL: float = 0.08
+const LOOK_TARGET_REFRESH_INTERVAL: float = 0.10
 # The capsule centre sits half a capsule above the seat; this places the camera eye 0.74 m above the seat.
 const COMPUTER_SEATED_HEAD_Y: float = -0.61
 var pitch := deg_to_rad(-3.0)
 var room_audio_players: Dictionary = {}
 var room_audio_unlocked := false
 var footstep_timer := 0.0
+var footstep_motion_grace: float = 0.0
 var room_sfx_cutoff_timer: Timer
 var active_room_sfx_name := ""
 var footstep_variant := 0
 var safe_spawn_position := Vector3.ZERO
 const FALL_RECOVERY_Y := -3.0
 
-# Runtime effects use short clips matched to their interactions. The original
-# long MP3 recordings remain in the project as source material, not one-shot SFX.
+# Preserve original recorded Foley. Use independent movement and interaction channels.
 # Add 6.0206 dB to double the original linear signal amplitude while
 # preserving the relative balance between the room's audio tracks.
 const ROOM_AUDIO_GAIN_DOUBLING_DB: float = 6.0206
@@ -302,7 +302,9 @@ const ROOM_AUDIO_FILES := {
 	"wardrobe": "res://Audio/NULL_ROOM_Audio/kuzu420-opening-closing-wardrobe-v1-402296.mp3",
 	"door_lock": "res://Audio/NULL_ROOM_Audio/sfxmint-keys-jingling-01.mp3",
 	"lamp_switch": "res://lamp_switch_soft.wav",
-	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3"
+	"clock": "res://Audio/NULL_ROOM_Audio/koiroylers-classic-clock-ticking-351986.mp3",
+	"drawer": "res://Audio/NULL_ROOM_Audio/sfxmint-desk-drawer-slide-02.mp3",
+	"keyboard": "res://keyboard_tap_01.wav"
 }
 
 func _setup_imported_bed_visual() -> void:
@@ -1359,6 +1361,13 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
 		return false
 
+	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
+	var update_interval := 1.0 / maxf(target_update_fps, 1.0)
+	mirror_reflection_update_accumulator += maxf(delta, 0.0)
+	if not force_render and mirror_reflection_update_accumulator < update_interval:
+		return true
+	mirror_reflection_update_accumulator = fposmod(mirror_reflection_update_accumulator, update_interval)
+
 	# A physical mirror uses the exact reflected eye position and viewing
 	# direction. Do not aim the virtual camera at a synthetic player model:
 	# the reflection must remain a projection of the live room scene.
@@ -1403,24 +1412,11 @@ func _update_mirror_reflection_camera(delta: float, force_render: bool = false) 
 		mirror_reflection_material.set_shader_parameter("reflection_projection", mirror_reflection_camera.get_camera_projection())
 		mirror_reflection_material.set_shader_parameter("reflection_view", reflection_view)
 
-	# Render at a stable cadence instead of forcing a second full scene pass
-	# on every game frame. A 45 Hz mobile / 60 Hz desktop target is smoother
-	# than the old 30 Hz cap, while UPDATE_ONCE avoids continuous GPU work.
-	var target_update_fps := MIRROR_REFLECTION_MOBILE_UPDATE_FPS if _should_use_mobile_asset_budget() else MIRROR_REFLECTION_DESKTOP_UPDATE_FPS
-	var update_interval := 1.0 / maxf(target_update_fps, 1.0)
-	mirror_reflection_update_accumulator += maxf(delta, 0.0)
-	if force_render or mirror_reflection_update_accumulator >= update_interval:
-		mirror_reflection_update_accumulator = fposmod(mirror_reflection_update_accumulator, update_interval)
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
-		mirror_reflection_render_pending_frames = 3
-		mirror_reflection_updates_requested += 1
-	elif mirror_reflection_render_pending_frames > 0:
-		mirror_reflection_render_pending_frames -= 1
-		if mirror_reflection_viewport.render_target_update_mode == SubViewport.UPDATE_DISABLED or mirror_reflection_render_pending_frames <= 0:
-			mirror_reflection_render_pending_frames = 0
-			mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
-	else:
-		mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_DISABLED
+	# Keep the reflected texture and projection synchronized at the same cadence.
+	# Mobile/Web uses a lighter secondary scene pass; desktop retains 60 Hz.
+	mirror_reflection_viewport.render_target_update_mode = SubViewport.UPDATE_ONCE
+	mirror_reflection_render_pending_frames = 1
+	mirror_reflection_updates_requested += 1
 	return true
 
 
@@ -5061,6 +5057,10 @@ func _setup_floor_planks() -> void:
 
 
 func _ready() -> void:
+	# Reduce only the 3D render buffer on mobile/Web, leaving HUD text at native resolution.
+	if OS.has_feature("web") or OS.has_feature("mobile"):
+		get_viewport().scaling_3d_mode = Viewport.SCALING_3D_MODE_BILINEAR
+		get_viewport().scaling_3d_scale = 0.78
 	_report_startup_stage("开始构建卧室场景")
 	_setup_floor_planks()
 	_report_startup_stage("加载床和床头柜")
@@ -5282,9 +5282,7 @@ func _refresh_look_target_from_physics(delta: float) -> void:
 	look_target_refresh_timer = maxf(0.0, look_target_refresh_timer - delta)
 	if (
 		look_target_refresh_timer <= 0.0
-		or cached_look_target == null
-		or not is_instance_valid(cached_look_target)
-		or not cached_look_target.is_inside_tree()
+		or (cached_look_target != null and (not is_instance_valid(cached_look_target) or not cached_look_target.is_inside_tree()))
 		or interaction_request_pending
 	):
 		# A button/key press always requests a fresh physics-space reticle query.
@@ -6084,9 +6082,7 @@ func _interact_with_target(target: Node) -> void:
 	interaction_last_target_name = str(target.name) if target != null and is_instance_valid(target) else ""
 	if target == null or _is_modal_open() or clock_event_active:
 		return
-	# The lamp, wardrobe, and locked rear door each use their matching original
-	# recording. Other interactions remain silent until a matching clip exists.
-	var has_dedicated_audio := target.is_in_group("lamp_interaction") or target.is_in_group("wardrobe_interaction") or target.is_in_group("clock_interaction") or target.is_in_group("door_interaction")
+	# Play only material-matched Foley for the actual interaction.
 	if target.is_in_group("door_interaction"):
 		_interact_with_locked_door()
 	elif target.is_in_group("lamp_interaction"):
@@ -6113,8 +6109,6 @@ func _interact_with_target(target: Node) -> void:
 		_play_room_sound("clock")
 		if _legacy_story_flag("dark_ruins_level3_complete") and not _legacy_story_flag("clock_ch3_event_seen"):
 			_start_clock_chapter_event()
-			if not has_dedicated_audio:
-				_play_keyboard_tap()
 			return
 		clock_checked_count += 1
 		var clock_text := "时钟的指针停在 11:10。你盯着它看了一会儿，秒针没有移动。"
@@ -6129,13 +6123,12 @@ func _interact_with_target(target: Node) -> void:
 		window_interaction_count += 1
 		_show_interaction_text("窗户", "窗玻璃冰冷而光滑。你能看见自己的轮廓，却看不清窗外更深处的东西。")
 	elif target.is_in_group("nightstand_interaction"):
+		_play_room_sound("drawer")
 		_show_interaction_text("床头柜", "抽屉里只有一把生锈的小钥匙。钥匙上没有编号，也没有对应的锁。")
 	elif target.is_in_group("desk_interaction"):
 		_show_interaction_text("书桌", "桌面堆着旧书、空杯子和几张纸。键盘上积着灰，唯独回车键干净得像刚被按过。")
 	elif target.is_in_group("bed_interaction"):
 		_show_interaction_text("床", "床单有被人睡过的褶皱。枕头旁边压着一道很浅的凹痕，像是有人刚刚起身。")
-	if not has_dedicated_audio:
-		_play_keyboard_tap()
 
 func _get_interaction_area_ray_depth(target: Node3D, origin: Vector3, direction: Vector3) -> float:
 	# Measure reach to the near surface of the actual interaction box, not its
@@ -6444,7 +6437,9 @@ func _init_room_audio() -> void:
 		"wardrobe": -6.0,
 		"door_lock": -8.0,
 		"lamp_switch": -8.0,
-		"clock": -18.0
+		"clock": -18.0,
+		"drawer": -9.0,
+		"keyboard": -14.0
 	}
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
@@ -6460,6 +6455,10 @@ func _init_room_audio() -> void:
 		var player_audio := AudioStreamPlayer.new()
 		player_audio.name = "RoomAudio_" + audio_name
 		player_audio.stream = stream
+		# The browser default sample path can lose dynamically-looped MP3 playback.
+		# Use the engine stream mixer for the movement loop on Web.
+		if OS.has_feature("web") and audio_name == "footsteps":
+			player_audio.playback_type = AudioServer.PLAYBACK_TYPE_STREAM
 		player_audio.volume_db = float(original_volume_by_name.get(audio_name, -10.0)) + ROOM_AUDIO_GAIN_DOUBLING_DB
 		player_audio.bus = "Master"
 		player_audio.process_mode = Node.PROCESS_MODE_ALWAYS
@@ -6506,9 +6505,8 @@ func _start_room_ambience() -> void:
 			push_warning("Room loop did not enter the playing state: " + loop_name)
 
 func _play_keyboard_tap() -> void:
-	# The original source set contains no keyboard-tap recording. Keep this
-	# compatibility callback silent rather than substituting a modified sound.
-	pass
+	# A keyboard clip belongs only to the CRT interface, not every world inspection.
+	_play_room_sound("keyboard")
 
 func _play_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name) as AudioStreamPlayer
@@ -6522,16 +6520,11 @@ func _play_room_sound(audio_name: String) -> void:
 		push_warning("Room sound requested while the world is outside the SceneTree: " + audio_name)
 		return
 	audio_player.stream_paused = false
-	if audio_name != "ambient":
-		# Keep foreground effects distinct: footsteps and an earlier interaction
-		# sound must not continue underneath a new door/wardrobe/clock effect.
-		_stop_footstep_clip()
-		for active_name in room_audio_players:
-			if active_name == "ambient":
-				continue
-			var active_player := room_audio_players.get(active_name) as AudioStreamPlayer
-			if active_player != null and is_instance_valid(active_player):
-				active_player.stop()
+	# Independent Foley channels: never cut off footsteps or the room/clock beds
+	# when a switch, drawer or wardrobe plays. Avoid restarting a running loop.
+	if audio_name in ["ambient", "clock", "footsteps"] and audio_player.playing:
+		return
+	if audio_name not in ["ambient", "clock", "footsteps"]:
 		active_room_sfx_name = audio_name
 	audio_player.play()
 	if not audio_player.playing:
@@ -6550,7 +6543,8 @@ func _stop_room_sound(audio_name: String) -> void:
 	var audio_player: AudioStreamPlayer = room_audio_players.get(audio_name)
 	if audio_player == null:
 		return
-	audio_player.stop()
+	if audio_player.playing:
+		audio_player.stop()
 
 func _play_footstep() -> void:
 	if not room_audio_unlocked and OS.has_feature("web"):
@@ -6564,12 +6558,20 @@ func _play_footstep() -> void:
 		footsteps_player.play()
 
 func _stop_footstep_clip() -> void:
+	footstep_motion_grace = 0.0
 	_stop_room_sound("footsteps")
 
-func _update_footstep_audio(_delta: float) -> void:
-	var horizontal_speed := Vector2(player.velocity.x, player.velocity.z).length()
-	var should_play_footsteps := player.is_on_floor() and horizontal_speed >= 0.35 and not _is_modal_open() and not player_is_seated_at_computer
-	if should_play_footsteps:
+func _update_footstep_audio(delta: float) -> void:
+	# Actual movement (rather than the requested velocity) prevents footsteps
+	# against walls, while a brief grace period tolerates intermittent floor contact.
+	var real_velocity := player.get_real_velocity()
+	var horizontal_speed := Vector2(real_velocity.x, real_velocity.z).length()
+	var moving_on_floor := horizontal_speed >= 0.12 and (player.is_on_floor() or absf(real_velocity.y) < 0.35)
+	if moving_on_floor:
+		footstep_motion_grace = 0.20
+	else:
+		footstep_motion_grace = maxf(0.0, footstep_motion_grace - delta)
+	if footstep_motion_grace > 0.0 and not _is_modal_open() and not player_is_seated_at_computer:
 		_play_footstep()
 	else:
 		_stop_footstep_clip()
