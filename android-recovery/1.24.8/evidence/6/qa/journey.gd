@@ -92,4 +92,5 @@ func go():
  for frame in 16:await process_frame
  g.queue_free()
  for frame in 45:await process_frame
+ OS.delay_msec(350)
  quit(0 if ok else 1)
