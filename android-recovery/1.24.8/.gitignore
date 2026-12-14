@@ -1,0 +1,9 @@
+tools/base/
+tools/stage/
+tools/BASE_READY
+tools/__pycache__/
+*.apk
+*.keystore
+qa_logs/
+*.pem
+*.crt

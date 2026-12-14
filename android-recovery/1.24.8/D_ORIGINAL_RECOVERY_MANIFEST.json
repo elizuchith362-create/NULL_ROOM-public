@@ -1,0 +1,86 @@
+{
+  "base": "1.24.8 (original release required; not a complete source project)",
+  "status": "recovery overlay, not release tested",
+  "files": {
+    "overlay/minigames/dark_ruins/game/ash_trail_art.gd": {
+      "source": "L3-waystation-final.zip",
+      "sha256": "5cc1e459b35eb6f8f3c749bb3ed839c47cb8ee7cbdd5976063afab481524d21d"
+    },
+    "overlay/minigames/dark_ruins/game/estuary_art.gd": {
+      "source": "雾沉林-第二关场景和验证.zip",
+      "sha256": "c301463676f5fddf65504e695cdbbed06c8f8beb9b8f2f07a25e5d40d661e1a8"
+    },
+    "overlay/minigames/dark_ruins/game/glen_mill.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "57904a0fcce2a62cf7d658a3e9e07b01f680890c928fd991e831920c2821471b"
+    },
+    "overlay/minigames/dark_ruins/game/iron_oath.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "608a8e76e24d5aa3daa9feda1e36e8fe2b0281d242747b4ad16aec2cd14909ee"
+    },
+    "overlay/minigames/dark_ruins/game/main.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "62b408707b2c30461e699b217ea182f5d1af5aec1925f6e58cc4a5b9090b93f0"
+    },
+    "overlay/minigames/dark_ruins/game/map.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "06c9ea9b1b1235e8e8e57865de6c10c5db68733921c49817d54177ab37244f44"
+    },
+    "overlay/minigames/dark_ruins/game/map_ash.gd": {
+      "source": "L3-waystation-final.zip",
+      "sha256": "6f331d1a2eb87c235b327d8e5e603d45c1e5d8999c5c98a43966dc0cb58f1634"
+    },
+    "overlay/minigames/dark_ruins/game/map_deep.gd": {
+      "source": "雾沉林-第二关场景和验证.zip",
+      "sha256": "ad06dc659f8e808de410a1e091fdb9b36c8e47b1624a7b97ca84e3742b4be453"
+    },
+    "overlay/minigames/dark_ruins/game/map_storm.gd": {
+      "source": "DARK_RUINS_L5_Mill_Final.zip",
+      "sha256": "e273c8d7feb794fd82f23323917ca999da0cc91a798fbb28ee2ff154b51b01d9"
+    },
+    "overlay/minigames/dark_ruins/game/map_watcher.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "37aae7d85922345d9f9850fa3c947e8d4a0b2830b7652ae150e978ae4b4cc9e1"
+    },
+    "overlay/minigames/dark_ruins/game/map_wind.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "e65629a76a4a70311980c631af35fb17e1d9201ca4fbf8abe7e800502012b260"
+    },
+    "overlay/minigames/dark_ruins/game/ruin_patrol.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "7f441df7a1995941b3426331a243468ce0ef84a7b0b1ca2be5a941ed22b51214"
+    },
+    "overlay/minigames/dark_ruins/game/storm_mill_art.gd": {
+      "source": "DARK_RUINS_L5_Mill_Final.zip",
+      "sha256": "ab21f94c5d637816188da08548ef4ae4495f8679724fa445ef32675925144392"
+    },
+    "overlay/minigames/dark_ruins/game/watcher_art.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "6522c1e71202f1fecdc1d26c6b6b083943c26a64da85bd5e6a489d15413557dd"
+    },
+    "overlay/minigames/dark_ruins/game/watcher_surface.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "d23630c39c455e84a080e3a064ebd6a0f985cda077b304a06b9139333c9fbc5e"
+    },
+    "overlay/minigames/dark_ruins/game/wind_trail_art.gd": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "f1788afceadb0204cc10b40aaf5f9f5ef586743bd0eb855a4d9c15e17ff2a707"
+    },
+    "overlay/minigames/dark_ruins/game/woodland_1.scn": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "cff146484536bc0de132f5dfbe84bc37eefdd92950837bc429606df271ed439f"
+    },
+    "overlay/minigames/dark_ruins/game/woodland_4.scn": {
+      "source": "Six_Chapters_Recovery_Draft.zip",
+      "sha256": "86712839692ec5b2e5fd56926338f060ad7177bfc6b106d7d0fb9c31ad254928"
+    },
+    "overlay/minigames/dark_ruins/game/woodland_5.scn": {
+      "source": "DARK_RUINS_L5_Mill_Final.zip",
+      "sha256": "d73edbfbd65e2bdf0350ff1432c5ef6b50fd660e0a64009f838f9cc10542e9be"
+    },
+    "overlay/minigames/dark_ruins/game/woodland_3.scn": {
+      "source": "L3-waystation-final.zip",
+      "sha256": "22ae97b2f04033ddf6ce214f1f83d63da251e855f450e40fe1e982bee07b48f2"
+    }
+  }
+}

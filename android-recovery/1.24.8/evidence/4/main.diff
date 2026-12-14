@@ -1,0 +1,11 @@
+--- a/minigames/dark_ruins/game/main.gd
++++ b/minigames/dark_ruins/game/main.gd
+@@ -446,7 +446,7 @@
+ 
+ 
+ func chapter_art(id:int)->String:
+-	return ["forest_art","drowned_forest_art","ash_trail_art","wind_trail_art","storm_art","watcher_art"][clampi(id,1,6)-1]
++	return ["forest_art","drowned_forest_art","ash_trail_art","wind_trail_art","storm_mill_art","watcher_art"][clampi(id,1,6)-1]
+ 
+ 
+ func make_scenics()->void:

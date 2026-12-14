@@ -1,0 +1,11 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Offered pool ["fireball", "rope", "shield", "rewind", "roll", "rage", "crossbow"]
+fireball won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+rage won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+rope won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+shield won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+roll won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+crossbow won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+rewind won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+Uncovered: []

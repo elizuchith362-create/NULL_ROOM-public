@@ -1,0 +1,82 @@
+{
+  "files": {
+    "minigames/dark_ruins/game/ash_trail_art.gd": {
+      "new": "ed02ffab23ca4279382f3e0d9cebb2f8092e035f7cb87ec40716dec3073af324",
+      "old": "66e96f21043005c81eb818efc38add93d1f755b3ad63e4c15389a301d023eb4c"
+    },
+    "minigames/dark_ruins/game/estuary_art.gd": {
+      "new": "3e83b6ef963766f0da419d65ed48b5986b6d4ae5ece0c8e131537ccf43b5d20f",
+      "old": null
+    },
+    "minigames/dark_ruins/game/glen_mill.gd": {
+      "new": "57904a0fcce2a62cf7d658a3e9e07b01f680890c928fd991e831920c2821471b",
+      "old": null
+    },
+    "minigames/dark_ruins/game/iron_oath.gd": {
+      "new": "608a8e76e24d5aa3daa9feda1e36e8fe2b0281d242747b4ad16aec2cd14909ee",
+      "old": "58e21347b57f31d7506b4dc4bae6054bff38e3010f94a1879e6df97d8fa71668"
+    },
+    "minigames/dark_ruins/game/main.gd": {
+      "new": "62b408707b2c30461e699b217ea182f5d1af5aec1925f6e58cc4a5b9090b93f0",
+      "old": "9489acb30ecbc4d7d7ab84df61f2a2c87b1c5c268e33d2b5e46fe2d75b214ac1"
+    },
+    "minigames/dark_ruins/game/map.gd": {
+      "new": "06c9ea9b1b1235e8e8e57865de6c10c5db68733921c49817d54177ab37244f44",
+      "old": "2f164327fc023f5b46bfccdc06a0eedfe24575cc62216a3105984c46943e7adb"
+    },
+    "minigames/dark_ruins/game/map_ash.gd": {
+      "new": "6f331d1a2eb87c235b327d8e5e603d45c1e5d8999c5c98a43966dc0cb58f1634",
+      "old": "7cdbb799a7126edebac028b5e5601c671026d7865d6565787f42f894a0d9b003"
+    },
+    "minigames/dark_ruins/game/map_deep.gd": {
+      "new": "2fc75148fa64953946207c4fa6d3ec9bf3df8b942db00daf1a0548201c46ce8a",
+      "old": "215c5c497adc91ea9ec7965370b458f6cbb0b2e32869c6d67aa8ab8196c14ce3"
+    },
+    "minigames/dark_ruins/game/map_storm.gd": {
+      "new": "ab53f4c12bc38534cbe5e9ac106eac3aa0cf49d9236d26e47f6a605fd21fe575",
+      "old": "7c5e24454c4c6ea6f610e60aee70614cecdf7180bf751f096b723b31ece30108"
+    },
+    "minigames/dark_ruins/game/map_watcher.gd": {
+      "new": "37aae7d85922345d9f9850fa3c947e8d4a0b2830b7652ae150e978ae4b4cc9e1",
+      "old": "10e4762f7f076433bc19129cd5372b0f32f5077261a3a8e37cd21327bfeaae63"
+    },
+    "minigames/dark_ruins/game/map_wind.gd": {
+      "new": "e65629a76a4a70311980c631af35fb17e1d9201ca4fbf8abe7e800502012b260",
+      "old": "ca765bf085c50ba4236be6f48a0e945f152e7866124d478b9f66b46bcc07a7cc"
+    },
+    "minigames/dark_ruins/game/ruin_patrol.gd": {
+      "new": "7f441df7a1995941b3426331a243468ce0ef84a7b0b1ca2be5a941ed22b51214",
+      "old": "b9e8c71e78d5f5d45787cf7f0557e7513c3f7fa5d6261718c2a0daf086e573c2"
+    },
+    "minigames/dark_ruins/game/storm_mill_art.gd": {
+      "new": "0007fd7fb9e5792ff1fcef807be101b38d38a53d19226378726b8851f4353cb8",
+      "old": null
+    },
+    "minigames/dark_ruins/game/watcher_art.gd": {
+      "new": "6522c1e71202f1fecdc1d26c6b6b083943c26a64da85bd5e6a489d15413557dd",
+      "old": "f9ff0d1fefba99dff5565bc1f3295ece97728a64c59217dbbe57c9b90bf9419c"
+    },
+    "minigames/dark_ruins/game/watcher_surface.gd": {
+      "new": "d23630c39c455e84a080e3a064ebd6a0f985cda077b304a06b9139333c9fbc5e",
+      "old": "2e192e12d600ec53a26d28985a2d56f46b05ea91c1e8b3b51e57e0c48a73d106"
+    },
+    "minigames/dark_ruins/game/wind_trail_art.gd": {
+      "new": "f1788afceadb0204cc10b40aaf5f9f5ef586743bd0eb855a4d9c15e17ff2a707",
+      "old": "55b6a509cf7f3aa600081c725b776433deb8ca962d99a832089ae7c11d65d58a"
+    },
+    "minigames/dark_ruins/game/woodland_1.scn": {
+      "new": "cff146484536bc0de132f5dfbe84bc37eefdd92950837bc429606df271ed439f",
+      "old": "15b49190d73da6e7f7049c1948b4be273badb73f2e3318c0f6a55e23251f7162"
+    },
+    "minigames/dark_ruins/game/woodland_4.scn": {
+      "new": "86712839692ec5b2e5fd56926338f060ad7177bfc6b106d7d0fb9c31ad254928",
+      "old": "f9f2194d10d609ba655773e25a0f30df4945cdc42d333fa41350fc806a7602b4"
+    },
+    "minigames/dark_ruins/game/woodland_5.scn": {
+      "new": "b60d5eed845b30d2fc7fd2c473009c01a71adb47cffad2317c69f3d337cb759b",
+      "old": "820f0207c1a0f130a8f5506222577646a70a92fa6780ce5ecdd00869f58a2e26"
+    }
+  },
+  "index_after": "012479b0d41d5a5f54fcecd181aacfc5887176889d0105b14a3809be011dc71d",
+  "index_before": "8db6c1e9d76a2e6fcbbfa596ac0070356bc677de0aed4a00aa44b420a2706e34"
+}

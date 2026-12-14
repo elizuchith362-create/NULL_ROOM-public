@@ -1,0 +1,104 @@
+/workspace/scratch/2474980f4d6e/repo/android-recovery/1.24.8/tools/stage: 821 index records; 21 overlay files
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+L1 run initialized 72 surfaces; roster 14
+L2 run initialized 77 surfaces; roster 17
+L3 run initialized 69 surfaces; roster 14
+L4 run initialized 34 surfaces; roster 5
+L5 run initialized 49 surfaces; roster 10
+L6 run initialized 182 surfaces; roster 47
+1095 checks; 0 failures
+WARNING: 10 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+L2 mode=mill cp=-1 idle=0 state=won finish=11840 y=0 elapsed_s=126.9 hp=4 hits=3 rescued=0 lamps=[1, 2, 4, 5] slain=12 all_slain=false jumps=32 panels=["first:0", "first:1", "first:2", "first:3", "second:0", "exit:0"] exit=魔法师与我同行。他说前面更危险，也说会守约，给我一些特殊的力量。
+Stepped: ["Willow_930", "Rootline_1474", "SlipRoof_1640", "moving_3649", "MillRace_4284", "Ridge_5250", "Belfry_5530", "Aqueduct_6168", "Sunken_6995", "Stele_7180", "moving_7581", "moving_7662", "moving_8766", "EastCedar_9983", "Knee_10799"]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+-1 won 7069t 13420.8000000007 hp=5 pit=0 supports=["TollHouse", "BrokenPier", "Sling", "MillLoft", "Aqueduct", "LodgedCedar", "Gallery", "Storehouse", "Roots", "SplitCedar", "Gantry", "WestArcade", "AntlerShrine", "EastArcade", "CharcoalHut"]
+-1:-4 won 7025t 13420.8000000007 hp=5 pit=0 supports=["TollHouse", "BrokenPier", "Sling", "MillLoft", "Aqueduct", "LodgedCedar", "Gallery", "Storehouse", "Roots", "SplitCedar", "Gantry", "WestArcade", "AntlerShrine", "EastArcade", "CharcoalHut"]
+-1:4 won 7108t 13420.1000000002 hp=5 pit=0 supports=["TollHouse", "BrokenPier", "Sling", "MillLoft", "Aqueduct", "LodgedCedar", "Gallery", "Storehouse", "Roots", "SplitCedar", "Gantry", "WestArcade", "AntlerShrine", "EastArcade", "CharcoalHut"]
+-1:0:low won 7069t 13420.8000000007 hp=5 pit=0 supports=["TollHouse", "BrokenPier", "Sling", "MillLoft", "Aqueduct", "LodgedCedar", "Storehouse", "SplitCedar", "Gantry", "WestArcade", "AntlerShrine", "EastArcade", "CharcoalHut"]
+1 won 5186t 13420.8000000007 hp=5 pit=0 supports=["LodgedCedar", "Gallery", "Storehouse", "Roots", "SplitCedar", "Gantry", "WestArcade", "AntlerShrine", "EastArcade", "CharcoalHut"]
+2 won 3727t 13420.8000000007 hp=5 pit=0 supports=["Roots", "SplitCedar", "Gantry", "WestArcade", "AntlerShrine", "EastArcade", "CharcoalHut"]
+4 won 2284t 13420.8000000007 hp=5 pit=0 supports=["Gantry", "WestArcade", "AntlerShrine", "EastArcade", "CharcoalHut"]
+5 won 1085t 13420.8000000007 hp=5 pit=0 supports=["CharcoalHut"]
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Offered pool ["fireball", "rope", "shield", "rewind", "roll", "rage", "crossbow"]
+fireball won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+rage won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+rope won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+shield won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+roll won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+crossbow won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+rewind won t=7069 hp=5 pit=0 dialogue=["ash_mage", "exit"] next=4 pass=true
+Uncovered: []
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+SCENE play active=true practice=false magic=rage
+111 x:285.0 y:-28.0 hp:5 land FloodPine_271
+164 x:388.3 y:0.0 hp:5 land floor358.0
+231 x:524.7 y:-45.6 hp:4 hurt [{ "at": (524.96, -57.1593), "face": 1, "target": "enemy", "weight": 0.92, "source": "sword" }, { "at": (527.215, -62.62), "face": -1, "target": "hero", "weight": 1.3, "source": "melee" }]
+256 x:527.5 y:0.0 hp:4 land floor358.0
+450 x:886.8 y:30.0 hp:4 land floor860.0
+499 x:980.2 y:30.0 hp:4 land floor860.0
+578 x:1134.3 y:30.0 hp:4 land moving1116.0
+612 x:1200.5 y:30.0 hp:4 land floor1198.0
+648 x:1270.7 y:62.0 hp:4 land floor1242.0
+757 x:1483.3 y:62.0 hp:4 land floor1472.0
+823 x:1604.0 y:28.0 hp:4 land floor1575.0
+847 x:1650.8 y:-16.0 hp:4 land Fishery_1602
+918 x:1778.5 y:-16.0 hp:4 land NetLoft_1768
+980 x:1844.7 y:-16.0 hp:4 land NetLoft_1768
+1029 x:1940.2 y:28.0 hp:4 land floor1575.0
+1098 x:2074.8 y:0.0 hp:4 land floor2040.0
+1110 x:2098.2 y:0.0 hp:5 checkpoint 0
+1181 x:2236.6 y:-27.0 hp:5 land floor2200.0
+1240 x:2351.6 y:-44.3 hp:5 land moving2334.0
+1284 x:2437.4 y:-27.0 hp:5 land moving2406.0
+1313 x:2494.0 y:-60.0 hp:5 land SluicePier_2482
+1358 x:2581.7 y:-27.0 hp:5 land floor2549.0
+1376 x:2616.8 y:0.0 hp:5 land floor2590.0
+1499 x:2856.7 y:0.0 hp:5 land floor2590.0
+1595 x:3043.9 y:-34.0 hp:5 land Spandrel_3030
+1651 x:3153.1 y:0.0 hp:5 land floor3120.0
+1714 x:3275.9 y:-47.0 hp:5 land OmenGate_3245
+1755 x:3355.9 y:-47.0 hp:5 omen
+1802 x:3439.7 y:0.0 hp:5 land floor3120.0
+1869 x:3446.7 y:0.0 hp:4 hurt [{ "at": (3449.25, -17.0), "face": -1, "target": "hero", "weight": 1.3, "source": "melee" }]
+1881 x:3430.2 y:0.0 hp:4 land floor3120.0
+2126 x:3819.5 y:-4.8 hp:5 checkpoint 1
+2128 x:3823.4 y:0.0 hp:5 land floor3800.0
+2208 x:3979.4 y:32.0 hp:5 land floor3950.0
+2293 x:4145.2 y:32.0 hp:5 land floor3950.0
+2345 x:4255.7 y:32.0 hp:5 land floor3950.0
+2515 x:4567.0 y:0.0 hp:5 land floor4540.0
+2652 x:4834.2 y:-31.0 hp:5 land FloodCut_4818
+2694 x:4916.1 y:-6.0 hp:5 land CatchBay_4888
+2734 x:4994.1 y:0.0 hp:5 land floor4972.0
+2781 x:5079.0 y:-33.0 hp:5 land floor5050.0
+2845 x:5199.0 y:-68.0 hp:5 land floor5170.0
+2862 x:5234.4 y:-95.6 hp:4 hurt [{ "at": (5236.95, -112.57), "face": -1, "target": "hero", "weight": 1.3, "source": "melee" }]
+2881 x:5225.6 y:-68.0 hp:4 land floor5170.0
+3083 x:5449.4 y:-34.0 hp:4 land floor5420.0
+3121 x:5523.5 y:-78.0 hp:4 land Tenement_5494
+3160 x:5585.8 y:-78.0 hp:4 land Tenement_5494
+3231 x:5724.3 y:-34.0 hp:4 land floor5420.0
+3293 x:5845.2 y:0.0 hp:4 land floor5816.0
+3322 x:5901.7 y:-26.0 hp:4 land DyersCanal_5879
+3380 x:6014.8 y:0.0 hp:4 land floor5985.0
+3382 x:6018.7 y:0.0 hp:5 checkpoint 2
+3518 x:6283.9 y:-44.0 hp:5 land Porch_6255
+3575 x:6395.1 y:0.0 hp:5 land floor5985.0
+3617 x:6481.6 y:0.0 hp:5 land floor5985.0
+3676 x:6577.1 y:0.0 hp:4 hurt [{ "at": (6579.641, -17.0), "face": -1, "target": "hero", "weight": 0.88, "source": "hazard" }]
+3688 x:6560.6 y:0.0 hp:4 land floor5985.0
+3742 x:6655.8 y:0.0 hp:4 land floor5985.0
+3809 x:6786.5 y:-24.0 hp:4 land Cart_6764
+3842 x:6850.8 y:-54.0 hp:4 land BelfryWalk_6837
+3913 x:6992.7 y:0.0 hp:4 land floor6948.0
+RESULT won x=7090.72950000001 hp=4 ticks=4055 omen=1 checkpoint=[0, 1, 2] pits=0 missed=[]

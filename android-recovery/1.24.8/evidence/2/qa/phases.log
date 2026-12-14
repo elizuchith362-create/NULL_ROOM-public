@@ -1,0 +1,12 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Gap 3570 offset 0.0 passes 165/165 failures []
+Gap 3570 offset -3.0 passes 165/165 failures []
+Gap 3570 offset 3.0 passes 165/165 failures []
+Gap 7506 offset 0.0 passes 188/188 failures []
+Gap 7506 offset -3.0 passes 188/188 failures []
+Gap 7506 offset 3.0 passes 188/188 failures []
+Gap 8680 offset 0.0 passes 142/142 failures []
+Gap 8680 offset -3.0 passes 142/142 failures []
+Gap 8680 offset 3.0 passes 142/142 failures []
+Motion phases + early/on-time/late takeoff: 1485/1485 []

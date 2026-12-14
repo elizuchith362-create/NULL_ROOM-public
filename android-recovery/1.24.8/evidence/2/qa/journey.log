@@ -1,0 +1,7 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+Vulkan 1.4.305 - Forward Mobile - Using Device #0: Unknown - llvmpipe (LLVM 19.1.7, 256 bits)
+
+L2 mode=mill cp=-1 idle=0 state=won finish=11840 y=0 elapsed_s=126.9 hp=4 hits=3 rescued=0 lamps=[1, 2, 4, 5] slain=12 all_slain=false jumps=32 panels=["first:0", "first:1", "first:2", "first:3", "second:0", "exit:0"] exit=魔法师与我同行。他说前面更危险，也说会守约，给我一些特殊的力量。
+Stepped: ["Willow_930", "Rootline_1474", "SlipRoof_1640", "moving_3649", "MillRace_4284", "Ridge_5250", "Belfry_5530", "Aqueduct_6168", "Sunken_6995", "Stele_7180", "moving_7581", "moving_7662", "moving_8766", "EastCedar_9983", "Knee_10799"]
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

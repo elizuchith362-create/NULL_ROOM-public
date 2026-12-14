@@ -1,0 +1,19 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+support Trough_1164 tick 581
+support Gantry_1536 tick 771
+cp 2
+support Culvert_2260 tick 1164
+support Arcade_3050 tick 1628
+hp 4 x 4226.01399999994 y -31.0 damage [{ "at": (4228.514, -48.0), "face": -1, "target": "hero", "weight": 0.88, "source": "hazard" }]
+support Hawthorn_4175 tick 2376
+hp 5 x 4765.19000000001 y 0.0 damage []
+cp 4
+support MillLoft_5890 tick 3222
+support SunPier_7016 tick 3834
+cp 5
+support Root_8338 tick 4591
+support Canopy_8470 tick 4634
+cp 6
+support Lintel_10286 tick 5662
+end won tick 5877 x 10721.2000000003 y 0.0 hp 5 support 71 visited { "Trough_1164": true, "Gantry_1536": true, "Culvert_2260": true, "Arcade_3050": true, "Hawthorn_4175": true, "MillLoft_5890": true, "SunPier_7016": true, "Root_8338": true, "Canopy_8470": true, "Lintel_10286": true } moving { 4946.0: true, 5208.0: true }

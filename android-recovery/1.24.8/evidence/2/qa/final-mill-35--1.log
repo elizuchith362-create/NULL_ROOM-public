@@ -1,0 +1,98 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Start 75/0 state play [["ruin_archer", 697.0, -14.0, 3.0], ["unfaced", 1220.0, 0.0, 3.0], ["unfaced", 1918.0, 24.0, 3.0], ["unfaced", 2096.0, -24.0, 4.0], ["ruin_ram", 2522.0, 0.0, 4.0], ["ruin_archer", 4062.0, -26.0, 3.0], ["unfaced", 4600.0, 0.0, 3.0], ["unfaced", 5350.0, -120.0, 3.0], ["unfaced", 5625.0, -110.0, 3.0], ["ruin_ram", 6054.0, 0.0, 4.0], ["unfaced", 6460.0, -46.0, 3.0], ["unfaced", 6840.0, 30.0, 3.0], ["ruin_archer", 8758.075, -84.0, 4.0], ["unfaced", 9267.075, -28.0, 3.0], ["unfaced", 9815.0, -42.0, 4.0], ["unfaced", 10339.075, -121.0, 3.0], ["ruin_ram", 11296.075, 0.0, 4.0]]
+Hit 304 at 593.1 to 595.0 y -14.0 hp 4
+316 landed 578.5 at floor_526
+584 jump x 981.8 y 0.0
+607 landed 1028.6 at Willow_930
+668 landed 1147.6 at floor_830
+851 landed 1394.9 at floor_1370
+885 jump x 1459.2 y 24.0
+908 landed 1506.0 at Rootline_1474
+960 jump x 1605.5 y -22.0
+985 landed 1656.2 at SlipRoof_1640
+1085 landed 1851.2 at floor_1786
+1328 jump x 2207.3 y 24.0
+1356 landed 2263.8 at floor_2228
+1632 landed 2635.0 at floor_2606
+1670 jump x 2707.1 y 32.0
+1702 landed 2771.5 at floor_2752
+1725 jump x 2814.4 y 32.0
+1751 landed 2867.0 at floor_2835
+1802 jump x 2964.5 y 0.0
+1828 landed 3012.0 at floor_2985
+1923 landed 3197.3 at floor_3168
+2135 jump x 3608.7 y 0.0
+2167 landed 3673.1 at moving_3649
+2182 jump x 3704.7 y 0.0
+2214 landed 3769.2 at floor_3731
+2267 jump x 3870.6 y 0.0
+2295 landed 3927.1 at floor_3890
+2522 jump x 4255.6 y -38.0
+2545 landed 4302.4 at MillRace_4284
+2622 landed 4452.5 at floor_4402
+2654 landed 4514.9 at floor_4485
+2924 jump x 4919.8 y 0.0
+2950 landed 4967.0 at floor_4940
+3045 jump x 5150.3 y -36.0
+3070 landed 5201.0 at floor_5172
+3101 jump x 5259.5 y -74.0
+3124 landed 5306.3 at Ridge_5250
+3248 jump x 5432.7 y -120.0
+3281 landed 5499.0 at floor_5470
+3298 jump x 5530.2 y -110.0
+3321 landed 5577.0 at Belfry_5530
+3416 landed 5762.2 at floor_5470
+3438 landed 5805.1 at floor_5775
+3471 landed 5869.5 at floor_5838
+3509 landed 5943.6 at floor_5915
+Hit 3550 at 6021.6 to 6024.4 y 0.0 hp 4
+3562 landed 6007.9 at floor_5915
+3779 jump x 6254.7 y 0.0
+3802 landed 6301.5 at Aqueduct_6168
+3838 landed 6371.7 at floor_5915
+3982 landed 6652.5 at floor_6625
+4207 jump x 6979.8 y 30.0
+4230 landed 7026.6 at Sunken_6995
+4289 jump x 7139.7 y -16.0
+4321 landed 7204.0 at Stele_7180
+4363 landed 7285.9 at floor_7219
+4369 jump x 7295.7 y 30.0
+4396 landed 7350.3 at floor_7316
+4494 jump x 7539.4 y 0.0
+4524 landed 7599.9 at moving_7581
+4536 jump x 7621.3 y -20.6
+4571 landed 7691.5 at moving_7662
+4577 jump x 7701.3 y 2.5
+4609 landed 7765.6 at floor_7741
+4903 jump x 8337.0 y 0.0
+4935 landed 8401.3 at floor_8384
+5103 jump x 8727.0 y 0.0
+5135 landed 8789.0 at moving_8766
+5149 jump x 8807.0 y 0.0
+5181 landed 8870.8 at floor_8850
+5278 jump x 9058.0 y 0.0
+5305 landed 9112.6 at floor_9079
+5504 landed 9386.7 at floor_9359
+5629 jump x 9628.5 y 0.0
+5653 landed 9677.2 at floor_9652
+5891 jump x 9961.2 y -42.0
+5914 landed 10008.0 at EastCedar_9983
+6004 landed 10183.5 at floor_10102
+6008 jump x 10189.3 y -42.0
+6034 landed 10242.0 at floor_10209
+6187 landed 10540.3 at floor_10509
+6258 landed 10678.8 at floor_10649
+6360 jump x 10875.7 y 0.0
+6383 landed 10922.5 at Knee_10799
+6416 landed 10986.9 at floor_10649
+6438 jump x 11027.8 y 0.0
+6470 landed 11092.2 at floor_11078
+Hit 6564 at 11273.5 to 11275.5 y 0.0 hp 4
+6576 landed 11259.0 at floor_11078
+6966 exit:0 有个拿着法杖的怪人一直尾随着我。他说，他能给我一些特殊的力量。
+L2 mode=mill cp=-1 idle=35 state=won finish=11840 y=0 elapsed_s=115.5 hp=4 hits=3 rescued=0 lamps=[1, 2, 4, 5] slain=12 all_slain=false jumps=32 panels=["exit:0"] exit=有个拿着法杖的怪人一直尾随着我。他说，他能给我一些特殊的力量。
+Stepped: ["Willow_930", "Rootline_1474", "SlipRoof_1640", "moving_3649", "MillRace_4284", "Ridge_5250", "Belfry_5530", "Aqueduct_6168", "Sunken_6995", "Stele_7180", "moving_7581", "moving_7662", "moving_8766", "EastCedar_9983", "Knee_10799"]
+Enemy IDs recorded before mage dialogue: ["1054", "1813", "2950", "4180", "5215", "6326", "6740", "9038", "10878", "14372", "15545", "17598"]
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)

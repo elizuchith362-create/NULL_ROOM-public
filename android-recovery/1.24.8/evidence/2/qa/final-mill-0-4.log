@@ -1,0 +1,34 @@
+Godot Engine v4.7.2.stable.official.ed1daf0bf - https://godotengine.org
+
+Start 8129.075/0.0 state play [["ruin_archer", 697.0, -14.0, 3.0], ["unfaced", 1220.0, 0.0, 3.0], ["unfaced", 1918.0, 24.0, 3.0], ["unfaced", 2096.0, -24.0, 4.0], ["ruin_ram", 2522.0, 0.0, 4.0], ["ruin_archer", 4062.0, -26.0, 3.0], ["unfaced", 4600.0, 0.0, 3.0], ["unfaced", 5350.0, -120.0, 3.0], ["unfaced", 5625.0, -110.0, 3.0], ["ruin_ram", 6054.0, 0.0, 4.0], ["unfaced", 6460.0, -46.0, 3.0], ["unfaced", 6840.0, 30.0, 3.0], ["ruin_archer", 8758.075, -84.0, 4.0], ["unfaced", 9267.075, -28.0, 3.0], ["unfaced", 9815.0, -42.0, 4.0], ["unfaced", 10339.075, -121.0, 3.0], ["ruin_ram", 11296.075, 0.0, 4.0]]
+110 jump x 8337.1 y 0.0
+142 landed 8401.4 at floor_8384
+310 jump x 8727.1 y 0.0
+342 landed 8789.0 at moving_8766
+357 jump x 8808.5 y 0.0
+389 landed 8872.3 at floor_8850
+486 jump x 9059.5 y 0.0
+513 landed 9114.1 at floor_9079
+711 landed 9386.7 at floor_9359
+836 jump x 9628.5 y 0.0
+860 landed 9677.2 at floor_9652
+1098 jump x 9961.2 y -42.0
+1121 landed 10008.0 at EastCedar_9983
+1211 landed 10183.5 at floor_10102
+1215 jump x 10189.3 y -42.0
+1241 landed 10242.0 at floor_10209
+1394 landed 10540.3 at floor_10509
+1465 landed 10678.8 at floor_10649
+1567 jump x 10875.7 y 0.0
+1590 landed 10922.5 at Knee_10799
+1623 landed 10986.9 at floor_10649
+1645 jump x 11027.8 y 0.0
+1677 landed 11092.2 at floor_11078
+Hit 1771 at 11273.5 to 11275.5 y 0.0 hp 4
+1783 landed 11259.0 at floor_11078
+2173 exit:0 有个拿着法杖的怪人一直尾随着我。他说，他能给我一些特殊的力量。
+L2 mode=mill cp=4 idle=0 state=won finish=11840 y=0 elapsed_s=36.2 hp=4 hits=1 rescued=0 lamps=[5] slain=3 all_slain=false jumps=9 panels=["exit:0"] exit=有个拿着法杖的怪人一直尾随着我。他说，他能给我一些特殊的力量。
+Stepped: ["moving_8766", "EastCedar_9983", "Knee_10799"]
+Enemy IDs recorded before mage dialogue: ["14372", "15545", "17598"]
+WARNING: 4 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2536)
