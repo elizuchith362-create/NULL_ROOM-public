@@ -54,4 +54,5 @@ func go():
 	game.queue_free()
 	for i in range(8):await process_frame
 	print("Native scene stream / roster / checkpoint contract passed")
+	OS.delay_msec(350)
 	quit()

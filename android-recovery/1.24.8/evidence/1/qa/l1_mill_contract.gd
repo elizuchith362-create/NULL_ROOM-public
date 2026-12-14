@@ -31,4 +31,5 @@ func go():
 	for i in 12:await process_frame
 	g.queue_free()
 	await process_frame
+	OS.delay_msec(350)
 	quit()

@@ -14,11 +14,25 @@ existing public Web project. Current overlay hashes are tracked separately.
 | 6 | Supported bell arcade and choir loft, fewer duplicate fragile deck obstacles, preserve existing boss | 86 gap + 19 tower transitions have a feasible jump; 12 native camera streaming locations; 47 enemies and seven old lamp IDs; boss 56.25 HP, 16-tick turn, normal/skill front damage multipliers 0.25/0.75, unguarded rear/open 1.0 |
 
 Final map/setup parity: **1095 checks, 0 failures**, six native chapter
-instances loaded. First five chapters have complete input-driven test routes;
-sixth has local geometry, streaming and boss contracts, **not** a complete
-uninterrupted normal-input run including all combat. Existing exit-time
-ObjectDB/resource-in-use warnings also appear in the original parity run;
-these tests do not establish that all lifetime issues are resolved.
+instances loaded. All six chapters now have individual input-driven clears.
+
+## Chapter 6 replay from the delivered Android package
+
+Godot 4.7.2 loaded the resources extracted from the delivered test APK
+(SHA-256 `4420aeb0a7aa267c83947b4b55a45e76c8e6b48abd1ca6c8afdcd38364b91d64`).
+The test starts a fresh chapter at x=75 with five HP, accepts the first
+offered skill and drives the native scene through its tick input. It reads
+terrain and enemy state to choose inputs. It never activates the skill,
+writes player coordinates or health, or uses practice mode or respawns.
+
+The route touched lamps 0–6, defeated Iron Oath, landed on all 20 tower
+flights, triggered the summit conversation and reached won with 2 HP and
+zero pit falls in 25,035 simulation ticks. See
+[evidence/integrated/l6_apk_journey.log](evidence/integrated/l6_apk_journey.log).
+The timing is a scripted run, not an estimate of player completion time.
+
+The QA harness closes music and allows audio cleanup before process exit.
+Older logs are preserved for comparison. No runtime gameplay code changed.
 
 Desktop QA used Godot 4.7.2. L1 and L4 also received desktop software-render
 spot checks. Actual Android installation, full native world progression,

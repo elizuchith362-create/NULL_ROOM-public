@@ -52,8 +52,13 @@ func test()->void:
 		check(is_instance_valid(game.get("scenics")),"native art L%d"%level)
 		game.visual(.01666667)
 		await process_frame
+	game.set_game_active(false)
+	game.music.close()
+	for frame in 20:await process_frame
 	game.queue_free()
 	await process_frame
+	for frame in 45:await process_frame
+	OS.delay_msec(350)
 	print(count," checks; ",misses.size()," failures")
 	for f in misses:print("FAIL ",f)
 	quit(0 if misses.is_empty() else 1)

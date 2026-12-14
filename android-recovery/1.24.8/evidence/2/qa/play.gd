@@ -122,7 +122,10 @@ func play():
 				printerr("High route missed ",deck.prop)
 				pass_test=false
 	if route=="mill" and talk and start==-1:pass_test=pass_test and not all_slain
+	g.set_game_active(false)
+	g.music.close()
 	g.queue_free()
 	await process_frame
+	OS.delay_msec(350)
 	quit(0 if pass_test else 1)
 
