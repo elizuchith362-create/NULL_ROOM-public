@@ -93,3 +93,18 @@ Manual launch is still required: open [Import D 1.25.5 recovery packages](https:
 [Archive run 49604650871](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/runs/49604650871) completed successfully. The [release](https://github.com/elizuchith362-create/NULL_ROOM-public/releases/tag/1.25.5-d-recovery) now contains the permanent 547,700,207-byte reconstructed Godot editor archive and its 9,783-byte report; their published digests match the original Actions artifacts. The full staged editor project is under `android-recovery/1.25.5/editor-project/` on main at commit `bcc8dead7de6d1d90591c99b07881e6a31e4bbcd`: 1,474 files, 116 GDScript files, 615,124,583 bytes. All staged file hashes matched the archive. Two disposable cache files were omitted. The original web project was not overwritten.
 
 For Codex development, use this editor-project directory as the Godot project root, not partial-source or the older web project. Preserve imported assets and do not assume reconstructed scripts are byte-identical to the original pre-export source. The manual [Godot validation workflow](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/workflows/validate-d-editor-1255.yml) uses official Godot 4.7.2, a read-only checkout, editor import and a bounded headless title-scene launch, retaining logs. It has not yet run. Android install, gameplay and rendering are still untested.
+
+## Verified editor import and title lifecycle — 2026-12-16 (current status)
+
+[Validation run 49608078663](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/runs/49608078663), using commit `0796a2ec1d66b95f1a5b3dabb3f825f2df520273`, passed with official Godot 4.7.2. Editor import and headless title lifecycle both returned exit code 0 with zero classified errors. The test confirmed four menu buttons after 180 frames and normal scene unloading. The earlier forced-exit test reported residual resources; this normal-lifecycle test did not. No gameplay code was modified to obtain the passing result. This is not proof that every gameplay scene or every exit path is leak-free. [Validation report](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/runs/49608078663/artifacts/16912871622).
+
+### Codex handoff
+
+- Work only in public repository main, with `android-recovery/1.25.5/editor-project/` as the Godot project root.
+- Treat the permanent release archive as the recovery baseline; never substitute the older website project or partial-source directory for the full editor project.
+- Use Godot 4.7.2. Preserve recovered imported resources, and inspect reconstructed scripts before changing them.
+- The next engineering task is to test the transition from title to bedroom, then save/load, corridor doors, kitchen/bathroom interactions, and DARK RUINS gameplay. Record actual failures before changing behavior; preserve D's newest content.
+- Android installation, visual rendering, full gameplay, and native APK export remain unverified. The recovery APK has a different signing identity from the original. Do not uninstall an existing installation without safeguarding its saves.
+- Do not deploy this native recovery project over the current website or create unnecessary branches. Keep new build products separate from the preserved baseline.
+
+The original upload and permanent recovery tasks are complete. No additional workflow dispatch is required for handoff.
