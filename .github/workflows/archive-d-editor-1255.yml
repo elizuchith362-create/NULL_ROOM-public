@@ -1,0 +1,89 @@
+name: Archive D 1.25.5 reconstructed Godot project
+on:
+  workflow_dispatch:
+
+permissions:
+  actions: read
+  contents: write
+
+concurrency:
+  group: d-recovery-1255
+  cancel-in-progress: false
+
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - name: Fetch exact recovered project and audit artifacts
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/d-archive"
+          cd "$RUNNER_TEMP/d-archive"
+          gh api "repos/$GH_REPO/actions/artifacts/16910295234/zip" > NULL_ROOM_1.25.5_Godot_editor_reconstructed.zip
+          gh api "repos/$GH_REPO/actions/artifacts/16909845696/zip" > NULL_ROOM_1.25.5_editor_recovery_report.zip
+          echo '55da2d4e99ee4134a1cc00270985076ba0b9467c443a345de09e0006e19bdfd8  NULL_ROOM_1.25.5_Godot_editor_reconstructed.zip' | sha256sum --check
+          echo 'c83975011f5440b2f8f4105813a639e4c6f5ed190beef88c704bf4a4874c4147  NULL_ROOM_1.25.5_editor_recovery_report.zip' | sha256sum --check
+      - name: Permanently attach exact artifacts to the existing prerelease
+        shell: bash
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/d-archive"
+          tag=1.25.5-d-recovery
+          for file in NULL_ROOM_1.25.5_Godot_editor_reconstructed.zip NULL_ROOM_1.25.5_editor_recovery_report.zip; do
+            expected="sha256:$(sha256sum "$file" | cut -d' ' -f1)"
+            actual="$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq ".assets[] | select(.name == \"$file\") | .digest")"
+            if [ -z "$actual" ]; then
+              gh release upload "$tag" "$file"
+            elif [ "$actual" != "$expected" ]; then
+              echo "Conflicting existing release asset: $file"; exit 1
+            fi
+            actual="$(gh api "repos/$GH_REPO/releases/tags/$tag" --jq ".assets[] | select(.name == \"$file\") | .digest")"
+            test "$actual" = "$expected"
+          done
+      - name: Stage reconstructed editor project without modifying old game
+        shell: bash
+        run: |
+          set -euo pipefail
+          dest=android-recovery/1.25.5/editor-project
+          test ! -e "$dest"
+          python android-recovery/1.25.5/stage_editor_project.py \
+            --archive "$RUNNER_TEMP/d-archive/NULL_ROOM_1.25.5_Godot_editor_reconstructed.zip" \
+            --destination "$dest" \
+            --report "$RUNNER_TEMP/d-archive/editor-stage-report.json"
+          cp "$RUNNER_TEMP/d-archive/editor-stage-report.json" android-recovery/1.25.5/editor-stage-report.json
+          git -c core.autocrlf=false add -f -- "$dest" android-recovery/1.25.5/editor-stage-report.json
+          python - <<'PY'
+          import hashlib, json, pathlib, subprocess
+          prefix = "android-recovery/1.25.5/"
+          report = json.loads(pathlib.Path(prefix+"editor-stage-report.json").read_text())
+          staged = subprocess.check_output(["git","diff","--cached","--name-only","-z"]).decode().split("\0")
+          if any(p and not (p.startswith(prefix+"editor-project/") or p == prefix+"editor-stage-report.json") for p in staged):
+              raise SystemExit("Unexpected staged changes")
+          for item in report["copied_files"]:
+              path = prefix+"editor-project/"+item["path"]
+              data = subprocess.check_output(["git","show",":"+path])
+              if hashlib.sha256(data).hexdigest() != item["sha256"]:
+                  raise SystemExit("Staged blob differs: "+path)
+          print("All staged project file hashes match the archive.")
+          PY
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m 'Archive reconstructed D 1.25.5 Godot editor project separately [skip ci]'
+          git push origin HEAD:main
+      - name: Keep staging audit even when source import is blocked
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-editor-stage-audit
+          path: ${{ runner.temp }}/d-archive/editor-stage-report.json
+          retention-days: 14
+          if-no-files-found: warn
