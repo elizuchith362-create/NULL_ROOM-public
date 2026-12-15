@@ -1,0 +1,91 @@
+name: Validate D 1.25.5 reconstructed Godot project
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-d-editor-1255
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    env:
+      PROJECT: android-recovery/1.25.5/editor-project
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Obtain the original Godot engine version
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/d-validation" "$RUNNER_TEMP/godot"
+          curl --fail --location --retry 3 \
+            https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip \
+            -o "$RUNNER_TEMP/godot.zip"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/godot"
+          chmod +x "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64"
+          echo "GODOT=$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" >> "$GITHUB_ENV"
+          "$RUNNER_TEMP/godot/Godot_v4.7.2-stable_linux.x86_64" --version
+          git rev-parse HEAD > "$RUNNER_TEMP/d-validation/commit.txt"
+      - name: Import reconstructed project with editor
+        shell: bash
+        run: |
+          set -uo pipefail
+          test -f "$PROJECT/project.godot" || exit 1
+          timeout 600 "$GODOT" --headless --path "$PROJECT" --editor --import \
+            > "$RUNNER_TEMP/d-validation/editor-import.log" 2>&1
+          result=$?
+          echo "$result" > "$RUNNER_TEMP/d-validation/editor-exit.txt"
+          tail -n 100 "$RUNNER_TEMP/d-validation/editor-import.log"
+          exit 0
+      - name: Run bounded headless title scene smoke test
+        shell: bash
+        run: |
+          set -uo pipefail
+          if [ "$(cat "$RUNNER_TEMP/d-validation/editor-exit.txt")" != 0 ]; then
+            echo "Editor import process failed; skipping runtime launch."
+            echo skipped > "$RUNNER_TEMP/d-validation/runtime-exit.txt"
+            exit 0
+          fi
+          timeout 180 "$GODOT" --headless --path "$PROJECT" --quit-after 180 \
+            > "$RUNNER_TEMP/d-validation/title-smoke.log" 2>&1
+          result=$?
+          echo "$result" > "$RUNNER_TEMP/d-validation/runtime-exit.txt"
+          tail -n 100 "$RUNNER_TEMP/d-validation/title-smoke.log"
+          exit 0
+      - name: Classify validation outcome
+        shell: bash
+        run: |
+          python - <<'PY'
+          import json, os, pathlib, re
+          root = pathlib.Path(os.environ["RUNNER_TEMP"]) / "d-validation"
+          result = {"scope": "headless Godot editor import and title launch; not graphics, Android or gameplay testing"}
+          fatal = re.compile(r"(?im)^\s*(?:SCRIPT ERROR:|ERROR:|Parse Error:|Failed to load|Could not load)")
+          failed = False
+          for name, log, status in [("editor_import", "editor-import.log", "editor-exit.txt"), ("title_smoke", "title-smoke.log", "runtime-exit.txt")]:
+              code = (root/status).read_text().strip()
+              data = (root/log).read_text(errors="replace") if (root/log).exists() else ""
+              errors = [line for line in data.splitlines() if fatal.match(line)]
+              result[name] = {"exit": code, "error_count": len(errors), "error_examples": errors[:100]}
+              failed |= code != "0" or bool(errors)
+          result["passed"] = not failed
+          (root/"summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2)+"\n")
+          print(json.dumps(result, ensure_ascii=False, indent=2))
+          raise SystemExit(1 if failed else 0)
+          PY
+      - name: Preserve validation results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-editor-validation-report
+          path: ${{ runner.temp }}/d-validation
+          retention-days: 14
+          if-no-files-found: warn
