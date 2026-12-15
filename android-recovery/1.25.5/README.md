@@ -52,3 +52,20 @@ The recovered export tree has been repackaged into a locally generated test APK 
 A separate local text-source archive, NULL_ROOM_1.25.5_D_editable_source.zip, contains 431 recovered text assets (including 62 GDScript files and six scenes), not a complete Godot editor project. Size: 659308 bytes. SHA-256: 50cb8176e79b337fda9d14142529d7f5d6b3ec74a46252f052d86aa0d203c383.
 
 The complete recovered export archive and new test APK still need binary transfer to GitHub; this checkpoint does not claim those uploads are complete. Existing web deployment files remain unchanged.
+
+## Transfer checkpoint — 2026-12-16
+
+All three recovery packages have now been staged in the existing Google Drive `NULL_ROOM_SHARED` folder without changing its sharing settings. The test APK is split into eight 50,000,000-byte-or-smaller parts; the recovered export is split into seven. The editable text ZIP and a transfer manifest are separate files. All remote file sizes were read back, and local reassembly reproduced both complete SHA-256 digests.
+
+- Test APK: 386,369,633 bytes, SHA-256 `333f4e5d20e88bc721ba32f8b3411164c1063c90102c906dcd64420b56e57157`.
+- Recovered Godot export ZIP: 305,371,757 bytes, SHA-256 `5983e476a0a5d7b74d1310db800d54f4fb5843593e9195078d34d1743dec3876`.
+- Editable text ZIP: 659,308 bytes, SHA-256 `50cb8176e79b337fda9d14142529d7f5d6b3ec74a46252f052d86aa0d203c383`; 436 archive entries including credits and integrity files.
+
+The manual [Import D 1.25.5 recovery packages](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/workflows/import-d-recovery-1255.yml) workflow is registered. It downloads only the listed packages, verifies full lengths, SHA-256 and ZIP CRC, imports the text files under `partial-source/` without replacing differing files, and publishes the three packages as a prerelease. Run on main. Drive access from a GitHub-hosted runner has not been verified; if the links cannot be read, the workflow will stop before writing source or publishing a release. It does not deploy the website. The workflow has not run and no APK release is claimed.
+
+For offline recovery, download the named parts to one directory and run:
+```sh
+python android-recovery/1.25.5/import_from_drive.py --offline --parts /path/to/parts --output /path/to/reassembled
+```
+
+A reconstructed `partial-source/assets/project.godot` captures all 13 explicit project settings from `project.binary`. It is not the original editor project. The exported tree has 53 missing text-script paths (52 compiled targets and one text-script alias) and seven scene remaps. The older source tree under `.github/workflows/` contains editor source and may assist reconstruction, but must not be treated as a verified matching version. Keep the current web source intact.
