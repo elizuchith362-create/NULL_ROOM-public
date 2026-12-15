@@ -108,3 +108,9 @@ For Codex development, use this editor-project directory as the Godot project ro
 - Do not deploy this native recovery project over the current website or create unnecessary branches. Keep new build products separate from the preserved baseline.
 
 The original upload and permanent recovery tasks are complete. No additional workflow dispatch is required for handoff.
+
+## Extended validation and native export preparation
+
+The Android Recovery Debug preset targets arm64 and deliberately uses the separate application ID `com.nullroom.recoverytest`. This is a reconstructed development preset, not the original signing identity or export configuration. CI generates an ephemeral debug signing key, so future builds may not update even this test package without reinstalling. Never replace the original installed game or delete its saves. No keys are committed.
+
+[Validate D rooms and native Android export](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/workflows/validate-d-room-android-1255.yml) is a manual, read-only workflow. It exercises the real Continue transition with isolated user data, checks three door controllers (synthetic positions, not full collision traversal or reticle input), reads stored door states and verifies restoration after reloading. The independent export step uses official Godot 4.7.2 and pinned templates, JDK 17, and verifies the resulting APK's signature and distinct package ID. The APK is uploaded only if export and verification succeed; logs are retained on failure. Neither the new test nor the new export configuration has been executed yet. No original gameplay scene or script was modified for this preparation. The previously identified static kitchen/bathroom fixtures and visual/performance issues remain open.
