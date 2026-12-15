@@ -1,0 +1,10 @@
+[gd_scene load_steps=3 format=3]
+
+[ext_resource type="ArrayMesh" path="res://hall_leaf.res" id="1_mesh"]
+[ext_resource type="Material" path="res://hall_door.tres" id="2_wood"]
+
+[node name="HallDoorLeaf" type="MeshInstance3D"]
+mesh = ExtResource("1_mesh")
+material_override = ExtResource("2_wood")
+cast_shadow = 0
+layers = 4096
