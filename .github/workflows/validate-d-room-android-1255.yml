@@ -1,17 +1,48 @@
 name: Validate D rooms and native Android export
 on:
   workflow_dispatch:
+  schedule:
+    - cron: '7,22,37,52 * 15,16 12 *'
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: validate-d-room-android-1255
   cancel-in-progress: false
 
 jobs:
+  gate:
+    runs-on: ubuntu-latest
+    timeout-minutes: 3
+    outputs:
+      run: ${{ steps.check.outputs.run }}
+    steps:
+      - name: Limit automatic retry to this recovery window and revision
+        id: check
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
+          case "$(date -u +%F)" in
+            2026-12-15|2026-12-16) ;;
+            *) echo "run=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
+          esac
+          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/validate-d-room-android-1255.yml/runs?event=schedule&head_sha=$GITHUB_SHA&per_page=100" --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID)] | length")
+          if [ "$previous" = 0 ]; then
+            echo "run=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "run=false" >> "$GITHUB_OUTPUT"
+          fi
   validate:
-    if: github.ref == 'refs/heads/main'
+    needs: gate
+    if: github.ref == 'refs/heads/main' && needs.gate.outputs.run == 'true'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
@@ -19,7 +50,7 @@ jobs:
     steps:
       - uses: actions/checkout@v4
         with:
-          ref: main
+          ref: ${{ github.sha }}
           persist-credentials: false
       - name: Set up OpenJDK 17
         uses: actions/setup-java@v4
@@ -64,6 +95,11 @@ jobs:
           tail -n 120 "$REPORT/room.log"
           rm -f "$PROJECT/__recovery_room_lifecycle.gd" "$PROJECT/__recovery_room_lifecycle.gd.uid"
           test "$result" = 0 && grep -q '^D_ROOM_TEST_COMPLETE$' "$REPORT/room.log" && ! grep -Eq '^[[:space:]]*(ERROR:|SCRIPT ERROR:|Parse Error:)' "$REPORT/import.log" "$REPORT/room.log"
+      - name: Install Android command-line tools and SDK
+        if: ${{ !cancelled() && steps.room.outcome != 'skipped' }}
+        uses: android-actions/setup-android@9fc6c4e9069bf8d3d10b2204b1fb8f6ef7065407
+        with:
+          packages: 'platform-tools platforms;android-35 build-tools;35.0.1'
       - name: Prepare official Android template and SDK
         if: ${{ !cancelled() && steps.room.outcome != 'skipped' }}
         id: android
@@ -72,7 +108,9 @@ jobs:
           set -euo pipefail
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           test -n "$sdk" && test -d "$sdk"
-          sdkmanager --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          command -v sdkmanager
+          test -x "$sdk/build-tools/35.0.1/apksigner"
+          test -x "$sdk/build-tools/35.0.1/aapt"
           curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz -o "$RUNNER_TEMP/d-templates.tpz"
           echo "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  $RUNNER_TEMP/d-templates.tpz" | sha256sum -c
           mkdir -p "$XDG_DATA_HOME/godot/export_templates/4.7.2.stable"
