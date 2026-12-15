@@ -1,0 +1,81 @@
+name: Import D 1.25.5 recovery packages
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: d-recovery-1255
+  cancel-in-progress: false
+
+jobs:
+  import:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - name: Fetch and verify the three exact recovery packages
+        run: |
+          python -m pip install gdown==5.2.0
+          python android-recovery/1.25.5/import_from_drive.py --parts "$RUNNER_TEMP/d-parts" --output "$RUNNER_TEMP/d-output"
+      - name: Restore text source without overwriting existing files
+        shell: bash
+        run: |
+          python - <<'PY'
+          import os
+          import pathlib
+          import zipfile
+          root = pathlib.Path("android-recovery/1.25.5/partial-source").resolve()
+          archive = pathlib.Path(os.environ["RUNNER_TEMP"]) / "d-output/NULL_ROOM_1.25.5_D_editable_source.zip"
+          with zipfile.ZipFile(archive) as z:
+              planned = []
+              for info in z.infolist():
+                  if info.is_dir():
+                      continue
+                  path = pathlib.PurePosixPath(info.filename)
+                  if path.is_absolute() or ".." in path.parts or path.parts[0] not in {"assets", "credits"}:
+                      raise ValueError("Unexpected archive path: " + info.filename)
+                  dest = (root / pathlib.Path(*path.parts)).resolve()
+                  if not dest.is_relative_to(root):
+                      raise ValueError("Path escapes recovery directory")
+                  data = z.read(info)
+                  if dest.exists() and dest.read_bytes() != data:
+                      raise ValueError("Existing recovery file differs: " + str(dest))
+                  planned.append((dest, data))
+              for dest, data in planned:
+                  dest.parent.mkdir(parents=True, exist_ok=True)
+                  if not dest.exists():
+                      dest.write_bytes(data)
+          print("Verified source archive entries:", len(planned))
+          PY
+          git add -- android-recovery/1.25.5/partial-source
+          if ! git diff --cached --quiet; then
+            git config user.name 'github-actions[bot]'
+            git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+            git commit -m 'Import verified D 1.25.5 recovered text source [skip ci]'
+            git push origin HEAD:main
+          fi
+      - name: Publish verified recovery packages as a prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          tag="1.25.5-d-recovery"
+          if gh release view "$tag" >/dev/null 2>&1; then
+            echo "Release already exists; refusing to overwrite its files."
+            exit 1
+          fi
+          gh release create "$tag" \
+            "$RUNNER_TEMP/d-output/NULL_ROOM_1.25.5_D_recovery_test.apk" \
+            "$RUNNER_TEMP/d-output/NULL_ROOM_1.25.5_Godot_recovered_export.zip" \
+            "$RUNNER_TEMP/d-output/NULL_ROOM_1.25.5_D_editable_source.zip" \
+            --target "$(git rev-parse HEAD)" --prerelease \
+            --title 'NULL ROOM 1.25.5 D recovery (test)' \
+            --notes 'Recovered and hash-verified export data and text-source subset. Not a complete Godot editor project. APK uses a new test signature; Android runtime testing is pending. Do not uninstall the existing app without backing up saves.'
