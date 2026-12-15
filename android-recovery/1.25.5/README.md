@@ -69,3 +69,11 @@ python android-recovery/1.25.5/import_from_drive.py --offline --parts /path/to/p
 ```
 
 A reconstructed `partial-source/assets/project.godot` captures all 13 explicit project settings from `project.binary`. It is not the original editor project. The exported tree has 53 missing text-script paths (52 compiled targets and one text-script alias) and seven scene remaps. The older source tree under `.github/workflows/` contains editor source and may assist reconstruction, but must not be treated as a verified matching version. Keep the current web source intact.
+
+## Blob reuse and editor candidate checkpoint
+
+The recovery directory now contains 54 files: 24 GDScript scripts, 18 shaders/includes, 10 scenes (6 text, 4 exported binary), one material and one reconstructed project.godot. Of these, 53 were matched to the original 1.25.5 export by Git blob hash; the project configuration is reconstructed. 41 files were added by reusing existing verified blobs; older code that did not match was excluded. This is still only a subset of the 867 exported game assets.
+
+The existing manual import workflow now also stages the verified APK and text-source ZIP for a separate read-only recovery job. The job downloads the official GDRE Tools v2.7.4 Linux ZIP (pinned SHA-256), attempts to recover the APK, overlays exact original text assets, and audits required script/scene paths. It preserves a log and audit report, and uploads a candidate artifact only if the structural check passes. It does not publish that candidate as a finished editor project or run game code. GDRE compatibility with the actual APK format and editor import are untested.
+
+Manual launch is still required: open [Import D 1.25.5 recovery packages](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/workflows/import-d-recovery-1255.yml), choose Run workflow, branch main, and Run workflow. The current connector cannot dispatch it. Drive runner access and the workflow itself have not been verified by an actual run. No release has been created as of this checkpoint.
