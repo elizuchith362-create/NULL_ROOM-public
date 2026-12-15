@@ -55,7 +55,8 @@ jobs:
             echo skipped > "$RUNNER_TEMP/d-validation/runtime-exit.txt"
             exit 0
           fi
-          timeout 180 "$GODOT" --headless --path "$PROJECT" --quit-after 180 \
+          cp android-recovery/1.25.5/validate_title_lifecycle.gd "$PROJECT/__recovery_title_lifecycle.gd"
+          timeout 180 "$GODOT" --headless --verbose --path "$PROJECT" --script res://__recovery_title_lifecycle.gd \
             > "$RUNNER_TEMP/d-validation/title-smoke.log" 2>&1
           result=$?
           echo "$result" > "$RUNNER_TEMP/d-validation/runtime-exit.txt"
@@ -76,6 +77,10 @@ jobs:
               errors = [line for line in data.splitlines() if fatal.match(line)]
               result[name] = {"exit": code, "error_count": len(errors), "error_examples": errors[:100]}
               failed |= code != "0" or bool(errors)
+          runtime = (root/"title-smoke.log").read_text(errors="replace") if (root/"title-smoke.log").exists() else ""
+          result["title_ready_marker"] = "D_RECOVERY_TITLE_READY: 4 menu buttons" in runtime
+          result["title_unloaded_marker"] = "D_RECOVERY_TITLE_UNLOADED" in runtime
+          failed |= not (result["title_ready_marker"] and result["title_unloaded_marker"])
           result["passed"] = not failed
           (root/"summary.json").write_text(json.dumps(result, ensure_ascii=False, indent=2)+"\n")
           print(json.dumps(result, ensure_ascii=False, indent=2))
