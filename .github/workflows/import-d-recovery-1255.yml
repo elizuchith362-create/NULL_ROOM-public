@@ -62,6 +62,16 @@ jobs:
             git commit -m 'Import verified D 1.25.5 recovered text source [skip ci]'
             git push origin HEAD:main
           fi
+      - name: Stage verified inputs for isolated editor recovery
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-recovery-editor-inputs
+          retention-days: 3
+          if-no-files-found: error
+          compression-level: 0
+          path: |
+            ${{ runner.temp }}/d-output/NULL_ROOM_1.25.5_D_recovery_test.apk
+            ${{ runner.temp }}/d-output/NULL_ROOM_1.25.5_D_editable_source.zip
       - name: Publish verified recovery packages as a prerelease
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,3 +89,78 @@ jobs:
             --target "$(git rev-parse HEAD)" --prerelease \
             --title 'NULL ROOM 1.25.5 D recovery (test)' \
             --notes 'Recovered and hash-verified export data and text-source subset. Not a complete Godot editor project. APK uses a new test signature; Android runtime testing is pending. Do not uninstall the existing app without backing up saves.'
+
+  recover_editor_candidate:
+    needs: import
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/download-artifact@v4
+        with:
+          name: d-recovery-editor-inputs
+          path: ${{ runner.temp }}/editor-inputs
+      - name: Download and verify official GDRE Tools
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/gdre"
+          curl --fail --location --retry 3 \
+            https://github.com/GDRETools/gdsdecomp/releases/download/v2.7.4/GDRE_tools-v2.7.4-linux.zip \
+            -o "$RUNNER_TEMP/gdre.zip"
+          echo "3dc4f1244dda62e41e0c952ac00a69e60e07f3b0d5a211164806bf9d41a54758  $RUNNER_TEMP/gdre.zip" | sha256sum --check
+          unzip -q "$RUNNER_TEMP/gdre.zip" -d "$RUNNER_TEMP/gdre"
+      - name: Attempt Godot editor reconstruction
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/editor-report"
+          python - <<'PY'
+          import os
+          import pathlib
+          import subprocess
+          root = pathlib.Path(os.environ["RUNNER_TEMP"])
+          tools = []
+          for f in (root / "gdre").rglob("*"):
+              if f.is_file() and "gdre" in f.name.lower():
+                  with f.open("rb") as handle:
+                      if handle.read(4) == b"\x7fELF":
+                          tools.append(f)
+          if len(tools) != 1:
+              raise SystemExit("Could not uniquely identify GDRE executable")
+          tool = tools[0]
+          tool.chmod(tool.stat().st_mode | 0o100)
+          output = root / "editor-candidate"
+          apk = root / "editor-inputs/NULL_ROOM_1.25.5_D_recovery_test.apk"
+          with (root / "editor-report/gdre.log").open("w") as log:
+              result = subprocess.run([str(tool), "--headless", "--recover=" + str(apk), "--output=" + str(output)], cwd=tool.parent, stdout=log, stderr=subprocess.STDOUT, timeout=1200)
+          if result.returncode:
+              raise SystemExit("GDRE failed: " + str(result.returncode))
+          PY
+      - name: Audit and restore exact original text
+        shell: bash
+        run: |
+          python android-recovery/1.25.5/audit_editor_candidate.py \
+            --source "$RUNNER_TEMP/editor-inputs/NULL_ROOM_1.25.5_D_editable_source.zip" \
+            --candidate "$RUNNER_TEMP/editor-candidate" \
+            --report "$RUNNER_TEMP/editor-report/audit.json"
+      - name: Preserve recovery logs even on failure
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-editor-recovery-report
+          path: ${{ runner.temp }}/editor-report
+          retention-days: 14
+          if-no-files-found: warn
+      - name: Save structurally checked editor candidate
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-editor-candidate-not-runtime-tested
+          path: ${{ runner.temp }}/editor-candidate
+          include-hidden-files: true
+          retention-days: 14
+          if-no-files-found: error
