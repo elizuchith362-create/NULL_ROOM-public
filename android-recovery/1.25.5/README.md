@@ -77,3 +77,13 @@ The recovery directory now contains 54 files: 24 GDScript scripts, 18 shaders/in
 The existing manual import workflow now also stages the verified APK and text-source ZIP for a separate read-only recovery job. The job downloads the official GDRE Tools v2.7.4 Linux ZIP (pinned SHA-256), attempts to recover the APK, overlays exact original text assets, and audits required script/scene paths. It preserves a log and audit report, and uploads a candidate artifact only if the structural check passes. It does not publish that candidate as a finished editor project or run game code. GDRE compatibility with the actual APK format and editor import are untested.
 
 Manual launch is still required: open [Import D 1.25.5 recovery packages](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/workflows/import-d-recovery-1255.yml), choose Run workflow, branch main, and Run workflow. The current connector cannot dispatch it. Drive runner access and the workflow itself have not been verified by an actual run. No release has been created as of this checkpoint.
+
+## Successful import — 2026-12-16
+
+[Actions run 49601072406](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/runs/49601072406) completed successfully in both jobs. This checkpoint supersedes the earlier pending status notes.
+
+- All three package SHA-256 checks passed, and the [prerelease](https://github.com/elizuchith362-create/NULL_ROOM-public/releases/tag/1.25.5-d-recovery) contains the verified APK (386,369,633 bytes), recovered export ZIP (305,371,757 bytes), and editable text ZIP (659,308 bytes).
+- 436 source archive entries were verified and 387 additional files committed to main at `1c405928b7c1383cbf9d5840821a26536cafb463`. The recovery subtree contains 441 files including 62 GDScript files.
+- GDRE recovery succeeded. The structural audit reported 104 exact original text assets restored and zero missing required script/scene paths. This is not a comprehensive dependency check or a successful Godot editor import/runtime test.
+- [Reconstructed editor candidate](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/runs/49601072406/artifacts/16910295234): 547,700,207 bytes; artifact ZIP SHA-256 `55da2d4e99ee4134a1cc00270985076ba0b9467c443a345de09e0006e19bdfd8`. [Recovery report](https://github.com/elizuchith362-create/NULL_ROOM-public/actions/runs/49601072406/artifacts/16909845696). Both expire 2026-12-29 17:23 UTC. Download or archive before expiration.
+- The reconstructed editor candidate is not yet committed in full to main or permanently attached to the release. Android installation and gameplay have not been tested; the APK uses a new test signing identity.
