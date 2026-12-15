@@ -1,0 +1,73 @@
+name: Validate D DARK RUINS six chapter initialization
+on:
+  workflow_dispatch:
+  workflow_run:
+    workflows: ["Validate D rooms and native Android export"]
+    types: [completed]
+    branches: [main]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-d-ruins-1255
+  cancel-in-progress: false
+
+jobs:
+  chapters:
+    if: github.event_name == 'workflow_dispatch' || (github.event.workflow_run.head_repository.full_name == github.repository && github.event.workflow_run.head_branch == 'main' && github.event.workflow_run.conclusion == 'success')
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      PROJECT: android-recovery/1.25.5/editor-project
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 1
+      - name: Get trusted test harness from default branch
+        shell: bash
+        run: |
+          set -euo pipefail
+          git fetch --depth=1 origin main
+          git show FETCH_HEAD:android-recovery/1.25.5/validate_ruins_chapters.gd > "$PROJECT/__recovery_ruins_chapters.gd"
+      - name: Install pinned Godot and isolate test storage
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/ruins-report" "$RUNNER_TEMP/ruins-godot" "$RUNNER_TEMP/ruins-data" "$RUNNER_TEMP/ruins-config" "$RUNNER_TEMP/ruins-cache"
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/godot.zip"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/godot.zip" -d "$RUNNER_TEMP/ruins-godot"
+          chmod +x "$RUNNER_TEMP/ruins-godot/Godot_v4.7.2-stable_linux.x86_64"
+          {
+            echo "GODOT=$RUNNER_TEMP/ruins-godot/Godot_v4.7.2-stable_linux.x86_64"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/ruins-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/ruins-config"
+            echo "XDG_CACHE_HOME=$RUNNER_TEMP/ruins-cache"
+            echo "REPORT=$RUNNER_TEMP/ruins-report"
+          } >> "$GITHUB_ENV"
+          git rev-parse HEAD > "$RUNNER_TEMP/ruins-report/commit.txt"
+      - name: Import game and initialize all six chapters
+        shell: bash
+        run: |
+          set -uo pipefail
+          timeout 600 "$GODOT" --headless --path "$PROJECT" --editor --import > "$REPORT/import.log" 2>&1
+          result=$?
+          echo "$result" > "$REPORT/import-exit.txt"
+          tail -n 50 "$REPORT/import.log"
+          test "$result" = 0 || exit 1
+          timeout 180 "$GODOT" --headless --path "$PROJECT" --script res://__recovery_ruins_chapters.gd > "$REPORT/chapters.log" 2>&1
+          result=$?
+          echo "$result" > "$REPORT/chapters-exit.txt"
+          tail -n 150 "$REPORT/chapters.log"
+          test "$result" = 0 && grep -q '^D_RUINS_TEST_COMPLETE$' "$REPORT/chapters.log" && ! grep -Eq '^[[:space:]]*(ERROR:|SCRIPT ERROR:|Parse Error:)' "$REPORT/import.log" "$REPORT/chapters.log"
+      - name: Preserve report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-ruins-chapter-validation
+          path: ${{ runner.temp }}/ruins-report
+          retention-days: 14
+          if-no-files-found: warn
