@@ -1,0 +1,135 @@
+name: Validate D rooms and native Android export
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: validate-d-room-android-1255
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 40
+    env:
+      PROJECT: android-recovery/1.25.5/editor-project
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: main
+          persist-credentials: false
+      - name: Set up OpenJDK 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+      - name: Install pinned Godot and isolate user data
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p "$RUNNER_TEMP/d-room-report" "$RUNNER_TEMP/d-godot" "$RUNNER_TEMP/d-data" "$RUNNER_TEMP/d-config" "$RUNNER_TEMP/d-cache"
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_linux.x86_64.zip -o "$RUNNER_TEMP/d-godot.zip"
+          echo "cadd3204e728a35d3f13adb7fd0d7902636b79f6b95c40c265eb73b6c35329e4  $RUNNER_TEMP/d-godot.zip" | sha256sum -c
+          unzip -q "$RUNNER_TEMP/d-godot.zip" -d "$RUNNER_TEMP/d-godot"
+          chmod +x "$RUNNER_TEMP/d-godot/Godot_v4.7.2-stable_linux.x86_64"
+          {
+            echo "GODOT=$RUNNER_TEMP/d-godot/Godot_v4.7.2-stable_linux.x86_64"
+            echo "XDG_DATA_HOME=$RUNNER_TEMP/d-data"
+            echo "XDG_CONFIG_HOME=$RUNNER_TEMP/d-config"
+            echo "XDG_CACHE_HOME=$RUNNER_TEMP/d-cache"
+            echo "D_RECOVERY_ISOLATED=1"
+            echo "REPORT=$RUNNER_TEMP/d-room-report"
+          } >> "$GITHUB_ENV"
+          git rev-parse HEAD > "$RUNNER_TEMP/d-room-report/commit.txt"
+      - name: Import and test actual Continue transition and door persistence
+        id: room
+        shell: bash
+        run: |
+          set -uo pipefail
+          cp android-recovery/1.25.5/validate_room_lifecycle.gd "$PROJECT/__recovery_room_lifecycle.gd"
+          timeout 600 "$GODOT" --headless --path "$PROJECT" --editor --import > "$REPORT/import.log" 2>&1
+          result=$?
+          echo "$result" > "$REPORT/import-exit.txt"
+          tail -n 50 "$REPORT/import.log"
+          if [ "$result" != 0 ]; then
+            echo skipped > "$REPORT/room-exit.txt"
+            exit 1
+          fi
+          timeout 240 "$GODOT" --headless --path "$PROJECT" --script res://__recovery_room_lifecycle.gd > "$REPORT/room.log" 2>&1
+          result=$?
+          echo "$result" > "$REPORT/room-exit.txt"
+          tail -n 120 "$REPORT/room.log"
+          rm -f "$PROJECT/__recovery_room_lifecycle.gd" "$PROJECT/__recovery_room_lifecycle.gd.uid"
+          test "$result" = 0 && grep -q '^D_ROOM_TEST_COMPLETE$' "$REPORT/room.log" && ! grep -Eq '^[[:space:]]*(ERROR:|SCRIPT ERROR:|Parse Error:)' "$REPORT/import.log" "$REPORT/room.log"
+      - name: Prepare official Android template and SDK
+        if: ${{ !cancelled() && steps.room.outcome != 'skipped' }}
+        id: android
+        shell: bash
+        run: |
+          set -euo pipefail
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          test -n "$sdk" && test -d "$sdk"
+          sdkmanager --sdk_root="$sdk" "platform-tools" "platforms;android-35" "build-tools;35.0.1"
+          curl -fL --retry 3 https://github.com/godotengine/godot-builds/releases/download/4.7.2-stable/Godot_v4.7.2-stable_export_templates.tpz -o "$RUNNER_TEMP/d-templates.tpz"
+          echo "f298490b8d44d934be425a5a65a51bf15f422428b229a06a6e11d9ffea248011  $RUNNER_TEMP/d-templates.tpz" | sha256sum -c
+          mkdir -p "$XDG_DATA_HOME/godot/export_templates/4.7.2.stable"
+          unzip -j "$RUNNER_TEMP/d-templates.tpz" 'templates/android_debug.apk' -d "$XDG_DATA_HOME/godot/export_templates/4.7.2.stable"
+          mkdir -p "$XDG_CONFIG_HOME/godot"
+          python - <<'PY'
+          import os, pathlib, json, re
+          p = pathlib.Path(os.environ["XDG_CONFIG_HOME"]) / "godot/editor_settings-4.7.tres"
+          s = p.read_text() if p.exists() else '[gd_resource type="EditorSettings" format=3]\n\n[resource]\n'
+          for key,value in {"export/android/java_sdk_path":os.environ["JAVA_HOME"],"export/android/android_sdk_path":os.environ.get("ANDROID_HOME") or os.environ["ANDROID_SDK_ROOT"]}.items():
+              s = re.sub(r"(?m)^"+re.escape(key)+r"\s*=.*\n?", "", s)
+              s = s.rstrip()+"\n"+key+" = "+json.dumps(value)+"\n"
+          p.write_text(s)
+          PY
+          keytool -genkeypair -keystore "$RUNNER_TEMP/recovery-debug.keystore" -storepass android -keypass android -alias androiddebugkey -dname "CN=NULL ROOM Recovery Debug" -keyalg RSA -keysize 2048 -validity 3650
+          {
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PATH=$RUNNER_TEMP/recovery-debug.keystore"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_USER=androiddebugkey"
+            echo "GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD=android"
+          } >> "$GITHUB_ENV"
+      - name: Export independent Android debug APK and verify signature
+        if: ${{ !cancelled() && steps.android.outcome == 'success' }}
+        id: export
+        shell: bash
+        run: |
+          set -uo pipefail
+          mkdir -p "$RUNNER_TEMP/d-native-apk"
+          apk="$RUNNER_TEMP/d-native-apk/NULL_ROOM_1.25.5_native_recovery_debug.apk"
+          rm -f "$PROJECT/__recovery_room_lifecycle.gd" "$PROJECT/__recovery_room_lifecycle.gd.uid"
+          timeout 900 "$GODOT" --headless --path "$PROJECT" --export-debug "Android Recovery Debug" "$apk" > "$REPORT/android-export.log" 2>&1
+          result=$?
+          echo "$result" > "$REPORT/export-exit.txt"
+          tail -n 100 "$REPORT/android-export.log"
+          if [ "$result" != 0 ] || [ ! -s "$apk" ] || grep -Eq '^[[:space:]]*(ERROR:|SCRIPT ERROR:|Parse Error:)' "$REPORT/android-export.log"; then
+            rm -f "$apk"
+            exit 1
+          fi
+          set -e
+          sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
+          "$sdk/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$apk" | tee "$REPORT/apk-signature.txt"
+          "$sdk/build-tools/35.0.1/aapt" dump badging "$apk" > "$REPORT/apk-badging.txt"
+          grep -q "package: name='com.nullroom.recoverytest'" "$REPORT/apk-badging.txt"
+          (cd "$RUNNER_TEMP/d-native-apk"; sha256sum *.apk > SHA256SUMS.txt)
+          touch "$REPORT/export-verified"
+      - name: Save signed native test APK
+        if: ${{ !cancelled() && steps.export.outcome == 'success' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-native-android-test-apk
+          path: ${{ runner.temp }}/d-native-apk
+          retention-days: 14
+          if-no-files-found: error
+      - name: Save diagnostic logs
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-room-android-diagnostics
+          path: ${{ runner.temp }}/d-room-report
+          retention-days: 14
+          if-no-files-found: warn
