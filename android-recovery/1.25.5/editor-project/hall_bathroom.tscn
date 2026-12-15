@@ -1,0 +1,94 @@
+[gd_scene load_steps=12 format=3]
+
+[ext_resource type="ArrayMesh" path="res://hall_bathroom.res" id="1_room"]
+
+[sub_resource type="BoxShape3D" id="FloorPlan"]
+size = Vector3(2.5, 0.12, 2.8)
+
+[sub_resource type="BoxShape3D" id="Side"]
+size = Vector3(0.10, 2.35, 2.8)
+
+[sub_resource type="BoxShape3D" id="Back"]
+size = Vector3(2.5, 2.35, 0.10)
+
+[sub_resource type="BoxShape3D" id="Pedestal"]
+size = Vector3(0.606, 0.82, 0.506)
+
+[sub_resource type="BoxShape3D" id="Bowl"]
+size = Vector3(0.427, 0.439, 0.57)
+
+[sub_resource type="BoxShape3D" id="Cistern"]
+size = Vector3(0.525, 1.92, 0.272)
+
+[sub_resource type="BoxShape3D" id="Linen"]
+size = Vector3(0.128, 0.65, 0.665)
+
+[sub_resource type="BoxShape3D" id="Paper"]
+size = Vector3(0.134, 0.116, 0.15)
+
+[sub_resource type="BoxShape3D" id="Glazing"]
+size = Vector3(1.16, 0.88, 0.163)
+
+[node name="Bathroom" type="Node3D"]
+
+[node name="WashroomPorcelain" type="MeshInstance3D" parent="."]
+layers = 16384
+cast_shadow = 0
+mesh = ExtResource("1_room")
+
+[node name="FrostedCasementFill" type="OmniLight3D" parent="."]
+position = Vector3(0.363, 1.68, -2.39)
+light_color = Color(0.702, 0.798, 0.906, 1)
+light_energy = 0.34
+light_specular = 0.52
+light_cull_mask = 16384
+omni_range = 3.37
+omni_attenuation = 1.28
+
+[node name="WallAndFixtures" type="StaticBody3D" parent="."]
+collision_layer = 1
+collision_mask = 1
+
+[node name="Floor" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(0, -0.06, -1.4)
+shape = SubResource("FloorPlan")
+
+[node name="Ceiling" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(0, 2.41, -1.4)
+shape = SubResource("FloorPlan")
+
+[node name="Left" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(-1.3, 1.175, -1.4)
+shape = SubResource("Side")
+
+[node name="Right" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(1.3, 1.175, -1.4)
+shape = SubResource("Side")
+
+[node name="Rear" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(0, 1.175, -2.85)
+shape = SubResource("Back")
+
+[node name="Washbasin" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(0.408, 0.41, -2.546)
+shape = SubResource("Pedestal")
+
+[node name="Bowl" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(-0.656, 0.2195, -2.287)
+shape = SubResource("Bowl")
+
+[node name="HighTankAndPipe" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(-0.656, 0.96, -2.664)
+shape = SubResource("Cistern")
+
+[node name="Towels" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(1.186, 1.146, -1.802)
+shape = SubResource("Linen")
+
+[node name="Holder" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(-1.183, 0.685, -2.034)
+shape = SubResource("Paper")
+
+[node name="Window" type="CollisionShape3D" parent="WallAndFixtures"]
+position = Vector3(0.408, 1.741, -2.7185)
+shape = SubResource("Glazing")

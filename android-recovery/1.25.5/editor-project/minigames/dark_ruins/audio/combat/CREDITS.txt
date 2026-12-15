@@ -1,0 +1,39 @@
+DARK RUINS - weapon recordings in versions 1.14.0 and 1.14.1
+
+slash.wav, chop.wav, thrust.wav
+"Katana sword.wav" - Crawford (Freesound account crawfordjohnb@bellsouth.net)
+Original: https://freesound.org/s/403235/
+Source medium: the public official high-quality Freesound audio preview.
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+The uploader describes a real katana recorded close to a Zoom H1.
+Cuts at 0.541–0.817 s, 4.292–4.547 s and 2.577–2.747 s respectively.
+
+hit.wav
+"Sword stab 3" - ihitokage
+Original: https://freesound.org/s/395372/
+Source medium: the public official high-quality Freesound audio preview.
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+Cabbage impact Foley, trimmed from 0.177–0.326 s, not a recording of injury.
+
+counter.wav
+"Sword stab 1" - ihitokage
+Original: https://freesound.org/s/395370/
+Source medium: the public official high-quality Freesound audio preview.
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+Alternate cabbage impact Foley, trimmed from 0.064–0.218 s.
+
+Only edits: excerpt selection, light filtering, short fades, mono conversion and level matching.
+No generative audio was used for the recordings listed above.
+
+1.14.1 audio pass: the same original recordings were recut and equalized for animation timing.
+The source authors and licenses are unchanged. Values above identify the source passages used in 1.14.0.
+1.14.1 source cuts in seconds:
+slash 0.554–0.718; chop 4.303–4.453; thrust 2.583–2.731;
+hit 0.211–0.306; counter 0.127–0.224.
+
+player_hurt_chip.wav
+"Player hurt 3" (hit_hurt_03.wav) — Anyone Playing? / Blip & Boom
+Source: https://anyoneplaying.com/en/tools/free-sound-effects
+License: CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/
+The original procedural clip was trimmed to 178 ms, given short fades,
+gently band-limited and volume-matched. No game-original audio, voices, or metal Foley.

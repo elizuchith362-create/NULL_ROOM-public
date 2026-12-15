@@ -1,0 +1,6 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://jboni7heldis" path="res://minigames/dark_ruins/game/skill_lab.gd" id="1"]
+
+[node name="SkillLab" type="Node" unique_id=1827176580 groups=["development_only"]]
+script = ExtResource("1")

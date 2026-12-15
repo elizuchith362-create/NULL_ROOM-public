@@ -1,0 +1,210 @@
+[gd_scene load_steps=24 format=3]
+
+[ext_resource type="PackedScene" path="res://hall_threshold.tscn" id="1_gate"]
+[ext_resource type="PackedScene" path="res://hall_frame.tscn" id="2_frame"]
+[ext_resource type="ArrayMesh" path="res://hall_shell.res" id="3_shell"]
+[ext_resource type="ArrayMesh" path="res://hall_metal.res" id="4_socket"]
+[ext_resource type="ArrayMesh" path="res://hall_milk.res" id="5_opal"]
+[ext_resource type="Shader" path="res://hall_finish.gdshader" id="6_surface"]
+[ext_resource type="Shader" path="res://hall_opal.gdshader" id="7_glass"]
+[ext_resource type="Texture2D" path="res://plastered_wall_diff_2k.jpg" id="8_plaster"]
+[ext_resource type="Texture2D" path="res://Wood036_2K-JPG_Color.jpg" id="9_oak"]
+
+[sub_resource type="ShaderMaterial" id="surface"]
+shader = ExtResource("6_surface")
+shader_parameter/plaster = ExtResource("8_plaster")
+shader_parameter/oak = ExtResource("9_oak")
+
+[sub_resource type="ShaderMaterial" id="opal"]
+shader = ExtResource("7_glass")
+
+[sub_resource type="StandardMaterial3D" id="bronze"]
+albedo_color = Color(0.45,0.355,0.23,1)
+metallic = 0.53
+roughness = 0.49
+
+[sub_resource type="StandardMaterial3D" id="inner_plaster"]
+albedo_color = Color(0.88,0.86,0.81,1)
+albedo_texture = ExtResource("8_plaster")
+uv1_triplanar = true
+uv1_world_triplanar = true
+uv1_scale = Vector3(0.346,0.346,0.346)
+roughness = 0.92
+metallic_specular = 0.13
+
+[sub_resource type="QuadMesh" id="backing"]
+material = SubResource("inner_plaster")
+size = Vector2(1,1)
+
+[sub_resource type="BoxShape3D" id="longplane"]
+size = Vector3(13.25,0.10,1.95)
+
+[sub_resource type="BoxShape3D" id="endwall"]
+size = Vector3(0.18,2.35,1.95)
+
+[sub_resource type="BoxShape3D" id="north_in"]
+size = Vector3(4.0,2.35,0.18)
+
+[sub_resource type="BoxShape3D" id="north_out"]
+size = Vector3(8.25,2.35,0.18)
+
+[sub_resource type="BoxShape3D" id="south_in"]
+size = Vector3(2.902,2.35,0.18)
+
+[sub_resource type="BoxShape3D" id="south_out"]
+size = Vector3(6.35,2.35,0.18)
+
+[sub_resource type="BoxShape3D" id="header"]
+size = Vector3(1,0.35,0.18)
+
+[sub_resource type="BoxShape3D" id="threshold"]
+size = Vector3(1,0.10,0.18)
+
+[sub_resource type="BoxShape3D" id="filler"]
+size = Vector3(0.8704,0.10,0.025625)
+
+[node name="Hallway" type="Node3D"]
+
+[node name="InnerWalls" type="MeshInstance3D" parent="."]
+mesh = ExtResource("3_shell")
+material_override = SubResource("surface")
+cast_shadow = 0
+layers = 4096
+
+[node name="BedroomCasing" parent="." instance=ExtResource("2_frame")]
+position = Vector3(0,0,-0.006)
+rotation = Vector3(0,3.14159265,0)
+scale = Vector3(0.86866,0.949525,1)
+
+[node name="BathThreshold" parent="." instance=ExtResource("1_gate")]
+position = Vector3(3.25,0,-2.13)
+
+[node name="KitchenThreshold" parent="." instance=ExtResource("1_gate")]
+position = Vector3(5.15,0,0.18)
+rotation = Vector3(0,3.14159265,0)
+
+[node name="RoomReturns" type="Node3D" parent="."]
+
+[node name="WashroomWest" type="MeshInstance3D" parent="RoomReturns"]
+position = Vector3(2.375,1.175,-2.13)
+rotation = Vector3(0,3.14159265,0)
+scale = Vector3(0.75,2.35,1)
+mesh = SubResource("backing")
+layers = 16384
+cast_shadow = 0
+
+[node name="WashroomEast" type="MeshInstance3D" parent="RoomReturns"]
+position = Vector3(4.125,1.175,-2.13)
+rotation = Vector3(0,3.14159265,0)
+scale = Vector3(0.75,2.35,1)
+mesh = SubResource("backing")
+layers = 16384
+cast_shadow = 0
+
+[node name="WashroomLintel" type="MeshInstance3D" parent="RoomReturns"]
+position = Vector3(3.25,2.175,-2.13)
+rotation = Vector3(0,3.14159265,0)
+scale = Vector3(1,0.35,1)
+mesh = SubResource("backing")
+layers = 16384
+cast_shadow = 0
+
+[node name="KitchenWest" type="MeshInstance3D" parent="RoomReturns"]
+position = Vector3(4.05,1.175,0.18)
+scale = Vector3(1.2,2.35,1)
+mesh = SubResource("backing")
+layers = 8192
+cast_shadow = 0
+
+[node name="KitchenEast" type="MeshInstance3D" parent="RoomReturns"]
+position = Vector3(6.25,1.175,0.18)
+scale = Vector3(1.2,2.35,1)
+mesh = SubResource("backing")
+layers = 8192
+cast_shadow = 0
+
+[node name="KitchenLintel" type="MeshInstance3D" parent="RoomReturns"]
+position = Vector3(5.15,2.175,0.18)
+scale = Vector3(1,0.35,1)
+mesh = SubResource("backing")
+layers = 8192
+cast_shadow = 0
+
+[node name="CeilingLight" type="Node3D" parent="."]
+position = Vector3(3.7,2.35,-0.975)
+
+[node name="AgedBrass" type="MeshInstance3D" parent="CeilingLight"]
+mesh = ExtResource("4_socket")
+material_override = SubResource("bronze")
+layers = 4096
+cast_shadow = 0
+
+[node name="OpalineShade" type="MeshInstance3D" parent="CeilingLight"]
+mesh = ExtResource("5_opal")
+material_override = SubResource("opal")
+layers = 4096
+cast_shadow = 0
+
+[node name="Bulb" type="OmniLight3D" parent="CeilingLight"]
+position = Vector3(0,-0.334,0)
+light_color = Color(1,0.924,0.802,1)
+light_energy = 1.3
+light_specular = 0.6
+light_cull_mask = 4096
+omni_range = 5.7
+omni_attenuation = 1.78
+
+[node name="Structure" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Floor" type="CollisionShape3D" parent="Structure"]
+position = Vector3(5.375,-0.05,-0.975)
+shape = SubResource("longplane")
+
+[node name="Ceiling" type="CollisionShape3D" parent="Structure"]
+position = Vector3(5.375,2.40,-0.975)
+shape = SubResource("longplane")
+
+[node name="EndWest" type="CollisionShape3D" parent="Structure"]
+position = Vector3(-1.34,1.175,-0.975)
+shape = SubResource("endwall")
+
+[node name="EndEast" type="CollisionShape3D" parent="Structure"]
+position = Vector3(12.09,1.175,-0.975)
+shape = SubResource("endwall")
+
+[node name="NorthApproach" type="CollisionShape3D" parent="Structure"]
+position = Vector3(0.75,1.175,-2.04)
+shape = SubResource("north_in")
+
+[node name="BathLintel" type="CollisionShape3D" parent="Structure"]
+position = Vector3(3.25,2.175,-2.04)
+shape = SubResource("header")
+
+[node name="BathThreshold" type="CollisionShape3D" parent="Structure"]
+position = Vector3(3.25,-0.05,-2.04)
+shape = SubResource("threshold")
+
+[node name="NorthContinuation" type="CollisionShape3D" parent="Structure"]
+position = Vector3(7.875,1.175,-2.04)
+shape = SubResource("north_out")
+
+[node name="BedroomSill" type="CollisionShape3D" parent="Structure"]
+position = Vector3(0,-0.05,0.0128125)
+shape = SubResource("filler")
+
+[node name="SouthApproach" type="CollisionShape3D" parent="Structure"]
+position = Vector3(3.199,1.175,0.09)
+shape = SubResource("south_in")
+
+[node name="KitchenLintel" type="CollisionShape3D" parent="Structure"]
+position = Vector3(5.15,2.175,0.09)
+shape = SubResource("header")
+
+[node name="KitchenThreshold" type="CollisionShape3D" parent="Structure"]
+position = Vector3(5.15,-0.05,0.09)
+shape = SubResource("threshold")
+
+[node name="SouthContinuation" type="CollisionShape3D" parent="Structure"]
+position = Vector3(8.825,1.175,0.09)
+shape = SubResource("south_out")

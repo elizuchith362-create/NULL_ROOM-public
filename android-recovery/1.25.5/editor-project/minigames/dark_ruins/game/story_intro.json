@@ -1,0 +1,29 @@
+{
+  "format": "nullroom.story/1",
+  "events": [
+    {
+      "id": "mini_intro",
+      "title": "最后一球",
+      "scope": "mini",
+      "presentation": "story",
+      "trigger": {"hook":"mini_intro","once":true,"conditions":[]},
+      "entry": "promise",
+      "nodes": [
+        {"id":"promise","scene":"town","speaker":"扎辫子的女孩","body":"太阳都快下去了。说好了，再打一球就回家。","portrait":"none","wait":1.1,"typeMs":62,"sfx":"","next":"pass","choices":[]},
+        {"id":"pass","scene":"town","speaker":"扎辫子的女孩","body":"接住！这一球我可不让你。","portrait":"none","wait":1.1,"typeMs":50,"sfx":"","next":"tease","choices":[]},
+        {"id":"tease","scene":"town","speaker":"少年","body":"你刚才也是这么说的。","portrait":"smile","wait":1.3,"typeMs":62,"sfx":"","next":"catch","choices":[]},
+        {"id":"catch","scene":"town","speaker":"戴帽子的男孩","body":"那也接接我的！","portrait":"none","wait":1.2,"typeMs":49,"sfx":"","next":"call","choices":[]},
+        {"id":"call","scene":"town","speaker":"扎辫子的女孩","body":"歪了！看你后面！","portrait":"none","wait":1.0,"typeMs":53,"sfx":"","next":"drift","choices":[]},
+        {"id":"drift","scene":"town","speaker":"","body":"球在石板上弹了一下，往路沿滚去。","portrait":"none","wait":1.0,"typeMs":57,"sfx":"","next":"run_back","choices":[]},
+        {"id":"run_back","scene":"town","speaker":"戴帽子的男孩","body":"慢点，小心路沿！","portrait":"none","wait":1.05,"typeMs":54,"sfx":"step","next":"caught","choices":[]},
+        {"id":"caught","scene":"town","speaker":"少年","body":"还好，差一点就滚下去了。","portrait":"smile","wait":1.25,"typeMs":65,"sfx":"","next":"toss_home","choices":[]},
+        {"id":"toss_home","scene":"town","speaker":"扎辫子的女孩","body":"传给我。今天到这儿吧。","portrait":"none","wait":1.5,"typeMs":62,"sfx":"","next":"tomorrow","choices":[]},
+        {"id":"tomorrow","scene":"town","speaker":"少年","body":"那就明天。还是这儿。","portrait":"smile","wait":2.15,"typeMs":85,"sfx":"","next":"wake","choices":[]},
+        {"id":"wake","scene":"forest","speaker":"少年","body":"……","portrait":"tired","wait":1.6,"typeMs":150,"sfx":"","next":"listen","choices":[]},
+        {"id":"listen","scene":"forest","speaker":"","body":"风从林间穿过。没有人应声。","portrait":"none","wait":1.25,"typeMs":81,"sfx":"","next":"remember","choices":[]},
+        {"id":"remember","scene":"forest","speaker":"少年","body":"还以为，他们会再喊我一声。","portrait":"tired","wait":1.8,"typeMs":83,"sfx":"","next":"forward","choices":[]},
+        {"id":"forward","scene":"forest","speaker":"少年","body":"我得继续朝着那邪恶源头前进。","portrait":"resolve","wait":1.8,"typeMs":91,"sfx":"step","next":null,"choices":[]}
+      ]
+    }
+  ]
+}

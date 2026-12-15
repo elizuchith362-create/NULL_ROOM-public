@@ -1,0 +1,530 @@
+# Reuse the title's actual panel, audio, fonts and saved controls. Its road
+# scene, ambience and original menu are deliberately never started here.
+extends "res://title_baseline.gd"
+
+const NativeInterface := preload("res://native_ui_quality.gd")
+
+const RoomInk := preload("res://room_hud.gd")
+const PAUSE_SHADE := Color(0.015, 0.025, 0.040, 0.64)
+const INK_PAPER := Color("#ecedf0")
+const INK_TEXT := Color("#b5becd")
+const INK_FAINT := Color("#929eae")
+const INK_ACCENT := Color("#c8b38b")
+const EDGE := 20.0
+const CARD_WIDTH := 422.0
+var room: Node
+var opened := false
+var leaving := false
+var _trigger: Button
+var _shade: ColorRect
+var _card: PanelContainer
+var _resume: Button
+var _settings: Button
+var _return: Button
+var _confirm: PanelContainer
+var _cancel_exit: Button
+var _accept_exit: Button
+var _confirming := false
+var _settings_scroll: ScrollContainer
+var _page_tween: Tween
+var _mouse_before: Input.MouseMode
+var _back_before := true
+var _held_touch := -1
+var _held_button: Button
+var _paused_players: Array[AudioStreamPlayer] = []
+var _hidden_layers: Array[CanvasLayer] = []
+
+func _ready() -> void:
+	_create_fonts()
+	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_back_before = get_tree().quit_on_go_back
+	if OS.has_feature("android"):
+		get_tree().quit_on_go_back = false
+	_trigger = Button.new()
+	_trigger.name = "RoomPauseButton"
+	_trigger.focus_mode = Control.FOCUS_NONE
+	_trigger.flat = true
+	_trigger.accessibility_name = "暂停"
+	_trigger.set_anchors_preset(Control.PRESET_TOP_RIGHT)
+	_trigger.offset_left = -94.0
+	_trigger.offset_right = -24.0
+	_trigger.offset_top = 15.0
+	_trigger.offset_bottom = 85.0
+	_trigger.self_modulate.a = 0.0
+	add_child(_trigger)
+	var ink := RoomInk.new()
+	ink.mount(_trigger, RoomInk.Part.PAUSE)
+	_trigger.pressed.connect(open_menu)
+	_shade = ColorRect.new()
+	_shade.name = "PauseShade"
+	_shade.color = PAUSE_SHADE
+	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
+	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
+	add_child(_shade)
+
+	_card = _make_card("PauseShell")
+	var flow := _make_stack(_card, 8)
+	_add_heading(flow, "游戏暂停")
+	var actions := VBoxContainer.new()
+	actions.add_theme_constant_override("separation", 6)
+	flow.add_child(actions)
+	_resume = _action(actions, "Resume", "继续游戏", resume_game, true)
+	_settings = _action(actions, "Settings", "设置", _open_settings)
+	_return = _action(actions, "ReturnTitle", "返回标题", _show_exit_prompt)
+	_connect_focus([_resume, _settings, _return])
+
+	_confirm = _make_card("ConfirmReturnTitle")
+	var confirm_stack := _make_stack(_confirm, 10)
+	_add_heading(confirm_stack, "返回标题？")
+	var note := _label("进度以最近一次成功保存为准。", 15, INK_TEXT)
+	note.name = "ConfirmReturnNote"
+	confirm_stack.add_child(note)
+	var choices := HBoxContainer.new()
+	choices.add_theme_constant_override("separation", 8)
+	confirm_stack.add_child(choices)
+	_cancel_exit = _action(choices, "CancelReturnTitle", "取消", _cancel_exit_prompt, true)
+	_accept_exit = _action(choices, "ConfirmReturn", "返回标题", _return_to_title)
+	_connect_focus([_cancel_exit, _accept_exit], true)
+	_confirm.hide()
+	_shade.hide()
+	get_viewport().size_changed.connect(_layout_overlays)
+	_layout_overlays()
+	_sync_trigger()
+
+
+func _make_card(id: String) -> PanelContainer:
+	var card := PanelContainer.new()
+	card.name = id
+	card.mouse_filter = Control.MOUSE_FILTER_STOP
+	card.add_theme_stylebox_override("panel", _panel_style())
+	_shade.add_child(card)
+	return card
+
+
+func _panel_style() -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = Color(0.053, 0.073, 0.099, 0.93)
+	style.border_color = Color(0.56, 0.62, 0.68, 0.45)
+	style.set_border_width_all(1)
+	style.set_corner_radius_all(3)
+	style.shadow_color = Color(0.01, 0.02, 0.035, 0.48)
+	style.shadow_size = 11
+	style.shadow_offset = Vector2(0.0, 6.0)
+	style.content_margin_left = 22.0
+	style.content_margin_right = 22.0
+	style.content_margin_top = 17.0
+	style.content_margin_bottom = 18.0
+	return style
+
+
+func _make_stack(parent: Control, gap: int) -> VBoxContainer:
+	var flow := VBoxContainer.new()
+	flow.add_theme_constant_override("separation", gap)
+	parent.add_child(flow)
+	return flow
+
+
+func _label(text_value: String, px: int, tint: Color, serif: bool = false) -> Label:
+	var label := Label.new()
+	label.text = text_value
+	label.add_theme_font_override("font", title_font if serif else menu_font)
+	label.add_theme_font_size_override("font_size", px)
+	label.add_theme_color_override("font_color", tint)
+	return label
+
+
+func _add_heading(parent: Control, caption: String) -> void:
+	parent.add_child(_label("N U L L   R O O M", 15, INK_FAINT, true))
+	var heading := _label(caption, 28, INK_PAPER)
+	heading.name = "PausePageHeading"
+	parent.add_child(heading)
+	var line := ColorRect.new()
+	line.color = Color(0.59, 0.67, 0.76, 0.25)
+	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	line.custom_minimum_size.y = 1
+	parent.add_child(line)
+
+
+func _pause_row(fill: Color, edge: Color, marked := false) -> StyleBoxFlat:
+	var style := StyleBoxFlat.new()
+	style.bg_color = fill
+	style.border_color = edge
+	style.border_width_left = 2 if marked else 1
+	style.border_width_top = 1 if not marked else 0
+	style.border_width_bottom = 1 if not marked else 0
+	style.border_width_right = 1 if not marked else 0
+	style.set_corner_radius_all(2)
+	style.content_margin_left = 16
+	style.content_margin_right = 12
+	style.content_margin_top = 2
+	style.content_margin_bottom = 2
+	return style
+
+
+func _style_pause_row(button: Button, primary: bool = false) -> void:
+	button.add_theme_font_override("font", menu_font)
+	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_color_override("font_color", INK_PAPER if primary else INK_TEXT)
+	for state in ["font_hover_color", "font_focus_color", "font_pressed_color"]:
+		button.add_theme_color_override(state, INK_PAPER)
+	button.add_theme_stylebox_override("normal", _pause_row(
+		Color(0.11, 0.15, 0.20, 0.74) if primary else Color(0.08, 0.10, 0.13, 0.33),
+		INK_ACCENT if primary else Color(0.56, 0.64, 0.74, 0.18), primary))
+	button.add_theme_stylebox_override("hover", _pause_row(Color(0.15, 0.20, 0.26, 0.94), Color(INK_ACCENT, 0.65), primary))
+	button.add_theme_stylebox_override("pressed", _pause_row(Color(0.21, 0.24, 0.28, 0.96), INK_ACCENT, primary))
+	var outline := StyleBoxFlat.new()
+	outline.draw_center = false
+	outline.border_color = Color(INK_ACCENT, 0.77)
+	outline.set_border_width_all(1)
+	outline.set_corner_radius_all(2)
+	button.add_theme_stylebox_override("focus", outline)
+
+
+func _action(parent: Control, id: String, caption: String, handler: Callable, primary := false) -> Button:
+	var b := Button.new()
+	b.name = id
+	b.text = caption
+	b.custom_minimum_size = Vector2(0.0, 50.0)
+	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	b.alignment = HORIZONTAL_ALIGNMENT_LEFT if parent is VBoxContainer else HORIZONTAL_ALIGNMENT_CENTER
+	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
+	_style_pause_row(b, primary)
+	b.pressed.connect(handler)
+	parent.add_child(b)
+	return b
+
+
+func _connect_focus(buttons: Array[Button], horizontal: bool = false) -> void:
+	for i in buttons.size():
+		var entry := buttons[i]
+		var previous := entry.get_path_to(buttons[posmod(i - 1, buttons.size())])
+		var next := entry.get_path_to(buttons[(i + 1) % buttons.size()])
+		entry.focus_neighbor_top = previous
+		entry.focus_neighbor_bottom = next
+		if horizontal:
+			entry.focus_neighbor_left = previous
+			entry.focus_neighbor_right = next
+		entry.focus_previous = previous
+		entry.focus_next = next
+
+
+func _safe_bounds() -> Rect2:
+	var viewport := get_viewport()
+	var bounds := viewport.get_visible_rect()
+	if OS.has_feature("android"):
+		var safe := Rect2(DisplayServer.get_display_safe_area())
+		var transform := viewport.get_screen_transform()
+		if safe.has_area() and not is_zero_approx(transform.determinant()):
+			var inside := bounds.intersection(transform.affine_inverse() * safe)
+			if inside.has_area():
+				return inside
+	return bounds
+
+
+func _page_center(bounds: Rect2) -> Vector2:
+	# On broad displays leave more of the bedroom visible to the right,
+	# without pushing the touch targets toward a notched edge.
+	var wide_offset := clampf((bounds.size.x - bounds.size.y * (16.0 / 9.0)) * 0.23, 0.0, 58.0)
+	return bounds.get_center() - Vector2(wide_offset, 0.0)
+
+
+func _layout_centered(card: PanelContainer, bounds: Rect2) -> void:
+	var minimum := card.get_combined_minimum_size()
+	var width := maxf(minimum.x, minf(CARD_WIDTH, bounds.size.x - EDGE * 2.0))
+	card.size = Vector2(width, minimum.y)
+	card.position = (_page_center(bounds) - card.size * 0.5).round()
+
+
+func _layout_overlays() -> void:
+	if not is_instance_valid(_card):
+		return
+	var bounds := _safe_bounds()
+	# The trigger already belongs to the top-right HUD. Shift it only for
+	# hardware/system insets, not by a second fixed margin.
+	var viewport := get_viewport().get_visible_rect()
+	var inset_right := maxf(0.0, viewport.end.x - bounds.end.x)
+	_trigger.offset_left = -94.0 - inset_right
+	_trigger.offset_right = -24.0 - inset_right
+	_trigger.offset_top = bounds.position.y + 15.0
+	_trigger.offset_bottom = bounds.position.y + 85.0
+	_layout_centered(_card, bounds)
+	_layout_centered(_confirm, bounds)
+	_position_settings()
+
+
+func _show_page(page: Control) -> void:
+	if is_instance_valid(_page_tween):
+		_page_tween.kill()
+	for candidate: Control in [_card, _confirm, settings_overlay]:
+		if is_instance_valid(candidate):
+			candidate.visible = candidate == page
+			candidate.modulate.a = 1.0
+	page.modulate.a = 0.45
+	_page_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
+	_page_tween.tween_property(page, "modulate:a", 1.0, 0.14)
+
+
+func _available() -> bool:
+	return is_instance_valid(room) and room.is_inside_tree() and room.can_process() \
+		and not opened and not leaving and not get_tree().paused \
+		and not room._is_modal_open() and not room.computer_transition_active \
+		and not room.player_is_seated_at_computer and not room.computer_chair_motion_active \
+		and not room.computer_return_pending and not is_instance_valid(room.native_dark_ruins) \
+		and not get_tree().root.has_node(Loading.NODE_NAME)
+
+func _sync_trigger() -> void:
+	_trigger.visible = (room.mobile_controls_active or Input.mouse_mode == Input.MOUSE_MODE_VISIBLE) and _available()
+
+func _process(_delta: float) -> void:
+	if not opened:
+		_sync_trigger()
+
+func open_menu() -> bool:
+	if not _available():
+		return false
+	opened = true
+	_mouse_before = Input.mouse_mode
+	_trigger.hide()
+	_drop_touch()
+	room._clear_mobile_touch_state()
+	room._clear_physics_interaction_target()
+	room._stop_footstep_clip()
+	room._stop_room_sound("footsteps")
+	for channel in room.room_audio_players.values():
+		if is_instance_valid(channel) and channel.playing and not channel.stream_paused:
+			channel.stream_paused = true
+			_paused_players.append(channel)
+	for hud in [room.get_node_or_null("InteractionUI"),room.room_caption_layer,room.mirror_objective]:
+		if is_instance_valid(hud) and hud.visible:
+			hud.hide()
+			_hidden_layers.append(hud)
+	process_mode = Node.PROCESS_MODE_ALWAYS
+	get_tree().paused = true
+	Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+	_confirming = false
+	_shade.show()
+	_layout_overlays()
+	_show_page(_card)
+	_resume.grab_focus()
+	_play_title_menu_click()
+	return true
+
+func resume_game() -> void:
+	if not opened or leaving or _confirming:
+		return
+	_play_title_menu_click()
+	_drop_touch()
+	_shade.hide()
+	for hud in _hidden_layers:
+		if is_instance_valid(hud):
+			hud.show()
+	_hidden_layers.clear()
+	for channel in _paused_players:
+		if is_instance_valid(channel):
+			channel.stream_paused = false
+	_paused_players.clear()
+	room._clear_mobile_touch_state()
+	room._clear_physics_interaction_target()
+	opened = false
+	get_tree().paused = false
+	process_mode = Node.PROCESS_MODE_INHERIT
+	Input.mouse_mode = _mouse_before
+	_sync_trigger()
+
+# Override only presentation hooks; the inherited settings callbacks are
+# shared with the original title and retain the same ConfigFile keys.
+func _set_menu_visibility(show_menu: bool) -> void:
+	_shade.visible = show_menu
+
+func _make_quality_settings() -> Control:
+	return NativeInterface.extend_row(super._make_quality_settings(), GOLD, _play_title_menu_click)
+
+func _uses_touch_look() -> bool:
+	return room.mobile_controls_active
+
+func _position_settings() -> void:
+	if not is_instance_valid(_settings_scroll):
+		return
+	var bounds := _safe_bounds()
+	var minimum := setting_panel.get_combined_minimum_size()
+	var width := minf(maxf(minimum.x + 16.0, CARD_WIDTH), bounds.size.x - EDGE * 2.0)
+	var height := minf(minimum.y, bounds.size.y - EDGE * 2.0)
+	_settings_scroll.size = Vector2(width, height)
+	_settings_scroll.position = (_page_center(bounds) - _settings_scroll.size * 0.5).round()
+
+
+func _frame_settings() -> void:
+	settings_overlay.color = PAUSE_SHADE
+	_settings_scroll = ScrollContainer.new()
+	_settings_scroll.name = "PauseSettingsFrame"
+	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
+	_settings_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
+	_settings_scroll.follow_focus = true
+	settings_overlay.add_child(_settings_scroll)
+	setting_panel.reparent(_settings_scroll, false)
+	setting_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
+	setting_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	setting_panel.add_theme_stylebox_override("panel", _panel_style())
+	var back := settings_overlay.find_child("SettingsBackButton",true,false) as Button
+	if back != null:
+		back.custom_minimum_size.y = 48.0
+		_style_pause_row(back)
+
+
+func _open_settings() -> void:
+	if not opened or leaving or _confirming:
+		return
+	_play_title_menu_click()
+	if not is_instance_valid(settings_overlay):
+		_show_settings()
+		_frame_settings()
+	_shade.hide()
+	_show_page(settings_overlay)
+	_position_settings()
+	var first := settings_overlay.find_child("MasterVolumeSlider",true,false) as HSlider
+	if first != null:
+		first.grab_focus()
+
+
+func _close_settings() -> void:
+	if not opened or leaving or not is_instance_valid(settings_overlay) or not settings_overlay.visible:
+		return
+	_drop_touch()
+	_play_title_menu_click()
+	room._apply_pause_preferences()
+	_shade.show()
+	_show_page(_card)
+	_settings.grab_focus()
+
+
+func _show_exit_prompt() -> void:
+	if not opened or leaving or _confirming or not _card.is_visible_in_tree():
+		return
+	_drop_touch()
+	_play_title_menu_click()
+	_confirming = true
+	_layout_overlays()
+	_show_page(_confirm)
+	_cancel_exit.grab_focus()
+
+
+func _cancel_exit_prompt() -> void:
+	if not _confirming or leaving:
+		return
+	_drop_touch()
+	_play_title_menu_click()
+	_confirming = false
+	_show_page(_card)
+	_return.grab_focus()
+
+
+func _return_to_title() -> void:
+	if not opened or leaving or not _confirming:
+		return
+	var tree := get_tree()
+	var transition = Loading.begin(tree.root,"返回标题")
+	if transition == null:
+		return
+	leaving = true
+	_drop_touch()
+	_play_title_menu_click()
+	transition.process_mode = Node.PROCESS_MODE_ALWAYS
+	await transition.call("present","")
+	var target: PackedScene = await transition.call("load_scene","res://title_screen.tscn")
+	if not is_inside_tree():
+		return
+	if target != null:
+		var finish := Callable(transition,"finish")
+		tree.scene_changed.connect(finish,CONNECT_ONE_SHOT)
+		# Keep the original title's Continue and New Game semantics, including
+		# mirror story, without creating or rewriting any game save.
+		if tree.change_scene_to_packed(target) == OK:
+			return
+		if tree.scene_changed.is_connected(finish):
+			tree.scene_changed.disconnect(finish)
+	await transition.call("fail","标题加载失败，请重试。")
+	leaving = false
+	_cancel_exit.grab_focus()
+
+func _drop_touch() -> void:
+	if is_instance_valid(_held_button):
+		_held_button.modulate = Color.WHITE
+	_held_button = null
+	_held_touch = -1
+
+func _route_touch(event: InputEventScreenTouch) -> bool:
+	if event.index == _held_touch:
+		if event.canceled or not event.pressed:
+			var b := _held_button
+			_drop_touch()
+			if not event.canceled and is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(event.position):
+				b.pressed.emit()
+		return true
+	if not event.pressed or event.canceled or leaving:
+		return false
+	# Sliders and OptionButton/popup receive the original native GUI stream.
+	var candidates: Array = [_trigger]
+	if opened:
+		if is_instance_valid(settings_overlay) and settings_overlay.visible:
+			candidates = [settings_overlay.find_child("SettingsBackButton",true,false)]
+		elif _confirming:
+			candidates = [_cancel_exit, _accept_exit]
+		else:
+			candidates = [_resume, _settings, _return]
+	for b in candidates:
+		if is_instance_valid(b) and b.is_visible_in_tree() and not b.disabled and b.get_global_rect().has_point(event.position):
+			if _held_touch == -1:
+				_held_touch = event.index
+				_held_button = b
+				b.modulate = Color(GOLD,1.0)
+			return true
+	return false
+
+func _input(event: InputEvent) -> void:
+	if leaving:
+		get_viewport().set_input_as_handled()
+		return
+	if opened and event is InputEventKey and event.pressed and not event.echo and event.keycode == KEY_ESCAPE:
+		get_viewport().set_input_as_handled()
+		_back()
+		return
+	if event is InputEventScreenTouch and _route_touch(event):
+		get_viewport().set_input_as_handled()
+	elif event is InputEventScreenDrag and event.index==_held_touch:
+		get_viewport().set_input_as_handled()
+
+func _back() -> void:
+	if leaving:
+		return
+	if opened and is_instance_valid(settings_overlay) and settings_overlay.visible:
+		var selector := settings_overlay.find_child("GraphicsQualitySelector",true,false) as OptionButton
+		if selector != null and selector.get_popup().visible:
+			selector.get_popup().hide()
+		else:
+			_close_settings()
+	elif _confirming:
+		_cancel_exit_prompt()
+	elif opened:
+		resume_game()
+	else:
+		open_menu()
+
+func _unhandled_key_input(_event: InputEvent) -> void:
+	# Never run the inherited full title's menu navigation on this partial UI.
+	pass
+
+func _notification(what: int) -> void:
+	if what in [NOTIFICATION_WM_WINDOW_FOCUS_OUT, NOTIFICATION_APPLICATION_FOCUS_OUT, NOTIFICATION_APPLICATION_PAUSED]:
+		_drop_touch()
+	elif what == NOTIFICATION_WM_GO_BACK_REQUEST and is_inside_tree() and is_instance_valid(_trigger):
+		_back()
+
+func _exit_tree() -> void:
+	if opened:
+		get_tree().paused = false
+	if OS.has_feature("android"):
+		get_tree().quit_on_go_back = _back_before
+
+func _save_audio_setting(setting_name: String, value: Variant) -> void:
+	preload("res://native_persistence.gd").set_preference("audio", setting_name, value)

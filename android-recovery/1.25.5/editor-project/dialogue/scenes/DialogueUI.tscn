@@ -1,0 +1,119 @@
+[gd_scene format=3]
+
+[ext_resource type="Script" uid="uid://rkjngujamshv" path="res://dialogue/scripts/DialogueUI.gd" id="1"]
+[ext_resource type="Script" uid="uid://db88xk0ayochu" path="res://dialogue/scripts/DialogueManager.gd" id="2"]
+[ext_resource type="Script" uid="uid://cdwgfx7gf7tav" path="res://dialogue/scripts/DialogueAudioController.gd" id="3"]
+[ext_resource type="Script" uid="uid://ga2imrentn2w" path="res://dialogue/scripts/DialogueBoxOrnament.gd" id="4"]
+
+[node name="DialogueUI" type="CanvasLayer" unique_id=641639885]
+layer = 20
+script = ExtResource("1")
+
+[node name="DialogueManager" type="Node" parent="." unique_id=658166472]
+script = ExtResource("2")
+
+[node name="DialogueAudioController" type="Node" parent="." unique_id=1639329265]
+script = ExtResource("3")
+
+[node name="InputBlocker" type="Control" parent="." unique_id=1406319514]
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="DialogueRoot" type="Control" parent="." unique_id=1999212962]
+visible = false
+layout_mode = 3
+anchors_preset = 15
+anchor_right = 1.0
+anchor_bottom = 1.0
+grow_horizontal = 2
+grow_vertical = 2
+mouse_filter = 2
+
+[node name="DialogueBox" type="PanelContainer" parent="DialogueRoot" unique_id=1059362654]
+layout_mode = 0
+offset_left = 80.0
+offset_top = 480.0
+offset_right = 1000.0
+offset_bottom = 680.0
+
+[node name="GrainOverlay" type="TextureRect" parent="DialogueRoot/DialogueBox" unique_id=1432954088]
+layout_mode = 2
+mouse_filter = 2
+stretch_mode = 1
+
+[node name="Ornament" type="Control" parent="DialogueRoot/DialogueBox" unique_id=372309604]
+layout_mode = 2
+mouse_filter = 2
+script = ExtResource("4")
+
+[node name="ContentMargin" type="MarginContainer" parent="DialogueRoot/DialogueBox" unique_id=916318042]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/margin_left = 22
+theme_override_constants/margin_top = 22
+theme_override_constants/margin_right = 22
+theme_override_constants/margin_bottom = 16
+
+[node name="BodyRow" type="VBoxContainer" parent="DialogueRoot/DialogueBox/ContentMargin" unique_id=576134279]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 6
+
+[node name="DialogueBody" type="RichTextLabel" parent="DialogueRoot/DialogueBox/ContentMargin/BodyRow" unique_id=1334528293]
+layout_mode = 2
+size_flags_horizontal = 3
+size_flags_vertical = 3
+mouse_filter = 1
+bbcode_enabled = true
+scroll_following = true
+
+[node name="FooterRow" type="HBoxContainer" parent="DialogueRoot/DialogueBox/ContentMargin/BodyRow" unique_id=371075597]
+layout_mode = 2
+mouse_filter = 2
+alignment = 2
+
+[node name="ContinueIndicator" type="Label" parent="DialogueRoot/DialogueBox/ContentMargin/BodyRow/FooterRow" unique_id=600950214]
+layout_mode = 2
+text = "◆"
+
+[node name="SpeakerBadge" type="PanelContainer" parent="DialogueRoot" unique_id=1871191613]
+layout_mode = 0
+offset_left = 94.0
+offset_top = 462.0
+offset_right = 240.0
+offset_bottom = 496.0
+mouse_filter = 2
+
+[node name="BadgeRow" type="HBoxContainer" parent="DialogueRoot/SpeakerBadge" unique_id=48547670]
+layout_mode = 2
+mouse_filter = 2
+theme_override_constants/separation = 9
+
+[node name="SpeakerAccentBar" type="ColorRect" parent="DialogueRoot/SpeakerBadge/BadgeRow" unique_id=1549246884]
+custom_minimum_size = Vector2(3, 18)
+layout_mode = 2
+mouse_filter = 2
+
+[node name="SpeakerLabel" type="Label" parent="DialogueRoot/SpeakerBadge/BadgeRow" unique_id=519708730]
+layout_mode = 2
+text = "说话者"
+text_overrun_behavior = 3
+
+[node name="ChoiceScroll" type="ScrollContainer" parent="DialogueRoot" unique_id=1188476448]
+visible = false
+layout_mode = 0
+offset_left = 520.0
+offset_top = 240.0
+offset_right = 1000.0
+offset_bottom = 450.0
+horizontal_scroll_mode = 0
+
+[node name="ChoiceList" type="VBoxContainer" parent="DialogueRoot/ChoiceScroll" unique_id=1874046031]
+layout_mode = 2
+size_flags_horizontal = 3
+theme_override_constants/separation = 8

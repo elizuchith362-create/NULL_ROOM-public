@@ -1,0 +1,87 @@
+{
+  "id": "demo_night_room",
+  "start_node": "intro_normal",
+  "characters": {
+    "protagonist": {
+      "display_name": "林默",
+      "accent_color": "#D8B989",
+      "blip_sound": "res://assets/audio/dialogue/blip_protagonist.wav",
+      "base_pitch": 1.0,
+      "pitch_jitter": 0.05
+    },
+    "visitor": {
+      "display_name": "窗外的声音",
+      "accent_color": "#7FA9C9",
+      "blip_sound": "res://assets/audio/dialogue/blip_visitor.wav",
+      "base_pitch": 1.02,
+      "pitch_jitter": 0.06
+    },
+    "terminal": {
+      "display_name": "旧终端 [SYS-04]",
+      "accent_color": "#8DC29B",
+      "blip_sound": "res://assets/audio/dialogue/blip_terminal.wav",
+      "base_pitch": 1.0,
+      "pitch_jitter": 0.03
+    }
+  },
+  "nodes": {
+    "intro_normal": {
+      "speaker": "protagonist",
+      "text": "墙上的挂钟刚过十一点二十九分……街灯底下明明没有人，窗户却轻轻震了一下。",
+      "next": "long_cn_paragraph"
+    },
+    "long_cn_paragraph": {
+      "speaker": "protagonist",
+      "text": "这间卧室我已经住了三年，木地板踩到第三块时会发出轻微的吱呀声，书桌上的台灯也总是带着一点发黄的余温。可今晚不一样——窗外那条柏油马路安静得像被剪断了声音，连远处公交站牌的灯箱都在微微闪烁。如果我现在不确认清楚外面到底发生了什么，恐怕整晚都别想安心睡着。",
+      "next": "mixed_lang_line"
+    },
+    "mixed_lang_line": {
+      "speaker": "terminal",
+      "text": "「深夜信号 / Signal Log #04」Status: [color=#8DC29B]ACTIVE[/color] — 受信テスト：『NULL_ROOM』境界ログを検出しました。Please verify window & desk terminal.",
+      "next": "speaker_switch_visitor"
+    },
+    "speaker_switch_visitor": {
+      "speaker": "visitor",
+      "text": "别急着关掉屏幕。你刚才一直在看窗户外面，对吧？现在，你打算怎么做？",
+      "choices": [
+        {
+          "text": "走到窗边，仔细观察街灯和公交站台附近是否有人影（长选项自动换行测试）",
+          "next": "branch_window",
+          "set_flags": { "checked_window": true },
+          "emit_event": "inspect_window"
+        },
+        {
+          "text": "坐回书桌前，检查旧电脑终端里刚刚收到的异常日志",
+          "next": "branch_computer",
+          "set_flags": { "checked_computer": true },
+          "emit_event": "inspect_computer"
+        },
+        {
+          "text": "拉上窗帘并反锁房门，假装什么都没有听见",
+          "next": "branch_ignore",
+          "emit_event": "ignore_signal"
+        }
+      ]
+    },
+    "branch_window": {
+      "speaker": "protagonist",
+      "text": "玻璃上结了一层薄雾。路灯的光圈边缘，确实站着一个模糊的轮廓……但眨眼间又只剩下空荡荡的站台。",
+      "next": "ending"
+    },
+    "branch_computer": {
+      "speaker": "terminal",
+      "text": "日志第 14 行记录着同一句话：「门外的风声不是风声。」时间戳恰好停在 23:29:38。",
+      "next": "ending"
+    },
+    "branch_ignore": {
+      "speaker": "visitor",
+      "text": "……你拉上了窗帘。不过房间里的时钟，好像还是停在了刚才那一秒。",
+      "next": "ending"
+    },
+    "ending": {
+      "speaker": "protagonist",
+      "text": "不管怎样，至少现在我必须保持清醒。",
+      "next": ""
+    }
+  }
+}

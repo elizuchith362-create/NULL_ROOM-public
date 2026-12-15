@@ -1,0 +1,107 @@
+[gd_scene load_steps=14 format=3]
+
+[ext_resource type="ArrayMesh" path="res://hall_kitchen_mesh.res" id="1_room"]
+[ext_resource type="Texture2D" path="res://Wood036_2K-JPG_Color.jpg" id="2_oak"]
+
+[sub_resource type="StandardMaterial3D" id="CeilingFinish"]
+shading_mode = 0
+albedo_color = Color(0.17, 0.18, 0.2, 1)
+albedo_texture = ExtResource("2_oak")
+uv1_scale = Vector3(1.25, 1.1, 1)
+
+[sub_resource type="BoxMesh" id="CeilingPanel"]
+material = SubResource("CeilingFinish")
+size = Vector3(3.405, 0.06, 3.005)
+
+[sub_resource type="BoxShape3D" id="Floor"]
+size = Vector3(3.4, 0.16, 3.0)
+
+[sub_resource type="BoxShape3D" id="Side"]
+size = Vector3(0.12, 2.35, 3.0)
+
+[sub_resource type="BoxShape3D" id="Rear"]
+size = Vector3(3.4, 2.35, 0.1)
+
+[sub_resource type="BoxShape3D" id="Cooler"]
+size = Vector3(0.73, 1.77, 0.635)
+
+[sub_resource type="BoxShape3D" id="Counter"]
+size = Vector3(2.596, 0.88, 0.63)
+
+[sub_resource type="BoxShape3D" id="Return"]
+size = Vector3(0.619, 0.88, 1.635)
+
+[sub_resource type="BoxShape3D" id="Shelf"]
+size = Vector3(0.228, 0.34, 0.872)
+
+[sub_resource type="BoxShape3D" id="Hood"]
+size = Vector3(0.551, 0.71, 0.704)
+
+[sub_resource type="BoxShape3D" id="Cupboard"]
+size = Vector3(0.392, 0.621, 0.824)
+
+[node name="Kitchen" type="Node3D"]
+metadata/credits = "Cabinetry, appliances, tableware and ceramic shell: Tiny Treats – Charming Kitchen by Isa Lousberg (CC0 1.0), adapted for NULL ROOM"
+
+[node name="DuskKitchen" type="MeshInstance3D" parent="."]
+layers = 8192
+cast_shadow = 0
+gi_mode = 0
+mesh = ExtResource("1_room")
+
+[node name="Ceiling" type="MeshInstance3D" parent="."]
+position = Vector3(0, 2.38, -1.5)
+layers = 8192
+cast_shadow = 0
+gi_mode = 0
+mesh = SubResource("CeilingPanel")
+
+[node name="Structure" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Floor" type="CollisionShape3D" parent="Structure"]
+position = Vector3(0, -0.08, -1.5)
+shape = SubResource("Floor")
+
+[node name="Ceiling" type="CollisionShape3D" parent="Structure"]
+position = Vector3(0, 2.43, -1.5)
+shape = SubResource("Floor")
+
+[node name="Left" type="CollisionShape3D" parent="Structure"]
+position = Vector3(-1.76, 1.175, -1.5)
+shape = SubResource("Side")
+
+[node name="Right" type="CollisionShape3D" parent="Structure"]
+position = Vector3(1.76, 1.175, -1.5)
+shape = SubResource("Side")
+
+[node name="Back" type="CollisionShape3D" parent="Structure"]
+position = Vector3(0, 1.175, -3.05)
+shape = SubResource("Rear")
+
+[node name="Builtins" type="StaticBody3D" parent="."]
+collision_mask = 0
+
+[node name="Refrigerator" type="CollisionShape3D" parent="Builtins"]
+position = Vector3(-1.284, 0.885, -2.6315)
+shape = SubResource("Cooler")
+
+[node name="SinkRun" type="CollisionShape3D" parent="Builtins"]
+position = Vector3(0.4, 0.44, -2.685)
+shape = SubResource("Counter")
+
+[node name="CookerReturn" type="CollisionShape3D" parent="Builtins"]
+position = Vector3(1.3905, 0.44, -1.5525)
+shape = SubResource("Return")
+
+[node name="Shelf" type="CollisionShape3D" parent="Builtins"]
+position = Vector3(-1.586, 1.54, -1.539)
+shape = SubResource("Shelf")
+
+[node name="Extractor" type="CollisionShape3D" parent="Builtins"]
+position = Vector3(1.4245, 1.99, -1.912)
+shape = SubResource("Hood")
+
+[node name="HighCupboard" type="CollisionShape3D" parent="Builtins"]
+position = Vector3(1.504, 1.7615, -1.145)
+shape = SubResource("Cupboard")

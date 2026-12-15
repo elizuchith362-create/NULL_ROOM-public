@@ -1,0 +1,36 @@
+GDRE Tools v2.7.4
+Ubuntu 26.04.1 LTS 26.04, headless
+Opening file: ~/work/_temp/editor-inputs/NULL_ROOM_1.25.5_D_recovery_test.apk
+Loaded 326 imported files
+Detected Engine Version: 4.7.2.stable
+Detected Bytecode Revision: 4.5.0-stable (ebc36a7)
+Successfully loaded PCK!
+Version: 4.7.2.stable
+Verified 865 files, 2 files skipped (MD5 hash entry was empty)
+Extracted 867 files, no errors detected!
+Saved project config.
+
+
+********************************EXPORT REPORT********************************
+
+Totals:                                 
+Decompiled scripts:                     53
+Scripts not decompiled:                 0
+Imported resources for export session:  326
+Successfully converted:                 326
+Lossy:                                  154
+Rewrote metadata:                       265
+Non-importable conversions:             0
+Not converted:                          0
+Failed conversions:                     0
+-------------
+
+
+
+------------------------------------------------------------------------------------
+
+Use Godot editor version 4.7.2.stable to edit the project.
+
+*******************************************************************************
+
+Recovery finished in 00m23s

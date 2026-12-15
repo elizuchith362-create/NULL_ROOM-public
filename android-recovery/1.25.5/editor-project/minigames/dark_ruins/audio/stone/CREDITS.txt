@@ -1,0 +1,16 @@
+DARK RUINS - Stone gate foley
+Original source recordings/sounds: Creative Commons Zero (CC0 1.0)
+https://creativecommons.org/publicdomain/zero/1.0/
+
+rubberduck - 75 CC0 breaking / falling / hit sfx
+https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+bfh1_rock_breaking_01 + 03, bfh1_rock_falling_01 + 02 + 03 + 08 + 09, bfh1_rock_hit_01.
+
+themightyglider - Moving Boulder
+https://opengameart.org/content/moving-boulder
+move_boulder, boulder_drop. Original sources credited on the page:
+https://freesound.org/people/IDLauncher/sounds/513236/
+https://freesound.org/people/magnuswaker/sounds/522099/
+
+For this game: cuts, resampling, band shaping, envelopes, layering, peak control.
+Three non-looping mono cues: initial shift, release and impact with a grit tail.
