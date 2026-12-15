@@ -1,0 +1,18 @@
+{
+  "ambient_color": [0.325,0.375,0.47],
+  "ambient_energy": 0.235,
+  "spot_color": [0.54,0.64,0.845],
+  "spot_energy": 0.43,
+  "spot_angle": 55.0,
+  "spot_range": 5.8,
+  "omni_color": [0.50,0.63,0.865],
+  "omni_energy": 0.64,
+  "omni_range": 5.4,
+  "lamp_color": [1.0,0.725,0.49],
+  "lamp_energy": 0.70,
+  "lamp_range": 2.85,
+  "brightness": 1.015,
+  "saturation": 0.91,
+  "contrast": 1.005,
+  "fog_color": [0.082,0.095,0.13]
+}

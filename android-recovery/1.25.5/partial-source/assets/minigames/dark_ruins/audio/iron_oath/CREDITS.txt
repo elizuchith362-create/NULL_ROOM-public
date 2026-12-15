@@ -1,0 +1,31 @@
+DARK RUINS | Iron Oath • movement and impact Foley
+Each listed source was obtained from its original OpenGameArt release
+under CC0 1.0 Universal: https://creativecommons.org/publicdomain/zero/1.0/
+New mixes use edited excerpts with trimming, ramps, pitch/duration changes,
+frequency shaping and layering. No commercial game samples or music are included.
+
+Rubberduck — 100 CC0 metal and wood SFX
+https://opengameart.org/content/100-cc0-metal-and-wood-sfx
+100-CC0-wood-metal-SFX.zip: metal_hit_01, metal_hit_03, metal_sheet_02,
+metal_sheet_05, metal_sheet_06, metal_slam_01, wood_hit_08, wood_slam_01,
+wood_slam_04.
+
+Rubberduck — 75 CC0 breaking / falling / hit sfx
+https://opengameart.org/content/75-cc0-breaking-falling-hit-sfx
+sfx_breaking_and_falling.zip: bfh1_metal_hit_04/05/06, bfh1_metal_falling_02,
+bfh1_rock_breaking_01/03, bfh1_rock_falling_02/03/08.
+
+Brian MacIntosh (BMacZero) — Metal Impact Sounds / Mechanical Sounds
+https://opengameart.org/content/metal-impact-sounds
+https://opengameart.org/content/mechanical-sounds
+thud2.wav, thud3.wav, rattle1.wav, lightclunk1.wav.
+
+HaelDB — Footsteps Leather, Cloth, Armor
+https://opengameart.org/content/footsteps-leather-cloth-armor
+footsteps.zip: step_metal (3).ogg, step_cloth2.ogg, step_cloth3.ogg.
+The CC0 option is used from the author's dual license.
+
+Thimras — Metal footsteps on concrete
+https://opengameart.org/content/metal-footsteps-on-concrete
+metal_steps_48k24b.7z: metal_steps_03, metal_steps_11, metal_steps_12,
+metal_steps_14 and metal_steps_19.

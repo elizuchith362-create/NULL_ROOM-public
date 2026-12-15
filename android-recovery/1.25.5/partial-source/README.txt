@@ -1,0 +1,2 @@
+NULL ROOM 1.25.5 — recovered text source snapshot
+NOT an editor-importable Godot project. Contains original text scripts, scenes, shaders, config and import/remap metadata recovered from the validated D cumulative exported assets. Binary .gdc/.scn/.res and imported textures/audio are in the separate recovered export archive. No original project.godot was available. Do not overwrite an existing project without checking paths and dependencies. No changes to D source.

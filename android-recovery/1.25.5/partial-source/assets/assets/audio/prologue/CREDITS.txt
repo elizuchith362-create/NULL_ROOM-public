@@ -1,0 +1,11 @@
+NULL ROOM — 序章拟音 / Prologue Foley
+
+film_projector_8mm.wav
+Stefan021, “Film Projector - Reel Runs Out”, CC0 1.0.
+https://freesound.org/people/Stefan021/sounds/411981/
+Public audio preview excerpt: startup and early steady roll; trimmed, downmixed to mono, filtered and level-matched.
+
+tissue_pull_close.wav
+OwlStorm / Ashe Kirk, “Tissue Pull”, CC0 1.0.
+https://freesound.org/people/OwlStorm/sounds/320153/
+Project's original edited single pull from the public recording, gain adjusted for the in-room close foley.

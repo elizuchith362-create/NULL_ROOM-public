@@ -1,0 +1,26 @@
+DARK RUINS — adaptive score
+Sources for the exploration and title recordings (all CC0 1.0 Universal; https://creativecommons.org/publicdomain/zero/1.0/).
+The names before each entry are in-game filenames. Source recordings were converted to Ogg Vorbis, level-matched and, where needed, edited to create clean loops.
+
+title.ogg — Dark Shrine Loop — qubodup, based on Shrine by yd
+https://opengameart.org/content/dark-shrine-loop
+
+forest.ogg — Forest Ambience — TinyWorlds (originally created for The Woods)
+https://opengameart.org/content/forest-ambience
+
+deep.ogg — Whispers in the Fog — Ruhinre
+https://opengameart.org/content/whispers-in-the-fog
+
+ash.ogg — Cathedral in the forest (ambient loop) — congusbongus
+https://opengameart.org/content/cathedral-in-the-forest-ambient-loop
+
+wind.ogg — Unsolved Investigation — isaiah658
+https://opengameart.org/content/unsolved-investigation
+
+storm.ogg — Ancient caverns (horror ambient loop) — congusbongus
+https://opengameart.org/content/ancient-caverns-horror-ambient-loop
+
+village.ogg — Village Ruins — isaiah658
+https://opengameart.org/content/village-ruins
+
+danger.ogg, victory.ogg, defeat.ogg — original DARK RUINS cues composed and synthesized for this project; no external recordings or samples.

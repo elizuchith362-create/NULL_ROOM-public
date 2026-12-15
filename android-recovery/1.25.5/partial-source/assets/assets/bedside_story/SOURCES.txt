@@ -1,0 +1,7 @@
+Tissue carton and paper: adapted from Free Game 3D Assets, “Room Tissue Box Kit,” CC0 1.0. Retained the carton variant, normalized its XY/Z origin in meters, pivoted the separate paper at its upper tip for animation.
+https://3d.freegameui.net/en/models/room-tissue-box-kit
+
+Tissue pull audio: OwlStorm / Ashe Kirk, “Tissue Pull,” CC0 1.0. Excerpt of the public preview, trimmed/filtered and faded; played by a spatial source at the carton.
+https://freesound.org/people/OwlStorm/sounds/320153/
+
+First-person right sleeve: cut from the existing NULL ROOM Cloudgazer character asset. Retained its original mesh and albedo, normalized to a fingertip grip origin, added a subtle closing shape for the grab. No separate external character asset.

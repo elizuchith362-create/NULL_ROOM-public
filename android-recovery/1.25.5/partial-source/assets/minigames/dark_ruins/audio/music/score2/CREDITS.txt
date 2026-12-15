@@ -1,0 +1,19 @@
+DARK RUINS | score2 — The Watcher's street / 守望者的灯街
+Adaptive in-game edits. All base recordings are from the shipped game;
+the individual attributions, authors and source URLs are in ../CREDITS.txt.
+No third-party game rips, speech, weather or action samples added.
+
+title    — Dark Shrine Loop, cut across the old silent tail; invocation.
+forest   — 苔隙微光 / Between the Moss, a new original 6/8 piece for DARK RUINS.
+           Bowed strings, lyre, wooden pipe and frame drum synthesized from scratch.
+deep     — Whispers in the Fog + Cathedral in the forest, extended with a low wood part.
+mage     — Cathedral in the forest, shifted and reharmonised for dialogue.
+lamp     — Village Ruins in a lower register, narrow dry response, bowed bass.
+nave     — Cathedral in the forest in a spacious register with a long gallery tail.
+rampart  — Unsolved Investigation, recast as a measured approach.
+ascent   — Cathedral in the forest, slow upward reprise without percussion.
+summit   — Cathedral in the forest, high cut with a sparse upper line.
+The base material listed above is CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/
+danger and oath use only the game's original danger recording as a base.
+All additional musical figures, brushed percussion, orchestration and mixes were
+created for DARK RUINS. Authored transitions play from a single two-deck director.
