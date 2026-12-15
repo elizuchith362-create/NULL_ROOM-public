@@ -36,3 +36,19 @@ The recovery session successfully reproduced that exact fingerprint. This is a b
 3. Build and sign a new APK containing the latest updates and test on Android. Do not relabel the original base APK as the updated version.
 
 Existing main-branch game and deployment files have not been replaced by this partial recovery.
+
+## Recovery checkpoint — 2026-12-16
+
+All nine original text files for the new hallway subsystem are now present in `partial-source/assets/`: six scenes, two shaders, and the runtime script. The source files' Git blob hashes were compared with the original D patch. The binary meshes, materials, other scripts and dependencies are not all present, so this directory is still not a complete project.
+
+The recovered export tree has been repackaged into a locally generated test APK (not uploaded to GitHub):
+- Filename: NULL_ROOM_1.25.5_D_recovery_test.apk
+- Size: 386369633 bytes
+- SHA-256: 333f4e5d20e88bc721ba32f8b3411164c1063c90102c906dcd64420b56e57157
+- 867 game asset entries matched the validated export tree byte-for-byte; 97 other original application entries matched the base APK. ZIP CRC and stored entry alignment checks passed.
+- Re-signed using a new test certificate (APK Signature Scheme v2); signature and content digest independently checked in Python. No official apksigner verification or Android installation/run test performed. This is not an official Godot Android export and the new signing identity cannot update the original installation. Back up saves before considering uninstalling any existing APK.
+- The original signing key was unavailable and is not included or committed.
+
+A separate local text-source archive, NULL_ROOM_1.25.5_D_editable_source.zip, contains 431 recovered text assets (including 62 GDScript files and six scenes), not a complete Godot editor project. Size: 659308 bytes. SHA-256: 50cb8176e79b337fda9d14142529d7f5d6b3ec74a46252f052d86aa0d203c383.
+
+The complete recovered export archive and new test APK still need binary transfer to GitHub; this checkpoint does not claim those uploads are complete. Existing web deployment files remain unchanged.
