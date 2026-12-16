@@ -176,8 +176,11 @@ func _paper_inset(horizontal: float, vertical: float) -> StyleBoxEmpty:
 
 func _layout_paper_around(paper: TextureRect, target: Rect2, bounds: Rect2, padding: Vector2) -> void:
 	var desired := target.size + padding
+	# Preserve the wide art aspect ratio instead of compressing the torn edges.
+	desired.y = maxf(desired.y, desired.x * (722.0 / 896.0))
 	var available := bounds.size + Vector2(8.0, 8.0)
-	paper.size = Vector2(minf(desired.x, available.x), minf(desired.y, available.y))
+	var fit := minf(1.0, minf(available.x / desired.x, available.y / desired.y))
+	paper.size = desired * fit
 	paper.position = (target.get_center() - paper.size * 0.5).round()
 
 
@@ -517,6 +520,11 @@ func _style_painted_quality(selector: OptionButton) -> void:
 	paper.content_margin_right = 14.0
 	paper.content_margin_top = 10.0
 	paper.content_margin_bottom = 10.0
+	var field := paper.duplicate() as StyleBoxTexture
+	field.modulate_color = Color(0.57, 0.57, 0.60, 1.0)
+	field.content_margin_top = 3.0
+	field.content_margin_bottom = 3.0
+	selector.add_theme_stylebox_override("normal", field)
 	popup.add_theme_stylebox_override("panel", paper)
 	popup.add_theme_stylebox_override("hover", _painted_selection())
 	popup.add_theme_font_override("font", menu_font)

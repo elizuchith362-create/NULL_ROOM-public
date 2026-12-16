@@ -5,6 +5,7 @@ extends SceneTree
 # a substitute for physical walking, raycast aiming or a rendered test.
 const Store = preload("res://native_persistence.gd")
 const Hall = preload("res://hallway_runtime.gd")
+const Look = preload("res://look_settings.gd")
 
 func _initialize() -> void:
 	call_deferred("_run")
@@ -60,17 +61,53 @@ func _run() -> void:
 	await process_frame
 	if not _check(paused and pause_ui.get("settings_overlay").is_visible_in_tree(), "settings opens while paused"):
 		return
+	await process_frame
+	var overlay: Control = pause_ui.get("settings_overlay")
+	var panel: PanelContainer = pause_ui.get("setting_panel")
+	var scroll: ScrollContainer = pause_ui.get("_settings_scroll")
+	var paper: TextureRect = pause_ui.get("_settings_paper")
+	var back: Button = overlay.find_child("SettingsBackButton", true, false)
+	var heading: Control = overlay.find_child("PaintedSettingsHeader", true, false)
+	if not _check(is_instance_valid(scroll) and is_instance_valid(back) and is_instance_valid(heading) and is_instance_valid(paper), "painted settings nodes exist"):
+		return
+	if not _check(paper.is_visible_in_tree() and safe.encloses(panel.get_global_rect()) and safe.encloses(back.get_global_rect()) and not scroll.is_ancestor_of(back) and not scroll.is_ancestor_of(heading), "settings fit safe bounds with fixed heading and return action"):
+		return
+	var master: HSlider = overlay.find_child("MasterVolumeSlider", true, false)
+	var look: HSlider = overlay.find_child("LookSensitivitySlider", true, false)
+	var quality: OptionButton = overlay.find_child("GraphicsQualitySelector", true, false)
+	var native_ui: CheckButton = overlay.find_child("NativeInterfaceResolution", true, false)
+	if not _check(is_instance_valid(master) and is_instance_valid(look) and is_instance_valid(quality) and is_instance_valid(native_ui), "all four original preference controls remain"):
+		return
+	if not _check(master.get_theme_stylebox("slider") is StyleBoxTexture and look.get_theme_stylebox("slider") is StyleBoxTexture and quality.get_popup().get_theme_stylebox("panel") is StyleBoxTexture and quality.item_count == 3, "painted slider and three-option quality menu"):
+		return
+	var old_volume := master.value
+	var old_look := look.value
+	var old_quality := quality.selected
+	var old_native := native_ui.button_pressed
+	master.value = 73.0
+	look.value = 115.0
+	quality.select(2)
+	quality.item_selected.emit(2)
+	native_ui.button_pressed = not old_native
+	var cfg := ConfigFile.new()
+	if not _check(cfg.load(Look.FILE) == OK and is_equal_approx(float(cfg.get_value("audio", "master_volume_percent", -1)), 73.0) and is_equal_approx(float(cfg.get_value(Look.SECTION, Look.key(bool(room.get("mobile_controls_active"))), -1)), 115.0) and int(cfg.get_value("graphics", "quality", -1)) == 2 and bool(cfg.get_value("graphics", "native_ui", old_native)) == not old_native, "painted settings still write original preference keys"):
+		return
+	master.value = old_volume
+	look.value = old_look
+	quality.select(old_quality)
+	quality.item_selected.emit(old_quality)
+	native_ui.button_pressed = old_native
 	pause_ui.call("_back")
 	await process_frame
 	if not _check(paused and shell.is_visible_in_tree(), "settings returns to pause"):
 		return
 	pause_ui.get("_return").pressed.emit()
 	await process_frame
-	if not _check(paused and pause_ui.get("_confirm").is_visible_in_tree(), "return title confirmation opens"):
+	if not _check(paused and pause_ui.get("_confirm").is_visible_in_tree() and pause_ui.get("_confirm_paper").is_visible_in_tree() and safe.encloses(pause_ui.get("_confirm").get_global_rect()), "painted return title confirmation opens within safe bounds"):
 		return
 	pause_ui.get("_cancel_exit").pressed.emit()
 	await process_frame
-	if not _check(paused and shell.is_visible_in_tree(), "confirmation cancel returns to menu"):
+	if not _check(paused and shell.is_visible_in_tree() and not pause_ui.get("_confirm_paper").is_visible_in_tree(), "confirmation cancel restores main paper and menu"):
 		return
 	pause_ui.get("_resume").pressed.emit()
 	await process_frame
