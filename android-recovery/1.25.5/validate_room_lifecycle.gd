@@ -43,6 +43,41 @@ func _run() -> void:
 	if not _check(await _wait_for_room(), "real Continue transition completes bedroom initialization"):
 		return
 	var room := current_scene
+	var pause_ui: Control = room.get("room_pause")
+	if not _check(is_instance_valid(pause_ui) and pause_ui.call("open_menu") and paused, "redesigned pause menu pauses the actual room"):
+		return
+	await process_frame
+	await process_frame
+	var shell: PanelContainer = pause_ui.get("_card")
+	var safe: Rect2 = pause_ui.call("_safe_bounds")
+	if not _check(shell.is_visible_in_tree() and safe.encloses(shell.get_global_rect()), "pause menu fits safe bounds"):
+		return
+	for key in ["_resume", "_settings", "_return"]:
+		var button: Button = pause_ui.get(key)
+		if not _check(button.is_visible_in_tree() and button.size.y >= 48.0 and shell.get_global_rect().encloses(button.get_global_rect()), "usable pause action " + key):
+			return
+	pause_ui.get("_settings").pressed.emit()
+	await process_frame
+	if not _check(paused and pause_ui.get("settings_overlay").is_visible_in_tree(), "settings opens while paused"):
+		return
+	pause_ui.call("_back")
+	await process_frame
+	if not _check(paused and shell.is_visible_in_tree(), "settings returns to pause"):
+		return
+	pause_ui.get("_return").pressed.emit()
+	await process_frame
+	if not _check(paused and pause_ui.get("_confirm").is_visible_in_tree(), "return title confirmation opens"):
+		return
+	pause_ui.get("_cancel_exit").pressed.emit()
+	await process_frame
+	if not _check(paused and shell.is_visible_in_tree(), "confirmation cancel returns to menu"):
+		return
+	pause_ui.get("_resume").pressed.emit()
+	await process_frame
+	if not _check(not paused and not pause_ui.get("opened") and not shell.is_visible_in_tree(), "resume restores game"):
+		return
+	pause_ui = null
+	shell = null
 	var hall: RefCounted = room.get("hallway")
 	if not _check(hall != null and is_instance_valid(hall.get("root")) and is_instance_valid(hall.get("bathroom")) and is_instance_valid(hall.get("kitchen")), "all three authored spaces installed"):
 		return
