@@ -10,7 +10,9 @@ const INK_PAPER := Color("#ece7dd")
 const INK_TEXT := Color("#bdc1c5")
 const INK_FAINT := Color("#aaa29a")
 const INK_ACCENT := Color("#93635b")
-const MENU_WIDTH := 320.0
+const MENU_WIDTH := 270.0
+const PAPER_ART := preload("res://assets/ui/pause/paper_ink.png")
+const BRUSH_ART := preload("res://assets/ui/pause/selection_ink.svg")
 const EDGE := 20.0
 const CARD_WIDTH := 422.0
 var room: Node
@@ -18,6 +20,7 @@ var opened := false
 var leaving := false
 var _trigger: Button
 var _shade: ColorRect
+var _paper: TextureRect
 var _card: PanelContainer
 var _resume: Button
 var _settings: Button
@@ -64,14 +67,15 @@ func _ready() -> void:
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_shade)
 	_apply_pause_atmosphere()
+	_build_paper_art()
 
 	_card = _make_card("PauseShell")
 	var bare := StyleBoxEmpty.new()
 	_card.add_theme_stylebox_override("panel", bare)
-	var flow := _make_stack(_card, 12)
+	var flow := _make_stack(_card, 8)
 	_add_heading(flow, "暂停", true)
 	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 10)
+	actions.add_theme_constant_override("separation", 6)
 	flow.add_child(actions)
 	_resume = _action(actions, "Resume", "继续游戏", resume_game, true)
 	_settings = _action(actions, "Settings", "设置", _open_settings)
@@ -118,6 +122,32 @@ void fragment() {
 	_shade.material = material
 
 
+# Painted surface is an independent game texture, not a screenshot.
+# Black outside the torn page becomes transparent. No framebuffer read.
+func _build_paper_art() -> void:
+	_paper = TextureRect.new()
+	_paper.name = "PaintedPausePaper"
+	_paper.texture = PAPER_ART
+	_paper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	_paper.stretch_mode = TextureRect.STRETCH_SCALE
+	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+render_mode unshaded;
+void fragment() {
+	vec4 tex = texture(TEXTURE, UV);
+	float ink = max(tex.r, max(tex.g, tex.b));
+	float mask = smoothstep(0.012, 0.075, ink);
+	COLOR = vec4(tex.rgb * vec3(0.93, 0.96, 1.0), tex.a * mask * 0.96);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	_paper.material = material
+	_shade.add_child(_paper)
+
+
 func _make_card(id: String) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = id
@@ -156,6 +186,8 @@ func _label(text_value: String, px: int, tint: Color, serif: bool = false) -> La
 	label.add_theme_font_override("font", title_font if serif else menu_font)
 	label.add_theme_font_size_override("font_size", px)
 	label.add_theme_color_override("font_color", tint)
+	label.add_theme_color_override("font_outline_color", Color(0.025, 0.025, 0.03, 0.88))
+	label.add_theme_constant_override("outline_size", 2)
 	return label
 
 
@@ -190,24 +222,34 @@ func _pause_row(fill: Color, edge: Color, marked := false) -> StyleBoxFlat:
 	return style
 
 
+func _painted_selection(tint: Color = Color.WHITE) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = BRUSH_ART
+	style.modulate_color = tint
+	style.content_margin_left = 22.0
+	style.content_margin_right = 12.0
+	style.content_margin_top = 2.0
+	style.content_margin_bottom = 2.0
+	return style
+
+
 func _style_pause_row(button: Button, primary: bool = false) -> void:
 	button.add_theme_font_override("font", menu_font)
 	button.add_theme_font_size_override("font_size", 21)
 	button.add_theme_color_override("font_color", INK_PAPER if primary else INK_TEXT)
+	button.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.025, 0.92))
+	button.add_theme_constant_override("outline_size", 2)
 	for state in ["font_hover_color", "font_focus_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, INK_PAPER)
-	button.add_theme_stylebox_override("normal", _pause_row(
-		Color(0.13, 0.125, 0.125, 0.82) if primary else Color(0.063, 0.071, 0.079, 0.32),
-		INK_ACCENT if primary else Color(0.48, 0.50, 0.51, 0.24), primary))
-	button.add_theme_stylebox_override("hover", _pause_row(Color(0.13, 0.125, 0.125, 0.88), INK_ACCENT, true))
-	button.add_theme_stylebox_override("pressed", _pause_row(Color(0.24, 0.18, 0.17, 0.96), INK_ACCENT, true))
-	var outline := StyleBoxFlat.new()
-	outline.draw_center = false
-	outline.border_color = Color(INK_ACCENT, 0.77)
-	outline.border_width_left = 3
-	outline.border_width_bottom = 1
-	outline.set_corner_radius_all(0)
-	button.add_theme_stylebox_override("focus", outline)
+	var idle := StyleBoxEmpty.new()
+	idle.content_margin_left = 22.0
+	idle.content_margin_right = 12.0
+	idle.content_margin_top = 2.0
+	idle.content_margin_bottom = 2.0
+	button.add_theme_stylebox_override("normal", idle)
+	button.add_theme_stylebox_override("hover", _painted_selection())
+	button.add_theme_stylebox_override("pressed", _painted_selection(Color(1.0, 0.77, 0.69, 1.0)))
+	button.add_theme_stylebox_override("focus", _painted_selection())
 
 
 func _action(parent: Control, id: String, caption: String, handler: Callable, primary := false) -> Button:
@@ -275,6 +317,11 @@ func _layout_main_menu(bounds: Rect2) -> void:
 		x = bounds.get_center().x - width * 0.5
 	x = clampf(x, bounds.position.x + EDGE, maxf(bounds.position.x + EDGE, bounds.end.x - width - EDGE))
 	_card.position = Vector2(x, bounds.get_center().y - _card.size.y * 0.5).round()
+	# Oversize the paper around the interactive area; keep it inside the viewport.
+	var art_height := maxf(_card.size.y + 100.0, minf(bounds.size.y + 30.0, 570.0))
+	var art_width := maxf(_card.size.x + 88.0, art_height * (516.0 / 768.0))
+	_paper.size = Vector2(art_width, art_height)
+	_paper.position = Vector2(_card.get_rect().get_center().x - art_width * 0.5, bounds.get_center().y - art_height * 0.5).round()
 
 
 func _layout_overlays() -> void:
@@ -301,6 +348,7 @@ func _show_page(page: Control) -> void:
 		if is_instance_valid(candidate):
 			candidate.visible = candidate == page
 			candidate.modulate.a = 1.0
+	_paper.visible = page == _card
 	page.modulate.a = 0.0
 	_page_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_page_tween.tween_property(page, "modulate:a", 1.0, 0.22)
@@ -518,6 +566,8 @@ func _route_touch(event: InputEventScreenTouch) -> bool:
 			if _held_touch == -1:
 				_held_touch = event.index
 				_held_button = b
+				if b != _trigger:
+					b.grab_focus()
 				b.modulate = Color(0.87, 0.74, 0.70, 1.0)
 			return true
 	return false
