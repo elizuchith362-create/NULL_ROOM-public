@@ -55,6 +55,14 @@ jobs:
           for name in pause_ui door_open door_close; do
             if [ ! -f "$PROJECT/Audio/BedroomFoley/painted/$name.wav" ]; then new=1; fi
           done
+          if [ "$new" = 1 ]; then
+            if ! command -v ffmpeg >/dev/null || ! command -v ffprobe >/dev/null; then
+              sudo apt-get update -o Acquire::Retries=3
+              sudo apt-get install -y --no-install-recommends ffmpeg
+            fi
+            ffmpeg -version | sed -n '1p'
+            ffprobe -version | sed -n '1p'
+          fi
           python android-recovery/1.25.5/import_generated_foley.py --project "$PROJECT" --report "$REPORT/foley.json"
           echo "new=$new" >> "$GITHUB_OUTPUT"
       - name: Import and test actual Continue transition and door persistence
