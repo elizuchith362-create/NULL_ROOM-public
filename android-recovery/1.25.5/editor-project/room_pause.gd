@@ -12,6 +12,12 @@ const INK_FAINT := Color("#aaa29a")
 const INK_ACCENT := Color("#93635b")
 const MENU_WIDTH := 270.0
 const PAPER_ART := preload("res://assets/ui/pause/paper_ink.png")
+const WIDE_PAPER_ART := preload("res://assets/ui/pause/paper_wide_ink.png")
+const SLIDER_TRACK_ART := preload("res://assets/ui/pause/slider_track.svg")
+const SLIDER_FILL_ART := preload("res://assets/ui/pause/slider_fill.svg")
+const SLIDER_GRAB_ART := preload("res://assets/ui/pause/slider_grab.svg")
+const CHECK_ON_ART := preload("res://assets/ui/pause/check_on.svg")
+const CHECK_OFF_ART := preload("res://assets/ui/pause/check_off.svg")
 const BRUSH_ART := preload("res://assets/ui/pause/selection_ink.svg")
 const EDGE := 20.0
 const CARD_WIDTH := 422.0
@@ -21,6 +27,8 @@ var leaving := false
 var _trigger: Button
 var _shade: ColorRect
 var _paper: TextureRect
+var _confirm_paper: TextureRect
+var _settings_paper: TextureRect
 var _card: PanelContainer
 var _resume: Button
 var _settings: Button
@@ -83,8 +91,11 @@ func _ready() -> void:
 	_connect_focus([_resume, _settings, _return])
 	flow.add_child(_label("轻触选项" if room.mobile_controls_active else "Esc  /  返回", 12, INK_FAINT))
 
+	_confirm_paper = _make_paper_art(_shade, WIDE_PAPER_ART, "PaintedReturnPaper")
+	_confirm_paper.hide()
 	_confirm = _make_card("ConfirmReturnTitle")
-	var confirm_stack := _make_stack(_confirm, 10)
+	_confirm.add_theme_stylebox_override("panel", _paper_inset(20.0, 16.0))
+	var confirm_stack := _make_stack(_confirm, 12)
 	_add_heading(confirm_stack, "返回标题？")
 	var note := _label("进度以最近一次成功保存为准。", 15, INK_TEXT)
 	note.name = "ConfirmReturnNote"
@@ -96,6 +107,7 @@ func _ready() -> void:
 	_accept_exit = _action(choices, "ConfirmReturn", "返回标题", _return_to_title)
 	_connect_focus([_cancel_exit, _accept_exit], true)
 	_confirm.hide()
+	_confirm_paper.hide()
 	_shade.hide()
 	get_viewport().size_changed.connect(_layout_overlays)
 	_layout_overlays()
@@ -125,12 +137,16 @@ void fragment() {
 # Painted surface is an independent game texture, not a screenshot.
 # Black outside the torn page becomes transparent. No framebuffer read.
 func _build_paper_art() -> void:
-	_paper = TextureRect.new()
-	_paper.name = "PaintedPausePaper"
-	_paper.texture = PAPER_ART
-	_paper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
-	_paper.stretch_mode = TextureRect.STRETCH_SCALE
-	_paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
+	_paper = _make_paper_art(_shade, PAPER_ART, "PaintedPausePaper")
+
+
+func _make_paper_art(parent: Control, art: Texture2D, node_name: String) -> TextureRect:
+	var paper := TextureRect.new()
+	paper.name = node_name
+	paper.texture = art
+	paper.expand_mode = TextureRect.EXPAND_IGNORE_SIZE
+	paper.stretch_mode = TextureRect.STRETCH_SCALE
+	paper.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	var shader := Shader.new()
 	shader.code = """
 shader_type canvas_item;
@@ -139,13 +155,30 @@ void fragment() {
 	vec4 tex = texture(TEXTURE, UV);
 	float ink = max(tex.r, max(tex.g, tex.b));
 	float mask = smoothstep(0.012, 0.075, ink);
-	COLOR = vec4(tex.rgb * vec3(0.93, 0.96, 1.0), tex.a * mask * 0.96);
+	COLOR = vec4(tex.rgb * vec3(0.93, 0.96, 1.0), COLOR.a * mask * 0.96);
 }
 """
 	var material := ShaderMaterial.new()
 	material.shader = shader
-	_paper.material = material
-	_shade.add_child(_paper)
+	paper.material = material
+	parent.add_child(paper)
+	return paper
+
+
+func _paper_inset(horizontal: float, vertical: float) -> StyleBoxEmpty:
+	var style := StyleBoxEmpty.new()
+	style.content_margin_left = horizontal
+	style.content_margin_right = horizontal
+	style.content_margin_top = vertical
+	style.content_margin_bottom = vertical
+	return style
+
+
+func _layout_paper_around(paper: TextureRect, target: Rect2, bounds: Rect2, padding: Vector2) -> void:
+	var desired := target.size + padding
+	var available := bounds.size + Vector2(8.0, 8.0)
+	paper.size = Vector2(minf(desired.x, available.x), minf(desired.y, available.y))
+	paper.position = (target.get_center() - paper.size * 0.5).round()
 
 
 func _make_card(id: String) -> PanelContainer:
@@ -338,6 +371,7 @@ func _layout_overlays() -> void:
 	_trigger.offset_bottom = bounds.position.y + 85.0
 	_layout_main_menu(bounds)
 	_layout_centered(_confirm, bounds)
+	_layout_paper_around(_confirm_paper, _confirm.get_rect(), bounds, Vector2(104.0, 124.0))
 	_position_settings()
 
 
@@ -349,9 +383,15 @@ func _show_page(page: Control) -> void:
 			candidate.visible = candidate == page
 			candidate.modulate.a = 1.0
 	_paper.visible = page == _card
+	_confirm_paper.visible = page == _confirm
+	var active_art: TextureRect = _paper if page == _card else (_confirm_paper if page == _confirm else null)
+	if is_instance_valid(active_art):
+		active_art.modulate.a = 0.0
 	page.modulate.a = 0.0
 	_page_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
 	_page_tween.tween_property(page, "modulate:a", 1.0, 0.22)
+	if is_instance_valid(active_art):
+		_page_tween.parallel().tween_property(active_art, "modulate:a", 1.0, 0.22)
 
 
 func _available() -> bool:
@@ -433,32 +473,155 @@ func _uses_touch_look() -> bool:
 	return room.mobile_controls_active
 
 func _position_settings() -> void:
-	if not is_instance_valid(_settings_scroll):
+	if not is_instance_valid(_settings_scroll) or not is_instance_valid(setting_panel):
 		return
 	var bounds := _safe_bounds()
 	var minimum := setting_panel.get_combined_minimum_size()
-	var width := minf(maxf(minimum.x + 16.0, CARD_WIDTH), bounds.size.x - EDGE * 2.0)
-	var height := minf(minimum.y, bounds.size.y - EDGE * 2.0)
-	_settings_scroll.size = Vector2(width, height)
-	_settings_scroll.position = (_page_center(bounds) - _settings_scroll.size * 0.5).round()
+	var width := maxf(minimum.x, minf(484.0, bounds.size.x - EDGE * 2.0))
+	var height := maxf(minimum.y, minf(388.0, bounds.size.y - EDGE * 2.0))
+	setting_panel.size = Vector2(width, height)
+	setting_panel.position = (_page_center(bounds) - setting_panel.size * 0.5).round()
+	_layout_paper_around(_settings_paper, setting_panel.get_rect(), bounds, Vector2(116.0, 104.0))
+
+
+func _ink_track(texture: Texture2D) -> StyleBoxTexture:
+	var style := StyleBoxTexture.new()
+	style.texture = texture
+	style.content_margin_top = 4.0
+	style.content_margin_bottom = 4.0
+	style.content_margin_left = 0.0
+	style.content_margin_right = 0.0
+	return style
+
+
+func _style_painted_slider(slider: HSlider) -> void:
+	slider.add_theme_stylebox_override("slider", _ink_track(SLIDER_TRACK_ART))
+	slider.add_theme_stylebox_override("grabber_area", _ink_track(SLIDER_FILL_ART))
+	slider.add_theme_stylebox_override("grabber_area_highlight", _ink_track(SLIDER_FILL_ART))
+	slider.add_theme_icon_override("grabber", SLIDER_GRAB_ART)
+	slider.add_theme_icon_override("grabber_highlight", SLIDER_GRAB_ART)
+	slider.add_theme_icon_override("grabber_disabled", SLIDER_GRAB_ART)
+	slider.custom_minimum_size.y = 46.0
+
+
+func _style_painted_quality(selector: OptionButton) -> void:
+	_style_pause_row(selector)
+	selector.add_theme_font_size_override("font_size", 18)
+	selector.custom_minimum_size.y = 46.0
+	var popup := selector.get_popup()
+	var paper := StyleBoxTexture.new()
+	paper.texture = WIDE_PAPER_ART
+	paper.region_rect = Rect2(125, 105, 615, 470)
+	paper.modulate_color = Color(0.68, 0.68, 0.72, 1.0)
+	paper.content_margin_left = 14.0
+	paper.content_margin_right = 14.0
+	paper.content_margin_top = 10.0
+	paper.content_margin_bottom = 10.0
+	popup.add_theme_stylebox_override("panel", paper)
+	popup.add_theme_stylebox_override("hover", _painted_selection())
+	popup.add_theme_font_override("font", menu_font)
+	popup.add_theme_font_size_override("font_size", 18)
+	popup.add_theme_color_override("font_color", INK_PAPER)
+	popup.add_theme_color_override("font_hover_color", INK_PAPER)
+	popup.add_theme_constant_override("v_separation", 24)
+
+
+func _style_settings_content(node: Node) -> void:
+	if node is Label:
+		var label := node as Label
+		label.add_theme_font_override("font", menu_font)
+		label.add_theme_font_size_override("font_size", 17)
+		label.add_theme_color_override("font_color", INK_PAPER if label.horizontal_alignment != HORIZONTAL_ALIGNMENT_RIGHT else Color("#d7ad9e"))
+		label.add_theme_color_override("font_outline_color", Color(0.02, 0.02, 0.025, 0.9))
+		label.add_theme_constant_override("outline_size", 1)
+		if label.horizontal_alignment == HORIZONTAL_ALIGNMENT_RIGHT:
+			label.custom_minimum_size.x = 55.0
+		else:
+			label.custom_minimum_size.x = 106.0
+	elif node is HSlider:
+		_style_painted_slider(node)
+	elif node is OptionButton:
+		_style_painted_quality(node)
+	elif node is CheckButton:
+		var toggle := node as CheckButton
+		toggle.add_theme_font_override("font", menu_font)
+		toggle.add_theme_font_size_override("font_size", 17)
+		toggle.add_theme_color_override("font_color", INK_PAPER)
+		toggle.add_theme_color_override("font_pressed_color", INK_PAPER)
+		toggle.add_theme_color_override("font_hover_color", INK_PAPER)
+		toggle.add_theme_color_override("font_hover_pressed_color", INK_PAPER)
+		toggle.add_theme_color_override("button_checked_color", Color.WHITE)
+		toggle.add_theme_color_override("button_unchecked_color", Color.WHITE)
+		toggle.add_theme_icon_override("checked", CHECK_ON_ART)
+		toggle.add_theme_icon_override("unchecked", CHECK_OFF_ART)
+		toggle.add_theme_icon_override("checked_mirrored", CHECK_ON_ART)
+		toggle.add_theme_icon_override("unchecked_mirrored", CHECK_OFF_ART)
+		toggle.custom_minimum_size.y = 46.0
+	for child in node.get_children():
+		_style_settings_content(child)
 
 
 func _frame_settings() -> void:
+	# Retain the title's controls and signals; only reparent the settings
+	# rows into a scrollable body. The header and back button stay fixed.
 	settings_overlay.color = PAUSE_SHADE
+	settings_overlay.material = _shade.material
+	_settings_paper = _make_paper_art(settings_overlay, WIDE_PAPER_ART, "PaintedSettingsPaper")
+	settings_overlay.move_child(_settings_paper, 0)
+	setting_panel.add_theme_stylebox_override("panel", _paper_inset(20.0, 12.0))
+	var layout := setting_panel.get_child(0) as VBoxContainer
+	var original := layout.get_children()
+	# Original title layout: heading, divider, volume, look, graphics/UI, back.
+	if original.size() != 6:
+		push_error("Painted pause: unexpected inherited settings layout")
+		return
+	var old_head := original[0] as HBoxContainer
+	var old_heading := old_head.get_child(1) as Label
+	var caption := old_heading.text
+	for obsolete in [original[0], original[1]]:
+		layout.remove_child(obsolete)
+		obsolete.queue_free()
+	var header := VBoxContainer.new()
+	header.name = "PaintedSettingsHeader"
+	header.add_theme_constant_override("separation", 4)
+	layout.add_child(header)
+	layout.move_child(header, 0)
+	_add_heading(header, caption)
+	layout.alignment = BoxContainer.ALIGNMENT_BEGIN
+	layout.add_theme_constant_override("separation", 10)
+	layout.size_flags_vertical = Control.SIZE_EXPAND_FILL
 	_settings_scroll = ScrollContainer.new()
 	_settings_scroll.name = "PauseSettingsFrame"
 	_settings_scroll.horizontal_scroll_mode = ScrollContainer.SCROLL_MODE_DISABLED
 	_settings_scroll.vertical_scroll_mode = ScrollContainer.SCROLL_MODE_AUTO
 	_settings_scroll.follow_focus = true
-	settings_overlay.add_child(_settings_scroll)
-	setting_panel.reparent(_settings_scroll, false)
-	setting_panel.set_anchors_and_offsets_preset(Control.PRESET_TOP_LEFT)
-	setting_panel.size_flags_horizontal = Control.SIZE_EXPAND_FILL
-	setting_panel.add_theme_stylebox_override("panel", _panel_style())
-	var back := settings_overlay.find_child("SettingsBackButton",true,false) as Button
+	_settings_scroll.custom_minimum_size.y = 56.0
+	_settings_scroll.size_flags_vertical = Control.SIZE_EXPAND_FILL
+	_settings_scroll.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	layout.add_child(_settings_scroll)
+	layout.move_child(_settings_scroll, 1)
+	var body := VBoxContainer.new()
+	body.name = "PaintedSettingsBody"
+	body.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+	body.add_theme_constant_override("separation", 5)
+	_settings_scroll.add_child(body)
+	for index in [2, 3, 4]:
+		original[index].reparent(body, false)
+	_style_settings_content(body)
+	var bar := _settings_scroll.get_v_scroll_bar()
+	var rail := StyleBoxFlat.new()
+	rail.bg_color = Color(0.12, 0.12, 0.13, 0.65)
+	rail.content_margin_left = 4.0
+	rail.content_margin_right = 4.0
+	var thumb := rail.duplicate() as StyleBoxFlat
+	thumb.bg_color = Color("#93635b")
+	bar.add_theme_stylebox_override("scroll", rail)
+	for key in ["grabber", "grabber_highlight", "grabber_pressed"]:
+		bar.add_theme_stylebox_override(key, thumb)
+	var back := settings_overlay.find_child("SettingsBackButton", true, false) as Button
 	if back != null:
-		back.custom_minimum_size.y = 48.0
-		_style_pause_row(back)
+		back.custom_minimum_size = Vector2(154.0, 48.0)
+		_style_pause_row(back, true)
 
 
 func _open_settings() -> void:
