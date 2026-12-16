@@ -374,6 +374,8 @@ const ROOM_AUDIO_FILES := {
 	"wardrobe": "res://Audio/BedroomFoley/wardrobe.wav",
 	"door_lock": "res://Audio/BedroomFoley/door_lock.wav",
 	"door_swing": "res://door_wood_creak.wav",
+	"door_open": "res://Audio/BedroomFoley/painted/door_open.wav",
+	"door_close": "res://Audio/BedroomFoley/painted/door_close.wav",
 	"lamp_switch": "res://Audio/BedroomFoley/lamp_switch.wav",
 	"clock": "res://Audio/BedroomFoley/clock.ogg",
 	"drawer": "res://Audio/BedroomFoley/drawer.wav",
@@ -5296,6 +5298,7 @@ func _exit_tree() -> void:
 	interaction_hint_tween = null
 	computer_screen_tween = null
 	computer_screen_light_tween = null
+	wardrobe_tween = null
 
 
 func _register_interaction_groups() -> void:
@@ -6266,8 +6269,9 @@ func _interact_with_target(target: Node) -> void:
 		return
 	# Play only material-matched Foley for the actual interaction.
 	if target.is_in_group("door_interaction"):
+		var door_cue := "door_close" if hallway.is_open(target) else "door_open"
 		if hallway.toggle(target, player.global_position):
-			_play_room_sound("door_swing")
+			_play_room_sound(door_cue if room_audio_players.has(door_cue) else "door_swing")
 			_clear_physics_interaction_target()
 			if target.get_parent() == door_hinge:
 				_room_story("room_door")
@@ -6704,6 +6708,8 @@ func _init_room_audio() -> void:
 		"wardrobe": -6.0,
 		"door_lock": -8.0,
 		"door_swing": -9.5,
+		"door_open": -12.0,
+		"door_close": -13.0,
 		"lamp_switch": -8.0,
 		"clock": -18.0,
 		"drawer": -9.0,
@@ -6720,7 +6726,9 @@ func _init_room_audio() -> void:
 	for audio_name in ROOM_AUDIO_FILES:
 		var audio_path: String = ROOM_AUDIO_FILES[audio_name]
 		if not ResourceLoader.exists(audio_path):
-			push_warning("Room audio asset is not imported yet: " + audio_path)
+			# The original cue remains available until the generated Foley is imported.
+			if audio_name not in ["door_open", "door_close"]:
+				push_warning("Room audio asset is not imported yet: " + audio_path)
 			continue
 		var stream := load(audio_path) as AudioStream
 		if stream == null:

@@ -243,6 +243,10 @@ func hint(target: Node) -> String:
 	var d := _door_for(target)
 	return ("关上" if d.settled != 0 else "打开") + d.title if d else "房门"
 
+func is_open(target: Node) -> bool:
+	var d := _door_for(target)
+	return d != null and d.settled != 0
+
 func in_motion(target: Node) -> bool:
 	var d := _door_for(target)
 	return d == null or d.moving()

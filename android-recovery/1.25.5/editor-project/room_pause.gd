@@ -18,6 +18,7 @@ const SLIDER_FILL_ART := preload("res://assets/ui/pause/slider_fill.svg")
 const SLIDER_GRAB_ART := preload("res://assets/ui/pause/slider_grab.svg")
 const CHECK_ON_ART := preload("res://assets/ui/pause/check_on.svg")
 const CHECK_OFF_ART := preload("res://assets/ui/pause/check_off.svg")
+const PAUSE_FOLEY_PATH := "res://Audio/BedroomFoley/painted/pause_ui.wav"
 const BRUSH_ART := preload("res://assets/ui/pause/selection_ink.svg")
 const EDGE := 20.0
 const CARD_WIDTH := 422.0
@@ -39,6 +40,7 @@ var _accept_exit: Button
 var _confirming := false
 var _settings_scroll: ScrollContainer
 var _page_tween: Tween
+var _pause_cue: AudioStreamPlayer
 var _mouse_before: Input.MouseMode
 var _back_before := true
 var _held_touch := -1
@@ -48,6 +50,7 @@ var _hidden_layers: Array[CanvasLayer] = []
 
 func _ready() -> void:
 	_create_fonts()
+	_setup_pause_cue()
 	set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	mouse_filter = Control.MOUSE_FILTER_IGNORE
 	_back_before = get_tree().quit_on_go_back
@@ -378,9 +381,38 @@ func _layout_overlays() -> void:
 	_position_settings()
 
 
-func _show_page(page: Control) -> void:
+func _setup_pause_cue() -> void:
+	# The title keeps its original sound. Pause owns a different player
+	# which can play while SceneTree.paused, and dies with the bedroom.
+	_pause_cue = AudioStreamPlayer.new()
+	_pause_cue.name = "PaintedPauseCue"
+	_pause_cue.process_mode = Node.PROCESS_MODE_ALWAYS
+	_pause_cue.bus = "Master"
+	_pause_cue.volume_db = -8.0
+	if ResourceLoader.exists(PAUSE_FOLEY_PATH):
+		_pause_cue.stream = load(PAUSE_FOLEY_PATH) as AudioStream
+	if _pause_cue.stream == null:
+		_pause_cue.stream = MENU_CLICK_SOUND
+	add_child(_pause_cue)
+
+
+func _play_title_menu_click() -> void:
+	if not sound_enabled or not is_instance_valid(_pause_cue) or _pause_cue.stream == null:
+		return
+	var master := AudioServer.get_bus_index("Master")
+	if master >= 0 and AudioServer.is_bus_mute(master):
+		return
+	_pause_cue.play()
+
+
+func _release_page_tween() -> void:
 	if is_instance_valid(_page_tween):
 		_page_tween.kill()
+	_page_tween = null
+
+
+func _show_page(page: Control) -> void:
+	_release_page_tween()
 	for candidate: Control in [_card, _confirm, settings_overlay]:
 		if is_instance_valid(candidate):
 			candidate.visible = candidate == page
@@ -447,6 +479,7 @@ func resume_game() -> void:
 		return
 	_play_title_menu_click()
 	_drop_touch()
+	_release_page_tween()
 	_shade.hide()
 	for hud in _hidden_layers:
 		if is_instance_valid(hud):
@@ -783,6 +816,14 @@ func _notification(what: int) -> void:
 		_back()
 
 func _exit_tree() -> void:
+	_release_page_tween()
+	_drop_touch()
+	_paused_players.clear()
+	_hidden_layers.clear()
+	if is_instance_valid(_pause_cue):
+		_pause_cue.stop()
+		_pause_cue.stream = null
+	_pause_cue = null
 	if opened:
 		get_tree().paused = false
 	if OS.has_feature("android"):
