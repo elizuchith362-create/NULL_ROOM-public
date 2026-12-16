@@ -14,6 +14,8 @@ jobs:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
+    outputs:
+      foley_new: ${{ steps.foley.outputs.new }}
     env:
       PROJECT: android-recovery/1.25.5/editor-project
     steps:
@@ -44,6 +46,17 @@ jobs:
             echo "REPORT=$RUNNER_TEMP/d-room-report"
           } >> "$GITHUB_ENV"
           git rev-parse HEAD > "$RUNNER_TEMP/d-room-report/commit.txt"
+      - name: Import and validate generated Foley before Godot resource import
+        id: foley
+        shell: bash
+        run: |
+          set -euo pipefail
+          new=0
+          for name in pause_ui door_open door_close; do
+            if [ ! -f "$PROJECT/Audio/BedroomFoley/painted/$name.wav" ]; then new=1; fi
+          done
+          python android-recovery/1.25.5/import_generated_foley.py --project "$PROJECT" --report "$REPORT/foley.json"
+          echo "new=$new" >> "$GITHUB_OUTPUT"
       - name: Import and test actual Continue transition and door persistence
         id: room
         shell: bash
@@ -58,10 +71,12 @@ jobs:
             echo skipped > "$REPORT/room-exit.txt"
             exit 1
           fi
-          timeout 240 "$GODOT" --headless --path "$PROJECT" --script res://__recovery_room_lifecycle.gd > "$REPORT/room.log" 2>&1
+          timeout 240 "$GODOT" --headless --verbose --path "$PROJECT" --script res://__recovery_room_lifecycle.gd > "$REPORT/room.log" 2>&1
           result=$?
           echo "$result" > "$REPORT/room-exit.txt"
           tail -n 120 "$REPORT/room.log"
+          grep -E "Leaked instance:|ObjectDB instances|Orphan StringName|resources still in use|Resource still in use|D_ROOM_LIFECYCLE_ORPHANS" "$REPORT/room.log" > "$REPORT/leaked-instances.txt" || true
+          cat "$REPORT/leaked-instances.txt"
           rm -f "$PROJECT/__recovery_room_lifecycle.gd" "$PROJECT/__recovery_room_lifecycle.gd.uid"
           test "$result" = 0 && grep -q '^D_ROOM_TEST_COMPLETE$' "$REPORT/room.log" && ! grep -Eq '^[[:space:]]*(ERROR:|SCRIPT ERROR:|Parse Error:)' "$REPORT/import.log" "$REPORT/room.log"
       - name: Install Android command-line tools and SDK
@@ -144,6 +159,17 @@ jobs:
           path: ${{ runner.temp }}/d-native-apk
           retention-days: 14
           if-no-files-found: error
+      - name: Preserve validated generated Foley sources
+        if: ${{ success() && steps.foley.outputs.new == '1' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: d-generated-foley
+          path: |
+            ${{ env.PROJECT }}/Audio/BedroomFoley/painted/pause_ui.wav
+            ${{ env.PROJECT }}/Audio/BedroomFoley/painted/door_open.wav
+            ${{ env.PROJECT }}/Audio/BedroomFoley/painted/door_close.wav
+          retention-days: 14
+          if-no-files-found: error
       - name: Save diagnostic logs
         if: always()
         uses: actions/upload-artifact@v4
@@ -152,3 +178,38 @@ jobs:
           path: ${{ runner.temp }}/d-room-report
           retention-days: 14
           if-no-files-found: warn
+
+  persist_generated_foley:
+    needs: validate
+    if: ${{ needs.validate.result == 'success' && needs.validate.outputs.foley_new == '1' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: write
+    env:
+      PROJECT: android-recovery/1.25.5/editor-project
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ github.sha }}
+      - uses: actions/download-artifact@v4
+        with:
+          name: d-generated-foley
+          path: android-recovery/1.25.5/editor-project/Audio/BedroomFoley/painted
+      - name: Verify and commit only the three generated WAV files
+        shell: bash
+        run: |
+          set -euo pipefail
+          python android-recovery/1.25.5/import_generated_foley.py --project "$PROJECT" --report "$RUNNER_TEMP/persist-foley.json" --check-only
+          current=$(git ls-remote origin refs/heads/main | cut -f1)
+          if [ "$current" != "$GITHUB_SHA" ]; then
+            echo "::error::main changed; refusing to overwrite newer work. The validated WAVs remain in the run artifact."
+            exit 1
+          fi
+          git add -- "$PROJECT/Audio/BedroomFoley/painted/pause_ui.wav" "$PROJECT/Audio/BedroomFoley/painted/door_open.wav" "$PROJECT/Audio/BedroomFoley/painted/door_close.wav"
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git diff --cached --stat
+          git commit -m "Archive verified pause and door Foley assets [skip ci]"
+          git push origin HEAD:main

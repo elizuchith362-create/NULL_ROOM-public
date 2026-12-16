@@ -45,6 +45,16 @@ func _run() -> void:
 		return
 	var room := current_scene
 	var pause_ui: Control = room.get("room_pause")
+	var pause_audio: AudioStreamPlayer = pause_ui.get("_pause_cue")
+	if not _check(is_instance_valid(pause_audio) and pause_audio.stream != null and pause_audio.stream.resource_path.ends_with("/painted/pause_ui.wav") and pause_audio.process_mode == Node.PROCESS_MODE_ALWAYS and pause_audio.get_parent() == pause_ui, "independent scene-owned painted pause audio"):
+		return
+	var channels: Dictionary = room.get("room_audio_players")
+	for cue in ["door_open", "door_close"]:
+		var audio: AudioStreamPlayer = channels.get(cue)
+		if not _check(is_instance_valid(audio) and audio.stream != null and audio.stream.resource_path.ends_with("/painted/" + cue + ".wav"), "distinct imported door Foley " + cue):
+			return
+	channels = {}
+	pause_audio = null
 	if not _check(is_instance_valid(pause_ui) and pause_ui.call("open_menu") and paused, "redesigned pause menu pauses the actual room"):
 		return
 	await process_frame
@@ -113,6 +123,8 @@ func _run() -> void:
 	await process_frame
 	if not _check(not paused and not pause_ui.get("opened") and not shell.is_visible_in_tree(), "resume restores game"):
 		return
+	if not _check(pause_ui.get("_page_tween") == null, "pause tween released on resume"):
+		return
 	pause_ui = null
 	shell = null
 	var hall: RefCounted = room.get("hallway")
@@ -128,6 +140,8 @@ func _run() -> void:
 		if not _check(area.is_in_group("door_interaction") and area.collision_layer == 2 and is_instance_valid(hinge.get_node_or_null("DoorBody/CollisionShape3D")), "door registered with sensor and solid: " + key):
 			return
 		var sample := hinge.global_position + hinge.global_basis.z.normalized() * 3.0
+		if not _check(not hall.call("is_open", area), "closed door selects opening cue: " + key):
+			return
 		if not _check(hall.call("toggle", area, sample), "open door: " + key):
 			return
 		for i in range(90):
@@ -136,6 +150,8 @@ func _run() -> void:
 		if not _check(settled != 0 and not door.call("moving"), "open settles: " + key):
 			return
 		expected[door.get("id")] = settled
+		if not _check(hall.call("is_open", area), "open door selects closing cue: " + key):
+			return
 		if not _check(hall.call("toggle", area, sample), "close door: " + key):
 			return
 		for i in range(90):
@@ -169,5 +185,6 @@ func _run() -> void:
 	for i in range(30):
 		await process_frame
 	await create_timer(0.25).timeout
+	print("D_ROOM_LIFECYCLE_ORPHANS: ", Performance.get_monitor(Performance.OBJECT_ORPHAN_NODE_COUNT))
 	print("D_ROOM_TEST_COMPLETE")
 	quit(0)
