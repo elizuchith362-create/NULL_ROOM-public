@@ -1,48 +1,17 @@
 name: Validate D rooms and native Android export
 on:
   workflow_dispatch:
-  schedule:
-    - cron: '7,22,37,52 * 15,16 12 *'
 
 permissions:
   contents: read
-  actions: read
 
 concurrency:
   group: validate-d-room-android-1255
   cancel-in-progress: false
 
 jobs:
-  gate:
-    runs-on: ubuntu-latest
-    timeout-minutes: 3
-    outputs:
-      run: ${{ steps.check.outputs.run }}
-    steps:
-      - name: Limit automatic retry to this recovery window and revision
-        id: check
-        env:
-          GH_TOKEN: ${{ github.token }}
-        shell: bash
-        run: |
-          set -euo pipefail
-          if [ "$GITHUB_EVENT_NAME" = workflow_dispatch ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-            exit 0
-          fi
-          case "$(date -u +%F)" in
-            2026-12-15|2026-12-16) ;;
-            *) echo "run=false" >> "$GITHUB_OUTPUT"; exit 0 ;;
-          esac
-          previous=$(gh api "repos/$GITHUB_REPOSITORY/actions/workflows/validate-d-room-android-1255.yml/runs?event=schedule&head_sha=$GITHUB_SHA&per_page=100" --jq "[.workflow_runs[] | select(.id < $GITHUB_RUN_ID)] | length")
-          if [ "$previous" = 0 ]; then
-            echo "run=true" >> "$GITHUB_OUTPUT"
-          else
-            echo "run=false" >> "$GITHUB_OUTPUT"
-          fi
   validate:
-    needs: gate
-    if: github.ref == 'refs/heads/main' && needs.gate.outputs.run == 'true'
+    if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
     timeout-minutes: 40
     env:
