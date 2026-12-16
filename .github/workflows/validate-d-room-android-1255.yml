@@ -151,7 +151,19 @@ jobs:
           set -e
           sdk="${ANDROID_HOME:-${ANDROID_SDK_ROOT:-}}"
           "$sdk/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$apk" | tee "$REPORT/apk-signature.txt"
+          # Godot 4.7.2 writes two Vulkan feature attributes as strings.
+          # Preserve the intended requirements, then realign and re-sign.
+          unsigned="$RUNNER_TEMP/manifest-normalized-unsigned.apk"
+          aligned="$RUNNER_TEMP/manifest-normalized-aligned.apk"
+          python android-recovery/1.25.5/normalize_android_manifest.py "$apk" "$unsigned" "$REPORT/manifest-normalization.json"
+          if [ -f "$unsigned" ]; then
+            "$sdk/build-tools/35.0.1/zipalign" -P 16 -f 4 "$unsigned" "$aligned"
+            "$sdk/build-tools/35.0.1/apksigner" sign --ks "$GODOT_ANDROID_KEYSTORE_DEBUG_PATH" --ks-key-alias "$GODOT_ANDROID_KEYSTORE_DEBUG_USER" --ks-pass env:GODOT_ANDROID_KEYSTORE_DEBUG_PASSWORD --out "$apk" "$aligned"
+          fi
+          "$sdk/build-tools/35.0.1/zipalign" -c -P 16 4 "$apk"
+          "$sdk/build-tools/35.0.1/apksigner" verify --verbose --print-certs "$apk" | tee "$REPORT/apk-signature-final.txt"
           "$sdk/build-tools/35.0.1/aapt" dump badging "$apk" > "$REPORT/apk-badging.txt"
+          "$sdk/build-tools/35.0.1/aapt2" dump badging "$apk" > "$REPORT/apk-badging-aapt2.txt"
           grep -q "package: name='com.nullroom.recoverytest'" "$REPORT/apk-badging.txt"
           (cd "$RUNNER_TEMP/d-native-apk"; sha256sum *.apk > SHA256SUMS.txt)
           touch "$REPORT/export-verified"
