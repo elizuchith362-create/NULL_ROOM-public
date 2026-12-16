@@ -5,11 +5,12 @@ extends "res://title_baseline.gd"
 const NativeInterface := preload("res://native_ui_quality.gd")
 
 const RoomInk := preload("res://room_hud.gd")
-const PAUSE_SHADE := Color(0.015, 0.025, 0.040, 0.64)
-const INK_PAPER := Color("#ecedf0")
-const INK_TEXT := Color("#b5becd")
-const INK_FAINT := Color("#929eae")
-const INK_ACCENT := Color("#c8b38b")
+const PAUSE_SHADE := Color(0.026, 0.030, 0.038, 0.78)
+const INK_PAPER := Color("#ece7dd")
+const INK_TEXT := Color("#bdc1c5")
+const INK_FAINT := Color("#aaa29a")
+const INK_ACCENT := Color("#93635b")
+const MENU_WIDTH := 320.0
 const EDGE := 20.0
 const CARD_WIDTH := 422.0
 var room: Node
@@ -62,17 +63,21 @@ func _ready() -> void:
 	_shade.mouse_filter = Control.MOUSE_FILTER_STOP
 	_shade.set_anchors_and_offsets_preset(Control.PRESET_FULL_RECT)
 	add_child(_shade)
+	_apply_pause_atmosphere()
 
 	_card = _make_card("PauseShell")
-	var flow := _make_stack(_card, 8)
-	_add_heading(flow, "游戏暂停")
+	var bare := StyleBoxEmpty.new()
+	_card.add_theme_stylebox_override("panel", bare)
+	var flow := _make_stack(_card, 12)
+	_add_heading(flow, "暂停", true)
 	var actions := VBoxContainer.new()
-	actions.add_theme_constant_override("separation", 6)
+	actions.add_theme_constant_override("separation", 10)
 	flow.add_child(actions)
 	_resume = _action(actions, "Resume", "继续游戏", resume_game, true)
 	_settings = _action(actions, "Settings", "设置", _open_settings)
 	_return = _action(actions, "ReturnTitle", "返回标题", _show_exit_prompt)
 	_connect_focus([_resume, _settings, _return])
+	flow.add_child(_label("轻触选项" if room.mobile_controls_active else "Esc  /  返回", 12, INK_FAINT))
 
 	_confirm = _make_card("ConfirmReturnTitle")
 	var confirm_stack := _make_stack(_confirm, 10)
@@ -93,6 +98,26 @@ func _ready() -> void:
 	_sync_trigger()
 
 
+# One inexpensive canvas pass; no screen texture, blur, captured room image
+# or extra viewport. The real paused camera remains visible on the right.
+func _apply_pause_atmosphere() -> void:
+	var shader := Shader.new()
+	shader.code = """
+shader_type canvas_item;
+render_mode unshaded;
+void fragment() {
+	float left = 1.0 - smoothstep(0.12, 0.70, UV.x);
+	float edge = smoothstep(0.30, 0.78, length((UV - 0.5) * vec2(1.0, 0.85)));
+	float grain = fract(sin(dot(floor(FRAGCOORD.xy), vec2(12.9898, 78.233))) * 43758.5453);
+	float alpha = clamp(0.20 + left * 0.66 + edge * 0.075 + (grain - 0.5) * 0.022, 0.0, 0.94);
+	COLOR = vec4(vec3(0.025, 0.028, 0.033), alpha);
+}
+"""
+	var material := ShaderMaterial.new()
+	material.shader = shader
+	_shade.material = material
+
+
 func _make_card(id: String) -> PanelContainer:
 	var card := PanelContainer.new()
 	card.name = id
@@ -104,11 +129,11 @@ func _make_card(id: String) -> PanelContainer:
 
 func _panel_style() -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
-	style.bg_color = Color(0.053, 0.073, 0.099, 0.93)
-	style.border_color = Color(0.56, 0.62, 0.68, 0.45)
+	style.bg_color = Color(0.048, 0.055, 0.067, 0.95)
+	style.border_color = Color(0.51, 0.46, 0.43, 0.42)
 	style.set_border_width_all(1)
-	style.set_corner_radius_all(3)
-	style.shadow_color = Color(0.01, 0.02, 0.035, 0.48)
+	style.set_corner_radius_all(0)
+	style.shadow_color = Color(0.01, 0.012, 0.018, 0.48)
 	style.shadow_size = 11
 	style.shadow_offset = Vector2(0.0, 6.0)
 	style.content_margin_left = 22.0
@@ -134,13 +159,16 @@ func _label(text_value: String, px: int, tint: Color, serif: bool = false) -> La
 	return label
 
 
-func _add_heading(parent: Control, caption: String) -> void:
+func _add_heading(parent: Control, caption: String, main_page: bool = false) -> void:
 	parent.add_child(_label("N U L L   R O O M", 15, INK_FAINT, true))
-	var heading := _label(caption, 28, INK_PAPER)
+	var heading := _label(caption, 42 if main_page else 28, INK_PAPER)
+	heading.add_theme_font_override("font", menu_text)
 	heading.name = "PausePageHeading"
 	parent.add_child(heading)
+	if main_page:
+		parent.add_child(_label("P A U S E", 12, INK_FAINT, true))
 	var line := ColorRect.new()
-	line.color = Color(0.59, 0.67, 0.76, 0.25)
+	line.color = Color(0.50, 0.40, 0.37, 0.64)
 	line.mouse_filter = Control.MOUSE_FILTER_IGNORE
 	line.custom_minimum_size.y = 1
 	parent.add_child(line)
@@ -150,12 +178,12 @@ func _pause_row(fill: Color, edge: Color, marked := false) -> StyleBoxFlat:
 	var style := StyleBoxFlat.new()
 	style.bg_color = fill
 	style.border_color = edge
-	style.border_width_left = 2 if marked else 1
-	style.border_width_top = 1 if not marked else 0
-	style.border_width_bottom = 1 if not marked else 0
-	style.border_width_right = 1 if not marked else 0
-	style.set_corner_radius_all(2)
-	style.content_margin_left = 16
+	style.border_width_left = 3 if marked else 1
+	style.border_width_top = 0
+	style.border_width_bottom = 1
+	style.border_width_right = 0
+	style.set_corner_radius_all(0)
+	style.content_margin_left = 20
 	style.content_margin_right = 12
 	style.content_margin_top = 2
 	style.content_margin_bottom = 2
@@ -164,20 +192,21 @@ func _pause_row(fill: Color, edge: Color, marked := false) -> StyleBoxFlat:
 
 func _style_pause_row(button: Button, primary: bool = false) -> void:
 	button.add_theme_font_override("font", menu_font)
-	button.add_theme_font_size_override("font_size", 18)
+	button.add_theme_font_size_override("font_size", 21)
 	button.add_theme_color_override("font_color", INK_PAPER if primary else INK_TEXT)
 	for state in ["font_hover_color", "font_focus_color", "font_pressed_color"]:
 		button.add_theme_color_override(state, INK_PAPER)
 	button.add_theme_stylebox_override("normal", _pause_row(
-		Color(0.11, 0.15, 0.20, 0.74) if primary else Color(0.08, 0.10, 0.13, 0.33),
-		INK_ACCENT if primary else Color(0.56, 0.64, 0.74, 0.18), primary))
-	button.add_theme_stylebox_override("hover", _pause_row(Color(0.15, 0.20, 0.26, 0.94), Color(INK_ACCENT, 0.65), primary))
-	button.add_theme_stylebox_override("pressed", _pause_row(Color(0.21, 0.24, 0.28, 0.96), INK_ACCENT, primary))
+		Color(0.13, 0.125, 0.125, 0.82) if primary else Color(0.063, 0.071, 0.079, 0.32),
+		INK_ACCENT if primary else Color(0.48, 0.50, 0.51, 0.24), primary))
+	button.add_theme_stylebox_override("hover", _pause_row(Color(0.13, 0.125, 0.125, 0.88), INK_ACCENT, true))
+	button.add_theme_stylebox_override("pressed", _pause_row(Color(0.24, 0.18, 0.17, 0.96), INK_ACCENT, true))
 	var outline := StyleBoxFlat.new()
 	outline.draw_center = false
 	outline.border_color = Color(INK_ACCENT, 0.77)
-	outline.set_border_width_all(1)
-	outline.set_corner_radius_all(2)
+	outline.border_width_left = 3
+	outline.border_width_bottom = 1
+	outline.set_corner_radius_all(0)
 	button.add_theme_stylebox_override("focus", outline)
 
 
@@ -185,7 +214,7 @@ func _action(parent: Control, id: String, caption: String, handler: Callable, pr
 	var b := Button.new()
 	b.name = id
 	b.text = caption
-	b.custom_minimum_size = Vector2(0.0, 50.0)
+	b.custom_minimum_size = Vector2(0.0, 58.0 if parent is VBoxContainer else 50.0)
 	b.size_flags_horizontal = Control.SIZE_EXPAND_FILL
 	b.alignment = HORIZONTAL_ALIGNMENT_LEFT if parent is VBoxContainer else HORIZONTAL_ALIGNMENT_CENTER
 	b.mouse_default_cursor_shape = Control.CURSOR_POINTING_HAND
@@ -236,6 +265,18 @@ func _layout_centered(card: PanelContainer, bounds: Rect2) -> void:
 	card.position = (_page_center(bounds) - card.size * 0.5).round()
 
 
+func _layout_main_menu(bounds: Rect2) -> void:
+	var minimum := _card.get_combined_minimum_size()
+	var width := maxf(minimum.x, minf(MENU_WIDTH, bounds.size.x - EDGE * 2.0))
+	_card.size = Vector2(width, minimum.y)
+	var inset := clampf(bounds.size.x * 0.077, 24.0, 90.0)
+	var x := bounds.position.x + inset
+	if bounds.size.x < 600.0:
+		x = bounds.get_center().x - width * 0.5
+	x = clampf(x, bounds.position.x + EDGE, maxf(bounds.position.x + EDGE, bounds.end.x - width - EDGE))
+	_card.position = Vector2(x, bounds.get_center().y - _card.size.y * 0.5).round()
+
+
 func _layout_overlays() -> void:
 	if not is_instance_valid(_card):
 		return
@@ -248,7 +289,7 @@ func _layout_overlays() -> void:
 	_trigger.offset_right = -24.0 - inset_right
 	_trigger.offset_top = bounds.position.y + 15.0
 	_trigger.offset_bottom = bounds.position.y + 85.0
-	_layout_centered(_card, bounds)
+	_layout_main_menu(bounds)
 	_layout_centered(_confirm, bounds)
 	_position_settings()
 
@@ -260,9 +301,9 @@ func _show_page(page: Control) -> void:
 		if is_instance_valid(candidate):
 			candidate.visible = candidate == page
 			candidate.modulate.a = 1.0
-	page.modulate.a = 0.45
+	page.modulate.a = 0.0
 	_page_tween = create_tween().set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
-	_page_tween.tween_property(page, "modulate:a", 1.0, 0.14)
+	_page_tween.tween_property(page, "modulate:a", 1.0, 0.22)
 
 
 func _available() -> bool:
@@ -477,7 +518,7 @@ func _route_touch(event: InputEventScreenTouch) -> bool:
 			if _held_touch == -1:
 				_held_touch = event.index
 				_held_button = b
-				b.modulate = Color(GOLD,1.0)
+				b.modulate = Color(0.87, 0.74, 0.70, 1.0)
 			return true
 	return false
 
